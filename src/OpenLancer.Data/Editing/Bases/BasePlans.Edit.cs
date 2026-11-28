@@ -141,10 +141,12 @@ public static partial class BasePlans
         var fixes = new List<PlannedFix>();
         foreach (var (item, view2, indexes) in NewsOf(session, name))
         {
-            if (view2.ReadOnlyReason is { } reason)
+            if (NewsLock(view2) is { } reason)
             {
-                warnings.Add(Diagnostic.Warning(item.Path, $"The news item {item.Id} of news.ini names {name}. The editor " +
-                                                           $"cannot change it: {reason}") with { Target = item });
+                warnings.Add(Diagnostic.Warning(item.Path, $"The news item {item.Id} of news.ini names {name}. {reason}") with
+                {
+                    Target = item,
+                });
                 continue;
             }
             var others = view2.Lines("base").Count(l => l.Values.Count > 0 && !SceneSections.Is(Value(l), name));
@@ -334,9 +336,10 @@ public static partial class BasePlans
         }
         foreach (var (item, newsView, _) in NewsOf(session, old))
         {
-            if (newsView.ReadOnlyReason is { } reason)
+            if (NewsLock(newsView) is { } reason)
             {
-                CannotChange(item, "base", reason);
+                warnings.Add(Diagnostic.Warning(item.Path, $"The news item {item.Id} of news.ini names {old}. {reason} Its " +
+                                                           "line keeps the old nickname.") with { Target = item, Key = "base" });
                 continue;
             }
             var lines = newsView.Lines("base");
@@ -642,6 +645,13 @@ public static partial class BasePlans
                 yield return (item, view, indexes);
         }
     }
+
+    /// <summary>Why the editor cannot change a news item, as whole sentences, or null. A news item has no key, so a patch
+    /// cannot find a news item of a lower layer. The editor changes only a news item that the active mod adds.</summary>
+    private static string? NewsLock(SectionView view) =>
+        !view.IsNew ? "A mod only adds news items, so the editor cannot change a news item of a lower layer."
+        : view.ReadOnlyReason is { } reason ? $"The editor cannot change it: {reason}"
+        : null;
 
     /// <summary>The indexes among all lines of a section of the lines of a key whose value 0 is a name, without letter
     /// case.</summary>

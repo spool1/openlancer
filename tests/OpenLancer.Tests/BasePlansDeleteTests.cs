@@ -209,6 +209,60 @@ public sealed class BasePlansDeleteTests
         Assert.Equal([BaseWorkspace.Pirate], EditSessionTests.Values(session, news[^1], "base"));
     }
 
+    /// <summary>
+    /// A news item of the game that names the new base stays, because a patch cannot find a news item without a key. The
+    /// delete warns about it. The rename warns that its line keeps the old nickname, and asks first.
+    /// </summary>
+    [Fact]
+    public void ANewsItemOfALowerLayerStaysAndWarns()
+    {
+        using var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        ws.WriteBase(BaseWorkspace.NewsPath, $"""
+            [NewsItem]
+            rank = mission_end, mission_end
+            icon = world
+            logo = ol_news_logo
+            headline = 2001
+            text = 2002
+            base = Ol01_01_Base
+            [NewsItem]
+            rank = mission_end, mission_end
+            icon = critical
+            logo = ol_news_logo
+            headline = 2003
+            text = 2004
+            base = {New}
+            """);
+        var session = ws.Session("act");
+        CreateHarbor(session);
+        var lower = session.Sections(BaseWorkspace.NewsPath)[1];
+        Assert.False(session.Get(lower)!.IsNew);
+        Assert.Equal([New], EditSessionTests.Values(session, lower, "base"));
+
+        var delete = BasePlans.Delete(session, [New]);
+        var rename = BasePlans.Rename(session, New, "Ol01_09_Base");
+
+        Assert.True(delete.CanRun, string.Join("\n", delete.Refusals.Select(r => r.Message)));
+        AssertSte(delete);
+        AssertSte(rename);
+        Assert.DoesNotContain(delete.Deletes, d => d.Section.Equals(lower));
+        Assert.Single(delete.Deletes, d => d.Section.Id.Type == "NewsItem");
+        var warning = Assert.Single(delete.Warnings, w => lower.Equals(w.Target));
+        Assert.Equal($"The news item {lower.Id} of news.ini names {New}. A mod only adds news items, so the editor cannot " +
+                     "change a news item of a lower layer.", warning.Message);
+        Assert.True(rename.NeedsConfirmation);
+        var renameWarning = Assert.Single(rename.Warnings, w => lower.Equals(w.Target));
+        Assert.EndsWith("Its line keeps the old nickname.", renameWarning.Message);
+
+        session.Execute(delete.Command!);
+        Assert.Equal([New], EditSessionTests.Values(session, lower, "base"));
+        session.Undo();
+        session.Execute(rename.Command!);
+        Assert.Equal([New], EditSessionTests.Values(session, lower, "base"));
+        Assert.Single(session.Sections(BaseWorkspace.NewsPath),
+            s => EditSessionTests.Values(session, s, "base").Contains("Ol01_09_Base"));
+    }
+
     /// <summary>The base file and the room copy stay when another base uses them. The warning tells why.</summary>
     [Fact]
     public void AFileThatAnotherBaseUsesStays()
