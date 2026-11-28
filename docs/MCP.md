@@ -466,7 +466,9 @@ In `edit_batch`, a step of these edit tools gives the result of its edit, withou
 
 ### The base tools
 
-These tools make a new base, set the market of a base and read the bases of the edit view. They work in both hosts. They are in the group Scene. `base_create` is one Undo step, also when it changes `universe.ini`, `mBases.ini`, `news.ini`, the market files, a system file and the text of the mod. `base_set_market` is one Undo step, also when it changes more than one market file. Both can be steps of `edit_batch`. A later step can name the new base.
+These tools make a new base, set the market of a base and read the bases of the edit view. They work in both hosts. They are in the group Scene.
+
+`base_create` is one Undo step, also when it changes `universe.ini`, `mBases.ini`, `news.ini`, the market files, a system file and the text of the mod. `base_set_market` is one Undo step, also when it changes more than one market file. Both can be steps of `edit_batch`. A later step can name the new base.
 
 | Tool | What it does |
 |---|---|
@@ -536,7 +538,7 @@ The result gives the changed, added and deleted `[BaseGood]` sections. `new_prob
 |---|---|---|
 | `ReferenceNotFound` | `not_found` | `base` or `copy_from` names a base that the edit view does not have. |
 | `ItemNotFound` | `invalid_value` | A row names a good that the goods files do not have. The `field` names the row, for example `goods[2].good`. |
-| `FieldValue` | `invalid_value` | A price factor of 0, a `price_scale` without `copy_from` and `goods`, or a row that gives a line that the games skip, because each value after the good has its default value. The input schema refuses a value outside its range, for example a reputation of 2, with `invalid_argument`. |
+| `FieldValue` | `invalid_value` | A price factor of 0, or a `price_scale` without `copy_from` and `goods`. Also a row whose values after the good all have their default values, because the games skip such a line. The input schema refuses a value outside its range, for example a reputation of 2, with `invalid_argument`. |
 | `RepeatedGood` | `invalid_argument` | One good is in two rows, or in `goods` and in `remove`. |
 | `EditItems` | `limit` | More rows in `goods`, or more goods in `remove`, than the limit "Items of one edit" (200 by default). |
 | `NoChange` | `refused` | The call changes no line. |
