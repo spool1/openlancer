@@ -115,8 +115,8 @@ public sealed partial class FlmmScriptTests
     /// <summary>
     /// The games keep the last line of a good at a base. A line that changes or removes a line of the game must come
     /// after it, so its new section goes to the end of the file with an append. A section of new goods only keeps the
-    /// section append after the header of the game section. The cases are a changed price, a remove, a price line of a
-    /// hull good and the remove of a hull good line with the multiplier 1.
+    /// section append after the header of the game section. The cases are a changed price and a remove. The other cases
+    /// are a price line of a hull good, and the remove of a hull good line with the multiplier 1.
     /// </summary>
     [Theory]
     [InlineData("marketgood = lf_hull, 0, -1, 1, 1, 0, 2, 1")]

@@ -1024,14 +1024,17 @@ public sealed class BasePlansCreateTests
         Assert.Contains("method=\"filereplace\">\r\n<dest>\r\n[system]\r\nnickname = Ol01\r\n</dest>\r\n<source>\r\n" +
                         $"[Base]\r\nnickname = {New}\r\n", script.Xml);
         Assert.Contains("strid_name = 0 ;GENERATESTRRES(\"Harbor Rock\")\r\n", script.Xml);
-        Assert.DoesNotContain(script.Problems, p => p.Source.Equals(BaseWorkspace.UniversePath, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(script.Problems,
+            p => p.Source.Equals(BaseWorkspace.UniversePath, StringComparison.OrdinalIgnoreCase));
         Assert.Equal(plan.Files.Order(StringComparer.OrdinalIgnoreCase),
             script.Files.Select(f => f.Path).Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
         Assert.All(script.Files, f => Assert.Equal(files.File(f.Path)!.Bytes, f.Bytes));
         Assert.NotEmpty(fixtures);
-        var refusals = script.Problems.Where(p => p.Message.Contains("has more than one line")).Select(p => p.Message).ToList();
+        var refusals = script.Problems.Where(p => p.Message.Contains("has more than one line"))
+            .Select(p => p.Message).ToList();
         Assert.Equal(fixtures.Count, refusals.Count);
-        Assert.All(fixtures, f => Assert.Contains(refusals, r => r.Contains($" of the character {f} has more than one line")));
+        Assert.All(fixtures,
+            f => Assert.Contains(refusals, r => r.Contains($" of the character {f} has more than one line")));
         Assert.All(refusals, r => Assert.EndsWith("Use the drop-in zip, or change the mod.", r));
     }
 

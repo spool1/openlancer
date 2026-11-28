@@ -171,7 +171,7 @@ Before the save, the Scene and the Hierarchy show the new station, and the Inspe
 
 The known limits of this version:
 
-- The FLMM package puts a new base before the first `[system]`, but it refuses a text with a line end and an infocard. So it refuses the three-line name of each copied bartender and dealer, and the infocard of a new station or planet. The drop-in zip holds the new base. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
+- The FLMM package puts a new base before the first `[system]`, but it refuses each text with a line end and each infocard. So it refuses the three-line name of each copied bartender and dealer, and the infocard of a new station or planet. The drop-in zip holds the new base. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
 - This version has no agent tool that changes the characters or the rooms of a base after `base_create`. `set_fields` and `set_text` change single lines of its sections. `base_set_market` changes the market (see "The base tools"). `delete_items` removes a character, and `rename_item` and `delete_items` take the whole base.
 - The editor has no hand tools that make a base. The agent tools make it.
 
@@ -959,7 +959,7 @@ The result tells each package and if the export wrote it. `recorded` tells if th
 
 When one form refuses, the other form still exports, and the result tells the refusal. A mod with a new system exports as a drop-in zip, because the FLMM form refuses a new INI file with mod text. Give `"formats": ["drop_in"]` to make only the zip.
 
-A mod with a new base of `base_create` exports as a drop-in zip too. The drop-in zip holds the base file, the room copies and each merged file. The FLMM form puts the new `[Base]` before the first `[system]` and copies the base file and the room copies. It refuses a text with a line end, because the FLMM test did not try one. Each copied bartender and dealer has a name of three lines, so the FLMM form refuses it, and the refusal names the character. "Bases" in `docs/MOD_FORMAT.md` tells more.
+A mod with a new base of `base_create` exports as a drop-in zip too. The drop-in zip holds the base file, the room copies and each merged file. The FLMM form puts the new `[Base]` before the first `[system]` and copies the base file and the room copies. It refuses a text with a line end, because the FLMM test did not try one. Each copied bartender and dealer has a name of three lines, so the FLMM form refuses that name, and the refusal names the character. "Bases" in `docs/MOD_FORMAT.md` tells more.
 
 A mod with an infocard needs the drop-in form now. An infocard of the editor starts with an XML header with quotes, and the FLMM form has no known escape for a quote. So an FLMM package of such a mod fails, and the export tells it. `scene_place_wreck` always writes an infocard. Give `"formats": ["drop_in"]` for such a mod.
 

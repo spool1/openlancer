@@ -26,9 +26,9 @@ namespace OpenLancer.DataTests;
 /// The export of a new base for each retail game (section G of the bases design). An edit session makes a base from
 /// Li01_13_Base with the rooms Deck and Bar and a new station, and saves it. The Deck of the template has a door to the
 /// ship dealer, so the base gets a copy of the Deck file without that door. The merged target build, the drop-in zip
-/// and the FLMM script hold the base file and the room copy, the new <c>[Base]</c> before the first <c>[system]</c>
-/// and the <c>[MBase]</c> block in the order of the game. The packages go to a temporary folder. The tests only read
-/// the game data, and they hold no retail text.
+/// and the FLMM script hold the base file and the room copy. They have the new <c>[Base]</c> before the first
+/// <c>[system]</c>, and the <c>[MBase]</c> block in the order of the game. The packages go to a temporary folder. The
+/// tests only read the game data, and they hold no retail text.
 /// </summary>
 public sealed class BaseExportRetailTests(ITestOutputHelper output)
 {
@@ -110,14 +110,17 @@ public sealed class BaseExportRetailTests(ITestOutputHelper output)
         // The script puts the new base before the first [system], and it copies the base file and the room copy.
         var placeholders = TargetBuild.Run(GameBase.Standard(root), [mod], ModExport.DllName(modId),
             DllStringResourceWriter.Instance, ThornEvaluator.Instance, keepPlaceholders: true);
-        var script = FlmmScript.Build(placeholders, mod, FlmmHeader.Of(PublishTexts.Of(mod.Manifest), target), probe: false);
+        var script = FlmmScript.Build(placeholders, mod, FlmmHeader.Of(PublishTexts.Of(mod.Manifest), target),
+            probe: false);
         Assert.Equal(files.Order(StringComparer.OrdinalIgnoreCase), script.Files.Select(f => f.Path)
             .Where(p => files.Contains(p, StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase),
             StringComparer.OrdinalIgnoreCase);
         Assert.All(script.Files.Where(f => files.Contains(f.Path, StringComparer.OrdinalIgnoreCase)),
             f => Assert.Equal(placeholders.File(f.Path)!.Bytes, f.Bytes));
         var file = placeholders.File(universe)!;
-        var gameText = IniDocument.TextEncoding.GetString(file.BaseDocument!.IsBinary ? file.BaseDocument.ToText() : file.BaseBytes!);
+        var gameText = IniDocument.TextEncoding.GetString(file.BaseDocument!.IsBinary
+            ? file.BaseDocument.ToText()
+            : file.BaseBytes!);
         var replaced = IniDocument.Parse(universe,
             IniDocument.TextEncoding.GetBytes(FlmmFileReplace.Apply(gameText, script.Xml, universe))).Sections;
         Assert.Equal(Ids(file.Merged!.Sections), Ids(replaced));
@@ -164,7 +167,8 @@ public sealed class BaseExportRetailTests(ITestOutputHelper output)
     /// <summary>The bytes of the zip entry of an install path, in any letter case, or null.</summary>
     private static byte[]? Entry(ZipArchive zip, string path)
     {
-        var entry = zip.Entries.SingleOrDefault(e => e.FullName.Equals(path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
+        var entry = zip.Entries.SingleOrDefault(e =>
+            e.FullName.Equals(path.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
         if (entry == null)
             return null;
         using var stream = new MemoryStream();

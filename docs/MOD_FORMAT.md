@@ -844,7 +844,7 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
 
 - The drop-in zip holds each part of a base: the merged files and the new files.
 - The FLMM package puts a new `[Base]` before the first `[system]` with a `filereplace`. It copies the base file and the room copies as whole files.
-- The FLMM package refuses a text with a line end and an infocard. So it refuses the three-line name of each copied bartender and dealer. It also refuses the infocard of a new station or planet. See "FLMM package (preview)".
+- The FLMM package refuses each text with a line end and each infocard. So it refuses the three-line name of each copied bartender and dealer. It also refuses the infocard of a new station or planet. See "FLMM package (preview)".
 
 ## Prop groups
 

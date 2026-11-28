@@ -51,8 +51,8 @@ namespace OpenLancer.Data.Export;
 /// carries the new content.</para>
 /// <para>A new <c>[Base]</c> of <c>universe.ini</c> goes directly before the first <c>[system]</c> (see
 /// <see cref="UniverseOrder"/>). An <c>append</c> puts a section at the end of the file, and a
-/// <c>sectionreplace</c> cannot change a header line. So each new <c>[Base]</c> is a <c>filereplace</c>: its
-/// <c>dest</c> holds the header line and the key line of the first <c>[system]</c>, and its <c>source</c> holds the
+/// <c>sectionreplace</c> cannot change a header line. So each new <c>[Base]</c> is a <c>filereplace</c>. Its
+/// <c>dest</c> holds the header line and the key line of the first <c>[system]</c>. Its <c>source</c> holds the
 /// <c>[Base]</c>, an empty line and the same two lines. A test with FLMM 1.31 and vanilla 1.1 put a new <c>[Base]</c>
 /// there, and FLMM gave one id to one text on two lines. HD Edition 0.7.1 was not tested.</para>
 /// <para>The FLMM test did not try a text with a line end, for example the three-line name of a bar character. So
@@ -336,7 +336,9 @@ internal sealed partial class FlmmScript
         var id = SectionIdentity.Of(sections, index);
         if (id.Key == null)
             return $"[{id.Type}]";
-        return id.Type.Equals("GF_NPC", StringComparison.OrdinalIgnoreCase) ? $"the character {id.Key}" : $"[{id.Type}] {id.Key}";
+        return id.Type.Equals("GF_NPC", StringComparison.OrdinalIgnoreCase)
+            ? $"the character {id.Key}"
+            : $"[{id.Type}] {id.Key}";
     }
 
     /// <summary>One operation of the script, with the text placeholders of the mod still in its source.</summary>

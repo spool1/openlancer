@@ -11,9 +11,9 @@ using Xunit;
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The FLMM script of a new base (section G.3 of the bases design): the insert of a new <c>[Base]</c> before the first
-/// <c>[system]</c> of <c>universe.ini</c>, the whole files of a base, and the refusal of a text with a line end. The FLMM
-/// test of a new base passed with FLMM 1.31 and vanilla 1.1. The data is invented.
+/// The FLMM script of a new base (section G.3 of the bases design). The tests check the insert of a new <c>[Base]</c>
+/// before the first <c>[system]</c> of <c>universe.ini</c>. They also check the whole files of a base and the refusal of
+/// a text with a line end. The FLMM test of a new base passed with FLMM 1.31 and vanilla 1.1. The data is invented.
 /// </summary>
 public sealed partial class FlmmScriptTests
 {
@@ -45,6 +45,13 @@ public sealed partial class FlmmScriptTests
         $"[Base]\nol.new = true\nnickname = {nickname}\nsystem = Li01\nstrid_name = $str:{nickname.ToLowerInvariant()}\n" +
         $"file = MODS\\m\\BASES\\{nickname}.ini\n";
 
+    /// <summary>A mod with the new base Ol01_01_Base and its name text.</summary>
+    private static Mod NewBaseMod(ExportGame game, string id) => game.Mod(id, new()
+    {
+        ["strings.json"] = NewBaseText,
+        [@"patches\" + Universe] = NewBase("Ol01_01_Base"),
+    });
+
     /// <summary>The text of a <c>filereplace</c>: its <c>dest</c> lines and its <c>source</c> lines.</summary>
     private static string FileReplace(string[] dest, string[] source, string file = Universe) =>
         $"<data file=\"{file}\" method=\"filereplace\">\r\n" + Element("dest", dest) + Element("source", source) +
@@ -62,7 +69,7 @@ public sealed partial class FlmmScriptTests
     {
         using var game = new ExportGame(hd);
         game.Game.Write(Universe, GameUniverse);
-        var mod = game.Mod("m", new() { ["strings.json"] = NewBaseText, [@"patches\" + Universe] = NewBase("Ol01_01_Base") });
+        var mod = NewBaseMod(game, "m");
         var files = game.Build(mod, keepPlaceholders: true);
 
         var script = Script(game, mod);
@@ -77,6 +84,34 @@ public sealed partial class FlmmScriptTests
         Assert.Equal(Ids(files.File(Universe)!.Merged!.Sections), Ids(Replaced(GameUniverse, script.Xml)));
         Assert.Empty(script.Files);
         Assert.Empty(ScriptFormProblems(script.Xml));
+    }
+
+    /// <summary>
+    /// The base and its station share one name key. Each of the two lines gets the macro with the same text. The FLMM
+    /// test gave one id to one text on two lines, so the games link the base to its station.
+    /// </summary>
+    [Fact]
+    public void TheBaseAndItsStationGetTheSameNameMacro()
+    {
+        using var game = new ExportGame();
+        game.Game.Write(Universe, GameUniverse);
+        const string system = @"DATA\universe\systems\Li01\li01.ini";
+        game.Game.Write(system, "[Object]\nnickname = Li01_01\nbase = Li01_01_Base\n");
+        var mod = game.Mod("m", new()
+        {
+            ["strings.json"] = NewBaseText,
+            [@"patches\" + Universe] = NewBase("Ol01_01_Base"),
+            [@"patches\" + system] = "[Object]\nol.new = true\nnickname = Ol01_01\nids_name = $str:ol01_01_base\n" +
+                                     "base = Ol01_01_Base\ndock_with = Ol01_01_Base\n",
+        });
+
+        var script = Script(game, mod);
+
+        Assert.Empty(script.Problems);
+        const string macro = "0 ;GENERATESTRRES(\"Harbor Rock\")";
+        Assert.Contains($"\r\nstrid_name = {macro}\r\n", script.Xml);
+        Assert.Contains($"\r\nids_name = {macro}\r\n", script.Xml);
+        Assert.Equal(2, Regex.Matches(script.Xml, Regex.Escape(macro)).Count);
     }
 
     /// <summary>Two new bases are two filereplace operations in the order of the merged file. The second base goes
@@ -120,8 +155,11 @@ public sealed partial class FlmmScriptTests
             ? GameUniverse + "\n\n" + more
             : GameUniverse.Replace("[system]\nnickname = Li01\n", "[system]\n; the first system\nnickname = Li01\n");
         game.Game.Write(Universe, universe);
-        var plain = game.Mod("plain", new() { [@"patches\" + Universe] = "[Base]\nol.new = true\nnickname = Ol01_01_Base\n" });
-        var text = game.Mod("text", new() { ["strings.json"] = NewBaseText, [@"patches\" + Universe] = NewBase("Ol01_01_Base") });
+        var plain = game.Mod("plain", new()
+        {
+            [@"patches\" + Universe] = "[Base]\nol.new = true\nnickname = Ol01_01_Base\n",
+        });
+        var text = NewBaseMod(game, "text");
 
         var whole = Script(game, plain);
         var refused = Script(game, text);

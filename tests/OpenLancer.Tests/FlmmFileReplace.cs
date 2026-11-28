@@ -14,7 +14,8 @@ internal static partial class FlmmFileReplace
     /// <summary>Applies the filereplace operations of a script on one file, in script order.</summary>
     /// <param name="text">The text of the game file. Each line end becomes CR LF, as the script has it.</param>
     /// <param name="xml">The text of <c>script.xml</c>.</param>
-    /// <param name="file">The <c>file</c> attribute of the operations, for example <c>DATA\UNIVERSE\universe.ini</c>.</param>
+    /// <param name="file">The <c>file</c> attribute of the operations, for example
+    /// <c>DATA\UNIVERSE\universe.ini</c>.</param>
     public static string Apply(string text, string xml, string file)
     {
         text = text.Replace("\r\n", "\n").Replace("\n", "\r\n");
