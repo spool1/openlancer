@@ -5,8 +5,8 @@ using System.Linq;
 namespace OpenLancer.Editor.Inspector;
 
 /// <summary>
-/// The rows of the keys of a base file and of <c>mBases.ini</c>: a plain label and a tooltip for each key (AGENTS.md UI
-/// rules 1 and 9). A base file has <c>[BaseInfo]</c> and <c>[Room]</c>. <c>mBases.ini</c> has <c>[MBase]</c> and its
+/// The rows of the keys of a base: a plain label and a tooltip for each key (AGENTS.md UI rules 1 and 9). The keys are
+/// the keys of the <c>[Base]</c> of <c>universe.ini</c>, of a base file and of <c>mBases.ini</c>. A base file has <c>[BaseInfo]</c> and <c>[Room]</c>. <c>mBases.ini</c> has <c>[MBase]</c> and its
 /// children <c>[MVendor]</c>, <c>[BaseFaction]</c>, <c>[GF_NPC]</c> and <c>[MRoom]</c>. The base page and the page of a
 /// part of a base show these rows. An advanced row shows in the closed section "Advanced" (UI rule 4).
 /// </summary>

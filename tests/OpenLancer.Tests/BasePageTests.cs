@@ -13,9 +13,9 @@ using Xunit;
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The models of the Inspector pages of a base (section F of the bases design): the plain label and the tooltip of each
-/// key of a base, the parts that take edits, the completeness of the base page, the labels of the market rows and the
-/// objects that a selected base outlines. The base is a new base Ol01_05_Base from the station of
+/// The models of the Inspector pages of a base (section F of the bases design). The tests check the label and the
+/// tooltip of each key, the parts that take edits and the completeness of the base page. They also check the
+/// labels of the market rows and the objects that a selected base outlines. The base is a new base Ol01_05_Base from the station of
 /// <see cref="BaseWorkspace"/>. The data is made up.
 /// </summary>
 public sealed class BasePageTests
@@ -75,7 +75,8 @@ public sealed class BasePageTests
     /// <summary>
     /// Each part of the bar data of a base that the active mod adds takes edits, also its [MVendor], its [BaseFaction] and
     /// its [MRoom] Bar. In the block of a base of the game, a patch cannot find the [MVendor] and the [BaseFaction],
-    /// which have no nickname, nor an [MRoom] whose nickname another block has. Each of these shows the reason.
+    /// which have no nickname. It also cannot find an [MRoom] whose nickname another block has. Each of these shows the
+    /// reason.
     /// </summary>
     [Fact]
     public void ThePartsOfANewBaseTakeEditsAndAPartOfALowerBaseThatAPatchCannotFindGivesTheReason()
@@ -158,8 +159,8 @@ public sealed class BasePageTests
     }
 
     /// <summary>
-    /// A base row of the Markets section of a good names the base by its name with the nickname in brackets, as the Play
-    /// menu names a system. A new base has its name before the save. A base without a name shows its nickname. A row of
+    /// A base row of the Markets section of a good names the base by its name with the nickname in brackets. The Play
+    /// menu names a system in the same way. A new base has its name before the save. A base without a name shows its nickname. A row of
     /// the market of a base names the good in the same way. The market of a base keeps the last line of each good.
     /// </summary>
     [Fact]
@@ -180,8 +181,8 @@ public sealed class BasePageTests
         Assert.Equal(["ol_gun", "ol_water"], MarketSection.GoodLines(lines).Select(l => l.Values[0].ToString()).Order());
     }
 
-    /// <summary>A selected base, its market, a part of its base file or of its bar data outlines the objects that dock
-    /// with it in the Scene (UI rule 6). Another selection outlines nothing.</summary>
+    /// <summary>A selected base outlines its dock objects in the Scene (UI rule 6). So do its market and a part of its
+    /// base file or of its bar data. Another selection outlines nothing.</summary>
     [Fact]
     public void ASelectedBaseOrAPartOfItOutlinesItsDockObjects()
     {

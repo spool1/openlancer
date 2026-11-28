@@ -13,8 +13,8 @@ using OpenLancer.Studio.Commands;
 namespace OpenLancer.Editor.Inspector;
 
 /// <summary>
-/// The Inspector page of a part of a base: a <c>[BaseInfo]</c> or a <c>[Room]</c> of a base file, or an
-/// <c>[MBase]</c> of <c>mBases.ini</c> and its children (section F of the bases design). Each key has the plain label and
+/// The Inspector page of a part of a base (section F of the bases design). A part is a <c>[BaseInfo]</c> or a
+/// <c>[Room]</c> of a base file, or an <c>[MBase]</c> of <c>mBases.ini</c> and its children. Each key has the plain label and
 /// the tooltip of <see cref="BaseKeyRows"/>, and a key that names data has the picker of its list. The fixtures of an
 /// <c>[MRoom]</c> and the crowd of a <c>[BaseFaction]</c> are list widgets. The keys that most bases do not need are in
 /// the closed section "Advanced". A part that the active mod cannot change shows the reason at the top. The panel adds the
@@ -162,8 +162,8 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
         grid.Reference("Of the base", ObjectKinds.Base, view.Nickname, session.SectionName(view.Entry), view.Entry);
     }
 
-    /// <summary>The rows of the keys of a part: a list widget for the fixtures and the crowd, else a bound row with the
-    /// plain label and the tooltip of the key.</summary>
+    /// <summary>The rows of the keys of a part. The fixtures and the crowd get a list widget. Each other key gets a bound
+    /// row with its plain label and its tooltip.</summary>
     private void Rows(EditorSession session, SectionRef section, IEnumerable<BaseKeyRows.Row> rows)
     {
         using (grid.Bind(section))

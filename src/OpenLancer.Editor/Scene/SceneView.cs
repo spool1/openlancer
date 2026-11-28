@@ -419,8 +419,8 @@ internal sealed class SceneView : IDisposable
         }
 
         // The cross-links of the Mission tab highlight items only in the Scene part of that tab (section 7.3 of the M6a
-        // design). The Mission tab sets them again in each of its frames. In the Scene, a selected base or a part of a
-        // base outlines the objects that dock with it (UI rule 6, section F of the bases design).
+        // design). The Mission tab sets them again in each of its frames. In the Scene, a selected base or a part of it
+        // outlines its dock objects (UI rule 6, section F of the bases design).
         if (window.CenterMode != CenterMode.Mission)
         {
             overlay.Highlighted = BaseOutlineItems();

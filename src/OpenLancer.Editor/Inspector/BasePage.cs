@@ -13,10 +13,10 @@ namespace OpenLancer.Editor.Inspector;
 
 /// <summary>
 /// The Inspector page of a base: a <c>[Base]</c> of <c>universe.ini</c> (section F of the bases design). The completeness
-/// panel comes first (UI rule 12). Then come the name, the system, the base file and the start room, the rooms, the
-/// characters, the market lines of the base, the objects that dock with it, the closed section "Advanced" and the mission
-/// lines that name the base. The panel adds the raw INI block of the <c>[Base]</c>. The page reads the base view of W,
-/// so a new base shows before the save.
+/// panel comes first (UI rule 12). Then come the name, the system, the base file and the start room. The rooms, the
+/// characters, the market lines and the objects that dock with the base follow. The closed section "Advanced" and the
+/// mission lines that name the base are last. The panel adds the raw INI block of the <c>[Base]</c>. The page reads the
+/// base view of W, so a new base shows before the save.
 /// </summary>
 internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
 {
@@ -178,8 +178,8 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
 
         using (grid.Bind(view.Entry))
         {
-            // The name text of a base and of the object that the game links to it is one text (section C.5 of the bases
-            // design), so the shared-name plan changes both.
+            // A base and the object that the game links to it have one name text (section C.5 of the bases design). So
+            // the shared-name plan changes both.
             Help("Base", "strid_name");
             grid.Ids(Label("Base", "strid_name"), 0, "strid_name");
         }
@@ -279,8 +279,8 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
         }
     }
 
-    /// <summary>The label of the row of a child section of the bar data, and the text of its field: the room of an
-    /// <c>[MRoom]</c>, the faction of a <c>[BaseFaction]</c>, or the number of offers of the <c>[MVendor]</c>.</summary>
+    /// <summary>The label of the row of a child section of the bar data, and the text of its field. The text is the room
+    /// of an <c>[MRoom]</c>, the faction of a <c>[BaseFaction]</c> or the offers of the <c>[MVendor]</c>.</summary>
     internal static (string Label, string Name) BarPart(EditSession edits, SectionRef part)
     {
         var view = edits.Get(part);

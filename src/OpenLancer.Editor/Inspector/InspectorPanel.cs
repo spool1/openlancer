@@ -502,7 +502,7 @@ internal sealed class InspectorPanel : IDisposable
         _ => ("", []),
     };
 
-    /// <summary>The section of an item for the chip and the checks of the page: the section of
+    /// <summary>The section of an item for the chip and the checks of the page. It is the section of
     /// <see cref="EditorWindow.SectionOf"/>, or the <c>[Base]</c> of the market of a base. The market is no section of its
     /// own, so the menus do not revert or copy the <c>[Base]</c> for it.</summary>
     private SectionRef? SectionOf(object item) => item is BaseMarket market ? market.Entry : window.SectionOf(item);

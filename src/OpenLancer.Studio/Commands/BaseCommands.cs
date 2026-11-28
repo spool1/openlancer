@@ -91,8 +91,8 @@ internal static class BaseCommands
     }
 
     /// <summary>
-    /// The nickname of the base of a section: the key of a <c>[Base]</c> of <c>universe.ini</c>, the first base of a
-    /// base file for a section of that file, or the base of a section of <c>mBases.ini</c>. Null for another section.
+    /// The nickname of the base of a section, or null for another section. A <c>[Base]</c> of <c>universe.ini</c> gives
+    /// its key. A section of a base file gives the first base of the file. A section of <c>mBases.ini</c> gives its base.
     /// </summary>
     public static string? BaseOf(EditSession session, SectionRef section) =>
         session.IsBaseSection(section) ? section.Id.Key

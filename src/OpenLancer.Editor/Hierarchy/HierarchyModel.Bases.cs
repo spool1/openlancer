@@ -23,9 +23,9 @@ internal sealed partial class HierarchyModel
         BaseCommands.OfSystem(edits, system).Select(e => edits.Base(e.Id.Key!)).OfType<BaseView>().ToList();
 
     /// <summary>
-    /// The group "Bases": one row for each base, sorted by name. A base row selects its <c>[Base]</c>, and its parts are
-    /// the group "Rooms" with a row for each <c>[Room]</c>, the group "Characters" with a row for each
-    /// <c>[GF_NPC]</c>, and the row "Market" (see <see cref="BaseMarket"/>). A group without rows does not show.
+    /// The group "Bases": one row for each base, sorted by name. A base row selects its <c>[Base]</c>. Its parts are the
+    /// group "Rooms" with a row for each <c>[Room]</c> and the group "Characters" with a row for each <c>[GF_NPC]</c>.
+    /// The last part is the row "Market" (see <see cref="BaseMarket"/>). A group without rows does not show.
     /// </summary>
     private static HierarchyNode BasesGroup(IReadOnlyList<BaseView> bases, Func<object, string, string> text)
     {

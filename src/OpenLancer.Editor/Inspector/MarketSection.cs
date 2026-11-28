@@ -92,8 +92,8 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     }
 
     /// <summary>
-    /// The market of one base (section F of the bases design): for each good of the market lines of the base, the line
-    /// that the games keep, with the named fields of the line, its transaction type and the result of a change. "Add
+    /// The market of one base (section F of the bases design). For each good of the market lines of the base, it shows
+    /// the line that the games keep. The line has its named fields, its transaction type and the result of a change. "Add
     /// good" makes the base sell one more good. The rows use the same market plans as the Markets section of a good.
     /// </summary>
     /// <param name="baseNickname">The nickname of the base.</param>
@@ -118,8 +118,8 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     }
 
     /// <summary>
-    /// The rows of the kept lines: the values of each line with its label, its transaction type, and the result of a
-    /// line that replaces a lower line. A line of a hull good is a price line of its ship.
+    /// The rows of the kept lines. Each line has its label, its values and its transaction type. A line that replaces a
+    /// lower line also has its result. A line of a hull good is a price line of its ship.
     /// </summary>
     private void Rows(EditorSession session, IReadOnlyList<MarketLine> lines, Func<MarketLine, string> label)
     {
@@ -150,16 +150,16 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         BaseMarkets.KeptLines(lines, Good, l => l.Values);
 
     /// <summary>
-    /// The label of the row of a base: its name with the nickname in brackets, as the Play menu names a system, or only
-    /// the nickname when the base has no name. The name comes from the <c>[Base]</c> of W, so a new base has its name
+    /// The label of the row of a base: its name with the nickname in brackets, as the Play menu names a system. A base
+    /// without a name gets only its nickname. The name comes from the <c>[Base]</c> of W, so a new base has its name
     /// before the save.
     /// </summary>
     /// <param name="name">The name of a section of W.</param>
     internal static string BaseLabel(EditSession edits, Func<SectionRef, string> name, string baseNickname) =>
         Label(edits, "base", name, baseNickname.Trim());
 
-    /// <summary>The label of the row of a good in the market of a base: its name with the nickname in brackets, or only
-    /// the nickname when the good has no name.</summary>
+    /// <summary>The label of the row of a good in the market of a base: its name with the nickname in brackets. A good
+    /// without a name gets only its nickname.</summary>
     internal static string GoodLabel(EditSession edits, Func<SectionRef, string> name, string good) =>
         Label(edits, "good", name, good);
 

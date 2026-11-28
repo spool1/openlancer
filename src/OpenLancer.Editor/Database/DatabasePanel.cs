@@ -23,8 +23,8 @@ namespace OpenLancer.Editor.Database;
 /// </summary>
 /// <remarks>
 /// The systems, the bases and the goods come from the edit view, not from the game data, so they show each edit at once.
-/// A dot marks a good that the active mod adds or changes, a new system that the mod has not saved, and a base that the
-/// active mod adds. A good row selects its section. A system row selects the system, or the <c>[system]</c> of a new
+/// A dot marks a good that the active mod adds or changes. It also marks a new system that the mod has not saved, and a
+/// base that the active mod adds. A good row selects its section. A system row selects the system, or the <c>[system]</c> of a new
 /// system. A base row selects its <c>[Base]</c>, so the base page shows.
 /// </remarks>
 internal sealed class DatabasePanel(EditorWindow window)
@@ -179,8 +179,8 @@ internal sealed class DatabasePanel(EditorWindow window)
     /// <summary>
     /// The category that shows. The tables and the category list are made once for each data load. The tables of the
     /// systems, the bases and the goods come from the edit view, so they are made again after an edit, while they show.
-    /// While a gesture is open, for example a drag of the gizmo that changes the edit view in each frame, the table of the
-    /// start of the gesture stays, as in the Universe panel.
+    /// A gesture can change the edit view in each frame, for example a drag of the gizmo. While it is open, the table of
+    /// the start of the gesture stays, as in the Universe panel.
     /// </summary>
     private Category CurrentCategory(GameDataManager data)
     {

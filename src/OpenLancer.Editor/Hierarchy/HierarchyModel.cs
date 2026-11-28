@@ -79,7 +79,7 @@ internal sealed class HierarchyNode
     /// </summary>
     public bool IsCompound { get; init; }
 
-    /// <summary>The sections whose marks a row shows when its item has no section of its own, for example the
+    /// <summary>The sections whose marks a row shows when its item has no section of its own. An example is the
     /// <c>[BaseGood]</c> sections of the market of a base. A row with a section shows the marks of its section.</summary>
     public IReadOnlyList<Data.Editing.SectionRef> MarkSections { get; init; } = [];
 
@@ -265,9 +265,9 @@ internal sealed partial class HierarchyModel
         new(root, identity, NoTypes, previous);
 
     /// <summary>
-    /// The tree of the scene: the tree before when the index, the names and the edit view did not change, or else a new
-    /// tree that keeps the open groups and the search of the tree before for the same system. While a gesture is open,
-    /// for example a drag of the gizmo that changes the edit view in each frame, the tree of the start of the gesture
+    /// The tree of the scene. When the index, the names and the edit view did not change, it is the tree before. Else a
+    /// new tree keeps the open groups and the search of the tree before for the same system. A gesture can change the
+    /// edit view in each frame, for example a drag of the gizmo. While it is open, the tree of the start of the gesture
     /// stays, as in the Universe panel. The end of the gesture makes the tree again.
     /// </summary>
     /// <param name="namesVersion">The names version of the scene (see <see cref="SceneView.NamesVersion"/>). A new
@@ -315,8 +315,8 @@ internal sealed partial class HierarchyModel
     internal static RowMark MarkOf(Data.Editing.SectionView? view) =>
         view == null ? RowMark.None : view.IsNew ? RowMark.Added : view.IsChanged ? RowMark.Changed : RowMark.None;
 
-    /// <summary>The mark of a row whose item has some sections (see <see cref="HierarchyNode.MarkSections"/>): the mark
-    /// of a change when the active mod adds or changes one of them.</summary>
+    /// <summary>The mark of a row whose item has some sections (see <see cref="HierarchyNode.MarkSections"/>). It is the
+    /// mark of a change when the active mod adds or changes one of them.</summary>
     internal static RowMark MarkOfAll(IEnumerable<Data.Editing.SectionView?> views) =>
         views.Any(v => v?.IsChanged == true) ? RowMark.Changed : RowMark.None;
 
@@ -486,8 +486,8 @@ internal sealed partial class HierarchyModel
         }
     }
 
-    /// <summary>The tree of a system: the system row, the groups of the objects with the bases after the stations, the
-    /// nebulae, the asteroid fields, the zones by role and the lights.</summary>
+    /// <summary>The tree of a system: the system row and the groups of the objects, with the bases after the stations.
+    /// Then come the nebulae, the asteroid fields, the zones by role and the lights.</summary>
     private static HierarchyNode SystemTree(SystemIndex index, Func<object, string, string> text,
         IReadOnlyList<BaseView> bases)
     {

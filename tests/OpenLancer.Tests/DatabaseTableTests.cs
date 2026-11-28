@@ -193,7 +193,7 @@ public sealed class DatabaseTableTests
 
     /// <summary>
     /// The Bases table reads the bases of the edit view (section F of the bases design). So a new base shows at once,
-    /// before the save, with the dot of a new item, its name from the text of the mod and its counts. Its row selects its
+    /// before the save. It has the dot of a new item, its name from the text of the mod and its counts. Its row selects its
     /// [Base], so the base page shows. An intro base is not in the table. After an undo, the new base is gone.
     /// </summary>
     [Fact]

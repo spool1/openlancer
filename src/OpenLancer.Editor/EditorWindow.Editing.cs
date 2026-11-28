@@ -125,7 +125,7 @@ internal sealed partial class EditorWindow : IClosePromptHost, ISaveCommandHost,
     };
 
     /// <summary>
-    /// Goes to a section, for example of a step of a completeness panel: an object or a zone of a system opens its system
+    /// Goes to a section, for example of a step of a completeness panel. An object or a zone of a system opens its system
     /// and selects it. Another section, for example a <c>[system]</c> of <c>universe.ini</c>, shows its page.
     /// </summary>
     public void GoTo(SectionRef section)
