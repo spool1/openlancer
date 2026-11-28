@@ -15,10 +15,21 @@ internal static class BaseKeyRows
     /// <summary>A row of a key: its section type, its INI key, its plain label and its tooltip.</summary>
     /// <param name="Advanced">True for a key that most bases do not need. It shows in the closed section
     /// "Advanced".</param>
-    internal sealed record Row(string Type, string Key, string Label, string Help, bool Advanced = false);
+    /// <param name="Values">The named whole-number values of a key whose line has more than one value, or null for a
+    /// key with one field.</param>
+    internal sealed record Row(string Type, string Key, string Label, string Help, bool Advanced = false,
+        WholeValues? Values = null);
+
+    /// <summary>The whole-number values of the line of a key, each with its plain name, and their range.</summary>
+    /// <param name="Names">The plain name of each value, in the order of the line.</param>
+    internal sealed record WholeValues(IReadOnlyList<string> Names, int Min, int Max);
+
+    /// <summary>The highest number of mission offers that the fields of a job board take. A line with a higher number
+    /// shows a text field for each value, so the page never hides a value.</summary>
+    internal const int MaxOffers = 99;
 
     /// <summary>The fixture lines of an <c>[MRoom]</c>. The page shows them as a list widget (see
-    /// <see cref="FixtureColumns"/>).</summary>
+    /// <see cref="BaseSectionPage.FixtureSpec"/>).</summary>
     internal const string FixtureKey = "fixture";
 
     /// <summary>The crowd lines of a <c>[BaseFaction]</c>. The page shows them as a list widget of characters.</summary>
@@ -81,7 +92,8 @@ internal static class BaseKeyRows
             "lines.", true),
 
         new("MVendor", "num_offers", "Mission offers",
-            "The least and the most number of mission offers on the job board of the base."),
+            "The least and the most number of mission offers on the job board of the base.",
+            Values: new(["Least", "Most"], 0, MaxOffers)),
 
         new("BaseFaction", "faction", "Faction", "A faction whose characters can show in the bar of the base."),
         new("BaseFaction", "weight", "Share",

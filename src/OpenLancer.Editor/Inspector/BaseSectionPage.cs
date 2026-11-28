@@ -47,6 +47,9 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
                 "An [MRoom] section after the [MBase] of the base in mBases.ini."),
         };
 
+    /// <summary>The data list of the cutscene files: the idle script of a fixture names one of them.</summary>
+    private const string CutsceneList = "cutscene";
+
     /// <summary>The columns of the list widget of the fixtures of an <c>[MRoom]</c>.</summary>
     internal static readonly ListFieldSpec FixtureSpec = new(BaseKeyRows.FixtureKey, "Fixed characters",
         BaseKeyRows.Of("MRoom", BaseKeyRows.FixtureKey)!.Help, ListFieldCodec.RepeatedKey, [BaseKeyRows.FixtureKey],
@@ -55,8 +58,9 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
                 Help: "The character at this place. It must be a character of this bar data."),
             new ListColumn("Place", 1, ListColumnKind.Text,
                 Help: "The point of the room scene where the character stands."),
-            new ListColumn("Idle script", 2, ListColumnKind.Text,
-                Help: "The cutscene script that the character plays while it waits."),
+            new ListColumn("Idle script", 2, ListColumnKind.Reference, CutsceneList,
+                Help: "The cutscene script that the character plays while it waits. It must be a cutscene file of the " +
+                      "game data."),
             new ListColumn("Role", 3, ListColumnKind.Token, Tokens: BaseKeyRows.Roles,
                 Help: "What the character does: the bartender, the commodity trader (trader), the equipment dealer " +
                       "(Equipment) or the ship dealer (ShipDealer)."),
@@ -87,27 +91,24 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
         BaseKeyRows.Knows(section.Id.Type) && (edits.IsBaseFile(section.Path) || edits.IsMBasesFile(section.Path));
 
     /// <summary>
-    /// Why the active mod cannot change a part of a base, in plain words, or null when it can. A patch finds a section of
-    /// <c>mBases.ini</c> by its nickname. So an <c>[MVendor]</c> or a <c>[BaseFaction]</c> of a lower layer, which
-    /// have no nickname, and an <c>[MRoom]</c> whose nickname another <c>[MRoom]</c> has, take no edit. The sections of
-    /// a base that the active mod adds take edits. A session that takes no edits gives no note: the chip of the page
-    /// tells it.
+    /// Why the active mod cannot change a part of a base, in plain words, or null when it can. It is the text of the
+    /// chip of the page (see <see cref="FieldBinding.SectionLockText"/>). A patch finds a section of <c>mBases.ini</c>
+    /// by its nickname. So an <c>[MVendor]</c> or a <c>[BaseFaction]</c> of a lower layer, which have no nickname, and
+    /// an <c>[MRoom]</c> whose nickname another <c>[MRoom]</c> has, take no edit. The note of such a lock of the patch
+    /// layer says so. The sections of a base that the active mod adds take edits. A session that takes no edits gives
+    /// no note: the chip of the page tells it.
     /// </summary>
     internal static string? ReadOnlyNote(EditSession edits, SectionRef section)
     {
         if (edits.ReadOnlyReason != null || edits.Get(section) is not { } view ||
-            FieldBinding.SectionLock(edits, section, view) is not { } reason)
+            FieldBinding.SectionLockText(edits, section, view) is not { } reason)
         {
             return null;
         }
 
-        if (view.ReadOnlyReason == null || reason.Length == 0 || !char.IsLower(reason[0]))
-        {
-            return reason;
-        }
-
-        var why = $"The active mod cannot change this section, because {reason}";
-        return edits.IsMBasesFile(section.Path) ? why + " A patch finds a section of mBases.ini by its nickname." : why;
+        return view.PatchLock != null && edits.IsMBasesFile(section.Path)
+            ? reason + " A patch finds a section of mBases.ini by its nickname."
+            : reason;
     }
 
     public void Draw(SectionRef section)
@@ -162,8 +163,9 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
         grid.Reference("Of the base", ObjectKinds.Base, view.Nickname, session.SectionName(view.Entry), view.Entry);
     }
 
-    /// <summary>The rows of the keys of a part. The fixtures and the crowd get a list widget. Each other key gets a bound
-    /// row with its plain label and its tooltip.</summary>
+    /// <summary>The rows of the keys of a part. The fixtures and the crowd get a list widget. A key with named values,
+    /// for example the mission offers of a job board, gets a whole-number field for each value. Each other key gets a
+    /// bound row with its plain label and its tooltip.</summary>
     private void Rows(EditorSession session, SectionRef section, IEnumerable<BaseKeyRows.Row> rows)
     {
         using (grid.Bind(section))
@@ -177,10 +179,22 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
                 }
 
                 grid.Help(row.Help);
+                if (row.Values is { } values)
+                {
+                    // Without a line, the engine uses 0 for each value.
+                    grid.WholeNumbers(row.Label, values.Names.Select(_ => 0.0).ToList(), ValueLabels(values), values.Min,
+                        values.Max, row.Key);
+                    continue;
+                }
+
                 grid.Text(row.Label, null, row.Key);
             }
         }
     }
+
+    /// <summary>The labels of the fields of named values, in the order of the line.</summary>
+    internal static PropertyGrid.ComponentLabel[] ValueLabels(BaseKeyRows.WholeValues values) =>
+        values.Names.Select(n => new PropertyGrid.ComponentLabel(n, EditorTheme.Label)).ToArray();
 
     /// <summary>The spec of the list widget of a row, or null for a row with one field.</summary>
     private static ListFieldSpec? ListSpec(BaseKeyRows.Row row) =>
@@ -190,8 +204,8 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>
     /// A list widget of the lines of one key (UI rule 3): one row for each line, with Add, Remove and reorder. The
-    /// character column picks a character of the bar data of the base, and each name outside that list is an error. One
-    /// gesture writes all lines of the key in one Undo step.
+    /// character column picks a character of the bar data of the base, and the idle script column picks a cutscene file.
+    /// Each name outside its list is an error. One gesture writes all lines of the key in one Undo step.
     /// </summary>
     private void List(EditorSession session, SectionRef section, ListFieldSpec spec)
     {
@@ -206,17 +220,24 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
         var reason = binding.ReadOnlyReason ?? session.NoEditReason ??
                      (window.IsEditing ? "Wait until the field edit ends." : null);
         var characters = binding.Parts?.List;
-        var problems = reason == null ? model.Check((_, value) => characters?.Find(value) != null) : null;
+        var problems = reason == null
+            ? model.Check((list, value) => ListOf(edits, characters, list)?.Find(value) != null,
+                list => ListOf(edits, characters, list)?.Label ?? list)
+            : null;
         if (!lists.TryGetValue(spec.Id, out var widget))
         {
             lists[spec.Id] = widget = new ListField();
         }
 
+        // The widget asks the entries of a column for each cell, so it reads each list one time in a frame.
+        var entries = new Dictionary<string, IReadOnlyList<(ListEntry Entry, string Name)>>(StringComparer.Ordinal);
         grid.FullRow(() =>
         {
             var changed = widget.Draw($"{section}/{spec.Id}", model, new HelpText(spec.Label, spec.Help ?? "",
                     $"One {spec.Keys[0]} line for each entry in the section."), reason, problems,
-                entries: _ => characters?.Entries.Select(e => (e, CharacterName(session, e))).ToList() ?? [],
+                entries: list => entries.TryGetValue(list, out var known)
+                    ? known
+                    : entries[list] = Entries(session, ListOf(edits, characters, list)),
                 changed: binding.Origin == ValueOrigin.ActiveMod);
             if (changed != null)
             {
@@ -226,11 +247,22 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
         });
     }
 
-    /// <summary>The name of a character in the picker: the person of its name text, else its nickname.</summary>
-    private static string CharacterName(EditorSession session, ListEntry entry) =>
+    /// <summary>The list of a column: the characters of the bar data of the base, or a data list of the edit view, for
+    /// example the cutscene files.</summary>
+    /// <param name="characters">The characters of the bar data of the base, or null.</param>
+    internal static ListView? ListOf(EditSession edits, ListView? characters, string list) =>
+        list == BaseView.CharacterList ? characters : edits.Lists.List(list);
+
+    /// <summary>The entries of a list with their names in the picker.</summary>
+    private static IReadOnlyList<(ListEntry Entry, string Name)> Entries(EditorSession session, ListView? list) =>
+        list?.Entries.Select(e => (e, Name(session, e))).ToList() ?? [];
+
+    /// <summary>The name of an entry in the picker. A character has the person of its name text, and a file has its name
+    /// without the extension. Else the entry has its value.</summary>
+    private static string Name(EditorSession session, ListEntry entry) =>
         entry.Section != null &&
         session.TextOf(entry.Section, "individual_name").Split('\n', StringSplitOptions.TrimEntries)[^1] is
             { Length: > 0 } person
             ? person
-            : entry.Value;
+            : entry.Name ?? entry.Value;
 }
