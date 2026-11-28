@@ -76,7 +76,8 @@ internal static partial class ItemEditTools
         var section = target.Section!;
         var name = TextKey(session, section, call.Args.Text("field")!);
         // The shared sections keep the old text, so the check reads them before the edit.
-        var linked = Data.Editing.Bases.BasePlans.SharedName(session, section, name).Select(l => l.Section).Distinct().ToList();
+        var linked = Data.Editing.Bases.BasePlans.SharedName(session, section, name)
+            .Select(l => l.Section).Distinct().ToList();
         var shared = ItemEdits.SharedText(session, section, name).Where(s => !linked.Contains(s)).ToList();
         var plan = FieldCommands.SetText(session, section, name, call.Args.Text("text")!);
         if (!plan.CanRun)

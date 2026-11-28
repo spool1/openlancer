@@ -289,8 +289,8 @@ public static class ItemEdits
         var targets = new[] { new TextLine(section, name) }.Concat(also ?? []).Distinct().ToList();
         var wrong = targets.FindIndex(t => SchemaCatalog.TextKind(t.Section.Id.Type, t.Key) != kind);
         if (wrong >= 0)
-            throw new ArgumentException($"'{targets[wrong].Key}' of {targets[wrong].Section.Id} does not hold the id of " +
-                                        $"the same kind of text as '{name}'.", nameof(also));
+            throw new ArgumentException($"'{targets[wrong].Key}' of {targets[wrong].Section.Id} does not hold the id " +
+                                        $"of the same kind of text as '{name}'.", nameof(also));
         var owners = targets.Select(t => t.Section with { Path = VfsPath.Normalize(t.Section.Path) ?? t.Section.Path })
             .ToHashSet();
         var uses = session.TextUses();
