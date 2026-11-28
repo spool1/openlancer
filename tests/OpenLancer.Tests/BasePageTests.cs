@@ -170,7 +170,9 @@ public sealed class BasePageTests
         var values = Assert.IsType<BaseKeyRows.WholeValues>(row.Values);
         Assert.Equal(["Least", "Most"], BaseSectionPage.ValueLabels(values).Select(l => l.Text));
         var line = Assert.Single(EditSessionTests.Values(session, vendor, "num_offers"));
-        Assert.Equal([2, 4], PropertyGrid.WholeValues(line, values.Names.Count, (values.Min, values.Max)));
+        var numbers = PropertyGrid.WholeValues(line, values.Names.Count, (values.Min, values.Max));
+        Assert.NotNull(numbers);
+        Assert.Equal([2, 4], numbers);
         Assert.Equal(["num_offers"], BaseKeyRows.All.Where(r => r.Values != null).Select(r => r.Key));
     }
 
@@ -231,9 +233,9 @@ public sealed class BasePageTests
         var later = first with { Id = first.Id with { Ordinal = 1 } };
         var keyless = session.Sections(BaseWorkspace.UniversePath).Single(s => s.Id.Type == "Base" && s.Id.Key == null);
 
-        Assert.Null(BasePage.NoPageReason(session, first));
+        Assert.Null(BasePage.NoPageReason(first, session.Base(BaseWorkspace.Station)!.Entry));
         Assert.NotNull(session.Get(later));
-        var notes = new[] { BasePage.NoPageReason(session, later)!, BasePage.NoPageReason(session, keyless)! };
+        var notes = new[] { BasePage.NoPageReason(later, first)!, BasePage.NoPageReason(keyless, null)! };
         Assert.Contains("also has the nickname Ol01_01_Base", notes[0]);
         Assert.Contains("has no nickname", notes[1]);
         Assert.All(notes, n => Assert.True(SteLint.Problems(n).Count == 0, $"{n}: {string.Join(", ", SteLint.Problems(n))}"));

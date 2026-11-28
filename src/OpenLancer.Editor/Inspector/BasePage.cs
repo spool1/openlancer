@@ -82,10 +82,12 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
     /// or a later <c>[Base]</c> with the nickname of an earlier one, shows only its own keys. Then no row binds to the
     /// keys of another section.
     /// </summary>
-    internal static string? NoPageReason(EditSession edits, SectionRef entry) =>
+    /// <param name="baseEntry">The <c>[Base]</c> that gives the base of the nickname (see <see cref="BaseView.Entry"/>),
+    /// or null when no base has it.</param>
+    internal static string? NoPageReason(SectionRef entry, SectionRef? baseEntry) =>
         entry.Id.Key is not { } nickname
             ? "This [Base] has no nickname, so it has no base page. The page shows only the keys of this section."
-            : edits.Base(nickname) is { } view && !view.Entry.Equals(entry)
+            : baseEntry != null && !baseEntry.Equals(entry)
                 ? $"An earlier [Base] of universe.ini also has the nickname {nickname}. The base page shows that base, " +
                   "so this page shows only the keys of this section."
                 : null;
@@ -124,7 +126,8 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
             return;
         }
 
-        if (session.Edits.Get(entry) != null && NoPageReason(session.Edits, entry) is { } reason)
+        var model = entry.Id.Key is { } nickname ? PageOf(nickname) : null;
+        if (session.Edits.Get(entry) != null && NoPageReason(entry, model?.View.Entry) is { } reason)
         {
             if (grid.BeginSection(Key + ".NoPage", ObjectKinds.Base.Icon, "Base", true, BaseHelp))
             {
@@ -136,7 +139,7 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
             return;
         }
 
-        if (PageOf(entry.Id.Key ?? "") is not { } model)
+        if (model == null)
         {
             PanelStates.Message(SchemaPage.NoSection);
             return;
