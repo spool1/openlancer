@@ -190,4 +190,38 @@ public sealed class DatabaseTableTests
             rows.Select(r => r.Nickname));
         Assert.All(rows, r => Assert.True(r.IsNew));
     }
+
+    /// <summary>
+    /// The Bases table reads the bases of the edit view (section F of the bases design). So a new base shows at once,
+    /// before the save, with the dot of a new item, its name from the text of the mod and its counts. Its row selects its
+    /// [Base], so the base page shows. An intro base is not in the table. After an undo, the new base is gone.
+    /// </summary>
+    [Fact]
+    public void ANewBaseShowsInBasesWithTheMarkBeforeTheSave()
+    {
+        using var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        // An intro base of the main menu is not a base of the table.
+        ws.WriteBase(BaseWorkspace.UniversePath, BaseWorkspace.Universe.Replace("[system]\nnickname = Ol01",
+            "[Base]\nnickname = intro1_base\nsystem = Ol01\nfile = Universe\\Systems\\Ol01\\Bases\\ol01_01_base.ini\n" +
+            "[system]\nnickname = Ol01", StringComparison.Ordinal));
+        var session = ws.Session("act");
+        BasePlansDeleteTests.CreateHarbor(session, deckOnly: false);
+        var texts = new ItemTexts(session, _ => "", _ => "");
+
+        var table = DatabasePanel.BasesTable(session, texts.NameOf);
+
+        Assert.Equal(["Ol01_01_Base", "Ol01_02_Base", "Ol02_01_Base", "Ol01_05_Base"], table.Rows.Select(r => r.Nickname));
+        Assert.Equal([false, false, false, true], table.Rows.Select(r => r.Marked));
+        Assert.Equal(DatabasePanel.NewBaseMark, table.MarkTip);
+        Assert.Empty(SteLint.Problems(DatabasePanel.NewBaseMark));
+        var harbor = table.Rows[3];
+        Assert.Equal(BasePlansDeleteTests.Entry, harbor.Item);
+        Assert.Equal(["Ol01_05_Base", "Harbor Rock", "Ol01", "station", "2", "2", "Active mod act"], harbor.Texts);
+        Assert.Equal(["Ol01_02_Base", "", "Ol01", "planet", "2", "1", "Base data"], table.Rows[1].Texts);
+        Assert.Equal(2, harbor.Values[4]);
+
+        session.Undo();
+        Assert.Equal(["Ol01_01_Base", "Ol01_02_Base", "Ol02_01_Base"],
+            DatabasePanel.BasesTable(session, texts.NameOf).Rows.Select(r => r.Nickname));
+    }
 }

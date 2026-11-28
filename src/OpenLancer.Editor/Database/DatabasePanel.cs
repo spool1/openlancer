@@ -18,18 +18,23 @@ using OpenLancer.Studio.Commands;
 namespace OpenLancer.Editor.Database;
 
 /// <summary>
-/// Tables of the game data. A category list at the left selects the systems, the ships, the goods, all the equipment
-/// or one type of equipment. The table at the right shows the items of the category.
+/// Tables of the game data. A category list at the left selects the systems, the bases, the ships, the goods, all the
+/// equipment or one type of equipment. The table at the right shows the items of the category.
 /// </summary>
 /// <remarks>
-/// The systems and the goods come from the edit view, not from the game data, so they show each edit at once. A dot
-/// marks a good that the active mod adds or changes, and a new system that the mod has not saved. A good row selects its
-/// section. A system row selects the system, or the <c>[system]</c> of a new system.
+/// The systems, the bases and the goods come from the edit view, not from the game data, so they show each edit at once.
+/// A dot marks a good that the active mod adds or changes, a new system that the mod has not saved, and a base that the
+/// active mod adds. A good row selects its section. A system row selects the system, or the <c>[system]</c> of a new
+/// system. A base row selects its <c>[Base]</c>, so the base page shows.
 /// </remarks>
 internal sealed class DatabasePanel(EditorWindow window)
 {
     private const string SystemsId = "systems";
     private const string GoodsId = "goods";
+    private const string BasesId = "bases";
+
+    /// <summary>The tooltip of the mark of a base that the active mod adds.</summary>
+    internal const string NewBaseMark = "New. The active mod adds this base. Play shows it after the save.";
 
     /// <summary>The empty state of a table whose rows the filter hides (#56). The next action is a link.</summary>
     internal static readonly EmptyState NoRowMatch = new($"No rows match '{EmptyState.TextPlace}'.", "Clear filter");
@@ -229,6 +234,44 @@ internal sealed class DatabasePanel(EditorWindow window)
         }
     }
 
+    /// <summary>The bases category: the bases of the edit view (section F of the bases design).</summary>
+    private Category BasesCategory(EditorSession session)
+    {
+        var table = BasesTable(session.Edits, session.SectionName);
+        return new Category(BasesId, "Bases", ObjectKinds.Base, table, null, 0, table.RowCount, BasesCategory,
+            session.Version);
+    }
+
+    /// <summary>
+    /// The Bases table of the bases of the edit view, in the order of <c>universe.ini</c>, without the intro bases. A
+    /// base that the active mod adds has the dot and the tooltip <see cref="NewBaseMark"/>, also before the save. The
+    /// counts come from the edit view, so a new base has its counts at once. A row selects the <c>[Base]</c>.
+    /// </summary>
+    /// <param name="name">The name of a section in the edit view.</param>
+    internal static DatabaseTable BasesTable(EditSession edits, Func<SectionRef, string> name)
+    {
+        var rows = edits.BaseSections().ToDictionary(e => e, e => (Summary: BaseCommands.Summary(edits, e),
+            New: edits.Get(e)?.IsNew == true, Origin: OriginText(edits.Origin(e, "nickname"))));
+        return DatabaseTable.Create<SectionRef>("##db-bases", "bases", rows.Keys,
+        [
+            new("Nickname", e => e.Id.Key ?? "", NicknameWidth),
+            new("Name", e => name(e), NameWidth),
+            new("System", e => rows[e].Summary.System ?? "", 100),
+            new("Kind", e => Hierarchy.HierarchyModel.KindText(rows[e].Summary.Kind), 70),
+            new("Rooms", e => DatabaseTable.Count(rows[e].Summary.Rooms.Count), 60, e => rows[e].Summary.Rooms.Count),
+            new("Market lines", e => DatabaseTable.Count(rows[e].Summary.Goods), 100, e => rows[e].Summary.Goods),
+            new("Origin", e => rows[e].Origin, 140),
+        ], _ => ObjectKinds.Base, marked: e => rows[e].New, markTip: NewBaseMark);
+    }
+
+    /// <summary>The layer of a row in plain words.</summary>
+    internal static string OriginText((ValueOrigin Origin, string? Mod) origin) => origin.Origin switch
+    {
+        ValueOrigin.ActiveMod => $"Active mod {origin.Mod}",
+        ValueOrigin.LowerMod => $"Mod {origin.Mod}",
+        _ => "Base data",
+    };
+
     /// <summary>The goods category: the [Good] sections of the edit view. A ship package has the row action Use for
     /// Play (decision D15).</summary>
     private Category GoodsCategory(EditorSession session)
@@ -276,6 +319,7 @@ internal sealed class DatabasePanel(EditorWindow window)
         var list = new List<Category>
         {
             SystemsCategory(session),
+            BasesCategory(session),
             new("ships", "Ships", ObjectKinds.Ship, ships, null, 0, ships.RowCount),
             GoodsCategory(session),
         };
