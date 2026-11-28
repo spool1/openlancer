@@ -124,6 +124,22 @@ internal sealed partial class EditorWindow : IClosePromptHost, ISaveCommandHost,
         _ => Scene.SectionOf(item),
     };
 
+    /// <summary>
+    /// Goes to a section, for example of a step of a completeness panel: an object or a zone of a system opens its system
+    /// and selects it. Another section, for example a <c>[system]</c> of <c>universe.ini</c>, shows its page.
+    /// </summary>
+    public void GoTo(SectionRef section)
+    {
+        if (Session?.Edits.SystemNicknameOf(section.Path) is { } system)
+        {
+            OpenSystem(system, section);
+        }
+        else
+        {
+            Selection = section;
+        }
+    }
+
     /// <summary>The tooltip of New from template while it can run.</summary>
     internal const string CopyTip = "Copies the selected ship or equipment with the sections that belong to it.";
 

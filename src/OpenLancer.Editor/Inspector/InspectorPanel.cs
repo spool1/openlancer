@@ -64,6 +64,8 @@ internal sealed class InspectorPanel : IDisposable
     private readonly StarSystemPage starSystemPage;
     private readonly SystemEntryPage systemEntryPage;
     private readonly SchemaPage schemaPage;
+    private readonly BasePage basePage;
+    private readonly BaseSectionPage baseSectionPage;
     private readonly ThnPage thnPage;
     private readonly AssetPage assetPage;
     private readonly MissionPage missionPage;
@@ -84,6 +86,8 @@ internal sealed class InspectorPanel : IDisposable
         starSystemPage = new StarSystemPage(window, grid);
         systemEntryPage = new SystemEntryPage(window, grid);
         schemaPage = new SchemaPage(window, grid);
+        basePage = new BasePage(window, grid);
+        baseSectionPage = new BaseSectionPage(window, grid);
         thnPage = new ThnPage(window, grid);
         assetPage = new AssetPage(window);
         missionPage = new MissionPage(window, grid);
@@ -173,7 +177,7 @@ internal sealed class InspectorPanel : IDisposable
             SceneProblems(sceneSection);
         }
 
-        if (window.SectionOf(item) is { } itemSection)
+        if (SectionOf(item) is { } itemSection)
         {
             SaveErrors(itemSection);
             CheckStrip(itemSection);
@@ -213,6 +217,16 @@ internal sealed class InspectorPanel : IDisposable
                 case SectionRef section when window.Session?.Edits.IsSystemSection(section) == true:
                     systemEntryPage.Draw(section);
                     break;
+                // A base and its parts have the pages of the bases (section F of the bases design).
+                case SectionRef section when window.Session?.Edits.IsBaseSection(section) == true:
+                    basePage.Draw(section);
+                    break;
+                case SectionRef section when window.Session is { } owner && BaseSectionPage.Shows(owner.Edits, section):
+                    baseSectionPage.Draw(section);
+                    break;
+                case BaseMarket market:
+                    basePage.DrawMarket(market);
+                    break;
                 case SectionRef section:
                     schemaPage.Draw(section);
                     break;
@@ -225,7 +239,7 @@ internal sealed class InspectorPanel : IDisposable
                     break;
             }
 
-            if (item is not (SectionRef or ThnRef or ThnEventSet or CutsceneRoot or AssetRef))
+            if (item is not (SectionRef or ThnRef or ThnEventSet or CutsceneRoot or AssetRef or BaseMarket))
             {
                 rawFields.Draw(item);
             }
@@ -266,7 +280,12 @@ internal sealed class InspectorPanel : IDisposable
 
         var cutscene = window.Cutscenes.Describe(item);
         var nickname = cutscene?.Identifier ?? Nickname(item) ?? "";
-        var name = cutscene?.Title ?? (item is AssetRef asset ? assetPage.Title(asset) : window.Session?.ItemName(item));
+        var name = cutscene?.Title ?? item switch
+        {
+            AssetRef asset => assetPage.Title(asset),
+            BaseMarket market => $"Market of {(window.Session?.ItemName(market.Entry) is { Length: > 0 } baseName ? baseName : market.Base)}",
+            _ => window.Session?.ItemName(item),
+        };
         var title = !string.IsNullOrEmpty(name) ? name : nickname.Length > 0 ? nickname : item.GetType().Name;
         // A long title or nickname ends with "..." before the chip.
         var x = min.X + padding + glyphSize + MathF.Truncate(GlyphGap * scale);
@@ -382,7 +401,7 @@ internal sealed class InspectorPanel : IDisposable
 
         var session = window.Session;
         var reason = session?.NoEditReason;
-        var section = window.SectionOf(item);
+        var section = SectionOf(item);
         if (reason == null && section != null && session!.Edits.Get(section) is { } view)
         {
             reason = FieldBinding.SectionLock(session.Edits, section, view);
@@ -479,8 +498,14 @@ internal sealed class InspectorPanel : IDisposable
         Ship ship => (nameof(Ship), shipPage.RawSections(ship)),
         Equipment equipment => (nameof(Equipment), equipmentPage.RawSections(equipment)),
         SectionRef section => ($"Section.{section.Id.Type}", [section]),
+        BaseMarket market => ("BaseMarket", basePage.MarketSections(market)),
         _ => ("", []),
     };
+
+    /// <summary>The section of an item for the chip and the checks of the page: the section of
+    /// <see cref="EditorWindow.SectionOf"/>, or the <c>[Base]</c> of the market of a base. The market is no section of its
+    /// own, so the menus do not revert or copy the <c>[Base]</c> for it.</summary>
+    private SectionRef? SectionOf(object item) => item is BaseMarket market ? market.Entry : window.SectionOf(item);
 
     /// <summary>
     /// The number of errors of the section that block the save, above the sections (section 11.2 of the M21 design). The
@@ -576,6 +601,7 @@ internal sealed class InspectorPanel : IDisposable
     {
         SectionRef section => section.Id.Key ?? section.Id.ToString(),
         AssetRef asset => asset.Id,
+        BaseMarket market => market.Base,
         _ => SceneItems.Nickname(item),
     };
 

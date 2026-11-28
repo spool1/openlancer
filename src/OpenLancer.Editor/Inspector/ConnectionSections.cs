@@ -405,18 +405,9 @@ internal sealed class ConnectionSections(EditorWindow window, PropertyGrid grid)
     /// </summary>
     private void GoTo(object target)
     {
-        if (target is not SectionRef section || window.Session is not { } session)
+        if (target is SectionRef section)
         {
-            return;
-        }
-
-        if (session.Edits.SystemNicknameOf(section.Path) is { } system)
-        {
-            window.OpenSystem(system, section);
-        }
-        else
-        {
-            window.Selection = section;
+            window.GoTo(section);
         }
     }
 

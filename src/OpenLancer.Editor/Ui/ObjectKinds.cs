@@ -218,6 +218,7 @@ internal static class ObjectKinds
         LibreLancer.Data.GameData.Ship => Ship,
         Equipment equipment => Of(equipment),
         SectionRef section => OfSection(section.Id.Type),
+        BaseMarket => Market,
         AssetRef asset => Assets.Of(asset.Kind),
         _ => null,
     };

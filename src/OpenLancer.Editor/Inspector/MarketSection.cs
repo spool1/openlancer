@@ -8,14 +8,17 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Editor.Editing;
+using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Editor.Ui;
+using OpenLancer.Editor.Ui.Fields;
 using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor.Inspector;
 
 /// <summary>
 /// The "Markets" section of a good: for each base that has a <c>marketgood</c> line of the good, the last line, which the
-/// games keep. The line has a named field for each of its values (see <see cref="MarketPlans.Fields"/>) and a "Buys or
+/// games keep. A row names the base by its name, with the nickname in brackets. The market of one base has the same rows
+/// for each good of the base (see <see cref="DrawBase"/>). The line has a named field for each of its values (see <see cref="MarketPlans.Fields"/>) and a "Buys or
 /// sells" dropdown for its transaction type. A value without an effect in the games is read-only, for example the price
 /// multiplier of a ship package, or each value of a hull good except the price multiplier (see
 /// <see cref="MarketPlans.NoEffectReason(EditSession, MarketLine, int)"/>). A line of a <c>[BaseGood]</c> that the
@@ -59,8 +62,14 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     private static readonly PropertyGrid.ComponentLabel[] Labels =
         MarketPlans.Fields.Select(f => new PropertyGrid.ComponentLabel(f.Name, EditorTheme.Label)).ToArray();
 
+    /// <summary>The tooltip of "Add good" of the market of a base.</summary>
+    internal const string AddGoodTip =
+        "Makes the base sell a good: a line in a [BaseGood] of the base that the active mod adds.";
+
     private readonly FilterList<string> bases = new();
+    private readonly ValuePicker goodPicker = new();
     private ListView? basesList;
+    private string? pendingGood;
 
     /// <param name="good">The nickname of the good.</param>
     /// <param name="key">The key of the open state of the section in the settings, "Type.Section".</param>
@@ -72,18 +81,56 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         }
 
         var lines = session.Edits.MarketLines(good);
-        var hull = BaseMarkets.Hull.Equals(MarketPlans.Category(session.Edits, good), StringComparison.OrdinalIgnoreCase);
         if (lines.Count == 0)
         {
             grid.Row("Bases", () => PropertyGrid.Field(null, hint: "No base sells it"));
         }
 
-        foreach (var line in LastLines(lines))
+        Rows(session, LastLines(lines), line => BaseLabel(session.Edits, session.SectionName, line.Base));
+        grid.Row("Add to base", () => AddToBase(session, good));
+        grid.EndSection();
+    }
+
+    /// <summary>
+    /// The market of one base (section F of the bases design): for each good of the market lines of the base, the line
+    /// that the games keep, with the named fields of the line, its transaction type and the result of a change. "Add
+    /// good" makes the base sell one more good. The rows use the same market plans as the Markets section of a good.
+    /// </summary>
+    /// <param name="baseNickname">The nickname of the base.</param>
+    /// <param name="lines">The market lines of the base over all market files, in load order.</param>
+    /// <param name="key">The key of the open state of the section in the settings, "Type.Section".</param>
+    /// <param name="help">The text of the info icon of the section.</param>
+    public void DrawBase(string baseNickname, IReadOnlyList<MarketLine> lines, string key, HelpText help)
+    {
+        if (window.Session is not { } session || !grid.BeginSection(key, EditorIcons.Store, "Market", true, help))
+        {
+            return;
+        }
+
+        if (lines.Count == 0)
+        {
+            grid.Row("Goods", () => PropertyGrid.Field(null, hint: "The base buys and sells no goods"));
+        }
+
+        Rows(session, GoodLines(lines), line => GoodLabel(session.Edits, session.SectionName, Good(line)));
+        grid.Row("Add good", () => AddGood(session, baseNickname));
+        grid.EndSection();
+    }
+
+    /// <summary>
+    /// The rows of the kept lines: the values of each line with its label, its transaction type, and the result of a
+    /// line that replaces a lower line. A line of a hull good is a price line of its ship.
+    /// </summary>
+    private void Rows(EditorSession session, IReadOnlyList<MarketLine> lines, Func<MarketLine, string> label)
+    {
+        foreach (var line in lines)
         {
             var reason = session.NoEditReason ?? MarketPlans.NoChangeReason(session.Edits, line);
             var lower = session.Edits.Get(line.Section) is not { IsNew: true };
             var change = MarketPlans.Override(session.Edits, line);
-            grid.Row(line.Base, () => Values(line, reason, lower, change != null, hull));
+            var hull = BaseMarkets.Hull.Equals(MarketPlans.Category(session.Edits, Good(line)),
+                StringComparison.OrdinalIgnoreCase);
+            grid.Row(label(line), () => Values(line, reason, lower, change != null, hull));
             grid.SetNextNote(TransactionTip);
             grid.Row(TransactionLabel, () => Transaction(line, reason));
             if (change is { } replaced)
@@ -92,9 +139,37 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
                 grid.Row(OverrideLabel, () => Override(replaced, reason));
             }
         }
+    }
 
-        grid.Row("Add to base", () => AddToBase(session, good));
-        grid.EndSection();
+    /// <summary>The good of a line.</summary>
+    private static string Good(MarketLine line) => line.Values.Count > 0 ? line.Values[0].ToString().Trim() : "";
+
+    /// <summary>The kept line of each good of the market lines of one base, in the order of the lines. The games keep
+    /// the last line of a good at a base.</summary>
+    internal static IReadOnlyList<MarketLine> GoodLines(IReadOnlyList<MarketLine> lines) =>
+        BaseMarkets.KeptLines(lines, Good, l => l.Values);
+
+    /// <summary>
+    /// The label of the row of a base: its name with the nickname in brackets, as the Play menu names a system, or only
+    /// the nickname when the base has no name. The name comes from the <c>[Base]</c> of W, so a new base has its name
+    /// before the save.
+    /// </summary>
+    /// <param name="name">The name of a section of W.</param>
+    internal static string BaseLabel(EditSession edits, Func<SectionRef, string> name, string baseNickname) =>
+        Label(edits, "base", name, baseNickname.Trim());
+
+    /// <summary>The label of the row of a good in the market of a base: its name with the nickname in brackets, or only
+    /// the nickname when the good has no name.</summary>
+    internal static string GoodLabel(EditSession edits, Func<SectionRef, string> name, string good) =>
+        Label(edits, "good", name, good);
+
+    /// <summary>The label of an entry of a data list: its name with its nickname in brackets, or its nickname. The
+    /// nickname takes the spelling of the entry.</summary>
+    private static string Label(EditSession edits, string list, Func<SectionRef, string> name, string nickname)
+    {
+        var entry = edits.Lists.List(list)?.Find(nickname);
+        var value = entry?.Value ?? nickname;
+        return entry?.Section is { } section && name(section) is { Length: > 0 } text ? $"{text} ({value})" : value;
     }
 
     /// <summary>
@@ -280,6 +355,33 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         : line.Values.Count > MarketLine.TransactionIndex
             ? $"Unknown type {FieldEdit.FormatValue(line.Values[MarketLine.TransactionIndex])}"
             : NotSet;
+
+    /// <summary>
+    /// "Add good" of the market of a base: the list picker of the goods. The good of the last pick gets a line with the
+    /// values of a new line of its category when the picker closes. Esc adds nothing.
+    /// </summary>
+    private void AddGood(EditorSession session, string baseNickname)
+    {
+        var list = session.Edits.Lists.List("good");
+        ImGui.BeginDisabled(!session.CanEdit || list == null);
+        var open = ImGui.Button($"{EditorIcons.Plus}  Add good##add-good");
+        ImGui.EndDisabled();
+        ImGui.SetItemTooltip(session.NoEditReason ?? AddGoodTip);
+        var picked = goodPicker.Draw("##good-picker", open, "",
+            () => list?.Entries.Select(e => (e, GoodLabel(session.Edits, session.SectionName, e.Value))).ToList() ?? [],
+            false, ObjectKinds.Good);
+        if (picked != null)
+        {
+            pendingGood = picked;
+        }
+
+        if (!goodPicker.IsOpen && pendingGood is { Length: > 0 } good)
+        {
+            pendingGood = null;
+            var values = MarketPlans.DefaultValues(MarketPlans.Category(session.Edits, good));
+            window.Commands.Run(edits => MarketCommands.AddToBase(edits, good, baseNickname, values));
+        }
+    }
 
     /// <summary>A list of the bases of the data list (milestone M21), so a base that the active mod adds and did not save
     /// is in it. The chosen base gets a line that sells the good.</summary>
