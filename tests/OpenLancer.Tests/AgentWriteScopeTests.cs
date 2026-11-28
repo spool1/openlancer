@@ -65,6 +65,8 @@ public sealed class AgentWriteScopeTests
         ("base_create", """{ "nickname": "ol_new_base", "system": REF, "template": "Li01_01_Base", "name": "x" }"""),
         ("base_create", """{ "nickname": "ol_new_base", "system": "Li01", "template": REF, "name": "x" }"""),
         ("base_create", """{ "nickname": "ol_new_base", "system": "Li01", "template": "Li01_01_Base", "name": "x", "market": REF }"""),
+        ("base_set_market", """{ "base": REF, "remove": ["ol_good"] }"""),
+        ("base_set_market", """{ "base": "Li01_01_Base", "copy_from": REF }"""),
         ("mission_edit", """{ "commands": [ { "kind": "set_item_key", "item": REF, "key": "pos", "lines": [] } ] }"""),
         ("mission_add_trigger", """{ "script": REF, "condition": { "key": "Cnd_True" } }"""),
         ("mission_add_trigger", """{ "script": "msn:DATA\\MISSIONS\\x.ini", "condition": { "key": "Cnd_True" }, "started_by": [REF] }"""),

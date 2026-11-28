@@ -395,13 +395,13 @@ public static class MarketPlans
                 return plan.Refuse("", problem.Message, problem.Detail, $"goods[{i}].{problem.Part}");
             if (!seen.Add(good))
                 return plan.Refuse("", $"The good {good} is in more than one row. Give each good one row.",
-                    MissionErrors.FieldValue, $"goods[{i}].good");
+                    RepeatedGood, $"goods[{i}].good");
         }
         for (var i = 0; i < remove.Count; i++)
         {
             if (!seen.Add(remove[i].Trim()))
                 return plan.Refuse("", $"The good {remove[i].Trim()} is in a row and in the goods to remove. Give it " +
-                                       "only one place.", MissionErrors.FieldValue, $"remove[{i}]");
+                                       "only one place.", RepeatedGood, $"remove[{i}]");
         }
 
         var draft = new Draft(session, baseNickname);
@@ -971,4 +971,8 @@ public static class MarketPlans
 
     /// <summary>The detail code of a market change that changes no line.</summary>
     public const string NoChange = "NoChange";
+
+    /// <summary>The detail code of a market change that names one good in two rows, or in a row and in the goods to
+    /// remove.</summary>
+    public const string RepeatedGood = "RepeatedGood";
 }

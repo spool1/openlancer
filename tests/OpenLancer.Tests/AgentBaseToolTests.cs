@@ -605,4 +605,192 @@ public sealed class AgentBaseToolTests
         Assert.Contains(references["lines"]!.AsArray(), l => ((string?)l!["ref"])!.Contains("Ol01_01"));
         Assert.Contains(references["mission_lines"]!.AsArray(), l => (string?)l!["key"] == "Cnd_BaseEnter");
     }
+
+    /// <summary>The market lines of a base as "file: line", in load order.</summary>
+    private static string[] MarketLines(EditSession session, string baseNickname) =>
+        session.Items.BaseMarketLines(baseNickname)
+            .Select(l => $"{l.Section.Path[(l.Section.Path.LastIndexOf('\\') + 1)..]}: {string.Join(", ", l.Values)}")
+            .ToArray();
+
+    /// <summary>
+    /// base_set_market copies the market of another base, scales the prices of one category, changes a copied good
+    /// and replaces the other goods, as one entry with the edit origin Agent. A good of a lower layer changes through a
+    /// later line of the active mod in the same market file. The problems of the base checks that the change makes come
+    /// in new_problems. One undo of the agent takes the change back.
+    /// </summary>
+    [Fact]
+    public void BaseSetMarketCopiesScalesAndReplacesInOneUndoStep()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        var before = MarketLines(session, BaseWorkspace.Planet);
+
+        var result = Ok(host, "base_set_market", """
+            { "base": "Ol01_02_Base", "copy_from": "base:Ol01_01_Base", "replace": true,
+              "price_scale": { "factor": 2, "category": "commodity" },
+              "goods": [ { "good": "ol_gun", "price_multiplier": 1.25, "rank": 3 } ] }
+            """);
+
+        Assert.Equal(("applied", "Agent: Set market of Ol01_02_Base"),
+            ((string?)result["status"], (string?)result["undo_label"]));
+        Assert.Equal([
+            "market_misc.ini: ol_gun, 3, -1, 10, 10, 0, 1.25",
+            "market_ships.ini: ol_ship_package, 0, -1, 1, 1, 0, 1, 1",
+            "market_ships.ini: ol_ship_package, 0, -1, 0, 0, 1, 1, 1",
+            "market_commodities.ini: ol_water, 0, -1, 150, 500, 0, 2",
+        ], MarketLines(session, BaseWorkspace.Planet));
+        Assert.Equal(3, Texts(result["adds"]).Length);
+        var problems = Messages(result["new_problems"]);
+        Assert.Contains("Ol01_02_Base sells commodities, but no room of the base has a commodity trader. The player " +
+                        "cannot buy them.", problems);
+        Assert.Contains("Ol01_02_Base has a ship dealer, but its market sells no ships. The ship dealer shows an empty " +
+                        "list.", problems);
+        Assert.Single(host.Edits);
+
+        var undo = Ok(host, "undo");
+
+        Assert.Equal("Agent: Set market of Ol01_02_Base", (string?)undo["label"]);
+        Assert.Equal(before, MarketLines(session, BaseWorkspace.Planet));
+        Assert.False(session.IsDirty);
+    }
+
+    /// <summary>A preview with with_patch changes nothing and gives the later line of the active mod that the save
+    /// writes in the market file of the line of the game.</summary>
+    [Fact]
+    public void ABaseSetMarketPreviewWithThePatchShowsTheLaterLine()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+
+        var preview = Ok(host, "base_set_market", """
+            { "base": "Ol01_01_Base", "goods": [ { "good": "ol_water", "price_multiplier": 3 } ], "preview": true,
+              "with_patch": true }
+            """);
+
+        Assert.Equal("previewed", (string?)preview["status"]);
+        Assert.Equal(0, session.Revision);
+        Assert.Equal(["market_commodities.ini: ol_water, 0, -1, 150, 500, 0, 1"],
+            MarketLines(session, BaseWorkspace.Station).Where(l => l.Contains("ol_water", System.StringComparison.Ordinal)));
+        var patch = preview["patch"]!.AsObject();
+        var text = (string?)patch.Single(p => p.Key.EndsWith("market_commodities.ini",
+            System.StringComparison.OrdinalIgnoreCase)).Value;
+        Assert.Contains("base = Ol01_01_Base", text);
+        Assert.Contains("marketgood = ol_water, 0, -1, 150, 500, 0, 3", text);
+    }
+
+    /// <summary>The price multiplier of a ship package does not change the price of the ship, so the row gets the warning
+    /// that names the hull good. A base without a ship dealer that sells a ship gets the problem of the base checks in
+    /// new_problems. The tool adds no buy-only line of another ship package.</summary>
+    [Fact]
+    public void AShipRowGetsTheWarningOfTheHullGoodAndTheDealerProblem()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+
+        var result = Ok(host, "base_set_market", """
+            { "base": "Ol01_01_Base", "goods": [ { "good": "ol_ship_package", "price_multiplier": 3 } ] }
+            """);
+
+        Assert.Contains("A line of a ship package does not change the price of the ship. The price of the ship at a base " +
+                        "comes from the market line of its hull good ol_ship_hull. To set that price, add a line of " +
+                        "ol_ship_hull at the base.", Messages(result["warnings"]));
+        Assert.Contains("Ol01_01_Base sells ships, but no room of the base has a ship dealer. The player cannot buy them.",
+            Messages(result["new_problems"]));
+        Assert.Empty(result["fixes"]?.AsArray() ?? []);
+        Assert.Contains("market_misc.ini: ol_ship_package, 0, -1, 1, 1, 0, 3, 1", MarketLines(session, BaseWorkspace.Station));
+    }
+
+    public static IEnumerable<object?[]> MarketRefusals()
+    {
+        object?[] Row(string arguments, string code, string? detail, string? field) => [arguments, code, detail, field];
+        yield return Row("""{ "base": "Ol01_01_Base", "goods": [ { "good": "ol_nothing" } ] }""",
+            "invalid_value", MissionErrors.ItemNotFound, "goods[0].good");
+        yield return Row("""{ "base": "Ol01_01_Base", "goods": [ { "good": "ol_gun" }, { "good": "OL_GUN" } ] }""",
+            "invalid_argument", MarketPlans.RepeatedGood, "goods[1].good");
+        yield return Row("""{ "base": "Ol01_01_Base", "goods": [ { "good": "ol_gun" } ], "remove": ["ol_gun"] }""",
+            "invalid_argument", MarketPlans.RepeatedGood, "remove[0]");
+        yield return Row("""{ "base": "Ol01_01_Base", "goods": [ { "good": "ol_gun", "price_multiplier": 1 } ] }""",
+            "refused", MarketPlans.NoChange, null);
+        yield return Row("""{ "base": "Ol01_01_Base", "goods": [ { "good": "ol_water", "min_stock": 0, "max_stock": 0 } ] }""",
+            "invalid_value", MissionErrors.FieldValue, "goods[0]");
+        yield return Row("""{ "base": "Ol01_01_Base", "price_scale": { "factor": 0 } }""",
+            "invalid_value", MissionErrors.FieldValue, "price_scale.factor");
+        yield return Row("""{ "base": "Ol01_01_Base", "goods": [ { "good": "ol_gun", "reputation": 2 } ] }""",
+            "invalid_argument", "BadArgument", "goods[0].reputation");
+        yield return Row("""{ "base": "Ol09_09_Base", "goods": [ { "good": "ol_gun" } ] }""",
+            "not_found", ItemRefs.NotFound, "base");
+        yield return Row("""{ "base": "system:Ol01", "goods": [ { "good": "ol_gun" } ] }""",
+            "invalid_argument", "BadArgument", "base");
+        yield return Row("""{ "base": "Ol01_01_Base", "copy_from": "Ol09_09_Base" }""",
+            "not_found", ItemRefs.NotFound, "copy_from");
+    }
+
+    /// <summary>Each refusal of base_set_market has its error kind, its detail and the argument of its cause. The
+    /// message is the text of the market plan, in STE. Nothing changes.</summary>
+    [Theory]
+    [MemberData(nameof(MarketRefusals))]
+    public void ABadMarketRequestGivesTheErrorOfItsCause(string arguments, string code, string? detail, string? field)
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+
+        var result = Call(host, "base_set_market", arguments);
+
+        Assert.True(result.IsError, result.Text);
+        Assert.Equal((code, detail, field),
+            ((string?)result.Content["code"], (string?)result.Content["detail"], (string?)result.Content["field"]));
+        Assert.Empty(SteLint.Problems((string)result.Content["message"]!));
+        Assert.False(session.IsDirty);
+    }
+
+    /// <summary>A call with more rows in goods, or more goods in remove, than the item limit of the host gives limit
+    /// before the tool reads a row.</summary>
+    [Fact]
+    public void MoreGoodsThanTheItemLimitGiveLimit()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        host.TestLimits = new AgentLimits { EditItems = 1 };
+
+        var goods = Call(host, "base_set_market",
+            """{ "base": "Ol01_01_Base", "goods": [ { "good": "ol_gun" }, { "good": "ol_water" } ] }""");
+        var remove = Call(host, "base_set_market", """{ "base": "Ol01_01_Base", "remove": ["ol_gun", "ol_water"] }""");
+
+        Assert.Equal(("limit", "EditItems", "goods"),
+            ((string?)goods.Content["code"], (string?)goods.Content["detail"], (string?)goods.Content["field"]));
+        Assert.Equal("One call can give at most 1 goods in goods and at most 1 goods in remove. Split the call.",
+            (string?)goods.Content["message"]);
+        Assert.Equal(("limit", "remove"), ((string?)remove.Content["code"], (string?)remove.Content["field"]));
+        Assert.False(session.IsDirty);
+    }
+
+    /// <summary>edit_batch runs base_create and then base_set_market on the new base. The batch is one undo step of the
+    /// agent, so one undo takes back the base and its market.</summary>
+    [Fact]
+    public void ABatchMakesABaseAndSetsItsMarketWithOneUndo()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+
+        var result = Ok(host, "edit_batch", $$"""
+            { "label": "New outpost", "steps": [
+              { "tool": "base_create", "arguments": { {{Harbor}}, "market": "none" } },
+              { "tool": "base_set_market", "arguments": { "base": "Ol01_05_Base", "goods": [
+                { "good": "ol_water", "price_multiplier": 2 }, { "good": "ol_gun", "transaction": "sell_only" } ] } }
+            ] }
+            """);
+
+        Assert.Equal("applied", (string?)result["status"]);
+        // A base without market lines gets its first line in the first market file, and the next lines in the same
+        // section.
+        Assert.Equal(["market_misc.ini: ol_water, 0, -1, 10, 10, 0, 2", "market_misc.ini: ol_gun, 0, -1, 10, 10, 2, 1"],
+            MarketLines(session, NewBase));
+        Assert.Single(host.Edits);
+
+        Ok(host, "undo");
+
+        Assert.Null(session.Get(Entry(NewBase)));
+        Assert.Empty(MarketLines(session, NewBase));
+        Assert.False(session.CanUndo);
+    }
 }

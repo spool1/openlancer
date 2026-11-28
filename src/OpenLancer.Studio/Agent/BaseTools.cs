@@ -157,9 +157,10 @@ internal sealed record BaseTemplateRow(string Base, string Name, string? System,
 internal sealed record BaseTemplatesView(IReadOnlyList<BaseTemplateRow> Templates);
 
 /// <summary>
-/// The tools of the bases (section E of the bases design): a new base from a template base, the read of one base and
-/// the list of the bases. <c>base_create</c> calls the plan of the bases (see <see cref="BasePlans.Create"/>) in the
-/// shared edit call of <see cref="EditTools"/>, so each call is one Undo step. The read tools read the base view of W
+/// The tools of the bases (section E of the bases design): a new base from a template base, the market of a base, the
+/// read of one base and the list of the bases. <c>base_create</c> calls the plan of the bases (see
+/// <see cref="BasePlans.Create"/>), and <c>base_set_market</c> the market plan (see <see cref="MarketPlans.Set"/>). Both
+/// run in the shared edit call of <see cref="EditTools"/>, so each call is one Undo step. The read tools read the base view of W
 /// (see <see cref="BaseView"/>), so a new base shows before the save.
 /// </summary>
 /// <remarks>A refusal of the plan keeps the text of the plan, so the editor and the agent read one text. The tool gives
@@ -175,6 +176,13 @@ internal static class BaseTools
 
     /// <summary>The words of <c>kind</c> of <c>list_bases</c>.</summary>
     public static IReadOnlyList<string> Kinds { get; } = AgentTools.Names<BaseKind>();
+
+    /// <summary>The words of <c>transaction</c> of a row of <c>base_set_market</c>, the default first.</summary>
+    public static IReadOnlyList<string> Transactions { get; } = AgentTools.Names<MarketTransaction>();
+
+    /// <summary>The words of <c>price_scale.category</c> of <c>base_set_market</c>.</summary>
+    public static IReadOnlyList<string> PriceCategories { get; } =
+        [BaseMarkets.Commodity, BaseMarkets.Equipment, BaseMarkets.Ship];
 
     /// <summary>The value of <c>market</c> that copies the market of the template.</summary>
     public const string MarketTemplate = "template";
@@ -208,6 +216,17 @@ internal static class BaseTools
         [BasePlans.DockArchetype] = EditErrorKind.InvalidValue,
         [BasePlans.NotAPlanet] = EditErrorKind.InvalidValue,
         [BasePlans.DockPlace] = EditErrorKind.InvalidArgument,
+    };
+
+    /// <summary>The error kind of each refusal of <see cref="MarketPlans.Set"/>, by the detail code of the refusal. A
+    /// good that the goods files do not have is a value of a row, so it is <c>invalid_value</c>. The tool finds the base
+    /// and the base of <c>copy_from</c> before the plan.</summary>
+    private static readonly Dictionary<string, EditErrorKind> MarketRefusals = new()
+    {
+        [MissionErrors.ItemNotFound] = EditErrorKind.InvalidValue,
+        [MissionErrors.FieldValue] = EditErrorKind.InvalidValue,
+        [MarketPlans.RepeatedGood] = EditErrorKind.InvalidArgument,
+        [MarketPlans.NoChange] = EditErrorKind.Refused,
     };
 
     /// <summary>
@@ -257,6 +276,36 @@ internal static class BaseTools
             finish = result => new BaseEditResult(result) { Base = made, File = plan.File, DockObject = dock, Ring = ring };
         }, result => finish(result));
     }
+
+    /// <summary>
+    /// Sets the market lines of a base (see <see cref="MarketPlans.Set"/>): a copy of the market of another base, one
+    /// row for each good, a replace of the whole market, a price factor and the goods to remove. The base is any base of
+    /// W, also a base of the game. A line of a lower layer changes through a later line of the active mod, so the call
+    /// is one Undo step "Set market of &lt;base&gt;". The problems of the base checks of the base, for example a good
+    /// without its dealer, come in <c>new_problems</c>.
+    /// </summary>
+    public static ToolStep SetMarket(ToolCall call) => EditTools.Apply(call, scope =>
+    {
+        var session = scope.Session;
+        var args = call.Args;
+        var goods = args.Rows("goods") ?? [];
+        var remove = args.Texts("remove") ?? [];
+        EditTools.RequireItemLimit(call, goods.Count, "limit_market_goods", "goods");
+        EditTools.RequireItemLimit(call, remove.Count, "limit_market_goods", "remove");
+        var nickname = EditTools.At("base", () => Nickname(session, args.Text("base")!, "base"));
+        var copyFrom = args.Text("copy_from") is { } from
+            ? EditTools.At("copy_from", () => Nickname(session, from, "copy_from"))
+            : null;
+        var scale = args.Group("price_scale") is { } group
+            ? new MarketPriceScale((float)group.Number("factor")!.Value, group.Text("category"))
+            : null;
+        var plan = MarketCommands.Set(session, nickname, goods.Select((r, i) => Row(r, i)).ToList(), remove, copyFrom,
+            args.Flag("replace"), scale);
+        // The problems of the base checks name the [Base], so the checks of the call read it before and after.
+        UniverseTools.Run(scope, plan,
+            error => (MarketRefusals.GetValueOrDefault(error.Detail ?? "", error.Kind), plan.RefusedPart),
+            [session.Base(nickname)!.Entry]);
+    });
 
     /// <summary>
     /// Gives one base of W with its parts: the entry, the base file, the rooms, the bar data, the market lines of all
@@ -440,6 +489,35 @@ internal static class BaseTools
     private static BaseStepRow Step(EditSession session, CompletenessStep step) =>
         new(step.Name, step.State, step.Reason, step.Detail,
             step.GoTo is SectionRef section ? ItemRefs.Canonical(session, section) : null, step.IsError);
+
+    /// <summary>A row of <c>goods</c> of <c>base_set_market</c>. A value that the row does not give keeps the value of
+    /// the line of the base, else it gets the value of a new line of the good (see <see cref="MarketPlans.DefaultValues"/>).
+    /// So a row without <c>transaction</c> keeps the type of the line.</summary>
+    /// <param name="index">The place of the row in <c>goods</c>, for the field of an error.</param>
+    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for a whole number that a market line
+    /// cannot hold.</exception>
+    private static MarketRow Row(ToolArgs row, int index)
+    {
+        int? Whole(string name) => row.Whole(name) switch
+        {
+            null => null,
+            > int.MaxValue => throw ToolInput.Bad($"goods[{index}].{name}",
+                AgentTexts.Error("argument_type", ("name", $"goods[{index}].{name}"),
+                    ("expected", $"a whole number from 0 to {int.MaxValue}"))),
+            var value => (int)value,
+        };
+        return new MarketRow(row.Text("good")!)
+        {
+            Transaction = row.Has("transaction")
+                ? Enum.GetValues<MarketTransaction>().First(t => AgentTools.Snake(t.ToString()) == row.Text("transaction"))
+                : null,
+            PriceMultiplier = (float?)row.Number("price_multiplier"),
+            MinStock = Whole("min_stock"),
+            MaxStock = Whole("max_stock"),
+            Rank = Whole("rank"),
+            Reputation = (float?)row.Number("reputation"),
+        };
+    }
 
     /// <summary>The dock object of the request, or null when the call gives none.</summary>
     private static DockSpec? Dock(ToolArgs? group)

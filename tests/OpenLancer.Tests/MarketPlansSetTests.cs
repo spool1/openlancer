@@ -223,9 +223,9 @@ public sealed class MarketPlansSetTests
     {
         { [new MarketRow("nothing")], [], null, null, MissionErrors.ItemNotFound, "goods[0].good",
             "No [Good] of the goods files has the nickname nothing. Get the goods from list_values with the list good." },
-        { [new MarketRow("ol_gun"), new MarketRow("OL_GUN")], [], null, null, MissionErrors.FieldValue, "goods[1].good",
+        { [new MarketRow("ol_gun"), new MarketRow("OL_GUN")], [], null, null, MarketPlans.RepeatedGood, "goods[1].good",
             "The good OL_GUN is in more than one row. Give each good one row." },
-        { [new MarketRow("ol_gun")], ["ol_gun"], null, null, MissionErrors.FieldValue, "remove[0]",
+        { [new MarketRow("ol_gun")], ["ol_gun"], null, null, MarketPlans.RepeatedGood, "remove[0]",
             "The good ol_gun is in a row and in the goods to remove. Give it only one place." },
         { [new MarketRow("ol_gun") { Reputation = 2 }], [], null, null, MissionErrors.FieldValue, "goods[0].reputation",
             "The reputation must be a number from -1 to 1." },

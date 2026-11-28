@@ -598,6 +598,27 @@
         "ring.rotation": "The rotation of the docking ring in degrees. Without it, the rotation of the ring of the template."
       }
     },
+    "base_set_market": {
+      "title": "Set the market of a base",
+      "description": "Sets which goods a base sells and buys, and at which price. A row adds or changes the line of one good. The tool can copy the market of another base, replace the whole market, scale the prices and remove goods. It works on each base, also a base of the game. A line of a lower layer changes through a later line of the active mod. The tool makes one Undo step.",
+      "fields": {
+        "base": "The base: its nickname or its base: reference. A new base of base_create in the same batch counts.",
+        "copy_from": "A base whose market the base copies first: its nickname or its base: reference. The tool copies the line that the games keep for each good, into the market file of that line. A row of a copied good changes the copy.",
+        "replace": "True to remove each good of the base that copy_from and goods do not give. Without it, the other goods of the base stay.",
+        "price_scale": "Multiplies the price multiplier of each copied good and each good of goods. It does not change a ship package, because the price of a ship comes from the market line of its hull good.",
+        "price_scale.factor": "The factor, above 0. For example, 2 doubles the prices.",
+        "price_scale.category": "The goods category that the factor applies to: commodity, equipment or ship. Without it, the factor applies to each copied and named good.",
+        "goods": "One row for each good that the base sells or buys. A row of a good that the base lists changes its line. A value that the row does not give keeps the value of the line. A new line gets the default values that the help of each member gives.",
+        "goods.good": "The good: its nickname. Get the goods from list_values with the list good.",
+        "goods.transaction": "What the base does with the good: buy_and_sell, buy_only or sell_only. Without it, a line of the base keeps its type. A new line buys and sells the good, and a new line of a hull good only buys it.",
+        "goods.price_multiplier": "The price of the good at the base is the price of the good times this value. A new line has 1. On a line of a ship package, it does not change the price of the ship. Give the hull good of the ship a row to set that price.",
+        "goods.min_stock": "The smallest stock of the good at the base. A new line has 10, and a new line of a ship package has 1. A new buy_only line or a new line of a hull good has 0.",
+        "goods.max_stock": "The largest stock of the good at the base. A new line has 10, and a new line of a ship package has 1. A new buy_only line or a new line of a hull good has 0. The engine sells a ship only when one of the two stock values is not 0. It sells another good only when the largest stock is more than 0.",
+        "goods.rank": "The rank that the player needs to buy the good at the base. A new line has 0.",
+        "goods.reputation": "The reputation with the faction of the base that the player needs to buy the good, from -1 to 1. A new line has -1.",
+        "remove": "The goods that the base stops selling. A line of the active mod goes. For a line of a lower layer, the tool writes a later line in the buy-only form. For a hull good, it writes the price multiplier 1."
+      }
+    },
     "mission_edit": {
       "title": "Run mission commands",
       "description": "Runs mission commands as one Undo step, all or nothing. Each command sees the result of the commands before it. The tool refuses an edit that adds an error to a script. The result gives the inverse: give it to this tool to revert the edit after later edits. Read get_mission and describe_mission_name first. Set preview to true to see the result first.",
@@ -1700,6 +1721,7 @@
     "transform_no_position": "{ref} has no position. Give it a pos with set_fields first.",
     "limit_moves": "One call can give at most {max} moves. Split the call.",
     "limit_legs": "One route can have at most {max} legs, and this route has {count}. Split the route.",
+    "limit_market_goods": "One call can give at most {max} goods in goods and at most {max} goods in remove. Split the call.",
     "route_key": "The tool writes the key {key} of each zone of the route. Remove the key from fields.",
     "route_key_argument": "The tool writes the key {key} of each zone of the route. Remove the key from fields, and use the argument {argument}.",
     "component_value": "An add needs the value of the component, for example the nickname of a loadout.",

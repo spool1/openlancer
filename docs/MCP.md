@@ -95,7 +95,7 @@ When another program uses the port, the server does not start. The status bar th
 | Time of a check or an image (s) | 60 | How long a check of a retail target or an image can take. An image of the game (`play_capture`) can take 60 s more for its `delay`. |
 | Size of a request (MB) | 4 | The largest request. The change applies at the next start of the server. |
 | Largest side of an image (pixels) | 2048 | The most pixels on each side of an image. A larger panel capture or image of the game becomes smaller. A `render_scene`, `render_cutscene` or `play_capture` call with a larger `width` or `height` gives the error `limit`. |
-| Items of one edit | 200 | The most items that one call of `delete_items`, `duplicate_items` or `prop_group_save` names. Also the most moves of one `scene_transform` call, the most events of one `cutscene_move_events` call and the most rows of `expect_events`. |
+| Items of one edit | 200 | The most items that one call of `delete_items`, `duplicate_items` or `prop_group_save` names. Also the most moves of one `scene_transform` call, the most events of one `cutscene_move_events` call and the most rows of `expect_events`. Also the most rows of `goods` and the most goods of `remove` of one `base_set_market` call. |
 | Sections of one edit | 2000 | The most sections that one edit call changes, adds or removes. Also the most keys of `fields` of cutscene items that one call sets, in all steps of `edit_batch`. A larger edit changes nothing and gives the error `limit`. |
 | Steps of one batch | 100 | The most steps of one `edit_batch` call, and the most commands of one `mission_edit` call. |
 | Legs of one route | 50 | The most legs of one `scene_place_patrol_route` call. Each leg is one zone. A retail route has at most 12 legs. |
@@ -148,11 +148,12 @@ This example makes a new station in New York with an agent. The station copies t
 3. Start the agent server, and connect the agent program to the editor (see "Connect an agent to the editor").
 4. Ask the agent: "Which bases can be a template for a station?" The agent reads `openlancer://catalog/base-templates`, or calls `list_bases` with `kind: station`.
 5. Ask the agent: "Make the base ol_harbor_base in Li01 like Li01_13_Base. Name it Harbor Rock, and put a new station near Rochester." The agent calls `get_system` to find a free place, then `base_create` with `dock_object`.
-6. Ask the agent: "Check the new base, and tell me the problems." The agent calls `get_base` and `check`. An error stops the save. A warning does not stop it.
-7. Click **File > Save**, or ask the agent to save.
-8. Wait until the editor loads the game data again. The agent waits until `studio_status` gives `data_load: ready`.
-9. Pick **Play > Play at base**, then the new base in the list of Li01. The expected result: the player is on the deck of the new station, with the bar and the dealers of the template.
-10. Launch, and fly back to the station with the autopilot. The expected result: the ship docks with the new station.
+6. Ask the agent: "Sell water and food at the new base at two times the price of Rochester." The agent calls `base_set_market` with `copy_from` and `price_scale`, or with one row for each good.
+7. Ask the agent: "Check the new base, and tell me the problems." The agent calls `get_base` and `check`. An error stops the save. A warning does not stop it.
+8. Click **File > Save**, or ask the agent to save.
+9. Wait until the editor loads the game data again. The agent waits until `studio_status` gives `data_load: ready`.
+10. Pick **Play > Play at base**, then the new base in the list of Li01. The expected result: the player is on the deck of the new station, with the bar and the dealers of the template.
+11. Launch, and fly back to the station with the autopilot. The expected result: the ship docks with the new station.
 
 OpenLancer Play (F5) showed these results in a test. Nobody checked them in the retail games yet.
 
@@ -171,7 +172,7 @@ Before the save, the Scene and the Hierarchy show the new station, and the Inspe
 The known limits of this version:
 
 - The FLMM package refuses a mod with a new base. The drop-in zip holds the new base. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
-- This version has no agent tool that changes the market, the characters or the rooms of a base after `base_create`. `set_fields` and `set_text` change single lines of its sections.
+- This version has no agent tool that changes the characters or the rooms of a base after `base_create`. `set_fields` and `set_text` change single lines of its sections. `base_set_market` changes the market (see "The base tools").
 - The editor has no hand tools that make a base. The agent tools make it.
 
 ## The tools
@@ -465,13 +466,14 @@ In `edit_batch`, a step of these edit tools gives the result of its edit, withou
 
 ### The base tools
 
-These tools make a new base and read the bases of the edit view. They work in both hosts. They are in the group Scene. `base_create` is one Undo step, also when it changes `universe.ini`, `mBases.ini`, `news.ini`, the market files, a system file and the text of the mod. It can be a step of `edit_batch`. A later step can name the new base.
+These tools make a new base, set the market of a base and read the bases of the edit view. They work in both hosts. They are in the group Scene. `base_create` is one Undo step, also when it changes `universe.ini`, `mBases.ini`, `news.ini`, the market files, a system file and the text of the mod. `base_set_market` is one Undo step, also when it changes more than one market file. Both can be steps of `edit_batch`. A later step can name the new base.
 
 | Tool | What it does |
 |---|---|
 | `list_bases` | Lists the bases in the order of `universe.ini`, also a new base before the save. The intro bases of the main menu are not in the list. |
 | `get_base` | Gives one base with its parts, its completeness and its problems. |
 | `base_create` | Makes a new base of the active mod from a template base. See "Make a new base with an agent" for the parts that it makes. |
+| `base_set_market` | Sets the goods that a base sells and buys, and their prices. It works on each base, also a base of the game. |
 
 `list_bases` takes the filters `system`, `text`, `has_rooms`, `kind` and `active_mod_only`. `text` reads the nickname and the name. `has_rooms` keeps the bases that have each room of the list. `kind` is `station` for a base whose start room is Deck, `planet` for Cityscape or Planetscape, and `other`. `active_mod_only` keeps the bases that the active mod adds.
 
@@ -517,6 +519,27 @@ When a refusal is about one argument, the `field` of the error names it, for exa
 `list_values` gives the parts of one base with the argument `base`. The list `room_of_base` gives the rooms of its base file, and the list `character_of_base` gives the characters of its `[MBase]`. Each other list refuses `base`. `get_system` gives each base whose `system` line names the system, also a new base before its dock object. Then it gives the other bases that an object of the system names. `find_references` on a `base:` reference also gives the mission lines that name the base.
 
 In `edit_batch`, a step of `base_create` gives the result of its edit, without `base`, `file`, `dock_object` and `ring`. The `adds` of the step name the new base first.
+
+`base_set_market` takes `base` and changes the `marketgood` lines of the base. The games keep the last line of a good at a base (see "Markets" in `docs/MOD_FORMAT.md`). So a line of a lower layer changes through a later line of the active mod in the same market file. A line of the active mod changes in its place.
+
+- `copy_from` copies the market of another base first: the line that the games keep for each good, into the market file of that line.
+- `goods` gives one row for each good: `good`, `transaction` (`buy_and_sell`, `buy_only` or `sell_only`), `price_multiplier`, `min_stock`, `max_stock`, `rank` and `reputation`. A value that the row does not give keeps the value of the line. A new line gets the default value that the help of the member gives.
+- `replace` removes each good of the base that `copy_from` and `goods` do not give.
+- `price_scale` multiplies the price multiplier of each copied and named good, or only of the goods of one `category`: `commodity`, `equipment` or `ship`. It does not change a ship package.
+- `remove` gives the goods that the base stops selling. A line of the active mod goes. For a line of a lower layer, the tool writes the buy-only form. For a hull good, it writes the price multiplier 1, so the ship costs the price of the hull good.
+
+The price of a ship comes from the market line of its hull good, not of its ship package. A row that gives the `price_multiplier` of a ship package gets a warning that names the hull good. The tool adds no buy-only lines for the ship packages that the base does not sell. They change nothing in the games.
+
+The result gives the changed, added and deleted `[BaseGood]` sections. `new_problems` gives the problems of the base checks that the change makes, for example more ships than the ship dealer shows, or goods without their dealer. The refusals are:
+
+| Detail | Error | Cause |
+|---|---|---|
+| `ReferenceNotFound` | `not_found` | `base` or `copy_from` names a base that the edit view does not have. |
+| `ItemNotFound` | `invalid_value` | A row names a good that the goods files do not have. The `field` names the row, for example `goods[2].good`. |
+| `FieldValue` | `invalid_value` | A price factor of 0, or a row that gives a line that the games skip, because each value after the good has its default value. The input schema refuses a value outside its range, for example a reputation of 2, with `invalid_argument`. |
+| `RepeatedGood` | `invalid_argument` | One good is in two rows, or in `goods` and in `remove`. |
+| `EditItems` | `limit` | More rows in `goods`, or more goods in `remove`, than the limit "Items of one edit" (200 by default). |
+| `NoChange` | `refused` | The call changes no line. |
 
 ### The mission tools
 

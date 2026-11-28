@@ -61,6 +61,18 @@ public static class AgentTools
         ]),
     ];
 
+    /// <summary>The members of a row of <c>goods</c> of <c>base_set_market</c>.</summary>
+    private static readonly IReadOnlyList<ToolParam> MarketGoodRow =
+    [
+        new TextParam("good", true, null, null),
+        new TextParam("transaction", false, BaseTools.Transactions, BaseTools.Transactions[0]),
+        new NumberParam("price_multiplier", false, 0),
+        new WholeParam("min_stock", 0),
+        new WholeParam("max_stock", 0),
+        new WholeParam("rank", 0),
+        new NumberParam("reputation", false, -1, 1),
+    ];
+
     /// <summary>The tools in the order of <c>tools/list</c>.</summary>
     public static IReadOnlyList<StudioTool> All { get; } =
     [
@@ -323,6 +335,17 @@ public static class AgentTools
                 new TextParam("market", false, null, BaseTools.MarketTemplate),
                 new GroupParam("dock_object", DockObject)),
             BaseTools.Create, ToolGroup.Scene, typeof(BaseEditResult)),
+        Edit("base_set_market", ToolHints.Changing, EditTools.Input(false,
+                Text("base", true),
+                Text("copy_from"),
+                new FlagParam("replace"),
+                new GroupParam("price_scale", [
+                    new NumberParam("factor", true, 0),
+                    new TextParam("category", false, BaseTools.PriceCategories, null),
+                ]),
+                new RowsParam("goods", false, MarketGoodRow),
+                new TextListParam("remove", false)),
+            BaseTools.SetMarket, ToolGroup.Scene),
         Mission("mission_edit", ToolHints.Changing, MissionEditTools.EditInput, MissionEditTools.Edit),
         Mission("mission_add_trigger", ToolHints.Adding, MissionEditTools.AddTriggerInput, MissionEditTools.NewTrigger),
         Mission("mission_set_condition", ToolHints.Changing, MissionEditTools.SetConditionInput,
