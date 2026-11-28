@@ -102,7 +102,7 @@ The market of a base keeps the last line of each good, as the retail games do. S
 
 The ship dealer gives the price of a ship from the market price of its hull good at the base. A market line of the hull good changes that price. Without such a line, the price is the price of the hull good. The trade-in value of your ship is that price times 0.8. OpenLancer Play does not use the price variance of a base or the damage of your ship.
 
-At a base where NPC ships launch, the autopilot dock can stop at a closed door. A ship that launches can stay inside the base and keep its dock bay busy. Then the dock request of the player waits, or the server gives the player another dock bay than the one that the autopilot flies to. The autopilot docks at a new station whose dock bays have no NPC launches. To test a base, start Play at the base.
+The server gives your dock request a free dock bay of the base, and the autopilot flies to that dock bay. When each dock bay is busy, the autopilot stops outside the dock path and waits. It flies in when a dock bay becomes free. A ship that launches from a dock bay flies out first, and its next order starts after that, as in the retail games.
 
 OpenLancer Play does not lock gates. In a new game of the retail game, the gate locks of `InitialWorld.ini` lock some jump gates and jump holes. In OpenLancer Play, each gate and hole is open.
 

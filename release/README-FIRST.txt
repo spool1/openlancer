@@ -200,8 +200,6 @@ WHAT DOES NOT WORK YET
   pair. You cannot delete airlock gates yet.
 - You cannot make new nebulae or asteroid fields yet. The editor has no
   hand tools that make a base. The agent tool base_create makes one.
-- In Play (F5), the autopilot dock can stop at a closed door at a base
-  where NPC ships launch. To test a base, start Play at the base.
 - You can select only one item at a time.
 - A Play start at a checkpoint restores only the triggers of the
   checkpoint. It does not restore the objective, the dock and lane rules
