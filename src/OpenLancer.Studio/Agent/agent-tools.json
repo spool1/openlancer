@@ -605,7 +605,7 @@
         "base": "The base: its nickname or its base: reference. A new base of base_create in the same batch counts.",
         "copy_from": "A base whose market the base copies first: its nickname or its base: reference. The tool copies the line that the games keep for each good, into the market file of that line. A row of a copied good changes the copy.",
         "replace": "True to remove each good of the base that copy_from and goods do not give. Without it, the other goods of the base stay.",
-        "price_scale": "Multiplies the price multiplier of each copied good and each good of goods. It does not change a ship package, because the price of a ship comes from the market line of its hull good.",
+        "price_scale": "Multiplies the price multiplier of each copied good and each good of goods. Give copy_from or goods with it. To scale the prices of the base itself, set copy_from to the same base. It does not change a ship package, because the price of a ship comes from the market line of its hull good.",
         "price_scale.factor": "The factor, above 0. For example, 2 doubles the prices.",
         "price_scale.category": "The goods category that the factor applies to: commodity, equipment or ship. Without it, the factor applies to each copied and named good.",
         "goods": "One row for each good that the base sells or buys. A row of a good that the base lists changes its line. A value that the row does not give keeps the value of the line. A buy_only row without stock values sets both stock values to 0. A new line gets the default values that the help of each member gives.",

@@ -745,6 +745,25 @@ public sealed class AgentBaseToolTests
         Assert.Equal("market_misc.ini: ol_gun, 0, -1, 2, 4, 1, 1", lines.Last(l => l.Contains("ol_gun,")));
     }
 
+    /// <summary>price_scale changes only the copied goods and the goods of the rows. A copy of the market of the base
+    /// itself scales the prices of the base: each good of the category gets a later line, and the other goods stay
+    /// without a new line.</summary>
+    [Fact]
+    public void ACopyOfTheBaseItselfScalesThePricesOfTheBase()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        var before = MarketLines(session, BaseWorkspace.Station);
+
+        var result = Ok(host, "base_set_market", """
+            { "base": "Ol01_01_Base", "copy_from": "Ol01_01_Base", "price_scale": { "factor": 2, "category": "commodity" } }
+            """);
+
+        Assert.Equal("applied", (string?)result["status"]);
+        Assert.Equal([.. before, "market_commodities.ini: ol_water, 0, -1, 150, 500, 0, 2"],
+            MarketLines(session, BaseWorkspace.Station));
+    }
+
     public static IEnumerable<object?[]> MarketRefusals()
     {
         object?[] Row(string arguments, string code, string? detail, string? field) => [arguments, code, detail, field];
@@ -760,6 +779,8 @@ public sealed class AgentBaseToolTests
             "invalid_value", MissionErrors.FieldValue, "goods[0]");
         yield return Row("""{ "base": "Ol01_01_Base", "price_scale": { "factor": 0 } }""",
             "invalid_value", MissionErrors.FieldValue, "price_scale.factor");
+        yield return Row("""{ "base": "Ol01_01_Base", "price_scale": { "factor": 2 }, "remove": ["ol_gun"] }""",
+            "invalid_value", MissionErrors.FieldValue, "price_scale");
         yield return Row("""{ "base": "Ol01_01_Base", "goods": [ { "good": "ol_gun", "reputation": 2 } ] }""",
             "invalid_argument", "BadArgument", "goods[0].reputation");
         yield return Row("""{ "base": "Ol09_09_Base", "goods": [ { "good": "ol_gun" } ] }""",

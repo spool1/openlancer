@@ -25973,7 +25973,7 @@
             "required": [
               "factor"
             ],
-            "description": "Multiplies the price multiplier of each copied good and each good of goods. It does not change a ship package, because the price of a ship comes from the market line of its hull good."
+            "description": "Multiplies the price multiplier of each copied good and each good of goods. Give copy_from or goods with it. To scale the prices of the base itself, set copy_from to the same base. It does not change a ship package, because the price of a ship comes from the market line of its hull good."
           },
           "goods": {
             "type": "array",

@@ -525,7 +525,7 @@ In `edit_batch`, a step of `base_create` gives the result of its edit, without `
 - `copy_from` copies the market of another base first: the line that the games keep for each good, into the market file of that line.
 - `goods` gives one row for each good: `good`, `transaction` (`buy_and_sell`, `buy_only` or `sell_only`), `price_multiplier`, `min_stock`, `max_stock`, `rank` and `reputation`. A value that the row does not give keeps the value of the line. A buy_only row without stock values sets both stock values to 0, also on a line that the base has. A new line gets the default value that the help of the member gives.
 - `replace` removes each good of the base that `copy_from` and `goods` do not give.
-- `price_scale` multiplies the price multiplier of each copied and named good, or only of the goods of one `category`: `commodity`, `equipment` or `ship`. It does not change a ship package.
+- `price_scale` multiplies the price multiplier of each copied and named good, or only of the goods of one `category`: `commodity`, `equipment` or `ship`. It does not change a ship package. It needs `copy_from` or `goods`. To scale the prices of the base itself, set `copy_from` to the same base.
 - `remove` gives the goods that the base stops selling. A line of the active mod goes. For a line of a lower layer, the tool writes the buy-only form. For a hull good, it writes the price multiplier 1, so the ship costs the price of the hull good.
 
 The price of a ship comes from the market line of its hull good, not of its ship package. A row that gives the `price_multiplier` of a ship package gets a warning that names the hull good. The tool adds no buy-only lines for the ship packages that the base does not sell. They change nothing in the games.
@@ -536,7 +536,7 @@ The result gives the changed, added and deleted `[BaseGood]` sections. `new_prob
 |---|---|---|
 | `ReferenceNotFound` | `not_found` | `base` or `copy_from` names a base that the edit view does not have. |
 | `ItemNotFound` | `invalid_value` | A row names a good that the goods files do not have. The `field` names the row, for example `goods[2].good`. |
-| `FieldValue` | `invalid_value` | A price factor of 0, or a row that gives a line that the games skip, because each value after the good has its default value. The input schema refuses a value outside its range, for example a reputation of 2, with `invalid_argument`. |
+| `FieldValue` | `invalid_value` | A price factor of 0, a `price_scale` without `copy_from` and `goods`, or a row that gives a line that the games skip, because each value after the good has its default value. The input schema refuses a value outside its range, for example a reputation of 2, with `invalid_argument`. |
 | `RepeatedGood` | `invalid_argument` | One good is in two rows, or in `goods` and in `remove`. |
 | `EditItems` | `limit` | More rows in `goods`, or more goods in `remove`, than the limit "Items of one edit" (200 by default). |
 | `NoChange` | `refused` | The call changes no line. |

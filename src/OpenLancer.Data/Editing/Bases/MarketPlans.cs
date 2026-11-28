@@ -352,7 +352,9 @@ public static class MarketPlans
     /// <item><paramref name="replace"/> removes each good of the base that the copy and the rows do not give.</item>
     /// <item><paramref name="priceScale"/> multiplies the price multiplier of each copied and named good, but not of a
     /// ship package. A line of a ship package does not change the price of the ship (see
-    /// <see cref="NoEffectReason"/>). A row that gives the price multiplier of a ship package gets a warning.</item>
+    /// <see cref="NoEffectReason"/>). A row that gives the price multiplier of a ship package gets a warning. A factor
+    /// without a copy and without rows has no good to change, so the plan refuses it. A copy of the market of the base
+    /// itself scales the prices of the base.</item>
     /// </list>
     /// </remarks>
     /// <param name="baseNickname">The base. It must be a base of W.</param>
@@ -387,6 +389,11 @@ public static class MarketPlans
         if (priceScale is { Factor: <= 0 or float.NaN or float.PositiveInfinity })
             return plan.Refuse("", "The price factor must be a number above 0.", MissionErrors.FieldValue,
                 "price_scale.factor");
+        // The factor applies to the copied goods and the goods of the rows. Without them, it has no good to change.
+        if (priceScale != null && copyFrom == null && rows.Count == 0)
+            return plan.Refuse("", "The price factor changes only the copied goods and the goods of the rows. This " +
+                                   $"request gives neither. To scale the prices of {baseNickname}, set copy_from to " +
+                                   $"{baseNickname}.", MissionErrors.FieldValue, "price_scale");
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < rows.Count; i++)
         {
