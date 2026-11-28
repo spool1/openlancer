@@ -337,8 +337,8 @@ public sealed class BasePlansDeleteTests
     }
 
     /// <summary>
-    /// The editor and the agent use one plan. The command of the delete gives the plan of the base, and the dialog of
-    /// the editor lists the parts that go too with their files. The rename of the Database gives the plan of the base
+    /// The editor and the agent use one plan. The command of the delete gives the plan of the base. The dialog of the
+    /// editor lists the parts that go too with their files. The rename of the Database gives the plan of the base
     /// rename for a [Base]. The rename field gets the reason of a base of the game and the problem of a taken nickname.
     /// </summary>
     [Fact]

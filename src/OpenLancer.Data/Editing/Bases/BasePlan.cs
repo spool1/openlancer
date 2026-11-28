@@ -4,8 +4,8 @@ using OpenLancer.Data.Editing.Commands;
 namespace OpenLancer.Data.Editing.Bases;
 
 /// <summary>
-/// The plan of a command of the bases (see <see cref="BasePlans"/>): a new base, a delete, a rename, or a change of its
-/// market or its characters. It tells what the command adds, changes, deletes, fixes and warns about, and it names the
+/// The plan of a command of the bases (see <see cref="BasePlans"/>). The command makes a new base, deletes or renames a
+/// base, or changes its market or its characters. The plan tells what the command adds, changes, deletes, fixes and warns about, and it names the
 /// parts that a caller shows in its result.
 /// </summary>
 /// <remarks>A plan reads W when it is made. Its command runs only while W and the text are as the plan read them, so
@@ -28,8 +28,8 @@ public sealed class BasePlan : EditPlan
     /// new places of the files that it moves.</summary>
     public IReadOnlyList<string> Files { get; internal set; } = [];
 
-    /// <summary>The install paths of the files that the command deletes: the base file and the room copies of a
-    /// delete, or the old places of the files that a rename moves.</summary>
+    /// <summary>The install paths of the files that the command deletes. A delete gives the base file and the room
+    /// copies. A rename gives the old places of the files that it moves.</summary>
     public IReadOnlyList<string> RemovedFiles { get; internal set; } = [];
 
     /// <summary>The new <c>[MBase]</c> of <c>mBases.ini</c>, or null when the template has none.</summary>

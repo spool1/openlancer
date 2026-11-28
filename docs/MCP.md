@@ -556,7 +556,7 @@ A delete and a rename warn about save games. A save game that ended at the base 
 
 | Detail | Error | Cause |
 |---|---|---|
-| `LowerBase` | `refused` | The base is a base of the game or of a lower mod. In this version, the editor deletes and renames only a base that the active mod adds, and deletes a character only of such a base. |
+| `LowerBase` | `refused` | The base is a base of the game or of a lower mod. In this version, the editor deletes and renames only a base that the active mod adds. It deletes a character only of such a base. |
 | `NameInvalid` | `refused` | The new nickname breaks the rule of a base nickname, or starts with `intro`. A nickname that differs only in letter case gives it too. |
 | `NameTaken` | `name_taken` | Another base has the new nickname or its FLHash, or an `[MBase]` has the new nickname. |
 | `ReferenceNotFound` | `not_found` | The reference names a base that the edit view does not have. |

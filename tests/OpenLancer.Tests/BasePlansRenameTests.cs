@@ -137,7 +137,7 @@ public sealed class BasePlansRenameTests
         Assert.Empty(plan.Mentions);
     }
 
-    /// <summary>A base of the game refuses with LowerBase. Four nicknames refuse with the detail of the create: a
+    /// <summary>A base of the game refuses with LowerBase. Four nicknames refuse with the detail of the create. These are a
     /// change of letter case only, a break of the rule, the prefix "intro" and a taken nickname.
     /// A base that W does not have refuses with ItemNotFound.</summary>
     [Fact]

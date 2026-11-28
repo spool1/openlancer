@@ -652,9 +652,9 @@ public sealed class SystemPlansTests
     }
 
     /// <summary>
-    /// A delete of a new system with a new base in it removes the base file, the room copy, the bar data, the news, the
-    /// market and the station of the base with the system file. The commands of the base and of the system are one entry
-    /// of the edit history, so one undo gives back each file, each section and the text of the mod.
+    /// A delete of a new system with a new base in it removes the system file and the station of the base. It also
+    /// removes the base file, the room copy, the bar data, the news and the market. The commands of the base and of the
+    /// system are one entry of the edit history. So one undo gives back each file, each section and the text of the mod.
     /// </summary>
     [Fact]
     public void ADeleteOfASystemWithANewBaseGivesBackEachFileWithOneUndo()
