@@ -619,15 +619,19 @@ public sealed class SystemPlansTests
         Assert.Equal(MissionErrors.ItemNotFound, SystemPlans.Delete(session, "Xx01").Refusals[0].Rule);
     }
 
+    /// <summary>A file that names a base as text. The reverse index of the lists does not read it.</summary>
+    private const string KnowledgeMapPath = @"DATA\UNIVERSE\KnowledgeMap.ini";
+
     /// <summary>
     /// A delete of a system takes each base of the active mod whose system line names it (#31 and #24). The base is a
-    /// cascade of the system line, and the save games of the base get their warning. One undo gives back the system and
-    /// the base.
+    /// cascade of the system line, and the save games of the base get their warning. A file that names the base as text
+    /// is a mention, as in the delete of the base. One undo gives back the system and the base.
     /// </summary>
     [Fact]
     public void ADeleteOfASystemTakesItsBases()
     {
         using var ws = NewSystemWorkspace.Create();
+        ws.WriteBase(KnowledgeMapPath, "[KnowledgeMapTable]\nMap = Av01_01_Base, ol_map_note\n");
         var session = ws.Session("act");
         NewSystemWorkspace.CreateAv01(session);
         session.Execute(EditCommand.AddSection(ListWorkspace.UniversePath, "Base",
@@ -642,6 +646,8 @@ public sealed class SystemPlansTests
         Assert.Empty(plan.Missing);
         Assert.Contains(plan.Warnings, w => w.Message == "A save game that ended at Av01_01_Base does not find the base " +
                                                          "after the delete.");
+        var mention = Assert.Single(plan.Mentions, m => m.Nickname == "Av01_01_Base");
+        Assert.Equal((KnowledgeMapPath, 1), (mention.Path, mention.Count));
         session.Execute(plan.Command!);
         Assert.Null(session.Get(entry));
         Assert.Null(session.Get(Av01));

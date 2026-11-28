@@ -400,7 +400,7 @@ public static class SystemPlans
     /// </summary>
     /// <remarks>
     /// <para>The plan always asks before it runs. Its deletes and its warnings name the partner objects, the bases and
-    /// the files. The texts of the deleted sections of the system stay in the text of the mod, as for each other delete.
+    /// the files. Its mentions name the files that name the system or one of its bases as text. The texts of the deleted sections of the system stay in the text of the mod, as for each other delete.
     /// The texts that only the parts of a deleted base use go, as in the delete of a base.</para>
     /// <para>The plan refuses a system of the game or of a lower mod. It also refuses a system with a base that the
     /// active mod does not add, with the detail <see cref="BasePlans.LowerBase"/>. A file stays when the active mod does
@@ -496,7 +496,8 @@ public static class SystemPlans
             .. delete.MissionMissing, .. session.Missions.References.Missing([MissionValueKind.System], [nickname]),
             .. session.Missions.References.Missing([MissionValueKind.Base], deleting),
         ];
-        plan.Mentions = [.. mentions, .. delete.Mentions];
+        plan.Mentions =
+            [.. mentions, .. delete.Mentions, .. BasePlans.Mentions(session, removals, delete, path == null ? [] : [path])];
         plan.Warnings =
         [
             Diagnostic.Warning(item.Path, $"A save game in {nickname} does not find the system after the delete." +

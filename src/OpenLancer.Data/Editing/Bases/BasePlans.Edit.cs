@@ -85,15 +85,11 @@ public static partial class BasePlans
             return plan;
         }
 
-        var changed = ChangedPaths(session, removals, scene);
         plan.Deletes = removals.SelectMany(r => r.Deletes).ToList();
         plan.Fixes = [.. scene.Fixes, .. removals.SelectMany(r => r.Fixes)];
         plan.Missing = scene.Missing;
         plan.MissionMissing = session.Missions.References.Missing([MissionValueKind.Base], deleting);
-        plan.Mentions = deleting.SelectMany(n => session.StoryMentions(n)
-                .Where(m => !changed.Contains(VfsPath.Normalize(m.Path) ?? m.Path))
-                .Select(m => new NamedMention(n, m.Path, m.Count)))
-            .ToList();
+        plan.Mentions = Mentions(session, removals, scene, []).ToList();
         plan.Warnings = [.. removals.SelectMany(r => r.Warnings), .. scene.Warnings];
         plan.RemovedFiles = removals.SelectMany(r => r.Files).Distinct(VfsPath.Comparer).ToList();
         plan.NeedsConfirmation = true;
@@ -669,18 +665,28 @@ public static partial class BasePlans
         }
     }
 
-    /// <summary>The paths of the files that a delete changes or removes, normalized. A story file that names a base is
-    /// a mention only when the delete does not change it.</summary>
-    private static HashSet<string> ChangedPaths(EditSession session, IEnumerable<BaseRemoval> removals, EditPlan scene)
+    /// <summary>
+    /// The files that name a removed base as text (see <see cref="EditSession.StoryMentions"/>). A file that the
+    /// delete changes or removes is not a mention: the files of the removals, the files of the fixes of the Scene and
+    /// <c>universe.ini</c>.
+    /// </summary>
+    /// <param name="scene">The delete of the Scene in the same entry.</param>
+    /// <param name="changed">More files that the entry changes or removes, for example the file of a deleted
+    /// system.</param>
+    internal static IEnumerable<NamedMention> Mentions(EditSession session, IReadOnlyList<BaseRemoval> removals,
+        EditPlan scene, IEnumerable<string> changed)
     {
-        var all = removals.ToList();
-        return all.SelectMany(r => r.Sections.Select(s => s.Path))
-            .Concat(all.SelectMany(r => r.Files))
-            .Concat(all.SelectMany(r => r.Lines.Select(l => l.Section.Path)))
+        var paths = removals.SelectMany(r => r.Sections.Select(s => s.Path))
+            .Concat(removals.SelectMany(r => r.Files))
+            .Concat(removals.SelectMany(r => r.Lines.Select(l => l.Section.Path)))
             .Concat(scene.Fixes.Select(f => f.Section.Path))
+            .Concat(changed)
             .Append(session.UniversePath ?? "")
             .Select(p => VfsPath.Normalize(p) ?? p)
             .ToHashSet(VfsPath.Comparer);
+        return removals.Select(r => r.Nickname).SelectMany(n => session.StoryMentions(n)
+            .Where(m => !paths.Contains(VfsPath.Normalize(m.Path) ?? m.Path))
+            .Select(m => new NamedMention(n, m.Path, m.Count)));
     }
 
     /// <summary>The first value of a line, trimmed.</summary>
