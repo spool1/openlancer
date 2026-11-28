@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
-using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.Editing.Scene;
 
 namespace OpenLancer.Studio.Commands;
@@ -99,11 +98,6 @@ internal static class BaseCommands
         : session.IsBaseFile(section.Path) ? session.Bases.BasesOfBaseFile(section.Path).FirstOrDefault()
         : session.IsMBasesFile(section.Path) ? BaseView.BaseOf(section)
         : null;
-
-    /// <summary>The entries of a list of the parts of one base: the rooms or the characters (see
-    /// <see cref="BaseView.PartLists"/>). Null for another list.</summary>
-    public static ListView? Parts(EditSession session, string baseNickname, string list) =>
-        BaseView.PartsOf(session, baseNickname, list);
 
     private static string? EditUnavailable(EditSession session, SectionRef entry, string verb) =>
         entry.Id.Key is not { } nickname || session.Base(nickname) is not { } view

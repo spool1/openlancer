@@ -785,12 +785,7 @@ internal sealed class AssetsPanel : IDisposable
     }
 
     /// <summary>The layer of a row in plain words.</summary>
-    private static string Layer(AssetRow row) => row.Origin switch
-    {
-        ValueOrigin.ActiveMod => $"Active mod {row.ModId}",
-        ValueOrigin.LowerMod => $"Mod {row.ModId}",
-        _ => "Base data",
-    };
+    private static string Layer(AssetRow row) => LayerText.Of((row.Origin, row.ModId));
 
     private static PropGroup? Group(EditorSession session, AssetRef asset) =>
         PropGroups.Of(session.Edits).FirstOrDefault(g => g.File == asset.File);

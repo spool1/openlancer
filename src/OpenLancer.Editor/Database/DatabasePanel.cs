@@ -254,7 +254,7 @@ internal sealed class DatabasePanel(EditorWindow window)
     internal static DatabaseTable BasesTable(EditSession edits, Func<SectionRef, string> name)
     {
         var rows = edits.BaseSections().ToDictionary(e => e, e => (Summary: BaseCommands.Summary(edits, e),
-            New: edits.Get(e)?.IsNew == true, Origin: OriginText(edits.Origin(e, "nickname"))));
+            New: edits.Get(e)?.IsNew == true, Origin: LayerText.Of(edits.Origin(e, "nickname"))));
         return DatabaseTable.Create<SectionRef>("##db-bases", "bases", rows.Keys,
         [
             new("Nickname", e => e.Id.Key ?? "", NicknameWidth),
@@ -266,14 +266,6 @@ internal sealed class DatabasePanel(EditorWindow window)
             new("Origin", e => rows[e].Origin, 140),
         ], _ => ObjectKinds.Base, marked: e => rows[e].New, markTip: NewBaseMark);
     }
-
-    /// <summary>The layer of a row in plain words.</summary>
-    internal static string OriginText((ValueOrigin Origin, string? Mod) origin) => origin.Origin switch
-    {
-        ValueOrigin.ActiveMod => $"Active mod {origin.Mod}",
-        ValueOrigin.LowerMod => $"Mod {origin.Mod}",
-        _ => "Base data",
-    };
 
     /// <summary>The goods category: the [Good] sections of the edit view. A ship package has the row action Use for
     /// Play (decision D15).</summary>
