@@ -1444,7 +1444,7 @@ A base row selects the `[Base]`, and the Inspector shows the base page. The page
 - The completeness panel, with an info icon. It has seven steps, from the entry in `universe.ini` to the object where the player docks. Each missing step gives what is missing, the reason and "Go to".
 - "Base": the name, the system, the kind, the base file and the start room. A new name goes to the base and to the object that the games link to it. The games link them by the name id. The start room has a picker of the rooms of the base.
 - "Rooms": a row for each room with its room file, "shared" or "own", its doors and its dealers. The button selects the `[Room]`.
-- "Characters": a row for each character with its role and its name. The button selects the `[GF_NPC]`.
+- "Characters": a row for each character with its role and its name. The button selects the `[GF_NPC]`. Under "Bar data" come the `[MBase]`, the job board, each bar faction with its crowd, and the fixed characters of each room. Each button selects the section.
 - "Market": the market of the base, one row for each good (see "The market of a base").
 - "Dock objects": a row for each object that names the base. The button opens the system of the object and selects it.
 - "Advanced", closed: the other keys of the `[Base]`, for example the terrain lines of the room scenes.

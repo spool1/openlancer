@@ -252,7 +252,48 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
                 character.Section);
         }
 
+        BarData(session, view);
         grid.EndSection();
+    }
+
+    /// <summary>
+    /// The rows of the bar data of the base under its characters: the <c>[MBase]</c>, and each child section that is no
+    /// character. The fixed characters of a room are in its <c>[MRoom]</c>, and the crowd of a faction is in its
+    /// <c>[BaseFaction]</c>. Each button selects the section, so its page shows.
+    /// </summary>
+    private void BarData(EditorSession session, BaseView view)
+    {
+        if (view.MBase is not { } mbase)
+        {
+            return;
+        }
+
+        grid.SubHeading("Bar data");
+        grid.Help(BaseSectionPage.Help["MBase"].WhatItIs);
+        grid.Reference("Bar data", ObjectKinds.Base, mbase.Id.Key, null, mbase);
+        foreach (var part in view.MBaseParts.Where(p => !session.Edits.IsCharacterSection(p)))
+        {
+            var (label, name) = BarPart(session.Edits, part);
+            grid.Help(BaseSectionPage.Help.GetValueOrDefault(part.Id.Type)?.WhatItIs ?? part.Id.Type);
+            grid.Reference(label, ObjectKinds.OfSection(part.Id.Type), name, null, part);
+        }
+    }
+
+    /// <summary>The label of the row of a child section of the bar data, and the text of its field: the room of an
+    /// <c>[MRoom]</c>, the faction of a <c>[BaseFaction]</c>, or the number of offers of the <c>[MVendor]</c>.</summary>
+    internal static (string Label, string Name) BarPart(EditSession edits, SectionRef part)
+    {
+        var view = edits.Get(part);
+        string First(string key) => view?.Lines(key) is [{ Values.Count: > 0 } line, ..]
+            ? string.Join(", ", line.Values.Select(v => v.ToString()!.Trim()))
+            : "Not set";
+        return part.Id.Type.ToLowerInvariant() switch
+        {
+            "mroom" => ("Room characters", part.Id.Key ?? First("nickname")),
+            "basefaction" => ("Bar faction", First("faction")),
+            "mvendor" => ("Job board", First("num_offers")),
+            _ => (part.Id.Type, part.Id.Key ?? part.Id.Type),
+        };
     }
 
     /// <summary>One row for each object that names the base, with a button that opens its system and selects

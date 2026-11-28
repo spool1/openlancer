@@ -90,6 +90,9 @@ public sealed class BasePageTests
         Assert.All(harbor.MBaseParts.Prepend(harbor.MBase!), p => Assert.Null(BaseSectionPage.ReadOnlyNote(session, p)));
         Assert.All(harbor.Rooms.Select(r => r.Section).Prepend(harbor.Info!),
             p => Assert.Null(BaseSectionPage.ReadOnlyNote(session, p)));
+        // The base page has a row for each part of the bar data that is no character.
+        Assert.Equal([("Job board", "2, 4"), ("Bar faction", "ol_grp"), ("Room characters", "Bar"), ("Room characters", "Deck")],
+            harbor.MBaseParts.Where(p => p.Id.Type != "GF_NPC").Select(p => BasePage.BarPart(session, p)));
         var faction = harbor.MBaseParts.Single(p => p.Id.Type == "BaseFaction");
         session.Execute(FieldCommands.SetLines(session, faction, "weight", ["50"]).Command!);
         Assert.Equal("50", Assert.Single(EditSessionTests.Values(session, faction, "weight")));
