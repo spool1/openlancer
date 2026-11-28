@@ -400,7 +400,7 @@ file = ..\MODS\my-mod\SYSTEMS\Ol01\Ol01.ini
 - When the file has no `[system]`, the new base goes at the end.
 - The editor uses the same rule. A new `[Base]` goes before the first `[system]` in the edit view and in the drop-in zip. OpenLancer Play (F5) and Play in the game (Ctrl+F5) use the same place. The save writes the base with `ol.new`, and a later edit of the patch keeps the place.
 - In the edit view, a base of the lower layers can come after a new base, for example when you delete it and add it again. The save then writes `ol.delete` and `ol.new` for that base, so the merge puts it after the new base. The save writes no line for the systems.
-- The FLMM package refuses a new `[Base]` (see "FLMM package (preview)"). Use the drop-in zip.
+- The FLMM package puts a new `[Base]` at the same place with a `filereplace` (see "FLMM package (preview)").
 
 ## Text: strings.json
 
@@ -786,6 +786,65 @@ The zone warning comes after a move of an end ring, or after a raw edit that add
 The Inspector shows the circle, link and name problems in the Trade lane ring component of the ring. The placement warning shows at the position of the ring, in the Solar component. The zone warning shows above the sections of the zone. A ring of the game or of a lower mod gets no placement warning. The raw INI block marks the line of each problem. The agent tools `get_item` and `check` give them too.
 
 The retail lanes of vanilla 1.1 and HD Edition 0.7.1 give one warning. The lane under construction in Bw10 has no name at its start, because its first rings are not there yet.
+
+## Bases
+
+A base has parts in many files. The agent tool `base_create` makes each part from a template base (see "The base tools" in `docs/MCP.md`). The editor shows a base and its parts (see "Bases in the editor").
+
+| Part | File | What it holds |
+|---|---|---|
+| `[Base]` | `DATA\UNIVERSE\universe.ini` | The nickname, the system, the name, the base file, the `BGCS_base_run_by` line and the terrain lines. |
+| Base file | `DATA\MODS\<mod id>\BASES\<nickname>.ini` | The `[BaseInfo]` with the nickname and the start room, and one `[Room]` for each room. |
+| Room files | The room files of the template, or copies in `DATA\MODS\<mod id>\BASES\ROOMS\` | The scene, the doors, the dealers and the places of one room. |
+| `[MBase]` and its children | `DATA\MISSIONS\mBases.ini` | The bar data: the faction, the job board, the bar factions with their crowd, the characters and the fixed characters of each room. |
+| `[BaseGood]` | The market files | The goods that the base sells and buys (see "Markets"). |
+| `[NewsItem]` | `DATA\MISSIONS\news.ini` | The news of the bar. |
+| Dock object | The system file | The station or the planet with the `base` and `dock_with` lines, and the docking ring of a planet. |
+
+```ini
+[Base]
+ol.new = true
+nickname = ol01_01_base
+system = Ol01
+strid_name = $str:ol01_01_base
+file = MODS\my-mod\BASES\ol01_01_base.ini
+```
+
+### Base files and room files
+
+- The `file` line of a `[Base]` and of a `[Room]` names a file relative to the `DATA` folder, for example `MODS\my-mod\BASES\ol01_01_base.ini`. The `file` line of a `[system]` is different: it starts at `DATA\UNIVERSE`.
+- The base file and the room copies are whole files of the mod in `files/`. They hold no text placeholders.
+- Each room of a new base uses the room file of the template. Many bases of the game also share a room file, for example one bar file. A change of a shared room file changes each base that uses it. `get_base` marks such a room as shared.
+- A room file gets a copy in the mod only when a door must change. A kept room with a door to a room that the base does not keep gets a copy without that door.
+- The `file` line of a `[Base]` is locked in the editor, because a change moves all rooms of the base.
+
+### The order of the base sections
+
+- A new `[Base]` goes directly before the first `[system]` of `universe.ini` (see "universe.ini"). The games link a base to its dock object only when they read the `[Base]` first.
+- A new `[MBase]` goes at the end of `mBases.ini`. Its first line is `nickname`, because the games read the first line as the nickname.
+- The children of a new `[MBase]` follow it in the order of the template: `[MVendor]`, each `[BaseFaction]`, each `[GF_NPC]` and then each `[MRoom]`. The retail games show no character for a fixture of an `[MRoom]` that names no `[GF_NPC]` before it.
+- An `[MBase]` whose nickname names no base stops the read of the bar data of the bases after it.
+- A new `[NewsItem]` goes at the end of `news.ini`, because a news item has no key.
+
+### Base names
+
+- A base and its dock object use one text key for their names. The `[Base]` has it in `strid_name`, and the object in `ids_name`. The games link a base to its object, and show the base in the trade lists, only when both have the same name id. A new text of one of them goes to the other too.
+- A base nickname has 1 to 31 letters, digits or `_`, and starts with a letter. A mission condition holds at most 31 characters of a base nickname.
+- The retail games find the `[MBase]` of a base only when the nickname has at most 63 characters. The save gate warns about a longer nickname, and the content checks of a retail target give an error.
+- The id of a base is the FLHash of its nickname. The games drop a second base with the same id.
+- A base nickname cannot start with `intro`. The OpenLancer engine shows a base with such a nickname in the main menu. `list_bases` and the base templates leave out the intro bases of the game.
+
+### Edits of a base
+
+- `base_set_market` sets the goods and the prices of each base, also of a base of the game. See "Markets" and "The base tools" in `docs/MCP.md`.
+- A delete and a rename change each part of a base in one entry of the edit history. See "Delete and rename of a base". OpenLancer deletes and renames only a base that the active mod adds.
+- A delete of a system that the active mod adds also deletes its bases (see "New systems"). A base of the game or of a lower mod in the system stops the delete.
+
+### Export of a base
+
+- The drop-in zip holds each part of a base: the merged files and the new files.
+- The FLMM package puts a new `[Base]` before the first `[system]` with a `filereplace`. It copies the base file and the room copies as whole files.
+- The FLMM package refuses a text with a line end and an infocard. So it refuses the three-line name of each copied bartender and dealer. It also refuses the infocard of a new station or planet. See "FLMM package (preview)".
 
 ## Prop groups
 
@@ -1280,7 +1339,7 @@ A delete of a base removes these parts, by the rules of Unity:
 
 The `dock_with` and `base` lines of the dock objects go as safe fixes. The objects stay, as Unity keeps a GameObject when its asset goes. The mission lines that name the base stay and show "Missing". The delete always asks first, because a save game that ended at the base does not find the base after the delete.
 
-A rename of a base gives the new nickname to the `[Base]`, the `[BaseInfo]` and the `[MBase]`. It also changes the `base` lines of the `[BaseGood]` sections and the news items of the active mod, and the mission lines. It changes the `dock_with` and `base` lines of the objects in each layer. A patch changes the line of an object of a lower layer. The base file and the room copies move to the places of the new nickname, and the `[Base]` and each `[Room]` name the new places. The name keeps its text key. The rules of a new base nickname apply (see `base_create` in "The base tools" in `docs/MCP.md`). The rename asks first when it changes mission lines. A save game that ended at the base does not find the base after the rename.
+A rename of a base gives the new nickname to the `[Base]`, the `[BaseInfo]` and the `[MBase]`. It also changes the `base` lines of the `[BaseGood]` sections and the news items of the active mod, and the mission lines. It changes the `dock_with` and `base` lines of the objects in each layer. A patch changes the line of an object of a lower layer. The base file and the room copies move to the places of the new nickname, and the `[Base]` and each `[Room]` name the new places. The name keeps its text key. The rules of a new base nickname apply (see "Base names"). The rename asks first when it changes mission lines. A save game that ended at the base does not find the base after the rename.
 
 A delete of a character of a base of the active mod removes its `[GF_NPC]` with its fixture lines and its crowd lines. These lines are parts of the character, so the delete does not ask.
 
@@ -1931,12 +1990,17 @@ When the zip holds `EXE\freelancer.ini`, the README gives each line that the mod
 - FLMM uses the first match of an anchor. So the header line and the key line must occur once in the file as whole lines. Their first match as text must also be these lines. For example, the anchor of `ring_1` is not valid when the section of `ring_10` comes first. The same rule holds for a changed line in its section.
 - A new `[BaseGood]` of new goods adds its lines to the `[BaseGood]` of the same base. The games keep the last line of a good at a base, and a line there comes before the line of the game. So a new `[BaseGood]` with a good that the game section of the base sells is an `append` at the end of the file. An example is a line that changes or removes a line of the game. A new `[Data]` line goes after the last line of its key.
 - The text of the mod becomes `<key> = 0 ;GENERATESTRRES("<text>")` and `<key> = 0 ;GENERATEXMLRES("<text>")`. FLMM makes its own text DLL and writes the id of the text in the line. The game reads the text after the semicolon as a comment. So the text must be the last value of its line, and a line can hold only one text. Else the export refuses the change.
-- A text with `"`, with a line end or with a character outside ASCII refuses the change. No known FLMM rule can hold such a text.
+- A text with `"` or with a character outside ASCII refuses the change, because no known FLMM rule can hold such a text.
+- A text with a line end refuses the change too, because the FLMM test did not try one. An example is the name of a bar character, which has three lines. The refusal names the section of the text, for example the character.
 - The script writes `&`, `<` and `>` as `&amp;`, `&lt;` and `&gt;`, also in a content line. The FLMM test did not show if FLMM writes the characters or the escapes into the game file. So a text with these characters, for example each infocard, is not checked in FLMM yet.
 - A change that the operations cannot express puts the whole merged file into the package, with a warning. One example is a removed line or section. Others are a key line that does not directly follow its header, and an anchor that FLMM can find at more than one place. A whole file cannot hold the text of the mod, so such a change with text refuses the package.
 - A new whole INI file of the mod with mod text refuses the package, because FLMM reads its text macros only in script operations.
 - The route tables are whole files. The package copies them with no operation and no warning (see "Route tables").
-- A new `[Base]` of `universe.ini` refuses the package. The game needs each `[Base]` before the `[system]` sections (see "universe.ini"), and an `append` puts the section at the end of the file. This version of the FLMM package cannot put a section before the first `[system]` yet.
+- A new `[Base]` of `universe.ini` goes directly before the first `[system]` (see "universe.ini"). An `append` puts a section at the end of the file, and FLMM changes only the lines below a header. So each new `[Base]` is a `filereplace`. Its `dest` holds the header line and the nickname line of the first `[system]`. Its `source` holds the `[Base]`, an empty line and the same two lines.
+- Two new bases are two `filereplace` operations in the order of the merged file. Each base goes after the bases before it.
+- The `dest` of a `filereplace` must occur once as text in the whole file, and the nickname line must directly follow the header. Else the package holds the whole merged file, or it refuses the change when the file holds the text of the mod.
+- A test with FLMM 1.31 put a new `[Base]` before the first `[system]` of vanilla 1.1, and a new game loaded. FLMM gave one id to the text of the `strid_name` of the base and of the `ids_name` of its object. HD Edition 0.7.1 was not tested with FLMM.
+- The base file and the room copies of a new base hold no text of the mod. So the package copies them as whole files (see "Bases").
 - Each refusal names the drop-in zip. The drop-in zip always carries the new content.
 - `oltool export --flmm-probe` writes the text of the mod as it is. The probe is for the FLMM check only. It writes only its package.
 
