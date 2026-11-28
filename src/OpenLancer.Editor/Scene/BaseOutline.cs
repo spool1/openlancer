@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data.Editing;
@@ -26,4 +27,14 @@ internal static class BaseOutline
             ? view.DockObjects.Select(d => d.Section).ToList()
             : [];
     }
+
+    /// <summary>Why "Frame dock object in Scene" cannot run: the open system has no object that names the
+    /// base.</summary>
+    public const string NoDockInScene = "No object of the open system docks with this base or links to it.";
+
+    /// <summary>The item of the Scene that a frame of a selection shows: the first object of the open system whose
+    /// line names the base. Null when the open system has no such object.</summary>
+    /// <param name="itemOf">Gives the item of the Scene of a section, or null when the Scene does not show it.</param>
+    public static object? FrameTarget(EditSession edits, object? selection, Func<SectionRef, object?> itemOf) =>
+        DockObjects(edits, selection).Select(itemOf).FirstOrDefault(i => i != null);
 }

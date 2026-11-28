@@ -167,7 +167,7 @@ OpenLancer Play (F5) showed these results in a test. Nobody checked them in the 
 - The station, or a planet with a docking ring, with the lines of the dock object of the template.
 - One name text for the base and its dock object. The games link a base to its object only when the two have the same name id.
 
-Before the save, the Scene and the Hierarchy show the new station, and the Inspector shows its lines. The Bases group of the Hierarchy, the base page of the Inspector and the Bases table of the Database show the new base too ("Bases in the editor" in [MOD_FORMAT.md](MOD_FORMAT.md) tells more). Play at base gives the base only after the save and the reload of the game data. The agent can make a system and a base in it in one `edit_batch`, so one undo takes them back.
+Before the save, the Scene and the Hierarchy show the new station, and the Inspector shows its lines. The Bases group of the Hierarchy, the base page of the Inspector and the Bases table of the Database show the new base too. "Bases in the editor" in [MOD_FORMAT.md](MOD_FORMAT.md) tells more. Play at base gives the base only after the save and the reload of the game data. The agent can make a system and a base in it in one `edit_batch`, so one undo takes them back.
 
 The known limits of this version:
 

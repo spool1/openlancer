@@ -698,8 +698,7 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
                 break;
             case SectionRef or BaseMarket when window.Session is { } session:
                 // A base and its parts frame the first object of the open system that docks with the base.
-                window.Scene.Focus(BaseOutline.DockObjects(session.Edits, item).Select(window.Scene.ItemOf)
-                    .FirstOrDefault(i => i != null));
+                window.Scene.Focus(BaseOutline.FrameTarget(session.Edits, item, window.Scene.ItemOf));
                 break;
             default:
                 window.Scene.Focus(item);
@@ -829,8 +828,8 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
 
     /// <summary>
     /// The menu of a row of a base or of its parts (section F of the bases design). A base row has Rename and Delete of
-    /// the base commands, each off with its reason when it cannot run. Each row frames the dock object of the base and
-    /// has "Copy nickname" and "Copy name".
+    /// the base commands, each off with its reason when it cannot run. Each row frames the dock object of the base, or
+    /// tells why it cannot. Each row also has "Copy nickname" and "Copy name".
     /// </summary>
     private void BaseMenu(object item)
     {
@@ -853,7 +852,11 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
             ImGui.Separator();
         }
 
-        if (Theme.IconMenuItem(EditorIcons.CompressArrowsAlt, "Frame dock object in Scene", true))
+        var frame = window.Session is { } current &&
+                    BaseOutline.FrameTarget(current.Edits, item, window.Scene.ItemOf) != null
+            ? null
+            : BaseOutline.NoDockInScene;
+        if (MenuItems.Item(EditorIcons.CompressArrowsAlt, "Frame dock object in Scene", frame))
         {
             Frame(item);
         }

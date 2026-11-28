@@ -1435,7 +1435,11 @@ The Hierarchy, the Inspector and the Database show the bases of the edit view. T
 
 The tree of a system has a group "Bases" after "Stations". It has a row for each base whose `system` line names the system, without the intro bases of the main menu. A base row is one item with three parts: "Rooms" with a row for each `[Room]`, "Characters" with a row for each `[GF_NPC]`, and "Market". A click on a base row selects the base, and its arrow opens its parts. A room row shows "start room" and the dealers of the room. A character row shows the name of the person and the role, for example "Bartender" or "Crowd".
 
-The rows have the marks of the other rows. These are the blue bar and the "+" of the active mod, and the robot glyph of an agent edit. The Market row has the blue bar when the active mod sets a market line of the base. The menu of a base row has Rename and Delete (see "Delete and rename of a base"). `F2` and `Delete` act on a selected base too. Each one is off with the reason when the active mod does not add the base. When you select a base or a part of a base, the Scene outlines the objects whose `dock_with` or `base` line names the base. A double-click on the row frames the first of these objects in the Scene.
+The rows have the marks of the other rows. These are the blue bar and the "+" of the active mod, and the robot glyph of an agent edit. The Market row has the blue bar when the active mod sets a market line of the base.
+
+The menu of a base row has Rename and Delete (see "Delete and rename of a base"). `F2` and `Delete` act on a selected base too. Each one is off with the reason when the active mod does not add the base.
+
+When you select a base or a part of a base, the Scene outlines the objects whose `dock_with` or `base` line names the base. A double-click on the row frames the first of these objects in the Scene. The menu item "Frame dock object in Scene" does the same. It is off with the reason when no object of the open system names the base.
 
 #### The base page
 
@@ -1451,15 +1455,17 @@ A base row selects the `[Base]`, and the Inspector shows the base page. The page
 
 Then come the mission lines that name the base and the raw INI block of the `[Base]`. Each part has an info icon that tells what it shows and what it writes.
 
+The base page reads a base by its nickname, and the first `[Base]` with the nickname gives the base. A `[Base]` without a nickname, or a later `[Base]` with the nickname of an earlier one, has no base page. Its page shows only its own keys, with a note that tells why.
+
 #### The pages of the parts of a base
 
-A room row, a character row and the button of a row select the section of a part. The page of a section of a base file or of `mBases.ini` gives each key a plain label and a tooltip. Examples are "Left hand" for `lefthand` and "Look" for `base_appr`. A key that names data has a picker, for example of the body parts, the costumes, the factions, the rooms or the characters of the base. The keys that most bases do not need, for example `know` and `rumor` of a character, are in the closed section "Advanced". The row "Of the base" selects the base page.
+A room row, a character row and the button of a row select the section of a part. The page of a section of a base file or of `mBases.ini` gives each key a plain label and a tooltip. Examples are "Left hand" for `lefthand` and "Look" for `base_appr`. A key that names data has a picker. Examples are the body parts, the costumes, the factions, the rooms and the characters of the base. The mission offers of a job board have a field "Least" and a field "Most". The keys that most bases do not need, for example `know` and `rumor` of a character, are in the closed section "Advanced". The row "Of the base" selects the base page.
 
-The fixtures of an `[MRoom]` are a list with the columns "Character", "Place", "Idle script" and "Role". The crowd of a `[BaseFaction]` is a list of characters. Each list has Add, Remove and reorder, and one change of a list is one entry of the edit history. A character outside the bar data of the base is an error of its cell. A section that the active mod cannot change tells the reason at the top of its page.
+The fixtures of an `[MRoom]` are a list with the columns "Character", "Place", "Idle script" and "Role". The idle script has the picker of the cutscene files. The crowd of a `[BaseFaction]` is a list of characters. Each list has Add, Remove and reorder, and one change of a list is one entry of the edit history. A character outside the bar data of the base is an error of its cell, and so is an idle script that is not a cutscene file. A section that the active mod cannot change tells the reason at the top of its page.
 
 #### The market of a base
 
-The Market row of a base and the section "Market" of the base page show the market of one base. Each row is the line of a good that the games keep. It has the fields and "Buys or sells" of the "Markets" section of a good. Each row names the good by its name, with the nickname in brackets. The rows use the same market plans as the "Markets" section of a good, so the same rules apply. "Add good" opens the picker of the goods. The new line gets the values of a new line of the category of the good, as "Add to base" does.
+The Market row of a base and the section "Market" of the base page show the market of one base. Each row is the line of a good that the games keep. It has the fields and "Buys or sells" of the "Markets" section of a good. Each row names the good by its name, with the nickname in brackets. The rows use the same market plans as the "Markets" section of a good, so the same rules apply. "Add good" opens the picker of the goods that the base does not buy or sell yet. The new line gets the values of a new line of the category of the good, as "Add to base" does.
 
 #### The Bases table of the Database
 
@@ -1772,7 +1778,7 @@ A save writes the change of a lower cutscene as a THN patch of the active mod, w
 
 A change of the active mod in the game data can delete or rename an item of a lower layer. The save gate then blocks the save when a cutscene names that item (see "The save gate"). An example is an `ol.rename` of a lower item in a patch that you write by hand.
 
-When you change the text of a key that holds a text id (see "Text: strings.json"), the editor writes the text into `strings.json` and sets the line to its placeholder. The text of no other section changes:
+When you change the text of a key that holds a text id (see "Text: strings.json"), the editor writes the text into `strings.json` and sets the line to its placeholder. The text of no other section changes, with one exception. A base and each of its dock objects with the same name id keep one name text. So a new name of one of them goes to the others too (see "Delete and rename of a base"). The key of the line follows these rules:
 
 - A line with a placeholder of the right kind keeps its key, when no other section uses that key.
 - Otherwise the editor makes a new key: the nickname in lowercase for `ids_name` and `strid_name`, and the nickname with a suffix for the other keys, for example `li_gun01.info` for `ids_info`. When another section uses that key, or `strings.json` has an unused text with it, the key gets the section type, for example `li_gun01.good`, and then a number, for example `li_gun01.good_2`.

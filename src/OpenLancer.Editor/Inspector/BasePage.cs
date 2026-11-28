@@ -16,7 +16,8 @@ namespace OpenLancer.Editor.Inspector;
 /// panel comes first (UI rule 12). Then come the name, the system, the base file and the start room. The rooms, the
 /// characters, the market lines and the objects that dock with the base follow. The closed section "Advanced" and the
 /// mission lines that name the base are last. The panel adds the raw INI block of the <c>[Base]</c>. The page reads the
-/// base view of W, so a new base shows before the save.
+/// base view of W, so a new base shows before the save. A <c>[Base]</c> that is not the base of its nickname shows the
+/// page of a section with a note (see <see cref="NoPageReason"/>).
 /// </summary>
 internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
 {
@@ -52,9 +53,14 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
         "the dock_with line.",
         "Nothing on this page. The button opens the system of the object and selects it.");
 
+    /// <summary>The tooltip of the Kind row.</summary>
+    internal const string KindTip = "The kind of the base from its start room. A station has the start room Deck. A " +
+                                    "planet has the start room Cityscape or Planetscape.";
+
     private readonly MarketSection market = new(window, grid);
     private readonly SectionExtras extras = new(window, grid);
     private readonly MissionUsesRows missionRows = new(window, grid);
+    private readonly SchemaPage sectionPage = new(window, grid);
     private Page? page;
 
     /// <summary>The models of the page of a base, with the edit view that they came from.</summary>
@@ -69,6 +75,20 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
                 ? new Page(session, session.Revision, view, report)
                 : null;
     }
+
+    /// <summary>
+    /// Why a <c>[Base]</c> has no base page, or null when it is the base of its nickname. The base page reads a base by
+    /// its nickname, and the first <c>[Base]</c> with a nickname gives the base. So a <c>[Base]</c> without a nickname,
+    /// or a later <c>[Base]</c> with the nickname of an earlier one, shows only its own keys. Then no row binds to the
+    /// keys of another section.
+    /// </summary>
+    internal static string? NoPageReason(EditSession edits, SectionRef entry) =>
+        entry.Id.Key is not { } nickname
+            ? "This [Base] has no nickname, so it has no base page. The page shows only the keys of this section."
+            : edits.Base(nickname) is { } view && !view.Entry.Equals(entry)
+                ? $"An earlier [Base] of universe.ini also has the nickname {nickname}. The base page shows that base, " +
+                  "so this page shows only the keys of this section."
+                : null;
 
     /// <summary>The label of the row of a dock object: what its lines do.</summary>
     internal static string DockLabel(BaseDockObject dock) =>
@@ -101,6 +121,18 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
     {
         if (window.Session is not { } session)
         {
+            return;
+        }
+
+        if (session.Edits.Get(entry) != null && NoPageReason(session.Edits, entry) is { } reason)
+        {
+            if (grid.BeginSection(Key + ".NoPage", ObjectKinds.Base.Icon, "Base", true, BaseHelp))
+            {
+                grid.NoteRow($"{EditorIcons.InfoCircle}  {reason}");
+                grid.EndSection();
+            }
+
+            sectionPage.Draw(entry);
             return;
         }
 
@@ -189,8 +221,7 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
         object? system = (object?)loaded ?? (view.System == null ? null : session.Edits.SystemSection(view.System));
         grid.Reference(Label("Base", "system"), ObjectKinds.StarSystem, view.System,
             view.System == null ? null : session.SystemName(view.System), system);
-        grid.Help("The kind of the base from its start room: a station has the start room Deck, and a planet has the " +
-                  "start room Cityscape or Planetscape.");
+        grid.Help(KindTip);
         grid.Text("Kind", HierarchyModel.KindText(view.Kind));
         Help("Base", "file");
         grid.Reference(Label("Base", "file"), ObjectKinds.Base, view.File, null, view.Info);

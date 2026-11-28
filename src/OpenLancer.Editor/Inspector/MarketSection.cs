@@ -86,7 +86,7 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
             grid.Row("Bases", () => PropertyGrid.Field(null, hint: "No base sells it"));
         }
 
-        Rows(session, LastLines(lines), line => BaseLabel(session.Edits, session.SectionName, line.Base));
+        Rows(session, BaseRows(session.Edits, session.SectionName, lines));
         grid.Row("Add to base", () => AddToBase(session, good));
         grid.EndSection();
     }
@@ -112,8 +112,8 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
             grid.Row("Goods", () => PropertyGrid.Field(null, hint: "The base buys and sells no goods"));
         }
 
-        Rows(session, GoodLines(lines), line => GoodLabel(session.Edits, session.SectionName, Good(line)));
-        grid.Row("Add good", () => AddGood(session, baseNickname));
+        Rows(session, GoodRows(session.Edits, session.SectionName, lines));
+        grid.Row("Add good", () => AddGood(session, baseNickname, lines));
         grid.EndSection();
     }
 
@@ -121,16 +121,16 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     /// The rows of the kept lines. Each line has its label, its values and its transaction type. A line that replaces a
     /// lower line also has its result. A line of a hull good is a price line of its ship.
     /// </summary>
-    private void Rows(EditorSession session, IReadOnlyList<MarketLine> lines, Func<MarketLine, string> label)
+    private void Rows(EditorSession session, IReadOnlyList<(MarketLine Line, string Label)> rows)
     {
-        foreach (var line in lines)
+        foreach (var (line, label) in rows)
         {
             var reason = session.NoEditReason ?? MarketPlans.NoChangeReason(session.Edits, line);
             var lower = session.Edits.Get(line.Section) is not { IsNew: true };
             var change = MarketPlans.Override(session.Edits, line);
             var hull = BaseMarkets.Hull.Equals(MarketPlans.Category(session.Edits, Good(line)),
                 StringComparison.OrdinalIgnoreCase);
-            grid.Row(label(line), () => Values(line, reason, lower, change != null, hull));
+            grid.Row(label, () => Values(line, reason, lower, change != null, hull));
             grid.SetNextNote(TransactionTip);
             grid.Row(TransactionLabel, () => Transaction(line, reason));
             if (change is { } replaced)
@@ -148,6 +148,35 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     /// the last line of a good at a base.</summary>
     internal static IReadOnlyList<MarketLine> GoodLines(IReadOnlyList<MarketLine> lines) =>
         BaseMarkets.KeptLines(lines, Good, l => l.Values);
+
+    /// <summary>The rows of the Markets section of a good: the kept line of each base, with the label of the base (see
+    /// <see cref="BaseLabel"/>).</summary>
+    /// <param name="lines">The market lines of the good over all market files, in load order.</param>
+    /// <param name="name">The name of a section of W.</param>
+    internal static IReadOnlyList<(MarketLine Line, string Label)> BaseRows(EditSession edits,
+        Func<SectionRef, string> name, IReadOnlyList<MarketLine> lines) =>
+        LastLines(lines).Select(l => (l, BaseLabel(edits, name, l.Base))).ToList();
+
+    /// <summary>The rows of the market of one base: the kept line of each good, with the label of the good (see
+    /// <see cref="GoodLabel"/>).</summary>
+    /// <param name="lines">The market lines of the base over all market files, in load order.</param>
+    /// <param name="name">The name of a section of W.</param>
+    internal static IReadOnlyList<(MarketLine Line, string Label)> GoodRows(EditSession edits,
+        Func<SectionRef, string> name, IReadOnlyList<MarketLine> lines) =>
+        GoodLines(lines).Select(l => (l, GoodLabel(edits, name, Good(l)))).ToList();
+
+    /// <summary>
+    /// The goods that "Add good" of the market of a base offers: each good of the list without a kept line at the base.
+    /// A good with such a line is already in the market, and <see cref="MarketPlans.AddToBase"/> refuses it. So a pick
+    /// never fails.
+    /// </summary>
+    /// <param name="goods">The list of the goods, or null.</param>
+    /// <param name="lines">The market lines of the base over all market files, in load order.</param>
+    internal static IReadOnlyList<ListEntry> GoodsToAdd(ListView? goods, IReadOnlyList<MarketLine> lines)
+    {
+        var sold = GoodLines(lines).Select(Good).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return goods?.Entries.Where(e => !sold.Contains(e.Value.Trim())).ToList() ?? [];
+    }
 
     /// <summary>
     /// The label of the row of a base: its name with the nickname in brackets, as the Play menu names a system. A base
@@ -357,10 +386,12 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
             : NotSet;
 
     /// <summary>
-    /// "Add good" of the market of a base: the list picker of the goods. The good of the last pick gets a line with the
-    /// values of a new line of its category when the picker closes. Esc adds nothing.
+    /// "Add good" of the market of a base: the list picker of the goods that the base does not buy or sell yet (see
+    /// <see cref="GoodsToAdd"/>). The good of the last pick gets a line with the values of a new line of its category
+    /// when the picker closes. Esc adds nothing.
     /// </summary>
-    private void AddGood(EditorSession session, string baseNickname)
+    /// <param name="lines">The market lines of the base over all market files, in load order.</param>
+    private void AddGood(EditorSession session, string baseNickname, IReadOnlyList<MarketLine> lines)
     {
         var list = session.Edits.Lists.List("good");
         ImGui.BeginDisabled(!session.CanEdit || list == null);
@@ -368,7 +399,7 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         ImGui.EndDisabled();
         ImGui.SetItemTooltip(session.NoEditReason ?? AddGoodTip);
         var picked = goodPicker.Draw("##good-picker", open, "",
-            () => list?.Entries.Select(e => (e, GoodLabel(session.Edits, session.SectionName, e.Value))).ToList() ?? [],
+            () => GoodsToAdd(list, lines).Select(e => (e, GoodLabel(session.Edits, session.SectionName, e.Value))).ToList(),
             false, ObjectKinds.Good);
         if (picked != null)
         {
