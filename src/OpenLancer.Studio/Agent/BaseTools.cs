@@ -195,10 +195,6 @@ internal static class BaseTools
     /// <summary>The most characters of the infocard of the dock object of a base.</summary>
     public const int MaxInfo = 2000;
 
-    /// <summary>The nickname prefix of an intro base. The OpenLancer engine shows its rooms in the main menu, so it is
-    /// not in the list of the bases and it is no template.</summary>
-    private const string IntroPrefix = "intro";
-
     /// <summary>The error kind of each refusal of <see cref="BasePlans.Create"/>, by the detail code of the refusal.
     /// The plan names the argument (see <see cref="BasePlan.RefusedPart"/>).</summary>
     private static readonly Dictionary<string, EditErrorKind> Refusals = new()
@@ -367,7 +363,7 @@ internal static class BaseTools
         var kind = args.Text("kind");
         var activeOnly = args.Flag("active_mod_only");
         var rows = new List<(SectionRef Entry, string Name)>();
-        foreach (var entry in Entries(session))
+        foreach (var entry in session.BaseSections())
         {
             var nickname = entry.Id.Key!;
             var view = session.Get(entry)!;
@@ -396,8 +392,7 @@ internal static class BaseTools
     /// <param name="objectBases">The values of the <c>base</c> lines of the objects of the system, in file order.</param>
     internal static IReadOnlyList<string> OfSystem(EditSession session, string system, IEnumerable<string> objectBases)
     {
-        var names = Entries(session)
-            .Where(e => session.Get(e) is { } view && SceneSections.Is(SceneSections.Last(view, "system") ?? "", system))
+        var names = BaseCommands.OfSystem(session, system)
             .Select(e => e.Id.Key!)
             .Concat(objectBases)
             .Distinct(StringComparer.OrdinalIgnoreCase);
@@ -416,7 +411,7 @@ internal static class BaseTools
             return new BaseTemplatesView([]);
         var texts = new ItemTexts(session, host.NameText, host.InfoText);
         var rows = new List<BaseTemplateRow>();
-        foreach (var entry in Entries(session))
+        foreach (var entry in session.BaseSections())
         {
             if (session.Base(entry.Id.Key!) is not { File: not null, Info: not null } view ||
                 view.Rooms.All(r => r.Nickname.Length == 0))
@@ -450,33 +445,15 @@ internal static class BaseTools
         return ItemRefs.ResolveSection(session, reference).Id.Key ?? reference.Name;
     }
 
-    /// <summary>The first <c>[Base]</c> of W of <c>universe.ini</c> for each nickname, in file order, without the intro
-    /// bases.</summary>
-    private static IEnumerable<SectionRef> Entries(EditSession session)
-    {
-        if (session.UniversePath is not { } universe)
-            yield break;
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var section in session.Sections(universe))
-        {
-            if (!SceneSections.Is(section.Id.Type, "Base") || section.Id.Key is not { } key || !seen.Add(key))
-                continue;
-            if (!key.StartsWith(IntroPrefix, StringComparison.OrdinalIgnoreCase))
-                yield return section;
-        }
-    }
-
     /// <summary>The row of a base of <c>list_bases</c>. It reads only the counts of the base, not a view of the whole
-    /// base, so a page of many bases stays fast.</summary>
+    /// base, so a page of many bases stays fast (see <see cref="BaseCommands.Summary"/>).</summary>
     private static BaseRow Row(EditSession session, SectionRef entry, string name)
     {
-        var nickname = entry.Id.Key!;
-        var view = session.Get(entry)!;
-        var (characters, goods, docks) = BaseView.CountsOf(session, nickname);
-        return new BaseRow(ItemRefs.Canonical(session, entry), nickname, name,
-            SceneSections.Last(view, "system") is { } system ? SceneQueries.SystemRef(system) : null,
-            BaseView.KindOf(session, nickname), session.Bases.RoomsOf(nickname).Select(r => r.Nickname).ToList(),
-            characters, goods, docks, AgentRows.OriginOf(session, entry, view, "nickname"));
+        var summary = BaseCommands.Summary(session, entry);
+        return new BaseRow(ItemRefs.Canonical(session, entry), summary.Nickname, name,
+            summary.System is { } system ? SceneQueries.SystemRef(system) : null, summary.Kind, summary.Rooms,
+            summary.Characters, summary.Goods, summary.DockObjects,
+            AgentRows.OriginOf(session, entry, session.Get(entry)!, "nickname"));
     }
 
     /// <summary>A step of the completeness report as a row.</summary>

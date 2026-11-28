@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using LibreLancer.Data.GameData.World;
+using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Cutscene;
 using OpenLancer.Editor.Scene;
@@ -71,6 +72,20 @@ internal sealed class HierarchyNode
     /// <summary>The mark of the worst problem of a row of a mission, or none.</summary>
     public RowProblem Problem { get; init; }
 
+    /// <summary>
+    /// True for an item whose children are its parts, for example a base with its rooms, its characters and its market.
+    /// It counts as one item in its group, and it shows when it or one of its parts matches the search. Its own row has
+    /// no count. Its arrow opens and closes it, so a click on its row selects it.
+    /// </summary>
+    public bool IsCompound { get; init; }
+
+    /// <summary>The mark of a row whose item has no section of its own, for example the market of a base. A row with a
+    /// section shows the mark of its section.</summary>
+    public RowMark Mark { get; init; }
+
+    /// <summary>True when the search text matches the row itself. The search sets it.</summary>
+    internal bool SelfMatch { get; set; }
+
     public void Add(HierarchyNode child)
     {
         child.Parent = this;
@@ -80,7 +95,8 @@ internal sealed class HierarchyNode
     /// <summary>Counts the items below each node. Call it once, after the tree is complete.</summary>
     internal int CountItems()
     {
-        Total = children.Count == 0 ? (Item != null ? 1 : 0) : children.Sum(c => c.CountItems());
+        var parts = children.Sum(c => c.CountItems());
+        Total = IsCompound || children.Count == 0 ? (Item != null ? 1 : 0) : parts;
         return Total;
     }
 }
@@ -196,8 +212,10 @@ internal sealed partial class HierarchyModel
     /// <see cref="EditorSession.TextOf"/>).</param>
     /// <param name="previous">The tree before this one, or null. When it shows the same system, the new tree keeps its
     /// open groups and its search.</param>
-    public HierarchyModel(SystemIndex index, Func<object, string, string> text, HierarchyModel? previous = null)
-        : this(SystemTree(index, text), index.System, Types, previous)
+    /// <param name="bases">The bases of the system from W (see <see cref="BasesOf"/>), or null for none.</param>
+    public HierarchyModel(SystemIndex index, Func<object, string, string> text, HierarchyModel? previous = null,
+        IReadOnlyList<BaseView>? bases = null)
+        : this(SystemTree(index, text, bases ?? []), index.System, Types, previous)
     {
         Index = index;
     }
@@ -247,17 +265,26 @@ internal sealed partial class HierarchyModel
         new(root, identity, NoTypes, previous);
 
     /// <summary>
-    /// The tree of the scene: the tree before when the index and the names did not change, or else a new tree that keeps
-    /// the open groups and the search of the tree before for the same system.
+    /// The tree of the scene: the tree before when the index, the names and the edit view did not change, or else a new
+    /// tree that keeps the open groups and the search of the tree before for the same system.
     /// </summary>
     /// <param name="namesVersion">The names version of the scene (see <see cref="SceneView.NamesVersion"/>). A new
     /// version means that a name changed.</param>
     /// <param name="previous">The tree before this one, or null.</param>
+    /// <param name="editsVersion">The version of the edit view (see <see cref="EditorSession.Version"/>). A new version
+    /// can change the bases of the system.</param>
+    /// <param name="bases">Gives the bases of the system from W, or null for a tree without bases. A new tree calls
+    /// it.</param>
     public static HierarchyModel For(SystemIndex index, int namesVersion, Func<object, string, string> text,
-        HierarchyModel? previous) =>
-        previous != null && ReferenceEquals(previous.Index, index) && previous.NamesVersion == namesVersion
+        HierarchyModel? previous, int editsVersion = 0, Func<IReadOnlyList<BaseView>>? bases = null) =>
+        previous != null && ReferenceEquals(previous.Index, index) && previous.NamesVersion == namesVersion &&
+        previous.EditsVersion == editsVersion
             ? previous
-            : new HierarchyModel(index, text, previous) { NamesVersion = namesVersion };
+            : new HierarchyModel(index, text, previous, bases?.Invoke())
+            {
+                NamesVersion = namesVersion,
+                EditsVersion = editsVersion,
+            };
 
     /// <summary>
     /// The number of items of a system that each "t:" word of <see cref="Types"/> selects. The system does not have to
@@ -294,6 +321,9 @@ internal sealed partial class HierarchyModel
 
     /// <summary>The names version of the scene that the tree shows (see <see cref="For"/>).</summary>
     public int NamesVersion { get; private init; }
+
+    /// <summary>The version of the edit view that the tree shows (see <see cref="For"/>).</summary>
+    public int EditsVersion { get; private init; }
 
     /// <summary>The system row or the cutscene row. It is the parent of all groups.</summary>
     public HierarchyNode Root { get; }
@@ -446,9 +476,10 @@ internal sealed partial class HierarchyModel
         }
     }
 
-    /// <summary>The tree of a system: the system row, the groups of the objects, the nebulae, the asteroid fields, the
-    /// zones by role and the lights.</summary>
-    private static HierarchyNode SystemTree(SystemIndex index, Func<object, string, string> text)
+    /// <summary>The tree of a system: the system row, the groups of the objects with the bases after the stations, the
+    /// nebulae, the asteroid fields, the zones by role and the lights.</summary>
+    private static HierarchyNode SystemTree(SystemIndex index, Func<object, string, string> text,
+        IReadOnlyList<BaseView> bases)
     {
         var system = index.System;
         var source = index.Source;
@@ -481,6 +512,10 @@ internal sealed partial class HierarchyModel
             }
 
             AddGroup(root, group);
+            if (id == "stations")
+            {
+                AddGroup(root, BasesGroup(bases, text));
+            }
         }
 
         // A nebula and a field are scene items with their own groups, also when they share a zone (decision D158 of the
@@ -648,7 +683,8 @@ internal sealed partial class HierarchyModel
     {
         foreach (var item in items)
         {
-            item.Matches = Matches(item) ? 1 : 0;
+            item.SelfMatch = Matches(item);
+            item.Matches = item.SelfMatch ? 1 : 0;
         }
 
         Count(Root);
@@ -662,7 +698,15 @@ internal sealed partial class HierarchyModel
             return node.Matches;
         }
 
-        node.Matches = node.Children.Sum(Count);
+        var parts = node.Children.Sum(Count);
+        if (node.IsCompound)
+        {
+            // A compound item is one item. Its parts show only the parts that match.
+            node.Matches = node.SelfMatch || parts > 0 ? 1 : 0;
+            return node.Matches;
+        }
+
+        node.Matches = parts;
         // The root row has no count. Its groups show the counts.
         node.CountText = node == Root ? ""
             : IsSearching ? $"{Number(node.Matches)} / {Number(node.Total)}"

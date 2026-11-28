@@ -110,6 +110,16 @@ internal static class ObjectKinds
     /// </summary>
     public static readonly ObjectKind Unknown = new("Item", EditorIcons.QuestionCircle, EditorTheme.Text);
 
+    /// <summary>A base: its <c>[Base]</c>, its base file and its bar data (section F of the bases design). It has the
+    /// kind of the entries of the data list of the bases.</summary>
+    public static readonly ObjectKind Base = Lists.Base;
+
+    /// <summary>A room of a base.</summary>
+    public static readonly ObjectKind Room = Lists.Room;
+
+    /// <summary>A bar character of a base.</summary>
+    public static readonly ObjectKind Character = Lists.Character;
+
     // A light glyph is at least this bright, so that a dark light stays visible.
     private const float MinLightBrightness = 0.5f;
 
@@ -221,6 +231,9 @@ internal static class ObjectKinds
         "ship" => Ship,
         "good" => Good,
         "basegood" => Market,
+        "base" or "baseinfo" or "mbase" or "mvendor" or "basefaction" => Base,
+        "room" or "mroom" => Room,
+        "gf_npc" => Character,
         "gun" => Equip.Gun,
         "munition" => Equip.Munition,
         "minedropper" => Equip.MineDropper,

@@ -95,14 +95,18 @@ internal sealed class SceneEdits(EditorWindow window)
 
     /// <summary>The keys of the Hierarchy and the Scene: F2 Rename, Ctrl+D Duplicate and Delete. They act only on an
     /// item of the open system, while no text field is active, no field edit is open and no dialog shows (decision D255,
-    /// review finding R32).</summary>
+    /// review finding R32). A selected base of the Hierarchy takes F2 and Delete (section F of the bases design). A base
+    /// has no Duplicate.</summary>
     public void Keys(object? selection)
     {
-        if (ImGui.GetIO().WantTextInput || window.IsEditing || IsOpen || Renaming != null || SectionOf(selection) is not { } section)
+        if (ImGui.GetIO().WantTextInput || window.IsEditing || IsOpen || Renaming != null)
+            return;
+        var isBase = selection is SectionRef entry && window.Session?.Edits.IsBaseSection(entry) == true;
+        if ((isBase ? (SectionRef)selection! : SectionOf(selection)) is not { } section)
             return;
         if (ImGui.IsKeyPressed(EditorKeys.Rename.Chord.Key, false))
             BeginRename(section);
-        else if (ImGui.Shortcut(EditorKeys.Duplicate.Chord.Shortcut))
+        else if (!isBase && ImGui.Shortcut(EditorKeys.Duplicate.Chord.Shortcut))
             Duplicate(section);
         else if (ImGui.IsKeyPressed(EditorKeys.Delete.Chord.Key, false))
             Delete(section);

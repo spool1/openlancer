@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibreLancer.Data.GameData;
 using LibreLancer.Data.GameData.World;
 using LibreLancer.Data.Schema.Solar;
+using OpenLancer.Data.Editing;
 using OpenLancer.Editor;
 using OpenLancer.Editor.Hierarchy;
 using OpenLancer.Editor.Scene;
@@ -494,5 +496,76 @@ public sealed class HierarchyModelTests
         var again = Tree(model);
         Assert.Equal(["Root", "Group", "alpha", "beta"], RowNames(again));
         Assert.Equal("", again.NodeOf("a")!.Search);
+    }
+
+    /// <summary>
+    /// The group "Bases" comes from the bases of W (section F of the bases design), so a new base shows before the save.
+    /// It comes after "Stations". A base row is one item: it selects its [Base], and its parts are the rooms, the
+    /// characters and the market. The Market row has the blue mark when the active mod sets market lines of the base.
+    /// </summary>
+    [Fact]
+    public void TheBasesGroupShowsANewBaseOfWBeforeTheSave()
+    {
+        using var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        var session = ws.Session("act");
+        BasePlansDeleteTests.CreateHarbor(session, deckOnly: false);
+        var texts = new ItemTexts(session, _ => "", _ => "");
+        var system = new StarSystem { Nickname = "Ol01", SourceFile = "" };
+
+        var model = new HierarchyModel(new SystemIndex(system, system), texts.TextOf, null,
+            HierarchyModel.BasesOf(session, "Ol01"));
+
+        var bases = Group(model, "bases");
+        Assert.Equal("Bases", bases.Name);
+        Assert.Equal("3", bases.CountText);
+        Assert.Equal(["Harbor Rock", "Ol01_01_Base", "Ol01_02_Base"], bases.Children.Select(c => c.Name));
+        var harbor = bases.Children[0];
+        Assert.True(harbor.IsCompound);
+        Assert.Equal("Ol01_05_Base", harbor.Detail);
+        Assert.Equal(BasePlansDeleteTests.Entry, harbor.Item);
+        Assert.Equal(RowMark.Added, HierarchyModel.MarkOf(session.Get(BasePlansDeleteTests.Entry)));
+        Assert.Equal(["Rooms", "Characters", "Market"], harbor.Children.Select(c => c.Name));
+        var rooms = harbor.Children[0];
+        Assert.Equal(["Deck", "Bar"], rooms.Children.Select(c => c.Name));
+        Assert.Equal("start room, commodity trader, equipment dealer", rooms.Children[0].Detail);
+        Assert.Equal(session.Base("Ol01_05_Base")!.Rooms[0].Section, rooms.Children[0].Item);
+        var characters = harbor.Children[1];
+        Assert.Contains(characters.Children, c => c.Name == "Kim Trader" && c.Detail == "Commodity trader");
+        Assert.Contains(characters.Children, c => c.Detail == "Crowd");
+        Assert.All(characters.Children, c => Assert.True(session.IsCharacterSection((SectionRef)c.Item!)));
+        var market = harbor.Children[2];
+        Assert.Equal(new BaseMarket(BasePlansDeleteTests.Entry), market.Item);
+        Assert.Equal("2 goods", market.Detail);
+        Assert.Equal(RowMark.Changed, market.Mark);
+        Assert.Equal(RowMark.None, bases.Children[1].Children.Single(c => c.Name == "Market").Mark);
+    }
+
+    /// <summary>A search shows a base when the base or one of its parts matches. A part shows only when it matches. The
+    /// tree of the same system keeps the open base row after the base data changes.</summary>
+    [Fact]
+    public void ASearchShowsABaseWhenTheBaseOrAPartMatches()
+    {
+        using var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        var session = ws.Session("act");
+        BasePlansDeleteTests.CreateHarbor(session, deckOnly: false);
+        var texts = new ItemTexts(session, _ => "", _ => "");
+        var system = new StarSystem { Nickname = "Ol01", SourceFile = "" };
+        var index = new SystemIndex(system, system);
+        var model = HierarchyModel.For(index, 0, texts.TextOf, null, 1, () => HierarchyModel.BasesOf(session, "Ol01"));
+
+        model.SetSearch("harbor");
+        Assert.Equal(["Ol01", "Bases", "Harbor Rock"], RowNames(model));
+        model.SetSearch("kim");
+        Assert.Equal(["Ol01", "Bases", "Harbor Rock", "Characters", "Kim Trader"], RowNames(model));
+        Assert.Equal("1 / 3", Group(model, "bases").CountText);
+
+        model.SetSearch("");
+        model.SetOpen(Group(model, "bases"), true);
+        model.SetOpen(model.NodeOf(BasePlansDeleteTests.Entry)!, true);
+        Assert.Same(model, HierarchyModel.For(index, 0, texts.TextOf, model, 1, () => throw new InvalidOperationException()));
+        var again = HierarchyModel.For(index, 0, texts.TextOf, model, 2, () => HierarchyModel.BasesOf(session, "Ol01"));
+        Assert.NotSame(model, again);
+        Assert.Equal(["Ol01", "Bases", "Harbor Rock", "Rooms", "Characters", "Market", "Ol01_01_Base", "Ol01_02_Base"],
+            RowNames(again));
     }
 }

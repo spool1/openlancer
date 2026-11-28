@@ -7,6 +7,7 @@ using ImGuiNET;
 using LibreLancer.Data;
 using LibreLancer.Data.GameData.World;
 using LibreLancer.ImUI;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Cutscene;
@@ -192,7 +193,8 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
             }
 
             // A new index or a new name builds the tree again. The tree of the same system keeps its open groups.
-            tree = HierarchyModel.For(index, window.Scene.NamesVersion, session.TextOf, model);
+            tree = HierarchyModel.For(index, window.Scene.NamesVersion, session.TextOf, model, session.Version,
+                () => HierarchyModel.BasesOf(session.Edits, index.Source.Nickname));
             Show(tree, model);
             model = tree;
             tree.SetSearch(search);
@@ -276,7 +278,9 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
             return;
         }
 
-        if (window.Scene.ItemOf(section) is not { } item || item is StarSystem)
+        // A base row has the [Base] as its item (section F of the bases design).
+        var isBase = window.Session?.Edits.IsBaseSection(section) == true;
+        if ((isBase ? section : window.Scene.ItemOf(section)) is not { } item || item is StarSystem)
         {
             if (!window.Scene.IsBehind)
             {
@@ -364,7 +368,8 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
             flags |= ImGuiTreeNodeFlags.Leaf;
         }
 
-        if (node == tree.Root)
+        // A compound item, for example a base, also selects with a click and opens only with its arrow.
+        if (node == tree.Root || node.IsCompound)
         {
             flags |= ImGuiTreeNodeFlags.OpenOnArrow;
         }
@@ -426,7 +431,8 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
 
         // The text starts where ImGui puts the label of a tree node: after the arrow.
         var textStart = start.X + ImGui.GetFontSize() + 2 * style.FramePadding.X;
-        var section = IsScene ? window.SceneEdits.SectionOf(node.Item) : null;
+        // A row of a base or of its parts has a section as its item.
+        var section = IsScene ? window.SceneEdits.SectionOf(node.Item) ?? node.Item as SectionRef : null;
         if (section != null && section.Equals(window.SceneEdits.Renaming))
         {
             RenameField(start, textStart, right);
@@ -442,10 +448,7 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
         var textRight = agentMarked ? right - AgentMarkWidth() : right;
         ListRow.Text(start, textStart, textRight, node.Kind.Icon, node.Kind.Abgr, node.Name, node.Detail, node.CountText);
         ProblemMark(node.Problem, start, textRight);
-        if (section != null)
-        {
-            Mark(HierarchyModel.MarkOf(window.Session?.Edits.Get(section)), start, textStart);
-        }
+        Mark(section != null ? HierarchyModel.MarkOf(window.Session?.Edits.Get(section)) : node.Mark, start, textStart);
 
         if (agentMarked)
         {
@@ -702,6 +705,8 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
     {
         CutsceneRoot root => root.Path,
         ThnRef or MissionRef => tree.NodeOf(item)?.Name,
+        SectionRef section => section.Id.Key,
+        BaseMarket market => market.Base,
         _ => SceneItems.Nickname(item),
     };
 
@@ -717,6 +722,12 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
         {
             MissionMenu(mission);
             MissionEditMenu(mission);
+            return;
+        }
+
+        if (item is SectionRef or BaseMarket)
+        {
+            BaseMenu(item);
             return;
         }
 
@@ -805,6 +816,44 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
             {
                 window.Selection = previous;
             }
+        }
+    }
+
+    /// <summary>
+    /// The menu of a row of a base or of its parts (section F of the bases design). A base row has Rename and Delete of
+    /// the base commands, each off with its reason when it cannot run. Each row has "Copy nickname" and "Copy name".
+    /// </summary>
+    private void BaseMenu(object item)
+    {
+        if (item is SectionRef entry && window.Session?.Edits.IsBaseSection(entry) == true)
+        {
+            var session = window.Session;
+            var busy = session.NoEditReason ?? (window.IsEditing ? "Wait until the field edit ends." : null);
+            if (MenuItems.Item(EditorIcons.Pen, "Rename", busy ?? BaseCommands.RenameUnavailable(session.Edits, entry), null,
+                    EditorKeys.Rename.Chord.Text))
+            {
+                window.SceneEdits.BeginRename(entry);
+            }
+
+            if (MenuItems.Item(EditorIcons.TrashAlt, "Delete", busy ?? BaseCommands.DeleteUnavailable(session.Edits, entry),
+                    null, EditorKeys.Delete.Chord.Text))
+            {
+                window.SceneEdits.Delete(entry);
+            }
+
+            ImGui.Separator();
+        }
+
+        var nickname = item is BaseMarket market ? market.Base : ((SectionRef)item).Id.Key;
+        if (MenuItems.Item(EditorIcons.Copy, "Copy nickname", nickname == null ? MenuItems.NoNickname : null))
+        {
+            ImGui.SetClipboardText(nickname!);
+        }
+
+        var name = window.Session?.ItemName(item is BaseMarket owner ? owner.Entry : item) ?? "";
+        if (MenuItems.Item(EditorIcons.Copy, "Copy name", name.Length == 0 ? MenuItems.NoName : null))
+        {
+            ImGui.SetClipboardText(name);
         }
     }
 

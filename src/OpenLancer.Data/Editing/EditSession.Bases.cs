@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using OpenLancer.Data.Editing.Bases;
 
 namespace OpenLancer.Data.Editing;
@@ -41,6 +42,22 @@ public sealed partial class EditSession
     public bool IsBaseSection(SectionRef section) =>
         UniversePath is { } universe && IO.VfsPath.Comparer.Equals(section.Path, universe) &&
         section.Id.Type.Equals("Base", System.StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The first <c>[Base]</c> of W of <c>universe.ini</c> for each nickname, in file order, without the intro bases of
+    /// the main menu. An unsaved new base counts. The tool <c>list_bases</c>, the Bases group of the Hierarchy and the
+    /// Bases table of the Database show these bases.
+    /// </summary>
+    public IReadOnlyList<SectionRef> BaseSections()
+    {
+        if (UniversePath is not { } universe)
+            return [];
+        var seen = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+        return Sections(universe)
+            .Where(s => s.Id.Type.Equals("Base", System.StringComparison.OrdinalIgnoreCase) && s.Id.Key is { } key &&
+                        seen.Add(key) && !key.StartsWith(BaseTemplate.IntroPrefix, System.StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
 
     /// <summary>True for a <c>[GF_NPC]</c> section of <c>mBases.ini</c>: a character of the bar data of a base.</summary>
     public bool IsCharacterSection(SectionRef section) =>

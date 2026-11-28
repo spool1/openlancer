@@ -2,8 +2,20 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
+using OpenLancer.Data.Editing.Lists;
+using OpenLancer.Data.Editing.Scene;
 
 namespace OpenLancer.Studio.Commands;
+
+/// <summary>The counts of a base for a list of many bases (see <see cref="BaseCommands.Summary"/>).</summary>
+/// <param name="Entry">The <c>[Base]</c> of <c>universe.ini</c>.</param>
+/// <param name="System">The system of the <c>system</c> line, or null.</param>
+/// <param name="Rooms">The nicknames of the rooms of the base file.</param>
+/// <param name="Characters">The number of characters of the bar data of the base.</param>
+/// <param name="Goods">The number of goods that the market of the base lists: the lines that the games keep.</param>
+/// <param name="DockObjects">The number of objects whose <c>dock_with</c> line names the base.</param>
+internal sealed record BaseSummary(SectionRef Entry, string Nickname, string? System, BaseKind Kind,
+    IReadOnlyList<string> Rooms, int Characters, int Goods, int DockObjects);
 
 /// <summary>
 /// The commands of the bases (section C.5 of the bases design). The agent tools and the editor call them. Each one gives
@@ -53,10 +65,50 @@ internal static class BaseCommands
 
     /// <summary>Why the editor cannot rename a base now, or null. The base can be a base that the active mod does not
     /// add, or a section that takes no edits. The rename field of a base row shows only when it is null.</summary>
-    public static string? RenameUnavailable(EditSession session, SectionRef entry) =>
+    public static string? RenameUnavailable(EditSession session, SectionRef entry) => EditUnavailable(session, entry, "renames");
+
+    /// <summary>Why the editor cannot delete a base now, or null. The Delete item of the menu of a base row is off with
+    /// this reason.</summary>
+    public static string? DeleteUnavailable(EditSession session, SectionRef entry) => EditUnavailable(session, entry, "deletes");
+
+    /// <summary>
+    /// The bases of a system, in the order of <c>universe.ini</c>: each base of <see cref="EditSession.BaseSections"/>
+    /// whose <c>system</c> line names the system. A new base shows before the save.
+    /// </summary>
+    public static IReadOnlyList<SectionRef> OfSystem(EditSession session, string system) =>
+        session.BaseSections()
+            .Where(e => session.Get(e) is { } view && SceneSections.Is(SceneSections.Last(view, "system") ?? "", system))
+            .ToList();
+
+    /// <summary>The counts of a base without a view of the whole base, so a list of many bases stays fast.</summary>
+    public static BaseSummary Summary(EditSession session, SectionRef entry)
+    {
+        var nickname = entry.Id.Key ?? "";
+        var (characters, goods, docks) = BaseView.CountsOf(session, nickname);
+        return new BaseSummary(entry, nickname,
+            session.Get(entry) is { } view ? SceneSections.Last(view, "system") : null, BaseView.KindOf(session, nickname),
+            session.Bases.RoomsOf(nickname).Select(r => r.Nickname).ToList(), characters, goods, docks);
+    }
+
+    /// <summary>
+    /// The nickname of the base of a section: the key of a <c>[Base]</c> of <c>universe.ini</c>, the first base of a
+    /// base file for a section of that file, or the base of a section of <c>mBases.ini</c>. Null for another section.
+    /// </summary>
+    public static string? BaseOf(EditSession session, SectionRef section) =>
+        session.IsBaseSection(section) ? section.Id.Key
+        : session.IsBaseFile(section.Path) ? session.Bases.BasesOfBaseFile(section.Path).FirstOrDefault()
+        : session.IsMBasesFile(section.Path) ? BaseView.BaseOf(section)
+        : null;
+
+    /// <summary>The entries of a list of the parts of one base: the rooms or the characters (see
+    /// <see cref="BaseView.PartLists"/>). Null for another list.</summary>
+    public static ListView? Parts(EditSession session, string baseNickname, string list) =>
+        BaseView.PartsOf(session, baseNickname, list);
+
+    private static string? EditUnavailable(EditSession session, SectionRef entry, string verb) =>
         entry.Id.Key is not { } nickname || session.Base(nickname) is not { } view
             ? $"No [Base] of universe.ini has the nickname {entry.Id.Key}."
-            : BasePlans.EditRefusal(session, view, "renames")?.Message;
+            : BasePlans.EditRefusal(session, view, verb)?.Message;
 
     /// <summary>Why a text cannot be the new nickname of a base, or null. The rename field of a base row shows
     /// it while the user types.</summary>

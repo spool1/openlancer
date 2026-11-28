@@ -183,6 +183,28 @@ internal sealed class SceneView : IDisposable
     /// of the fields of the system gives the system.</summary>
     public object? ItemOf(SectionRef section) => stage?.ItemOf(section);
 
+    // The objects that the selected base outlines, for the selection and the edit version that they come from.
+    private (object? Selection, int Version, IReadOnlyCollection<object> Items) baseOutline = (null, -1, []);
+
+    /// <summary>The items of the open system that dock with the selected base (see <see cref="BaseOutline"/>). The
+    /// list is made again only when the selection or the edit view changes.</summary>
+    private IReadOnlyCollection<object> BaseOutlineItems()
+    {
+        var selection = window.Selection;
+        if (selection is not (SectionRef or BaseMarket) || window.Session is not { } session)
+        {
+            return [];
+        }
+
+        if (!Equals(baseOutline.Selection, selection) || baseOutline.Version != session.Version)
+        {
+            var items = BaseOutline.DockObjects(session.Edits, selection).Select(ItemOf).OfType<object>().ToList();
+            baseOutline = (selection, session.Version, items);
+        }
+
+        return baseOutline.Items;
+    }
+
     /// <summary>The orbit point of the camera, where Create puts a new item (decision D234 of the M3 design).</summary>
     public Vector3 Pivot => controller.Pivot;
 
@@ -396,10 +418,11 @@ internal sealed class SceneView : IDisposable
         }
 
         // The cross-links of the Mission tab highlight items only in the Scene part of that tab (section 7.3 of the M6a
-        // design). The Mission tab sets them again in each of its frames.
+        // design). The Mission tab sets them again in each of its frames. In the Scene, a selected base or a part of a
+        // base outlines the objects that dock with it (UI rule 6, section F of the bases design).
         if (window.CenterMode != CenterMode.Mission)
         {
-            overlay.Highlighted = [];
+            overlay.Highlighted = BaseOutlineItems();
             missionLayer.Highlight = new HashSet<Data.Missions.MissionRef>();
         }
 
