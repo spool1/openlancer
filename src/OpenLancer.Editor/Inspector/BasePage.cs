@@ -28,8 +28,8 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
         "Nothing. The panel reads the base. Go to selects the item of a step.");
 
     internal static readonly HelpText BaseHelp = new("Base",
-        "A place where the player docks: its entry in universe.ini, its base file with the start room and the rooms, " +
-        "its bar data, its market and the objects that dock with it.",
+        "A place where the player docks. A base has its entry in universe.ini, its base file with the rooms, its bar " +
+        "data, its market and the objects that dock with it.",
         "The Name row writes the name text of the active mod. The Start room row writes the start_room line of the " +
         "base file.");
 

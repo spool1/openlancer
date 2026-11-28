@@ -1037,7 +1037,9 @@ The parts of a base are its `[Base]` of `universe.ini`, its base file, its room 
 
 `[BaseInfo]` also has `ship_repair_cost`, the cost factor of a ship repair at the base. Retail reads it, and OpenLancer does not read it. `individual_name` of a `[GF_NPC]` holds the name of the character as a text (see "Text: strings.json").
 
-`mBases.ini` is below `DATA\MISSIONS`, but its edits are patches, as the edits of the other data files are. A patch finds a child section by its nickname. So an `[MVendor]` and a `[BaseFaction]`, which have no nickname, are read-only. An `[MRoom]` whose nickname another `[MRoom]` has is read-only too, for example `Bar`. When the active mod holds a whole copy of `mBases.ini`, each section takes edits.
+`mBases.ini` is below `DATA\MISSIONS`, but its edits are patches, as the edits of the other data files are. A patch finds a child section of a lower layer by its nickname. So an `[MVendor]` and a `[BaseFaction]` of a lower layer, which have no nickname, are read-only. An `[MRoom]` of a lower layer whose nickname another `[MRoom]` has is read-only too, for example `Bar`. Each section of a base that the active mod adds takes edits. When the active mod holds a whole copy of `mBases.ini`, each section takes edits.
+
+The pages of a base and of its parts give each key a plain label and a tooltip (see "Bases in the editor").
 
 The editor checks the text against the type that the engine reads: a number, a whole number, `true` or `false`, a name of a list, or the number of values of a vector or a color. The editor refuses text that a patch line cannot hold, for example a value with `;` or with characters outside ASCII.
 
@@ -1074,7 +1076,7 @@ A blue label marks a value that the active mod sets. The tooltip of the label na
 
 Revert, in the menu of a row or in the item menu, puts back the lines of the lower layer: the base data with the mods that load before the active mod. The next save then writes no line for them. A section that the active mod adds has no lower lines, so it has no Revert. A key of a group of lines that belong together (see "Lines that belong together") reverts only with its whole section. When the active mod sets the `file` of a `[system]` of `universe.ini`, the Revert of the whole item is not available, because the revert would move the contents of the system to another file.
 
-"Markets" lists the market lines of a good, by base. Each value of a line has its own field: "Rank", "Reputation", "Minimum stock", "Maximum stock" and "Price multiplier". "Buys or sells" under them sets the transaction type: "Buys and sells", "Only buys" or "Only sells". An edit of a field changes only its value. The engine ignores a line without the price multiplier. So an edit of a shorter line also writes the values of a new line in the missing places.
+"Markets" lists the market lines of a good, by base. Each row names the base by its name, with the nickname in brackets, for example "Harbor Rock (Ol01_05_Base)". A base without a name shows its nickname. Each value of a line has its own field: "Rank", "Reputation", "Minimum stock", "Maximum stock" and "Price multiplier". "Buys or sells" under them sets the transaction type: "Buys and sells", "Only buys" or "Only sells". An edit of a field changes only its value. The engine ignores a line without the price multiplier. So an edit of a shorter line also writes the values of a new line in the missing places.
 
 The "Price multiplier" of a line of a ship package is read-only, because it does not change the price of the ship (see "Markets"). Its tooltip names the hull good of the ship. To set the price of the ship at a base, use the "Markets" section of the hull good. The Goods section of the ship page links the hull good. On a line of a hull good, only the "Price multiplier" has an effect, so the other fields and "Buys or sells" are read-only. "Add to base" gives a hull good the line `0, -1, 0, 0, 1, 1`: no stock, "Only buys" and the price multiplier 1.
 
@@ -1424,6 +1426,44 @@ The tooltip of a system tells its name, its nickname and its jump objects, for e
 The selected system has a blue ring, and its lines are wider. When you select an object of a system in another view, for example in the Scene or the Hierarchy, that system gets the ring. A selected jump gate or jump hole also makes its line wider.
 
 Change the place of a system in the Inspector of the system. The agent tools `system_create`, `connection_create` and `connection_set_lock` add systems, add connections and change locks. The agent tool `capture_panel` with the panel `universe` gives an image of the panel. While no profile is open or the game data loads, the panel tells it.
+
+### Bases in the editor
+
+The Hierarchy, the Inspector and the Database show the bases of the edit view. They read the bases of `universe.ini`, so a new base of the active mod shows before the save. A base that an agent adds shows at once too. The agent tools make and change bases (see "The base tools" in `docs/MCP.md`). The full hand tools of the bases, for example a dialog for a new base, come after version 1.0.
+
+#### The Bases group of the Hierarchy
+
+The tree of a system has a group "Bases" after "Stations". It has a row for each base whose `system` line names the system, without the intro bases of the main menu. A base row is one item with three parts: "Rooms" with a row for each `[Room]`, "Characters" with a row for each `[GF_NPC]`, and "Market". A click on a base row selects the base, and its arrow opens its parts. A room row shows "start room" and the dealers of the room. A character row shows the name of the person and the role, for example "Bartender" or "Crowd".
+
+The rows have the marks of the other rows. These are the blue bar and the "+" of the active mod, and the robot glyph of an agent edit. The Market row has the blue bar when the active mod sets a market line of the base. The menu of a base row has Rename and Delete (see "Delete and rename of a base"). `F2` and `Delete` act on a selected base too. Each one is off with the reason when the active mod does not add the base. When you select a base or a part of a base, the Scene outlines the objects whose `dock_with` or `base` line names the base.
+
+#### The base page
+
+A base row selects the `[Base]`, and the Inspector shows the base page. The page has these parts, from the top:
+
+- The completeness panel, with an info icon. It has seven steps, from the entry in `universe.ini` to the object where the player docks. Each missing step gives what is missing, the reason and "Go to".
+- "Base": the name, the system, the kind, the base file and the start room. A new name goes to the base and to the object that the games link to it. The games link them by the name id. The start room has a picker of the rooms of the base.
+- "Rooms": a row for each room with its room file, "shared" or "own", its doors and its dealers. The button selects the `[Room]`.
+- "Characters": a row for each character with its role and its name. The button selects the `[GF_NPC]`.
+- "Market": the market of the base, one row for each good (see "The market of a base").
+- "Dock objects": a row for each object that names the base. The button opens the system of the object and selects it.
+- "Advanced", closed: the other keys of the `[Base]`, for example the terrain lines of the room scenes.
+
+Then come the mission lines that name the base and the raw INI block of the `[Base]`. Each part has an info icon that tells what it shows and what it writes.
+
+#### The pages of the parts of a base
+
+A room row, a character row and the button of a row select the section of a part. The page of a section of a base file or of `mBases.ini` gives each key a plain label and a tooltip. Examples are "Left hand" for `lefthand` and "Look" for `base_appr`. A key that names data has a picker, for example of the body parts, the costumes, the factions, the rooms or the characters of the base. The keys that most bases do not need, for example `know` and `rumor` of a character, are in the closed section "Advanced". The row "Of the base" selects the base page.
+
+The fixtures of an `[MRoom]` are a list with the columns "Character", "Place", "Idle script" and "Role". The crowd of a `[BaseFaction]` is a list of characters. Each list has Add, Remove and reorder, and one change of a list is one entry of the edit history. A character outside the bar data of the base is an error of its cell. A section that the active mod cannot change tells the reason at the top of its page.
+
+#### The market of a base
+
+The Market row of a base and the section "Market" of the base page show the market of one base. Each row is the line of a good that the games keep. It has the fields and "Buys or sells" of the "Markets" section of a good. Each row names the good by its name, with the nickname in brackets. The rows use the same market plans as the "Markets" section of a good, so the same rules apply. "Add good" opens the picker of the goods. The new line gets the values of a new line of the category of the good, as "Add to base" does.
+
+#### The Bases table of the Database
+
+The Database has a table "Bases" after "Systems". It has a row for each base of the edit view, without the intro bases. The columns are the nickname, the name, the system, the kind, the number of rooms, the number of kept market lines and the origin. A base that the active mod adds has a dot, also before the save. A click on a row selects the `[Base]`, so the base page shows.
 
 ### Data lists and pickers
 

@@ -4,6 +4,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Editor;
+using OpenLancer.Editor.Hierarchy;
 using OpenLancer.Editor.Inspector;
 using OpenLancer.Editor.Scene;
 using OpenLancer.Studio.Commands;
@@ -61,8 +62,14 @@ public sealed class BasePageTests
             keys.Select(k => (k.Type, k.Key.ToLowerInvariant()))));
         Assert.Equal(["Nickname", "Name", "Head", "Body", "Left hand", "Right hand", "Accessory", "Look", "Faction", "Voice",
             "Room"], BaseKeyRows.Of("GF_NPC").Where(r => !r.Advanced).Select(r => r.Label));
-        Assert.All(BaseSectionPage.Help.Values.SelectMany(h => new[] { h.WhatItIs, h.WhatItWrites }),
-            t => Assert.Empty(SteLint.Problems(t)));
+        HelpText[] pages = [BasePage.CompletenessHelp, BasePage.BaseHelp, BasePage.RoomsHelp, BasePage.CharactersHelp,
+            BasePage.MarketHelp, BasePage.DockHelp, .. BaseSectionPage.Help.Values];
+        string[] texts =
+        [
+            .. pages.SelectMany(h => new[] { h.WhatItIs, h.WhatItWrites }), HierarchyModel.MarketTip, MarketSection.AddGoodTip,
+            .. BaseSectionPage.FixtureSpec.Columns.Select(c => c.Help!), BaseSectionPage.NpcSpec.Columns[0].Help!,
+        ];
+        Assert.All(texts, t => Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}"));
     }
 
     /// <summary>
@@ -95,7 +102,7 @@ public sealed class BasePageTests
             "Bar", "Deck"], notes.Select(n => n.Part));
         // The new base has an [MRoom] Deck too, so a patch cannot find the [MRoom] Deck of the station any more.
         Assert.Equal([false, true, true, false, false, false, true, true], notes.Select(n => n.Note != null));
-        foreach (var (_, note) in notes.Where(n => n.Note != null))
+        foreach (var note in notes.Select(n => n.Note).OfType<string>())
         {
             Assert.StartsWith("The active mod cannot change this section, because ", note);
             Assert.EndsWith(" A patch finds a section of mBases.ini by its nickname.", note);
