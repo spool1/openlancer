@@ -187,7 +187,7 @@ internal sealed class SceneView : IDisposable
     private (object? Selection, int Version, IReadOnlyCollection<object> Items) baseOutline = (null, -1, []);
 
     /// <summary>The items of the open system that dock with the selected base (see <see cref="BaseOutline"/>). The
-    /// list is made again only when the selection or the edit view changes.</summary>
+    /// list is made again only when the selection or the edit view changes, and not during a gesture.</summary>
     private IReadOnlyCollection<object> BaseOutlineItems()
     {
         var selection = window.Selection;
@@ -196,7 +196,8 @@ internal sealed class SceneView : IDisposable
             return [];
         }
 
-        if (!Equals(baseOutline.Selection, selection) || baseOutline.Version != session.Version)
+        if (!Equals(baseOutline.Selection, selection) ||
+            baseOutline.Version != session.Version && !session.Edits.InTransaction)
         {
             var items = BaseOutline.DockObjects(session.Edits, selection).Select(ItemOf).OfType<object>().ToList();
             baseOutline = (selection, session.Version, items);

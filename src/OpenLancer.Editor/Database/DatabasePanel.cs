@@ -178,7 +178,9 @@ internal sealed class DatabasePanel(EditorWindow window)
 
     /// <summary>
     /// The category that shows. The tables and the category list are made once for each data load. The tables of the
-    /// systems and the goods come from the edit view, so they are made again after an edit, while they show.
+    /// systems, the bases and the goods come from the edit view, so they are made again after an edit, while they show.
+    /// While a gesture is open, for example a drag of the gizmo that changes the edit view in each frame, the table of the
+    /// start of the gesture stays, as in the Universe panel.
     /// </summary>
     private Category CurrentCategory(GameDataManager data)
     {
@@ -187,7 +189,8 @@ internal sealed class DatabasePanel(EditorWindow window)
             Build(data);
         }
 
-        if (current!.Remake is { } remake && window.Session is { } session && session.Version != current.Version)
+        if (current!.Remake is { } remake && window.Session is { } session && session.Version != current.Version &&
+            !session.Edits.InTransaction)
         {
             var made = remake(session);
             categories[Array.FindIndex(categories, c => c.Id == made.Id)] = made;

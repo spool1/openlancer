@@ -541,7 +541,8 @@ public sealed class HierarchyModelTests
     }
 
     /// <summary>A search shows a base when the base or one of its parts matches. A part shows only when it matches. The
-    /// tree of the same system keeps the open base row after the base data changes.</summary>
+    /// tree of the same system keeps the open base row after the base data changes. A new version of the edit view makes
+    /// a new tree, except during a gesture.</summary>
     [Fact]
     public void ASearchShowsABaseWhenTheBaseOrAPartMatches()
     {
@@ -563,6 +564,9 @@ public sealed class HierarchyModelTests
         model.SetOpen(Group(model, "bases"), true);
         model.SetOpen(model.NodeOf(BasePlansDeleteTests.Entry)!, true);
         Assert.Same(model, HierarchyModel.For(index, 0, texts.TextOf, model, 1, () => throw new InvalidOperationException()));
+        // During a gesture, for example a drag of the gizmo, the tree of the start of the gesture stays.
+        Assert.Same(model, HierarchyModel.For(index, 0, texts.TextOf, model, 5, () => throw new InvalidOperationException(),
+            inGesture: true));
         var again = HierarchyModel.For(index, 0, texts.TextOf, model, 2, () => HierarchyModel.BasesOf(session, "Ol01"));
         Assert.NotSame(model, again);
         Assert.Equal(["Ol01", "Bases", "Harbor Rock", "Rooms", "Characters", "Market", "Ol01_01_Base", "Ol01_02_Base"],

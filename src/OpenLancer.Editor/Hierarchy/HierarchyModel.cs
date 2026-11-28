@@ -266,7 +266,9 @@ internal sealed partial class HierarchyModel
 
     /// <summary>
     /// The tree of the scene: the tree before when the index, the names and the edit view did not change, or else a new
-    /// tree that keeps the open groups and the search of the tree before for the same system.
+    /// tree that keeps the open groups and the search of the tree before for the same system. While a gesture is open,
+    /// for example a drag of the gizmo that changes the edit view in each frame, the tree of the start of the gesture
+    /// stays, as in the Universe panel. The end of the gesture makes the tree again.
     /// </summary>
     /// <param name="namesVersion">The names version of the scene (see <see cref="SceneView.NamesVersion"/>). A new
     /// version means that a name changed.</param>
@@ -275,10 +277,13 @@ internal sealed partial class HierarchyModel
     /// can change the bases of the system.</param>
     /// <param name="bases">Gives the bases of the system from W, or null for a tree without bases. A new tree calls
     /// it.</param>
+    /// <param name="inGesture">True while a gesture of the command layer is open (see
+    /// <see cref="Data.Editing.EditSession.InTransaction"/>).</param>
     public static HierarchyModel For(SystemIndex index, int namesVersion, Func<object, string, string> text,
-        HierarchyModel? previous, int editsVersion = 0, Func<IReadOnlyList<BaseView>>? bases = null) =>
+        HierarchyModel? previous, int editsVersion = 0, Func<IReadOnlyList<BaseView>>? bases = null,
+        bool inGesture = false) =>
         previous != null && ReferenceEquals(previous.Index, index) && previous.NamesVersion == namesVersion &&
-        previous.EditsVersion == editsVersion
+        (previous.EditsVersion == editsVersion || inGesture)
             ? previous
             : new HierarchyModel(index, text, previous, bases?.Invoke())
             {

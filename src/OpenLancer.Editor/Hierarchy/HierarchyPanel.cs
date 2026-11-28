@@ -194,7 +194,7 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
 
             // A new index or a new name builds the tree again. The tree of the same system keeps its open groups.
             tree = HierarchyModel.For(index, window.Scene.NamesVersion, session.TextOf, model, session.Version,
-                () => HierarchyModel.BasesOf(session.Edits, index.Source.Nickname));
+                () => HierarchyModel.BasesOf(session.Edits, index.Source.Nickname), session.Edits.InTransaction);
             Show(tree, model);
             model = tree;
             tree.SetSearch(search);
