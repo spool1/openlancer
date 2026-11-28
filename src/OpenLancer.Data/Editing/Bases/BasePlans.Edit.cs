@@ -38,8 +38,8 @@ public static partial class BasePlans
     /// Plans the delete of bases that the active mod adds, as one entry of the edit history, by the Unity rules
     /// (decision D81). The entry removes the <c>[Base]</c>, the base file and each own room copy that no other base
     /// uses. It also removes the <c>[MBase]</c> with its children and each <c>[BaseGood]</c> of the active mod for the
-    /// base. Each news item of the active mod that names only the base goes too. A news item that names more bases
-    /// loses only its line of the base.
+    /// base. Each news item of the active mod that names only the deleted bases goes too. A news item that names other
+    /// bases too loses only the lines of the deleted bases.
     /// </summary>
     /// <remarks>
     /// <para>The <c>dock_with</c> and <c>base</c> lines of the dock objects go as safe fixes. The objects stay, as Unity
@@ -108,8 +108,8 @@ public static partial class BasePlans
     /// A section that the editor cannot change stays, and the plan of the delete shows its line that names the base
     /// as "Missing".
     /// </summary>
-    /// <param name="deleting">The nicknames of the bases that the same entry deletes. A file that only these bases use
-    /// goes.</param>
+    /// <param name="deleting">The nicknames of the bases that the same entry deletes, with this base. A file that only
+    /// these bases use goes. A news item that names only these bases goes too.</param>
     /// <param name="cause">The cause of the delete of the <c>[Base]</c>, for example the line of the system that goes
     /// too. Null when the user deletes the base.</param>
     internal static BaseRemoval Removal(EditSession session, BaseView view, IReadOnlySet<string> deleting, string? cause)
@@ -149,10 +149,13 @@ public static partial class BasePlans
                 });
                 continue;
             }
-            var others = view2.Lines("base").Count(l => l.Values.Count > 0 && !SceneSections.Is(Value(l), name));
-            if (others == 0)
+            // A base line of another base of the same entry goes too. The removal of the first such base of the item
+            // removes an item without other bases, so the item goes one time.
+            var named = view2.Lines("base").Where(l => l.Values.Count > 0).Select(Value).ToList();
+            if (named.All(deleting.Contains))
             {
-                Remove(item, $"base = {name}");
+                if (SceneSections.Is(named.First(deleting.Contains), name))
+                    Remove(item, $"base = {name}");
                 continue;
             }
             foreach (var index in indexes)

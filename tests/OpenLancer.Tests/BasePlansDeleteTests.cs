@@ -214,6 +214,47 @@ public sealed class BasePlansDeleteTests
     }
 
     /// <summary>
+    /// A news item of the active mod that names two bases of one delete goes one time. No line of it stays, and no fix
+    /// says that it stays for other bases. One undo gives it back.
+    /// </summary>
+    [Fact]
+    public void ANewsItemThatNamesOnlyTheDeletedBasesGoesOneTime()
+    {
+        using var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        var session = ws.Session("act");
+        CreateHarbor(session);
+        const string cove = "Ol01_06_Base";
+        var create = BasePlans.Create(session, new BaseSpec(cove, "Ol01", BaseWorkspace.Station, "Cove Rock")
+        {
+            Dock = new DockSpec { Position = new Vector3(-5000, 0, 3000) },
+            Rooms = ["Deck"],
+            Text = BasePlansCreateTests.Texts(session),
+        });
+        Assert.True(create.CanRun, string.Join("\n", create.Refusals.Select(r => r.Message)));
+        session.Execute(create.Command!);
+        session.Execute(EditCommand.AddSection(BaseWorkspace.NewsPath, "NewsItem",
+        [
+            ListWorkspace.Line("rank", "mission_end", "mission_end"), ListWorkspace.Line("headline", "2009"),
+            ListWorkspace.Line("base", New), ListWorkspace.Line("base", cove),
+        ]));
+        var shared = session.Sections(BaseWorkspace.NewsPath)[^1];
+        var before = BasePlansCreateTests.Dump(session, BaseWorkspace.NewsPath);
+
+        var plan = BasePlans.Delete(session, [New, cove]);
+
+        Assert.True(plan.CanRun, string.Join("\n", plan.Refusals.Select(r => r.Message)));
+        AssertSte(plan);
+        Assert.Single(plan.Deletes, d => d.Section.Equals(shared));
+        Assert.DoesNotContain(plan.Fixes, f => f.Section.Equals(shared));
+        session.Execute(plan.Command!);
+        Assert.DoesNotContain(session.Sections(BaseWorkspace.NewsPath),
+            s => EditSessionTests.Values(session, s, "headline").Contains("2009"));
+        Assert.All(session.Sections(BaseWorkspace.NewsPath), s => Assert.NotEmpty(EditSessionTests.Values(session, s, "base")));
+        session.Undo();
+        Assert.Equal(before, BasePlansCreateTests.Dump(session, BaseWorkspace.NewsPath));
+    }
+
+    /// <summary>
     /// A news item of the game that names the new base stays, because a patch cannot find a news item without a key. The
     /// delete warns about it. The rename warns that its line keeps the old nickname, and asks first.
     /// </summary>

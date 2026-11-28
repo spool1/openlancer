@@ -1273,12 +1273,12 @@ A delete of a base removes these parts, by the rules of Unity:
 - The `[Base]`, and the `[MBase]` with its child sections.
 - The base file, and each room copy of the mod that no other base uses. A file stays when the active mod does not add it in its folder, or when another base uses it. A warning then tells why.
 - Each `[BaseGood]` of the active mod for the base.
-- Each news item of the active mod that names only the base. A news item that names more bases loses only its line of the base.
+- Each news item of the active mod that names only the bases that go. A news item that names other bases too loses only the lines of the bases that go.
 - The texts of the mod that only these sections use. The name of the base stays while a dock object shows it.
 
 The `dock_with` and `base` lines of the dock objects go as safe fixes. The objects stay, as Unity keeps a GameObject when its asset goes. The mission lines that name the base stay and show "Missing". The delete always asks first, because a save game that ended at the base does not find the base after the delete.
 
-A rename of a base gives the new nickname to the `[Base]`, the `[BaseInfo]` and the `[MBase]`. It also changes the `base` lines of the `[BaseGood]` sections and the news items of the active mod, and the mission lines. It changes the `dock_with` and `base` lines of the objects in each layer. A patch changes the line of an object of a lower layer. The base file and the room copies move to the places of the new nickname, and the `[Base]` and each `[Room]` name the new places. The name keeps its text key. The rules of a new base nickname apply (see "Bases"). The rename asks first when it changes mission lines. A save game that ended at the base does not find the base after the rename.
+A rename of a base gives the new nickname to the `[Base]`, the `[BaseInfo]` and the `[MBase]`. It also changes the `base` lines of the `[BaseGood]` sections and the news items of the active mod, and the mission lines. It changes the `dock_with` and `base` lines of the objects in each layer. A patch changes the line of an object of a lower layer. The base file and the room copies move to the places of the new nickname, and the `[Base]` and each `[Room]` name the new places. The name keeps its text key. The rules of a new base nickname apply (see `base_create` in "The base tools" in `docs/MCP.md`). The rename asks first when it changes mission lines. A save game that ended at the base does not find the base after the rename.
 
 A delete of a character of a base of the active mod removes its `[GF_NPC]` with its fixture lines and its crowd lines. These lines are parts of the character, so the delete does not ask.
 
