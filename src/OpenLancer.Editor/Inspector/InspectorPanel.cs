@@ -404,7 +404,7 @@ internal sealed class InspectorPanel : IDisposable
         var section = SectionOf(item);
         if (reason == null && section != null && session!.Edits.Get(section) is { } view)
         {
-            reason = FieldBinding.SectionLock(session.Edits, section, view);
+            reason = FieldBinding.SectionLockText(session.Edits, section, view);
         }
 
         if (session == null || section == null)

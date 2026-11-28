@@ -156,6 +156,13 @@ public sealed class SectionView
     /// <summary>Why the editor cannot change the section, or null when it can.</summary>
     public string? ReadOnlyReason { get; }
 
+    /// <summary>
+    /// The reason of <see cref="ReadOnlyReason"/> when a patch of the active mod cannot find or change the section, or
+    /// null for another reason. It is a clause that follows "because", for example "another [MRoom] section also has
+    /// nickname = Deck." Another reason is a sentence.
+    /// </summary>
+    public string? PatchLock { get; init; }
+
     /// <summary>True when the active mod adds the section: the lower layer does not have it.</summary>
     public bool IsNew { get; }
 

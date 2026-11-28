@@ -141,6 +141,17 @@ internal sealed class FieldBinding
         view.ReadOnlyReason ?? (session.KnowsSchema(section.Path) ? null : NoSchemaReason);
 
     /// <summary>
+    /// The reason of <see cref="SectionLock"/> as a sentence for the Inspector, or null. A lock of the patch layer is a
+    /// clause (see <see cref="SectionView.PatchLock"/>), so the sentence starts with <see cref="PatchLockStart"/>. The
+    /// chip of the Inspector, the raw INI block and the note of a page show this text.
+    /// </summary>
+    public static string? SectionLockText(EditSession session, SectionRef section, SectionView view) =>
+        view.PatchLock is { } clause ? PatchLockStart + clause : SectionLock(session, section, view);
+
+    /// <summary>The start of the sentence of a lock of the patch layer (see <see cref="SectionLockText"/>).</summary>
+    public const string PatchLockStart = "The active mod cannot change this section, because ";
+
+    /// <summary>
     /// Why a row cannot change one key of a section that takes edits, or null. A row cannot change the key entry that a
     /// patch finds the section by, or a key of a group of lines that belong together. It also cannot change the file
     /// of a system or a base.

@@ -436,8 +436,10 @@ public sealed partial class EditSession : IDisposable
         // W shares each section of B that the patch and the edits leave as it is. A patch or an edit puts a new section
         // into W, also when its lines equal B, for example a pinned line.
         var changed = lower == null || !ReferenceEquals(lower, document.Working[index]);
-        return new SectionView(document.Working[index], ReadOnlyReason ?? document.ReadOnlyReasonAt(index), lower == null,
-            changed);
+        // A read-only session or document gives a sentence. Only a section of a patch has the clause of the patch layer.
+        var patchLock = ReadOnlyReason == null && document.ReadOnlyReason == null ? document.PatchLockAt(index) : null;
+        return new SectionView(document.Working[index], ReadOnlyReason ?? document.ReadOnlyReason ?? patchLock,
+            lower == null, changed) { PatchLock = patchLock };
     }
 
     /// <summary>

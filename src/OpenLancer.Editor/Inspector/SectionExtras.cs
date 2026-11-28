@@ -158,7 +158,7 @@ internal sealed class SectionExtras(EditorWindow window, PropertyGrid grid)
     private void RawBlock(EditorSession session, SectionRef section, SectionView view)
     {
         var text = RawText(session, section, view);
-        var reason = session.NoEditReason ?? FieldBinding.SectionLock(session.Edits, section, view);
+        var reason = session.NoEditReason ?? FieldBinding.SectionLockText(session.Edits, section, view);
         var lines = Math.Clamp(text.Count(c => c == '\n') + 2, 3, RawLines);
         var size = new Vector2(-1, lines * ImGui.GetTextLineHeight() + 2 * ImGui.GetStyle().FramePadding.Y);
         var edited = text;

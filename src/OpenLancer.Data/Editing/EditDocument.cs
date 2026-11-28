@@ -359,15 +359,21 @@ internal sealed class EditDocument : IEditFile
 
     /// <summary>
     /// Why a patch cannot change the section at <paramref name="index"/> of W, or null. A section that B does not
-    /// have is new, so a patch adds it.
+    /// have is new, so a patch adds it. The reason is the sentence of <see cref="ReadOnlyReason"/>, or the clause of
+    /// <see cref="PatchLockAt"/>.
     /// </summary>
-    public string? ReadOnlyReasonAt(int index)
+    public string? ReadOnlyReasonAt(int index) => refusal?.Message ?? PatchLockAt(index);
+
+    /// <summary>
+    /// Why a patch cannot find or change the section at <paramref name="index"/> of W, as a clause that follows
+    /// "because", or null. Examples are a repeated nickname and lines whose order a patch cannot keep. Null also for a
+    /// document that gives no patch (see <see cref="ReadOnlyReason"/>).
+    /// </summary>
+    public string? PatchLockAt(int index)
     {
-        if (refusal != null)
-            return refusal.Message;
         // A whole file needs no patch, so a repeated key or the order of the lines does not matter (section 6.7 of the
         // M6b design).
-        if (whole != null)
+        if (refusal != null || whole != null)
             return null;
         var id = IdentityAt(index);
         if (BaseIdOf(id) is not { } before)
