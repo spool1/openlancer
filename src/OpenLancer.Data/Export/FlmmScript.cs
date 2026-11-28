@@ -51,10 +51,10 @@ namespace OpenLancer.Data.Export;
 /// carries the new content.</para>
 /// <para>A new <c>[Base]</c> of <c>universe.ini</c> goes directly before the first <c>[system]</c> (see
 /// <see cref="UniverseOrder"/>). An <c>append</c> puts a section at the end of the file, and a
-/// <c>sectionreplace</c> cannot change a header line. So each new <c>[Base]</c> is a <c>filereplace</c>. Its
-/// <c>dest</c> holds the header line and the key line of the first <c>[system]</c>. Its <c>source</c> holds the
-/// <c>[Base]</c>, an empty line and the same two lines. A test with FLMM 1.31 and vanilla 1.1 put a new <c>[Base]</c>
-/// there, and FLMM gave one id to one text on two lines. HD Edition 0.7.1 was not tested.</para>
+/// <c>sectionreplace</c> cannot change a header line. So the new bases are one <c>filereplace</c>. Its
+/// <c>dest</c> holds the header line and the key line of the first <c>[system]</c>. Its <c>source</c> holds each
+/// <c>[Base]</c> with an empty line after it, and then the same two lines. A test with FLMM 1.31 and vanilla 1.1 put
+/// one new <c>[Base]</c> there, and FLMM gave one id to one text on two lines. HD Edition 0.7.1 was not tested.</para>
 /// <para>The FLMM test did not try a text with a line end, for example the three-line name of a bar character. So
 /// such a text is a refusal.</para>
 /// </remarks>
@@ -232,7 +232,7 @@ internal sealed partial class FlmmScript
             return "the mod removes a section";
         var text = new RawText(raw);
         var lastMatched = diff.Matched.Count > 0 ? diff.Matched.Max(m => m.Merged) : -1;
-        // The inserts of the new bases come first, in the order of the merged file.
+        // The insert of the new bases comes first.
         var bases = NewBases(path, diff);
         if (bases.Count > 0 && BaseInserts(text, diff, bases, ops) is { } baseReason)
             return baseReason;
@@ -303,11 +303,14 @@ internal sealed partial class FlmmScript
     }
 
     /// <summary>
-    /// Adds one <c>filereplace</c> for each new base, in the order of the merged file. The <c>dest</c> holds the header
-    /// line and the key line of the first <c>[system]</c>. The <c>source</c> holds the <c>[Base]</c>, an empty line
-    /// and the same two lines. So each base goes after the bases that come before it. Returns the reason why the
-    /// operations cannot put the bases there, or null.
+    /// Adds one <c>filereplace</c> for all new bases. The <c>dest</c> holds the header line and the key line of the
+    /// first <c>[system]</c>. The <c>source</c> holds each <c>[Base]</c> in the order of the merged file with an empty
+    /// line after it, and then the same two lines. Returns the reason why the operation cannot put the bases there, or
+    /// null.
     /// </summary>
+    /// <remarks>The FLMM test passed with one <c>filereplace</c> of one base. One operation for each base would make
+    /// the source of an earlier operation a broken run of lines in the file. The test did not show how FLMM removes a
+    /// <c>filereplace</c>, so such a source could stop the remove of the mod.</remarks>
     /// <param name="bases">The merged indexes of the new bases (see <see cref="NewBases"/>).</param>
     private static string? BaseInserts(RawText text, FileDiff diff, IReadOnlyList<int> bases, List<Op> ops)
     {
@@ -323,9 +326,9 @@ internal sealed partial class FlmmScript
         if (!text.OccursOnce(lines.From, lines.To))
             return "FLMM can find the anchor of the first [system] at more than one place";
         var dest = text.Raw.Lines.GetRange(lines.From, lines.To - lines.From + 1);
-        foreach (var m in bases)
-            ops.Add(new Op("filereplace", [], dest, [.. IniLines.SectionLines(diff.MergedSections[m]), "", .. dest],
-                ItemOf(diff.MergedSections, m)));
+        ops.Add(new Op("filereplace", [], dest,
+            [.. bases.SelectMany(m => IniLines.SectionLines(diff.MergedSections[m]).Append("")), .. dest],
+            string.Join(", ", bases.Select(m => ItemOf(diff.MergedSections, m)))));
         return null;
     }
 

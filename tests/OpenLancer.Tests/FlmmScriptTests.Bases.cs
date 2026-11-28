@@ -114,10 +114,13 @@ public sealed partial class FlmmScriptTests
         Assert.Equal(2, Regex.Matches(script.Xml, Regex.Escape(macro)).Count);
     }
 
-    /// <summary>Two new bases are two filereplace operations in the order of the merged file. The second base goes
-    /// after the first one, directly before the first [system].</summary>
+    /// <summary>
+    /// Two new bases are one filereplace, the form of the FLMM test. Its source holds the bases in the order of the
+    /// merged file, each with an empty line after it, and then the dest. With one operation for each base, the source
+    /// of the first operation would not be one run of lines in the file after the second operation.
+    /// </summary>
     [Fact]
-    public void TwoNewBasesAreTwoFileReplacesInTheOrderOfTheMergedFile()
+    public void TwoNewBasesAreOneFileReplaceInTheOrderOfTheMergedFile()
     {
         using var game = new ExportGame();
         game.Game.Write(Universe, GameUniverse);
@@ -131,12 +134,41 @@ public sealed partial class FlmmScriptTests
         var script = Script(game, mod);
 
         Assert.Empty(script.Problems);
-        Assert.Equal(2, Regex.Matches(script.Xml, "method=\"filereplace\"").Count);
-        Assert.True(script.Xml.IndexOf("nickname = Ol01_01_Base", StringComparison.Ordinal) <
-                    script.Xml.IndexOf("nickname = Ol01_02_Base", StringComparison.Ordinal));
+        Assert.Single(Regex.Matches(script.Xml, "<data "));
+        Assert.Contains(FileReplace(["[system]", "nickname = Li01"],
+        [
+            "[Base]", "nickname = Ol01_01_Base", "system = Li01", "strid_name = 0 ;GENERATESTRRES(\"Harbor Rock\")",
+            @"file = MODS\m\BASES\Ol01_01_Base.ini", "",
+            "[Base]", "nickname = Ol01_02_Base", "system = Li01", "strid_name = 0 ;GENERATESTRRES(\"Iron Gate\")",
+            @"file = MODS\m\BASES\Ol01_02_Base.ini", "", "[system]", "nickname = Li01",
+        ]), script.Xml);
         Assert.Equal(["Time", "Base Li01_01_Base", "Base Ol01_01_Base", "Base Ol01_02_Base", "system Li01", "system Li02"],
             Ids(Replaced(GameUniverse, script.Xml)));
         Assert.Equal(Ids(files.File(Universe)!.Merged!.Sections), Ids(Replaced(GameUniverse, script.Xml)));
+    }
+
+    /// <summary>A name text with a line end in one of the new bases refuses the filereplace of the bases. The refusal
+    /// names each base of the operation and the drop-in zip.</summary>
+    [Fact]
+    public void ABaseNameWithALineEndRefusesTheFileReplaceAndNamesEachBase()
+    {
+        using var game = new ExportGame();
+        game.Game.Write(Universe, GameUniverse);
+        var mod = game.Mod("m", new()
+        {
+            ["strings.json"] = """{ "strings": { "ol01_01_base": "Harbor Rock", "ol01_02_base": "Iron\nGate" } }""",
+            [@"patches\" + Universe] = NewBase("Ol01_01_Base") + "\n" + NewBase("Ol01_02_Base"),
+        });
+
+        var script = Script(game, mod);
+
+        var error = Assert.Single(script.Problems);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal($"The FLMM package cannot hold this change in {Universe}: the text '$str:ol01_02_base' of " +
+                     "[Base] Ol01_01_Base, [Base] Ol01_02_Base has more than one line. The FLMM test did not try a text " +
+                     "with a line end, so the package cannot hold it yet. Use the drop-in zip, or change the mod.",
+            error.Message);
+        Assert.DoesNotContain("filereplace", script.Xml);
     }
 
     /// <summary>
