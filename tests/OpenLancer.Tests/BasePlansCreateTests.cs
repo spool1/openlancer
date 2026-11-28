@@ -605,7 +605,7 @@ public sealed class BasePlansCreateTests
     /// <summary>
     /// Owner decision of 2026-11-24: the market copy of a new base adds no buy-only line of a ship package. The template
     /// sells a ship, and the game data has the buy-only ship lines of vanilla at the planet. The new base gets only the
-    /// lines of the template, the plan has no fix, and the base checks give no finding about the ship packages.
+    /// lines of the template, and the plan has no fix. The base checks give no finding about the ship packages.
     /// </summary>
     [Fact]
     public void ANewBaseThatSellsAShipGetsNoBuyOnlyShipLines()

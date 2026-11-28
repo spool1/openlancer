@@ -157,8 +157,8 @@ internal sealed record BaseTemplateRow(string Base, string Name, string? System,
 internal sealed record BaseTemplatesView(IReadOnlyList<BaseTemplateRow> Templates);
 
 /// <summary>
-/// The tools of the bases (section E of the bases design): a new base from a template base, the market of a base, the
-/// read of one base and the list of the bases. <c>base_create</c> calls the plan of the bases (see
+/// The tools of the bases (section E of the bases design). They make a new base from a template base, set the market
+/// of a base, read one base and list the bases. <c>base_create</c> calls the plan of the bases (see
 /// <see cref="BasePlans.Create"/>), and <c>base_set_market</c> the market plan (see <see cref="MarketPlans.Set"/>). Both
 /// run in the shared edit call of <see cref="EditTools"/>, so each call is one Undo step. The read tools read the base view of W
 /// (see <see cref="BaseView"/>), so a new base shows before the save.
@@ -278,10 +278,10 @@ internal static class BaseTools
     }
 
     /// <summary>
-    /// Sets the market lines of a base (see <see cref="MarketPlans.Set"/>): a copy of the market of another base, one
-    /// row for each good, a replace of the whole market, a price factor and the goods to remove. The base is any base of
-    /// W, also a base of the game. A line of a lower layer changes through a later line of the active mod, so the call
-    /// is one Undo step "Set market of &lt;base&gt;". The problems of the base checks of the base, for example a good
+    /// Sets the market lines of a base (see <see cref="MarketPlans.Set"/>). The call can copy the market of another
+    /// base, give one row for each good, replace the whole market, scale the prices and remove goods. The base is any
+    /// base of W, also a base of the game. A line of a lower layer changes through a later line of the active mod. The
+    /// call is one Undo step "Set market of &lt;base&gt;". The problems of the base checks of the base, for example a good
     /// without its dealer, come in <c>new_problems</c>.
     /// </summary>
     public static ToolStep SetMarket(ToolCall call) => EditTools.Apply(call, scope =>
@@ -491,8 +491,8 @@ internal static class BaseTools
             step.GoTo is SectionRef section ? ItemRefs.Canonical(session, section) : null, step.IsError);
 
     /// <summary>A row of <c>goods</c> of <c>base_set_market</c>. A value that the row does not give keeps the value of
-    /// the line of the base, else it gets the value of a new line of the good (see <see cref="MarketPlans.DefaultValues"/>).
-    /// So a row without <c>transaction</c> keeps the type of the line.</summary>
+    /// the line of the base. Without a line, it gets the value of a new line of the good (see
+    /// <see cref="MarketPlans.DefaultValues"/>). So a row without <c>transaction</c> keeps the type of the line.</summary>
     /// <param name="index">The place of the row in <c>goods</c>, for the field of an error.</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for a whole number that a market line
     /// cannot hold.</exception>

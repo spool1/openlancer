@@ -592,8 +592,8 @@ public sealed class MarketPlansTests
 
     /// <summary>
     /// Open low finding of the V1-C4 final check: a line of a hull good is a price line, not a buy-only sale line. A lower
-    /// hull line takes a remove. The remove writes a later line with the price multiplier 1, so the ship costs the price
-    /// of the hull good in goods.ini, as without a line. The type 1 keeps that line out of the form that the games skip.
+    /// hull line takes a remove. The remove writes a later line with the price multiplier 1. So the ship costs the
+    /// price of the hull good in goods.ini, as without a line. The type 1 keeps that line out of the form that the games skip.
     /// The Change row gives the price in plain words, a second remove is not available, and Revert gives the lower line
     /// back.
     /// </summary>
@@ -664,8 +664,8 @@ public sealed class MarketPlansTests
         Assert.DoesNotContain(session.MarketLines("s1_hull"), l => l.Base == "b1");
     }
 
-    /// <summary>The remove tooltip of a line of a hull good gives the price of the ship after the remove, not the sale
-    /// texts of a buy-only line. Each text is Simplified Technical English.</summary>
+    /// <summary>The remove tooltip of a line of a hull good gives the price of the ship after the remove. It does not
+    /// give the sale texts of a buy-only line. Each text is Simplified Technical English.</summary>
     [Fact]
     public void TheRemoveTipOfAHullLineGivesThePriceOfTheShip()
     {

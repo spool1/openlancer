@@ -196,8 +196,8 @@ public sealed class MarketPlansSetTests
     /// <summary>
     /// Owner decision of 2026-11-24: a market change adds no buy-only line of a ship package. The trade-in reads the
     /// market price of the hull good, so these lines change nothing in either game. A base that sells a ship gets only
-    /// the lines of the rows, with the buy-only lines of vanilla in the game data and without them. The plan has no fix,
-    /// and the market step of the completeness has no fix either.
+    /// the lines of the rows. This is true with the buy-only lines of vanilla in the game data and without them. The
+    /// plan has no fix, and the market step of the completeness has no fix either.
     /// </summary>
     [Theory]
     [InlineData(BuyOnlyShips)]

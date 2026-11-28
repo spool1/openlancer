@@ -614,7 +614,7 @@ public sealed class AgentBaseToolTests
 
     /// <summary>
     /// base_set_market copies the market of another base, scales the prices of one category, changes a copied good
-    /// and replaces the other goods, as one entry with the edit origin Agent. A good of a lower layer changes through a
+    /// and replaces the other goods. The call is one entry with the edit origin Agent. A good of a lower layer changes through a
     /// later line of the active mod in the same market file. The problems of the base checks that the change makes come
     /// in new_problems. One undo of the agent takes the change back.
     /// </summary>
@@ -654,7 +654,7 @@ public sealed class AgentBaseToolTests
         Assert.False(session.IsDirty);
     }
 
-    /// <summary>A preview with with_patch changes nothing and gives the later line of the active mod that the save
+    /// <summary>A preview with with_patch changes nothing. It gives the later line of the active mod that the save
     /// writes in the market file of the line of the game.</summary>
     [Fact]
     public void ABaseSetMarketPreviewWithThePatchShowsTheLaterLine()
@@ -678,8 +678,8 @@ public sealed class AgentBaseToolTests
         Assert.Contains("marketgood = ol_water, 0, -1, 150, 500, 0, 3", text);
     }
 
-    /// <summary>The price multiplier of a ship package does not change the price of the ship, so the row gets the warning
-    /// that names the hull good. A base without a ship dealer that sells a ship gets the problem of the base checks in
+    /// <summary>The price multiplier of a ship package does not change the price of the ship. So the row gets the
+    /// warning that names the hull good. A base without a ship dealer that sells a ship gets the problem of the base checks in
     /// new_problems. The tool adds no buy-only line of another ship package.</summary>
     [Fact]
     public void AShipRowGetsTheWarningOfTheHullGoodAndTheDealerProblem()
@@ -743,8 +743,8 @@ public sealed class AgentBaseToolTests
         Assert.False(session.IsDirty);
     }
 
-    /// <summary>A call with more rows in goods, or more goods in remove, than the item limit of the host gives limit
-    /// before the tool reads a row.</summary>
+    /// <summary>A call can give more rows in goods, or more goods in remove, than the item limit of the host. It then
+    /// gives limit before the tool reads a row.</summary>
     [Fact]
     public void MoreGoodsThanTheItemLimitGiveLimit()
     {

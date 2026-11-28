@@ -104,10 +104,10 @@ public sealed class MarketPlan : EditPlan
 /// <para>A line of the active mod changes in its place. A remove of a line of the active mod deletes it, and a section
 /// without lines goes. When the line replaces a lower line, the remove writes the buy-only form instead.</para>
 /// <para>A line of a hull good sets only the price of its ship at the base (fork commit OL-0080). No dealer sells a hull
-/// good, so the line is a price line and not a sale. A remove of a lower line of a hull good, or of a line that replaces
-/// one, writes the price multiplier 1 in the form of a new hull line (see <see cref="DefaultValues"/>). The ship then
-/// costs the price of the hull good in <c>goods.ini</c>, as without a line. The transaction type 1 keeps that line out of
-/// the form that the games skip.</para>
+/// good, so the line is a price line and not a sale. A remove of a lower line of a hull good writes the price
+/// multiplier 1 in the form of a new hull line (see <see cref="DefaultValues"/>). A remove of a line that replaces a
+/// lower line does the same. The ship then costs the price of the hull good in <c>goods.ini</c>, as without a line. The
+/// transaction type 1 keeps that line out of the form that the games skip.</para>
 /// <para>The games skip a line in which each value after the good has its default value (fork commit OL-0081, see
 /// <see cref="BaseMarkets.IsSkipped"/>). The edits read such a line as no line, and they refuse to write one.</para>
 /// </remarks>
@@ -695,7 +695,7 @@ public static class MarketPlans
         }
 
         /// <summary>Removes a line. See <see cref="SetLine"/>. A line of a hull good with a lower line gets the price
-        /// multiplier 1 in the form of a new hull line, and a line that already has the multiplier 1 stays.</summary>
+        /// multiplier 1 in the form of a new hull line. A line that already has the multiplier 1 stays.</summary>
         public void Remove(MarketLine line)
         {
             var good = Good(line);

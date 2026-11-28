@@ -530,7 +530,7 @@ In `edit_batch`, a step of `base_create` gives the result of its edit, without `
 
 The price of a ship comes from the market line of its hull good, not of its ship package. A row that gives the `price_multiplier` of a ship package gets a warning that names the hull good. The tool adds no buy-only lines for the ship packages that the base does not sell. They change nothing in the games.
 
-The result gives the changed, added and deleted `[BaseGood]` sections. `new_problems` gives the problems of the base checks that the change makes, for example more ships than the ship dealer shows, or goods without their dealer. The refusals are:
+The result gives the changed, added and deleted `[BaseGood]` sections. `new_problems` gives the new problems of the base checks. Examples are more ships than the ship dealer shows, or goods without their dealer. The refusals are:
 
 | Detail | Error | Cause |
 |---|---|---|

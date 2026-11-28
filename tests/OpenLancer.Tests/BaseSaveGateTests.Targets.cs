@@ -322,8 +322,8 @@ public sealed partial class BaseSaveGateTests
 
     /// <summary>
     /// Owner decision of 2026-11-24: the target check of the ship lines goes. A new base that sells one ship and lists no
-    /// other ship package gives no finding, on a target whose ship markets have buy-only lines (vanilla) and on a target
-    /// without them (HD Edition 0.7.1). A new ship package of a mod gives no finding either.
+    /// other ship package gives no finding. This is true on a target whose ship markets have buy-only lines (vanilla)
+    /// and on a target without them (HD Edition 0.7.1). A new ship package of a mod gives no finding either.
     /// </summary>
     [Theory]
     [InlineData(BuyOnlyShips, false)]
