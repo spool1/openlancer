@@ -339,13 +339,15 @@ base = li01_01_base
 marketgood = my_good, 0, -1, 150, 500, 0, 0.8
 ```
 
-To remove a good from a base, write the buy-only form: min 0, max 0 and the transaction type 1. The base then stops the sale of the good, and it only buys the good. The Inspector and the agent tools write this form for a remove of a line of the game.
+To remove a good from a base, write the buy-only form: min 0, max 0 and the transaction type 1. The base then stops the sale of the good, and it only buys the good. The Inspector and the agent tools write this form for a remove of a line of the game. A line of a hull good is different (see below).
 
 The retail games and OpenLancer Play skip a line with only default values. These values are rank 0, reputation -1, min 0, max 0, transaction type 0 and price multiplier 1. A value that the line does not give has its default value. The earlier line of the good then counts. So such a line does not remove a good.
 
 The Inspector, the save checks and the agent tools read a line with only default values as no line. The Inspector and the agent tools do not write one, and they tell you why.
 
 The price of a ship at a base comes from the market price of its hull good there. A line of the hull good, for example `marketgood = my_ship_hull, 0, -1, 0, 0, 1, 0.9`, gives the hull price times the multiplier. Without such a line, the price is the price of the hull good in `goods.ini`. A line of the ship package does not change the price.
+
+To remove a line of a hull good of the game, write a later line with the multiplier 1, for example `marketgood = my_ship_hull, 0, -1, 0, 0, 1, 1`. The ship then costs the price of the hull good in `goods.ini`. The type 1 keeps the line out of the form that the games skip. The Inspector and the agent tools write this line for a remove of a lower line of a hull good.
 
 The ship dealer shows this price for the hull. The trade-in value of the ship of the player is this price times 0.8. The retail games also apply the price variance of the base and the damage of the ship. OpenLancer Play does not apply them.
 
@@ -1077,6 +1079,8 @@ Revert, in the menu of a row or in the item menu, puts back the lines of the low
 The "Price multiplier" of a line of a ship package is read-only, because it does not change the price of the ship (see "Markets"). Its tooltip names the hull good of the ship. To set the price of the ship at a base, use the "Markets" section of the hull good. The Goods section of the ship page links the hull good. On a line of a hull good, only the "Price multiplier" has an effect, so the other fields and "Buys or sells" are read-only. "Add to base" gives a hull good the line `0, -1, 0, 0, 1, 1`: no stock, "Only buys" and the price multiplier 1.
 
 "Markets" shows the last line of each base, because the games keep the last line of a good at a base. An edit of a line of a lower layer writes a later line of the active mod in the same market file (see "Markets"). A second edit changes that later line. The remove button of a line of the active mod deletes the line. When the line replaces a line of a lower layer, the remove button writes the buy-only form instead. A buy-only line with a line of a lower layer already stops the sale, so its remove button is not available.
+
+A line of a hull good sets only the price of its ship, so the section treats it as a price line. The "Change" row gives the price in plain words, for example "Changed: the ship costs 0.9 times the hull price here, not the price of the line of the game". The hull price is the price of the hull good in `goods.ini`. The remove button of a hull line with a line of a lower layer writes the price multiplier 1, in the line `0, -1, 0, 0, 1, 1`. The ship then costs the hull price, as without a line. The type 1 ("Only buys") keeps the line out of the form that the games skip. Revert gives back the line of the lower layer. A hull line with the price multiplier 1 and a line of a lower layer already gives the hull price, so its remove button is not available.
 
 The row "Change" under a line that replaces a line of a lower layer shows the result in plain words. An example is "Removed: the base only buys it". Its tooltip names the line that the save writes. Revert next to it removes the line of the active mod, and the line of the lower layer counts again.
 

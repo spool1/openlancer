@@ -387,18 +387,18 @@ public sealed class MarketPlansTests
         string[] texts =
         [
             change.Text, change.Tip, MarketSection.LowerLineTip, MarketSection.OverrideNote, MarketSection.RevertTip,
-            MarketSection.RemoveTip(line, lower: true, replaces: false),
-            MarketSection.RemoveTip(line, lower: false, replaces: true),
-            MarketSection.RemoveTip(line, lower: false, replaces: false),
+            MarketSection.RemoveTip(line, lower: true, replaces: false, hull: false),
+            MarketSection.RemoveTip(line, lower: false, replaces: true, hull: false),
+            MarketSection.RemoveTip(line, lower: false, replaces: false, hull: false),
             .. MarketPlans.Fields.Select(f => f.Tip),
         ];
         Assert.All(texts, t => Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}"));
         // Final finding of V1-C4: the remove tooltip gives only the result of the remove, in the words of the fields.
         Assert.Equal("Remove the line. The line replaces a line of a lower layer, so it changes. The buy-only form (no " +
                      "stock and \"Buys or sells\" set to \"Only buys\") stops the sale of the good. Then b1 only buys the " +
-                     "good.", MarketSection.RemoveTip(line, lower: false, replaces: true));
+                     "good.", MarketSection.RemoveTip(line, lower: false, replaces: true, hull: false));
         Assert.Equal("Remove the line. Then b1 does not buy or sell the good.",
-            MarketSection.RemoveTip(line, lower: false, replaces: false));
+            MarketSection.RemoveTip(line, lower: false, replaces: false, hull: false));
     }
 
     /// <summary>
@@ -575,5 +575,122 @@ public sealed class MarketPlansTests
         Assert.EndsWith("The buy-only form (no stock and \"Buys or sells\" set to \"Only buys\") stops the sale of the " +
                         "good.", change.Tip);
         Assert.Empty(SteLint.Problems(change.Tip));
+    }
+
+    /// <summary>The item workspace of <see cref="TwoMarkets"/> with a lower mod that sells the hull good s1_hull at b2
+    /// with the price multiplier 0.9.</summary>
+    private static TestWorkspace LowerHullLine()
+    {
+        var ws = TwoMarkets();
+        ws.Mod("lower", new()
+        {
+            [@"patches\" + MarketPath] = "[BaseGood]\nol.new = true\nbase = b2\nmarketgood = s1_hull, 0, -1, 0, 0, 1, 0.9\n",
+        });
+        ws.WriteProfile("lower", "act");
+        return ws;
+    }
+
+    /// <summary>
+    /// Open low finding of the V1-C4 final check: a line of a hull good is a price line, not a buy-only sale line. A lower
+    /// hull line takes a remove. The remove writes a later line with the price multiplier 1, so the ship costs the price
+    /// of the hull good in goods.ini, as without a line. The type 1 keeps that line out of the form that the games skip.
+    /// The Change row gives the price in plain words, a second remove is not available, and Revert gives the lower line
+    /// back.
+    /// </summary>
+    [Fact]
+    public void TheRemoveOfALowerHullLineWritesThePriceMultiplier1()
+    {
+        using var ws = LowerHullLine();
+        var session = ws.Session("act");
+        var lower = session.MarketLines("s1_hull").Single(l => l.Base == "b2");
+        Assert.Null(MarketPlans.NoRemoveReason(session, lower));
+
+        session.Execute(MarketPlans.SetLine(session, lower, null));
+
+        Assert.Equal(["b2: 0, -1, 0, 0, 1, 0.9", "b2: 0, -1, 0, 0, 1, 1"], Bases(session, "s1_hull"));
+        var own = session.MarketLines("s1_hull").Last();
+        Assert.False(BaseMarkets.IsSkipped(own.Values));
+        var change = MarketPlans.Override(session, own)!;
+        Assert.False(change.Removed);
+        Assert.Equal("Changed: the ship costs the hull price here, not the price of the line of the mod lower", change.Text);
+        Assert.Equal("The save writes the line 'marketgood = s1_hull, 0, -1, 0, 0, 1, 1' in a [BaseGood] of b2 in " +
+                     "market_misc.ini. It replaces the line 'marketgood = s1_hull, 0, -1, 0, 0, 1, 0.9' of the mod lower. " +
+                     "The games keep the last line of a good at a base. The hull price is the price of s1_hull in " +
+                     "goods.ini. The ship costs the hull price times the price multiplier of the line. The multiplier 1 " +
+                     "gives the price without a line. The type 1 (\"Only buys\") keeps the line out of the form that the " +
+                     "games skip.", change.Tip);
+        var reason = MarketPlans.NoRemoveReason(session, own);
+        Assert.Equal("The line already gives the ship the price of the hull good in goods.ini at b2. A remove does not " +
+                     "change the price. Revert removes the line of the active mod, and the line of the lower layer counts " +
+                     "again.", reason);
+        Assert.Throws<InvalidOperationException>(() => MarketPlans.SetLine(session, own, null));
+        Assert.All([change.Text, change.Tip, reason!],
+            t => Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}"));
+
+        session.Execute(MarketPlans.Revert(session, own));
+
+        Assert.Equal(["b2: 0, -1, 0, 0, 1, 0.9"], Bases(session, "s1_hull"));
+        Assert.Null(MarketPlans.NoRemoveReason(session, session.MarketLines("s1_hull").Single()));
+    }
+
+    /// <summary>
+    /// A change of the price multiplier of a lower hull line gives the Change row of the price, not "Removed: the base
+    /// only buys it". The line of the active mod takes a remove, which changes it to the price multiplier 1.
+    /// </summary>
+    [Fact]
+    public void AChangedHullLineGivesThePriceOfTheShip()
+    {
+        using var ws = LowerHullLine();
+        var session = ws.Session("act");
+        var lower = session.MarketLines("s1_hull").Single(l => l.Base == "b2");
+
+        session.Execute(MarketPlans.SetValue(session, lower, Field(MarketLine.PriceIndex), "0.8"));
+
+        var own = session.MarketLines("s1_hull").Last();
+        var change = MarketPlans.Override(session, own)!;
+        Assert.Equal(("Changed: the ship costs 0.8 times the hull price here, not the price of the line of the mod lower",
+            false), (change.Text, change.Removed));
+        Assert.DoesNotContain("multiplier 1", change.Tip);
+        Assert.Null(MarketPlans.NoRemoveReason(session, own));
+
+        session.Execute(MarketPlans.SetLine(session, own, null));
+
+        Assert.Equal(["b2: 0, -1, 0, 0, 1, 0.9", "b2: 0, -1, 0, 0, 1, 1"], Bases(session, "s1_hull"));
+        Assert.Equal("Remove s1_hull at b2", session.UndoLabel);
+        // A hull line of the active mod without a lower line goes.
+        var added = AddedLine(session, "s1_hull", "0, -1, 0, 0, 1, 0.7");
+        Assert.Null(MarketPlans.NoRemoveReason(session, added));
+        session.Execute(MarketPlans.SetLine(session, added, null));
+        Assert.DoesNotContain(session.MarketLines("s1_hull"), l => l.Base == "b1");
+    }
+
+    /// <summary>The remove tooltip of a line of a hull good gives the price of the ship after the remove, not the sale
+    /// texts of a buy-only line. Each text is Simplified Technical English.</summary>
+    [Fact]
+    public void TheRemoveTipOfAHullLineGivesThePriceOfTheShip()
+    {
+        using var ws = LowerHullLine();
+        var session = ws.Session("act");
+        var line = session.MarketLines("s1_hull").Single(l => l.Base == "b2");
+
+        string[] texts =
+        [
+            MarketSection.RemoveTip(line, lower: true, replaces: false, hull: true),
+            MarketSection.RemoveTip(line, lower: false, replaces: true, hull: true),
+            MarketSection.RemoveTip(line, lower: false, replaces: false, hull: true),
+        ];
+
+        Assert.Equal([
+            "Remove the line. The save writes a later line of the active mod with the price multiplier 1. Then the ship " +
+            "costs the price of the hull good in goods.ini at b2, as without a line.",
+            "Remove the line. The line replaces a line of a lower layer, so it changes to the price multiplier 1. Then the " +
+            "ship costs the price of the hull good in goods.ini at b2, as without a line.",
+            "Remove the line. Then the ship costs the price of the hull good in goods.ini at b2.",
+        ], texts);
+        Assert.All(texts, t =>
+        {
+            Assert.DoesNotContain("only buys", t);
+            Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}");
+        });
     }
 }

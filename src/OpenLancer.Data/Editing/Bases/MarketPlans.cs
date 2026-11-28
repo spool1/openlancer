@@ -58,8 +58,9 @@ public sealed record MarketPriceScale(float Factor, string? Category = null);
 /// <param name="Line">The line of the active mod.</param>
 /// <param name="Lower">The line of the lower layer that it replaces.</param>
 /// <param name="Removed">True when the line is the buy-only form: the base stops the sale of the good and only buys
-/// it.</param>
-/// <param name="Text">The result in plain words, for example "Removed: the base only buys it".</param>
+/// it. A line of a hull good is a price line, so it is never a remove.</param>
+/// <param name="Text">The result in plain words, for example "Removed: the base only buys it". For a line of a hull
+/// good, the text gives the price of the ship.</param>
 /// <param name="Tip">The line that the save writes, and why it replaces the lower line.</param>
 public sealed record MarketOverride(MarketLine Line, MarketLine Lower, bool Removed, string Text, string Tip);
 
@@ -102,6 +103,11 @@ public sealed class MarketPlan : EditPlan
 /// buy-only form: the minimum stock 0, the maximum stock 0 and the transaction type 1.</para>
 /// <para>A line of the active mod changes in its place. A remove of a line of the active mod deletes it, and a section
 /// without lines goes. When the line replaces a lower line, the remove writes the buy-only form instead.</para>
+/// <para>A line of a hull good sets only the price of its ship at the base (fork commit OL-0080). No dealer sells a hull
+/// good, so the line is a price line and not a sale. A remove of a lower line of a hull good, or of a line that replaces
+/// one, writes the price multiplier 1 in the form of a new hull line (see <see cref="DefaultValues"/>). The ship then
+/// costs the price of the hull good in <c>goods.ini</c>, as without a line. The transaction type 1 keeps that line out of
+/// the form that the games skip.</para>
 /// <para>The games skip a line in which each value after the good has its default value (fork commit OL-0081, see
 /// <see cref="BaseMarkets.IsSkipped"/>). The edits read such a line as no line, and they refuse to write one.</para>
 /// </remarks>
@@ -200,7 +206,8 @@ public static class MarketPlans
     /// <summary>
     /// The line of the active mod that replaces a lower line of the same good at the base, with the result in plain
     /// words, or null. A line is such a line when it is the last line of its good at the base, the active mod adds its
-    /// section, and a lower layer has a line of the good at the base. A line that the games skip does not count.
+    /// section, and a lower layer has a line of the good at the base. A line that the games skip does not count. The
+    /// result of a line of a hull good is the price of its ship.
     /// </summary>
     public static MarketOverride? Override(EditSession session, MarketLine line)
     {
@@ -211,14 +218,23 @@ public static class MarketPlans
             return null;
         var (origin, mod) = session.Origin(lower.Section, MarketGood);
         var layer = origin == ValueOrigin.Base ? "the game" : $"the mod {mod}";
-        var removed = BaseMarkets.IsBuyOnly(line.Values);
-        var text = removed
-            ? "Removed: the base only buys it"
-            : $"Changed: the base uses this line, not the line of {layer}";
+        var hull = IsHull(session, Good(line));
+        var removed = !hull && BaseMarkets.IsBuyOnly(line.Values);
+        var price = PriceOf(line.Values);
+        var text = hull
+            ? price == 1
+                ? $"Changed: the ship costs the hull price here, not the price of the line of {layer}"
+                : $"Changed: the ship costs {RetailText.Float(price)} times the hull price here, not the price of the " +
+                  $"line of {layer}"
+            : removed
+                ? "Removed: the base only buys it"
+                : $"Changed: the base uses this line, not the line of {layer}";
         var tip = $"The save writes the line 'marketgood = {Text(line.Values)}' in a [BaseGood] of {line.Base} in " +
                   $"{SceneSections.FileName(line.Section.Path)}. It replaces the line 'marketgood = {Text(lower.Values)}' " +
                   $"of {layer}. The games keep the last line of a good at a base." +
-                  (removed ? $" {BuyOnlyText} stops the sale of the good." : "");
+                  (removed ? $" {BuyOnlyText} stops the sale of the good." : "") +
+                  (hull ? $" {HullPriceText(Good(line))}" : "") +
+                  (hull && price == 1 ? $" {HullDefaultText}" : "");
         return new MarketOverride(line, lower, removed, text, tip);
     }
 
@@ -253,7 +269,8 @@ public static class MarketPlans
     /// The edit that sets the values of a line after the good, or removes the line when <paramref name="values"/> is
     /// null. A line of the active mod changes or goes, and a section without lines goes. A line of a lower layer gets a
     /// later line of the active mod. A remove of a lower line, also of a line that replaces a lower line, writes the
-    /// buy-only form with the old price multiplier.
+    /// buy-only form with the old price multiplier. For a hull good, it writes the price multiplier 1 (see
+    /// <see cref="MarketPlans"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">The line cannot change.</exception>
     public static EditCommand SetLine(EditSession session, MarketLine line, string? values)
@@ -269,15 +286,20 @@ public static class MarketPlans
     /// <summary>
     /// Why a remove of a line changes nothing, or null when it changes the market. A remove of a line with a lower line
     /// writes the buy-only form (see <see cref="SetLine"/>). So a buy-only line with a lower line already has the result
-    /// of a remove: a buy-only line of a lower layer, or a buy-only line of the active mod that replaces a lower line.
+    /// of a remove: a buy-only line of a lower layer, or a buy-only line of the active mod that replaces a lower line. A
+    /// line of a hull good with a lower line and the price multiplier 1 already gives the price of a remove.
     /// </summary>
     public static string? NoRemoveReason(EditSession session, MarketLine line)
     {
-        if (!BaseMarkets.IsBuyOnly(line.Values) ||
+        var hull = IsHull(session, Good(line));
+        if (!(hull ? PriceOf(line.Values) == 1 : BaseMarkets.IsBuyOnly(line.Values)) ||
             !session.Items.BaseMarketLines(line.Base).Any(l =>
                 Is(Good(l), Good(line)) && !Own(session, l) && !BaseMarkets.IsSkipped(l.Values)))
             return null;
-        var text = $"The line already stops the sale of the good. {line.Base} only buys it.";
+        var text = hull
+            ? $"The line already gives the ship the price of the hull good in goods.ini at {line.Base}. A remove does " +
+              "not change the price."
+            : $"The line already stops the sale of the good. {line.Base} only buys it.";
         return Own(session, line)
             ? text + " Revert removes the line of the active mod, and the line of the lower layer counts again."
             : text;
@@ -542,6 +564,14 @@ public static class MarketPlans
 
     private static bool Is(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for a hull good (see <see cref="BaseMarkets.Hull"/>).</summary>
+    private static bool IsHull(EditSession session, string good) => Is(Category(session, good), BaseMarkets.Hull);
+
+    /// <summary>The price multiplier of a line. A line without it, or with a value that is no number, has the default
+    /// value 1.</summary>
+    private static float PriceOf(IReadOnlyList<ValueBase> values) =>
+        values.Count > MarketLine.PriceIndex && values[MarketLine.PriceIndex].TryToSingle(out var price) ? price : 1;
+
     /// <summary>The text of a line after its key, from the good and the values after it.</summary>
     private static string LineText(string good, IReadOnlyList<string> values) =>
         values.Count == 0 ? good : $"{good}, {string.Join(", ", values)}";
@@ -565,6 +595,17 @@ public static class MarketPlans
     private const string HullValueText =
         "A line of a hull good sets only the price of its ship at the base. The price is the price of the hull good " +
         "times the price multiplier. No dealer sells a hull good, so this value has no effect.";
+
+    /// <summary>How a line of a hull good gives the price of its ship, for the tip of a change.</summary>
+    private static string HullPriceText(string good) =>
+        $"The hull price is the price of {good} in goods.ini. The ship costs the hull price times the price multiplier " +
+        "of the line.";
+
+    /// <summary>Why a line of a hull good with the price multiplier 1 replaces a lower line, for the tip of a
+    /// change.</summary>
+    private const string HullDefaultText =
+        "The multiplier 1 gives the price without a line. The type 1 (\"Only buys\") keeps the line out of the form " +
+        "that the games skip.";
 
     /// <summary>The warning of a price factor of the category of the ship packages.</summary>
     private const string ShipFactorText =
@@ -653,7 +694,8 @@ public static class MarketPlans
                 Override(line.Section.Path, Good(line), values);
         }
 
-        /// <summary>Removes a line. See <see cref="SetLine"/>.</summary>
+        /// <summary>Removes a line. See <see cref="SetLine"/>. A line of a hull good with a lower line gets the price
+        /// multiplier 1 in the form of a new hull line, and a line that already has the multiplier 1 stays.</summary>
         public void Remove(MarketLine line)
         {
             var good = Good(line);
@@ -663,13 +705,16 @@ public static class MarketPlans
                 part.Part.Lines[part.Index] = null;
                 return;
             }
-            var buyOnly = BuyOnly(line);
+            var hull = IsHull(session, good);
+            if (hull && PriceOf(line.Values) == 1)
+                return;
+            List<string> values = hull ? [.. Split(DefaultValues(BaseMarkets.Hull))] : BuyOnly(line);
             if (Own(session, line))
-                Change(Find(line), good, buyOnly);
+                Change(Find(line), good, values);
             else if (LastOwn(good) is { } own)
-                Change((own.Part, own.Index), good, buyOnly);
-            else if (!BaseMarkets.IsBuyOnly(line.Values))
-                Override(line.Section.Path, good, buyOnly);
+                Change((own.Part, own.Index), good, values);
+            else if (hull || !BaseMarkets.IsBuyOnly(line.Values))
+                Override(line.Section.Path, good, values);
         }
 
         /// <summary>The last line of the active mod of a good when it comes after each lower line of the good, or

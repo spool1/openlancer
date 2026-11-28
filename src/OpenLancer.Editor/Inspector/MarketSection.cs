@@ -72,6 +72,7 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         }
 
         var lines = session.Edits.MarketLines(good);
+        var hull = BaseMarkets.Hull.Equals(MarketPlans.Category(session.Edits, good), StringComparison.OrdinalIgnoreCase);
         if (lines.Count == 0)
         {
             grid.Row("Bases", () => PropertyGrid.Field(null, hint: "No base sells it"));
@@ -82,7 +83,7 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
             var reason = session.NoEditReason ?? MarketPlans.NoChangeReason(session.Edits, line);
             var lower = session.Edits.Get(line.Section) is not { IsNew: true };
             var change = MarketPlans.Override(session.Edits, line);
-            grid.Row(line.Base, () => Values(line, reason, lower, change != null));
+            grid.Row(line.Base, () => Values(line, reason, lower, change != null, hull));
             grid.SetNextNote(TransactionTip);
             grid.Row(TransactionLabel, () => Transaction(line, reason));
             if (change is { } replaced)
@@ -108,14 +109,27 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     /// <param name="lower">True for a line of a lower layer.</param>
     /// <param name="replaces">True for a line of the active mod that replaces a line of a lower layer (see
     /// <see cref="MarketPlans.Override"/>).</param>
-    internal static string RemoveTip(MarketLine line, bool lower, bool replaces) =>
-        lower ? $"Remove the line. The save writes a later line of the active mod. {BuyOnly(line)}"
-        : replaces ? $"Remove the line. The line replaces a line of a lower layer, so it changes. {BuyOnly(line)}"
-        : $"Remove the line. Then {line.Base} does not buy or sell the good.";
+    /// <param name="hull">True for a line of a hull good. Such a line sets only the price of its ship, so a remove gives
+    /// the ship the price of the hull good.</param>
+    internal static string RemoveTip(MarketLine line, bool lower, bool replaces, bool hull) => (hull, lower, replaces) switch
+    {
+        (true, true, _) => $"Remove the line. The save writes a later line of the active mod with the price multiplier 1. " +
+                           HullPrice(line),
+        (true, _, true) => "Remove the line. The line replaces a line of a lower layer, so it changes to the price " +
+                           $"multiplier 1. {HullPrice(line)}",
+        (true, _, _) => $"Remove the line. Then the ship costs the price of the hull good in goods.ini at {line.Base}.",
+        (_, true, _) => $"Remove the line. The save writes a later line of the active mod. {BuyOnly(line)}",
+        (_, _, true) => $"Remove the line. The line replaces a line of a lower layer, so it changes. {BuyOnly(line)}",
+        _ => $"Remove the line. Then {line.Base} does not buy or sell the good.",
+    };
 
     /// <summary>The result of a remove that writes the buy-only form.</summary>
     private static string BuyOnly(MarketLine line) =>
         $"{MarketPlans.BuyOnlyText} stops the sale of the good. Then {line.Base} only buys the good.";
+
+    /// <summary>The result of a remove of a line of a hull good that writes the price multiplier 1.</summary>
+    private static string HullPrice(MarketLine line) =>
+        $"Then the ship costs the price of the hull good in goods.ini at {line.Base}, as without a line.";
 
     /// <summary>
     /// The values of a line that have a field: a named field for each value and a remove button, or read-only fields
@@ -124,7 +138,8 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     /// <param name="reason">Why the line cannot change, or null when it can.</param>
     /// <param name="lower">True for a line of a lower layer. An edit then writes a later line of the active mod.</param>
     /// <param name="replaces">True for a line of the active mod that replaces a line of a lower layer.</param>
-    private void Values(MarketLine line, string? reason, bool lower, bool replaces)
+    /// <param name="hull">True for a line of a hull good.</param>
+    private void Values(MarketLine line, string? reason, bool lower, bool replaces, bool hull)
     {
         var spacing = ImGui.GetStyle().ItemInnerSpacing.X;
         var texts = MarketPlans.Fields.Select(f => MarketPlans.FieldText(line, f)).ToArray();
@@ -165,9 +180,10 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         }, ToolbarItems.IconWidth + spacing);
 
         ImGui.SameLine(0, spacing);
-        // A buy-only line with a lower line already has the result of a remove.
+        // A buy-only line with a lower line already has the result of a remove, as a hull line with the multiplier 1.
         var noRemove = MarketPlans.NoRemoveReason(window.Session!.Edits, line);
-        if (ToolbarItems.Button("remove", EditorIcons.TrashAlt, noRemove ?? RemoveTip(line, lower, replaces), noRemove == null))
+        if (ToolbarItems.Button("remove", EditorIcons.TrashAlt, noRemove ?? RemoveTip(line, lower, replaces, hull),
+                noRemove == null))
         {
             window.Commands.Run(edits => MarketCommands.SetLine(edits, line, null));
         }
