@@ -700,6 +700,51 @@ public sealed class AgentBaseToolTests
         Assert.Contains("market_misc.ini: ol_ship_package, 0, -1, 1, 1, 0, 3, 1", MarketLines(session, BaseWorkspace.Station));
     }
 
+    /// <summary>A row without transaction keeps the type of the line of the base. The input schema gives no default
+    /// for transaction, so a client that fills in the defaults of the schema sends the same row. A new line of a hull
+    /// good gets the type 1 and no stock, so the line only sets the price of the ship.</summary>
+    [Fact]
+    public void ARowWithoutTransactionKeepsTheTypeOfTheLine()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        var transaction = AgentTools.Find("base_set_market")!.InputSchema["properties"]!["goods"]!["items"]!
+            ["properties"]!["transaction"]!.AsObject();
+
+        Ok(host, "base_set_market", """
+            { "base": "Ol01_01_Base", "goods": [ { "good": "ol_gun", "transaction": "sell_only" },
+              { "good": "ol_water", "transaction": "buy_only" } ] }
+            """);
+        Ok(host, "base_set_market", """
+            { "base": "Ol01_01_Base", "goods": [ { "good": "ol_gun", "price_multiplier": 2 },
+              { "good": "ol_water", "price_multiplier": 3 }, { "good": "ol_ship_hull", "price_multiplier": 0.9 } ] }
+            """);
+
+        Assert.False(transaction.ContainsKey("default"));
+        var lines = MarketLines(session, BaseWorkspace.Station);
+        Assert.Equal("market_misc.ini: ol_gun, 0, -1, 10, 10, 2, 2", lines.Last(l => l.Contains("ol_gun,")));
+        Assert.Equal("market_commodities.ini: ol_water, 0, -1, 0, 0, 1, 3", lines.Last(l => l.Contains("ol_water,")));
+        Assert.Contains(lines, l => l.EndsWith(": ol_ship_hull, 0, -1, 0, 0, 1, 0.9", System.StringComparison.Ordinal));
+    }
+
+    /// <summary>A buy_only row without stock values sets both stock values to 0, also on a line of the base with a
+    /// stock. A buy_only row with stock values keeps them.</summary>
+    [Fact]
+    public void ABuyOnlyRowWithoutStockValuesSetsTheStockTo0()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+
+        Ok(host, "base_set_market", """
+            { "base": "Ol01_01_Base", "goods": [ { "good": "ol_water", "transaction": "buy_only" },
+              { "good": "ol_gun", "transaction": "buy_only", "min_stock": 2, "max_stock": 4 } ] }
+            """);
+
+        var lines = MarketLines(session, BaseWorkspace.Station);
+        Assert.Equal("market_commodities.ini: ol_water, 0, -1, 0, 0, 1, 1", lines.Last(l => l.Contains("ol_water,")));
+        Assert.Equal("market_misc.ini: ol_gun, 0, -1, 2, 4, 1, 1", lines.Last(l => l.Contains("ol_gun,")));
+    }
+
     public static IEnumerable<object?[]> MarketRefusals()
     {
         object?[] Row(string arguments, string code, string? detail, string? field) => [arguments, code, detail, field];

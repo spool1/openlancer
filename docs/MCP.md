@@ -523,7 +523,7 @@ In `edit_batch`, a step of `base_create` gives the result of its edit, without `
 `base_set_market` takes `base` and changes the `marketgood` lines of the base. The games keep the last line of a good at a base (see "Markets" in `docs/MOD_FORMAT.md`). So a line of a lower layer changes through a later line of the active mod in the same market file. A line of the active mod changes in its place.
 
 - `copy_from` copies the market of another base first: the line that the games keep for each good, into the market file of that line.
-- `goods` gives one row for each good: `good`, `transaction` (`buy_and_sell`, `buy_only` or `sell_only`), `price_multiplier`, `min_stock`, `max_stock`, `rank` and `reputation`. A value that the row does not give keeps the value of the line. A new line gets the default value that the help of the member gives.
+- `goods` gives one row for each good: `good`, `transaction` (`buy_and_sell`, `buy_only` or `sell_only`), `price_multiplier`, `min_stock`, `max_stock`, `rank` and `reputation`. A value that the row does not give keeps the value of the line. A buy_only row without stock values sets both stock values to 0, also on a line that the base has. A new line gets the default value that the help of the member gives.
 - `replace` removes each good of the base that `copy_from` and `goods` do not give.
 - `price_scale` multiplies the price multiplier of each copied and named good, or only of the goods of one `category`: `commodity`, `equipment` or `ship`. It does not change a ship package.
 - `remove` gives the goods that the base stops selling. A line of the active mod goes. For a line of a lower layer, the tool writes the buy-only form. For a hull good, it writes the price multiplier 1, so the ship costs the price of the hull good.

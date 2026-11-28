@@ -25993,7 +25993,6 @@
                     "buy_only",
                     "sell_only"
                   ],
-                  "default": "buy_and_sell",
                   "description": "What the base does with the good: buy_and_sell, buy_only or sell_only. Without it, a line of the base keeps its type. A new line buys and sells the good, and a new line of a hull good only buys it."
                 },
                 "price_multiplier": {
@@ -26004,12 +26003,12 @@
                 "min_stock": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "The smallest stock of the good at the base. A new line has 10, and a new line of a ship package has 1. A new buy_only line or a new line of a hull good has 0."
+                  "description": "The smallest stock of the good at the base. A new line has 10, and a new line of a ship package has 1. A new line of a hull good has 0. A buy_only row without stock values sets both stock values to 0, also on a line that the base has."
                 },
                 "max_stock": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "The largest stock of the good at the base. A new line has 10, and a new line of a ship package has 1. A new buy_only line or a new line of a hull good has 0. The engine sells a ship only when one of the two stock values is not 0. It sells another good only when the largest stock is more than 0."
+                  "description": "The largest stock of the good at the base. A new line has 10, and a new line of a ship package has 1. A new line of a hull good has 0. A buy_only row without stock values sets both stock values to 0, also on a line that the base has. The engine sells a ship only when one of the two stock values is not 0. It sells another good only when the largest stock is more than 0."
                 },
                 "rank": {
                   "type": "integer",
@@ -26029,7 +26028,7 @@
               ]
             },
             "minItems": 1,
-            "description": "One row for each good that the base sells or buys. A row of a good that the base lists changes its line. A value that the row does not give keeps the value of the line. A new line gets the default values that the help of each member gives."
+            "description": "One row for each good that the base sells or buys. A row of a good that the base lists changes its line. A value that the row does not give keeps the value of the line. A buy_only row without stock values sets both stock values to 0. A new line gets the default values that the help of each member gives."
           },
           "remove": {
             "type": "array",

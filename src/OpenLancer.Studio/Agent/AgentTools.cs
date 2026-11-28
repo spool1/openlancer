@@ -65,7 +65,7 @@ public static class AgentTools
     private static readonly IReadOnlyList<ToolParam> MarketGoodRow =
     [
         new TextParam("good", true, null, null),
-        new TextParam("transaction", false, BaseTools.Transactions, BaseTools.Transactions[0]),
+        new TextParam("transaction", false, BaseTools.Transactions, null),
         new NumberParam("price_multiplier", false, 0),
         new WholeParam("min_stock", 0),
         new WholeParam("max_stock", 0),
