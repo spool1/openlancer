@@ -1,17 +1,22 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text.Json.Nodes;
 using LibreLancer;
+using OpenLancer.Data;
+using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Studio.Agent;
 using Xunit;
 
 namespace OpenLancer.DataTests;
 
 /// <summary>
-/// The read tools and the resource of the bases on the vanilla data (section H.2 of the bases design): each result fits
-/// the output schema of its tool and the size limit of a result. The tests count and write the time of each call to the
-/// log, without a gate. The frame gate of list_bases and get_base is in <see cref="AgentRetailTests"/>. The tests hold
-/// no retail text: the bases of the calls come from the data at run time.
+/// The read tools, the resource and the market tool of the bases on the vanilla data (section H.2 of the bases design):
+/// each result fits the output schema of its tool and the size limit of a result. The tests count and write the time of
+/// each call to the log, without a gate. The frame gate of list_bases and get_base is in <see cref="AgentRetailTests"/>.
+/// The tests hold no retail text: the goods of the calls come from the data at run time.
 /// </summary>
 public sealed class AgentBaseRetailTests(ITestOutputHelper output)
 {
@@ -65,4 +70,133 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
         output.WriteLine($"{station}: {view["rooms"]!.AsArray().Count} rooms, {view["characters"]!.AsArray().Count} " +
                          $"characters, {view["market"]!.AsArray().Count} market lines");
     }
+
+    /// <summary>
+    /// base_set_market copies the market of Li01_01_Base to a new base from Li01_13_Base, with two times the prices of
+    /// the commodities. Each copied line goes into the market file of the line that it copies. The new base has no error
+    /// of the base checks, and the save gate passes. One undo of the agent takes back the market, and the base stays.
+    /// </summary>
+    [Fact]
+    public void BaseSetMarketCopiesTheMarketOfLi0101ToANewBase()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c5agentmarket");
+        using var host = OpenToEdit(workspace);
+        var session = host.Session!;
+        Run(host, "base_create", """
+            { "nickname": "Li01_50_Base", "system": "Li01", "template": "Li01_13_Base", "name": "Harbor Rock",
+              "market": "none", "dock_object": { "position": [-20000, 0, -45000] } }
+            """);
+        Assert.Empty(session.Base(New)!.Market);
+
+        var result = Run(host, "base_set_market", """
+            { "base": "Li01_50_Base", "copy_from": "Li01_01_Base", "price_scale": { "factor": 2, "category": "commodity" } }
+            """);
+
+        var source = Kept(session, "Li01_01_Base");
+        var copy = Kept(session, New);
+        output.WriteLine($"{copy.Count} market lines, {Messages(result["new_problems"]).Length} new problems");
+        Assert.Equal(source.Keys.Order(StringComparer.OrdinalIgnoreCase), copy.Keys.Order(StringComparer.OrdinalIgnoreCase));
+        var commodities = 0;
+        foreach (var (good, line) in source)
+        {
+            var category = MarketPlans.Category(session, good);
+            var factor = BaseMarkets.Commodity.Equals(category, StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+            commodities += factor == 2 ? 1 : 0;
+            Assert.Equal(line.Section.Path, copy[good].Section.Path, ignoreCase: true);
+            Assert.Equal(Price(line) * factor, Price(copy[good]), 4);
+        }
+        Assert.True(commodities > 0);
+        Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(session.SaveProblems());
+
+        var undo = Run(host, "undo", "{}");
+
+        Assert.Equal("Agent: Set market of Li01_50_Base", (string?)undo["label"]);
+        Assert.Empty(session.Base(New)!.Market);
+        Assert.NotNull(session.Base(New));
+    }
+
+    /// <summary>
+    /// base_set_market changes a base of the game: one price of a commodity and the remove of one equipment good at
+    /// Li01_01_Base. Each change is a later line of the active mod in the market file of the line of the game, so the
+    /// games keep it. The remove writes the buy-only form. The base has no error, and the save gate passes. One undo
+    /// gives back each market file. The goods come from the data at run time.
+    /// </summary>
+    [Fact]
+    public void BaseSetMarketChangesAPriceAndRemovesAGoodAtLi0101()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c5agentmarketgame");
+        using var host = OpenToEdit(workspace);
+        var session = host.Session!;
+        var lines = Kept(session, "Li01_01_Base");
+        var (commodity, price) = lines.Where(l => Is(session, l.Key, BaseMarkets.Commodity) &&
+                                                  BaseMarkets.Sells(l.Value.Values, ship: false))
+            .Select(l => (l.Key, l.Value)).First();
+        var (equipment, removed) = lines.Where(l => Is(session, l.Key, BaseMarkets.Equipment) &&
+                                                    BaseMarkets.Sells(l.Value.Values, ship: false))
+            .Select(l => (l.Key, l.Value)).First();
+        var paths = session.Items.List(ItemFileKind.Markets).Select(m => m.Path).Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var before = paths.Select(p => Dump(session, p)).ToList();
+
+        var result = Run(host, "base_set_market", $$"""
+            { "base": "Li01_01_Base", "goods": [ { "good": "{{commodity}}", "price_multiplier": 1.5 } ],
+              "remove": ["{{equipment}}"] }
+            """);
+
+        var after = Kept(session, "Li01_01_Base");
+        output.WriteLine($"{commodity}: {Price(price)} to {Price(after[commodity])}, {equipment} removed");
+        Assert.Equal(1.5, Price(after[commodity]), 4);
+        Assert.True(BaseMarkets.IsBuyOnly(after[equipment].Values));
+        Assert.Equal((price.Section.Path, removed.Section.Path), (after[commodity].Section.Path, after[equipment].Section.Path));
+        Assert.All([after[commodity], after[equipment]], l => Assert.True(session.Get(l.Section)!.IsNew));
+        Assert.NotEmpty(Texts(result["adds"]));
+        Assert.DoesNotContain(BaseChecks.Problems(session, "Li01_01_Base"), p => p.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(session.SaveProblems());
+
+        Run(host, "undo", "{}");
+
+        Assert.Equal(before, paths.Select(p => Dump(session, p)));
+        Assert.False(session.IsDirty);
+    }
+
+    /// <summary>The nickname of the new base of the market tests.</summary>
+    private const string New = "Li01_50_Base";
+
+    /// <summary>A host without a window that edits the mod of a workspace. It writes no recovery file.</summary>
+    private static HeadlessHost OpenToEdit(RetailWorkspace workspace) =>
+        HeadlessHost.Open(workspace.ProfilePath, workspace.ModId, new HeadlessOptions { WritesRecovery = false });
+
+    /// <summary>Runs a tool that must not refuse, and checks the result against the output schema of the tool.</summary>
+    private JsonObject Run(AgentHost host, string tool, string arguments)
+    {
+        var start = Stopwatch.GetTimestamp();
+        var result = AgentTools.Run(host, tool, JsonNode.Parse(arguments)!.AsObject()).Result!;
+        output.WriteLine($"{Stopwatch.GetElapsedTime(start).TotalMilliseconds,8:0.00} ms  {tool}");
+        Assert.False(result.IsError, result.Text);
+        Assert.Empty(OpenLancer.Tests.SchemaCheck.Problems(AgentTools.Find(tool)!.OutputSchema, result.Content));
+        return result.Content;
+    }
+
+    /// <summary>The line that the games keep for each good of a base.</summary>
+    private static Dictionary<string, MarketLine> Kept(EditSession session, string baseNickname) =>
+        BaseMarkets.KeptLines(session.Items.BaseMarketLines(baseNickname), l => l.Values[0].ToString()!.Trim(),
+                l => l.Values)
+            .ToDictionary(l => l.Values[0].ToString()!.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The price multiplier of a market line.</summary>
+    private static double Price(MarketLine line) =>
+        line.Values.Count > MarketLine.PriceIndex && line.Values[MarketLine.PriceIndex].TryToSingle(out var price) ? price : 1;
+
+    private static bool Is(EditSession session, string good, string category) =>
+        category.Equals(MarketPlans.Category(session, good), StringComparison.OrdinalIgnoreCase);
+
+    private static string[] Texts(JsonNode? array) => array?.AsArray().Select(t => (string)t!).ToArray() ?? [];
+
+    private static string[] Messages(JsonNode? problems) =>
+        problems?.AsArray().Select(p => (string)p!["message"]!).ToArray() ?? [];
+
+    /// <summary>The sections of a file of W with their lines as text, to compare two states.</summary>
+    private static string Dump(EditSession session, string path) => string.Join("\n", session.Sections(path).Select(s =>
+        $"{s.Id}: " + string.Join("; ", session.Get(s)!.Entries.Select(e => $"{e.Name} = {string.Join(", ", e.Values)}"))));
 }
