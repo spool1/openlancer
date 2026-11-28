@@ -60,7 +60,7 @@ internal sealed partial class HierarchyModel
         node.Add(new HierarchyNode(id + "/market", ObjectKinds.Market, "Market", goods == 1 ? "1 good" : $"{goods} goods",
             new BaseMarket(view.Entry), MarketTip)
         {
-            Mark = view.Market.Any(r => r.Origin == ValueOrigin.ActiveMod) ? RowMark.Changed : RowMark.None,
+            MarkSections = view.Market.Select(r => r.Line.Section).Distinct().ToList(),
         });
         return node;
     }

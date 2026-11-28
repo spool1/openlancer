@@ -79,9 +79,9 @@ internal sealed class HierarchyNode
     /// </summary>
     public bool IsCompound { get; init; }
 
-    /// <summary>The mark of a row whose item has no section of its own, for example the market of a base. A row with a
-    /// section shows the mark of its section.</summary>
-    public RowMark Mark { get; init; }
+    /// <summary>The sections whose marks a row shows when its item has no section of its own, for example the
+    /// <c>[BaseGood]</c> sections of the market of a base. A row with a section shows the marks of its section.</summary>
+    public IReadOnlyList<Data.Editing.SectionRef> MarkSections { get; init; } = [];
 
     /// <summary>True when the search text matches the row itself. The search sets it.</summary>
     internal bool SelfMatch { get; set; }
@@ -314,6 +314,11 @@ internal sealed partial class HierarchyModel
     /// section.</summary>
     internal static RowMark MarkOf(Data.Editing.SectionView? view) =>
         view == null ? RowMark.None : view.IsNew ? RowMark.Added : view.IsChanged ? RowMark.Changed : RowMark.None;
+
+    /// <summary>The mark of a row whose item has some sections (see <see cref="HierarchyNode.MarkSections"/>): the mark
+    /// of a change when the active mod adds or changes one of them.</summary>
+    internal static RowMark MarkOfAll(IEnumerable<Data.Editing.SectionView?> views) =>
+        views.Any(v => v?.IsChanged == true) ? RowMark.Changed : RowMark.None;
 
     /// <summary>The index of the system that the tree shows, or null for the tree of a cutscene.</summary>
     public SystemIndex? Index { get; }

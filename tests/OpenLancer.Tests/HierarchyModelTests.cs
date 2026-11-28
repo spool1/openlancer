@@ -501,7 +501,8 @@ public sealed class HierarchyModelTests
     /// <summary>
     /// The group "Bases" comes from the bases of W (section F of the bases design), so a new base shows before the save.
     /// It comes after "Stations". A base row is one item: it selects its [Base], and its parts are the rooms, the
-    /// characters and the market. The Market row has the blue mark when the active mod sets market lines of the base.
+    /// characters and the market. The Market row has the blue mark when the active mod adds or changes a [BaseGood] of
+    /// the base.
     /// </summary>
     [Fact]
     public void TheBasesGroupShowsANewBaseOfWBeforeTheSave()
@@ -536,8 +537,10 @@ public sealed class HierarchyModelTests
         var market = harbor.Children[2];
         Assert.Equal(new BaseMarket(BasePlansDeleteTests.Entry), market.Item);
         Assert.Equal("2 goods", market.Detail);
-        Assert.Equal(RowMark.Changed, market.Mark);
-        Assert.Equal(RowMark.None, bases.Children[1].Children.Single(c => c.Name == "Market").Mark);
+        Assert.Equal(session.Base("Ol01_05_Base")!.Market.Select(r => r.Line.Section).Distinct(), market.MarkSections);
+        Assert.Equal(RowMark.Changed, HierarchyModel.MarkOfAll(market.MarkSections.Select(s => session.Get(s))));
+        var lowerMarket = bases.Children[1].Children.Single(c => c.Name == "Market");
+        Assert.Equal(RowMark.None, HierarchyModel.MarkOfAll(lowerMarket.MarkSections.Select(s => session.Get(s))));
     }
 
     /// <summary>A search shows a base when the base or one of its parts matches. A part shows only when it matches. The

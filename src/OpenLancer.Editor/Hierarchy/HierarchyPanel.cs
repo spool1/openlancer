@@ -444,11 +444,14 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
         // mark (section 8.5 of the MCP1 design).
         var agentSection = section ?? tree.SectionOfMissionRow(node.Item);
         var agentMarked = agentSection != null ? window.AgentMarks.Marked(agentSection)
-            : node.Item is CutsceneRoot cutscene && window.AgentMarks.Marked(cutscene);
+            : node.Item is CutsceneRoot cutscene ? window.AgentMarks.Marked(cutscene)
+            : node.MarkSections.Any(window.AgentMarks.Marked);
         var textRight = agentMarked ? right - AgentMarkWidth() : right;
         ListRow.Text(start, textStart, textRight, node.Kind.Icon, node.Kind.Abgr, node.Name, node.Detail, node.CountText);
         ProblemMark(node.Problem, start, textRight);
-        Mark(section != null ? HierarchyModel.MarkOf(window.Session?.Edits.Get(section)) : node.Mark, start, textStart);
+        var edits = window.Session?.Edits;
+        Mark(section != null ? HierarchyModel.MarkOf(edits?.Get(section))
+            : HierarchyModel.MarkOfAll(node.MarkSections.Select(s => edits?.Get(s))), start, textStart);
 
         if (agentMarked)
         {
