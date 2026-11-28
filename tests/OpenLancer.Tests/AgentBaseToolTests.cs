@@ -859,4 +859,40 @@ public sealed partial class AgentBaseToolTests
         Assert.Empty(MarketLines(session, NewBase));
         Assert.False(session.CanUndo);
     }
+
+    /// <summary>
+    /// The market steps of the prompt build_outpost (#70). base_create with the market none gives the base no market
+    /// lines. Then each row of base_set_market adds a new line, also a row of a good of the template. So the base sells
+    /// only the goods of the rows. Without the market none, the base copies the lines of the template, and the same
+    /// rows change nothing.
+    /// </summary>
+    [Fact]
+    public void TheMarketStepsOfTheOutpostPromptGiveTheBaseOnlyTheGoodsOfTheRows()
+    {
+        const string Rows = """
+            "goods": [ { "good": "ol_water" }, { "good": "ol_gun" }, { "good": "ol_ship_package", "rank": 0 } ]
+            """;
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+
+        Assert.Equal("previewed",
+            (string?)Ok(host, "base_create", $$"""{ {{Harbor}}, "market": "none", "preview": true }""")["status"]);
+        Ok(host, "base_create", $$"""{ {{Harbor}}, "market": "none" }""");
+        Assert.Empty(MarketLines(session, NewBase));
+        var market = Ok(host, "base_set_market", $$"""{ "base": "Ol01_05_Base", {{Rows}} }""");
+
+        Assert.Equal("applied", (string?)market["status"]);
+        Assert.Equal(["market_misc.ini: ol_water, 0, -1, 10, 10, 0, 1", "market_misc.ini: ol_gun, 0, -1, 10, 10, 0, 1",
+            "market_misc.ini: ol_ship_package, 0, -1, 1, 1, 0, 1, 1"], MarketLines(session, NewBase));
+
+        // The template sells ol_water and ol_gun. A copy of its market makes the two rows of these goods no change.
+        Ok(host, "undo");
+        Ok(host, "undo");
+        Ok(host, "base_create", $$"""{ {{Harbor}} }""");
+        var copied = Call(host, "base_set_market",
+            """{ "base": "Ol01_05_Base", "goods": [ { "good": "ol_water" }, { "good": "ol_gun" } ] }""");
+
+        Assert.Equal(("refused", MarketPlans.NoChange),
+            ((string?)copied.Content["code"], (string?)copied.Content["detail"]));
+    }
 }

@@ -601,16 +601,23 @@ public sealed class McpServerTests
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Messages).Content).Text;
         Assert.StartsWith("Build an outpost in the system Li01: a new station with a base and a market.", text);
         Assert.Contains("2. Call get_system with the system Li01.", text);
+        Assert.Contains("If the host has no system_create, or the user does not want a new system, stop.", text);
+        Assert.Contains("call get_universe and find a free map_pos on the nav map.", text);
         Assert.Contains("call system_create with the nickname Li01", text);
         Assert.Contains("Call list_bases with the kind station, or read the resource openlancer://catalog/base-templates.",
             text);
         Assert.Contains("4. Call get_base with the template.", text);
         Assert.Contains("6. Call base_create with the nickname my_outpost_base, the system Li01, the template", text);
+        // The base starts with no market lines, so the market of step 7 is the whole market of the outpost.
+        Assert.Contains("Give market none, so that the base starts with no market lines.", text);
         Assert.Contains("Give preview true", text);
         Assert.Contains("Then call base_create again with the same values and without preview.", text);
         Assert.Contains("7. Call base_set_market with the base my_outpost_base and four rows in goods: three commodities " +
                         "and one ship package.", text);
+        Assert.Contains("each row adds a new line. The base sells only the goods of the rows.", text);
         Assert.Contains("8. When the host has trade_lane_create, add a trade lane to the new station.", text);
+        // A new system of step 2 has only its sun.
+        Assert.Contains("end_near a planet, another station or the sun.", text);
         Assert.Contains("Then call check with the scope all.", text);
         Assert.Contains("10. Call render_scene with the system Li01 and the new station in frame.", text);
         Assert.Contains("render_scene gives refused with the detail NotLoaded.", text);

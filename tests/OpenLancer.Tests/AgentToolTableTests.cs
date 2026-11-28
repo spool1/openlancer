@@ -50,6 +50,17 @@ public sealed class AgentToolTableTests
         Assert.DoesNotContain(names, name => !help.Contains(name, StringComparison.Ordinal));
     }
 
+    /// <summary>The help page of the agent server names each prompt and each resource. So a new prompt or resource
+    /// comes with its row in "Resources and prompts".</summary>
+    [Fact]
+    public void TheHelpPageNamesEachPromptAndEachResource()
+    {
+        var help = System.IO.File.ReadAllText(RepoFiles.Of("docs", "MCP.md"));
+
+        var names = AgentPrompts.All.Select(p => $"`{p.Name}`").Concat(AgentResources.All.Select(r => $"`{r.Uri}`"));
+        Assert.DoesNotContain(names, name => !help.Contains(name, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void EachToolHasAValidNameATitleADescriptionAndObjectSchemas()
     {
@@ -242,7 +253,7 @@ public sealed class AgentToolTableTests
         // the image and the save are optional.
         var outpost = Assert.Single(AgentPrompts.All, p => p.Name == "build_outpost");
         Assert.Equal(["studio_status", "get_system", "list_bases", "get_base", "list_items", "list_values", "check",
-            "base_create", "base_set_market"], outpost.Tools);
+            "get_universe", "base_create", "base_set_market"], outpost.Tools);
         Assert.Equal(["save", "render_scene", "trade_lane_create", "system_create"], outpost.OptionalTools);
         Assert.Equal(["system"], outpost.Arguments.Select(a => a.Name));
         // The steps of the patrol and wreck example of docs/MCP.md.
