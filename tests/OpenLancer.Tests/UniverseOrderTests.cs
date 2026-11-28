@@ -15,8 +15,8 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The place of a new <c>[Base]</c> in <c>universe.ini</c> (<see cref="UniverseOrder"/>) is directly before the first
-/// <c>[system]</c>. The tests check W, the merge, the patch that a save writes and the export. The FLMM package refuses
-/// a new <c>[Base]</c>. The data is invented.
+/// <c>[system]</c>. The tests check W, the merge, the patch that a save writes and the export. The FLMM package puts a
+/// new <c>[Base]</c> there with a <c>filereplace</c> (see <see cref="FlmmScriptTests"/>). The data is invented.
 /// </summary>
 public sealed class UniverseOrderTests
 {
@@ -346,46 +346,6 @@ public sealed class UniverseOrderTests
         using (var entry = zip.GetEntry("DATA/universe/universe.ini")!.Open())
             entry.CopyTo(stream);
         Assert.Equal(expected, Ids(IniDocument.Parse(Universe, stream.ToArray()).Sections));
-    }
-
-    [Fact]
-    public void TheFlmmPackageRefusesANewBaseAndNamesTheDropInZip()
-    {
-        using var game = new ExportGame();
-        game.Game.Write(@"DATA\universe\universe.ini", RetailOrder);
-        var mod = UniverseMod(game);
-
-        var script = FlmmScript.Build(game.Build(mod, keepPlaceholders: true), mod,
-            FlmmHeader.Of(PublishTexts.Of(mod.Manifest), game.Target), probe: false);
-
-        var error = Assert.Single(script.Problems);
-        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        Assert.Equal($"The FLMM package cannot hold this change in {Universe}: the mod adds the new base " +
-                     "Ol01_01_Base to universe.ini. The game links a base to its station only when the [Base] comes " +
-                     "before the [system] sections. This version of the FLMM package cannot put a section before the " +
-                     "systems yet. Use the drop-in zip, or change the mod.", error.Message);
-        Assert.Empty(SteLint.Problems(error.Message));
-        Assert.DoesNotContain("<data", script.Xml);
-        Assert.Empty(script.Files);
-    }
-
-    /// <summary>The refusal names each new base by its nickname.</summary>
-    [Fact]
-    public void TheFlmmRefusalNamesEachNewBase()
-    {
-        using var game = new ExportGame();
-        game.Game.Write(@"DATA\universe\universe.ini", RetailOrder);
-        var mod = game.Mod("m", new()
-        {
-            [@"patches\" + Universe] = "[Base]\nol.new = true\nnickname = Ol01_01_Base\nsystem = Li01\n\n" +
-                                       "[Base]\nol.new = true\nnickname = Ol01_02_Base\nsystem = Li01\n",
-        });
-
-        var script = FlmmScript.Build(game.Build(mod, keepPlaceholders: true), mod,
-            FlmmHeader.Of(PublishTexts.Of(mod.Manifest), game.Target), probe: false);
-
-        Assert.Contains("the mod adds the new bases Ol01_01_Base, Ol01_02_Base to universe.ini.",
-            Assert.Single(script.Problems).Message);
     }
 
     /// <summary>A change of a line of a <c>[Base]</c> is no new <c>[Base]</c>, so the package holds it.</summary>

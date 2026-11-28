@@ -1000,6 +1000,41 @@ public sealed class BasePlansCreateTests
         Assert.Contains(zip.Entries, e => string.Equals(e.FullName, NewFile.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// The FLMM script of a saved base with a room copy (section G.3 of the bases design). The new <c>[Base]</c> is a
+    /// filereplace before the first <c>[system]</c>, with the name macro. The base file and the room copy are whole files
+    /// of the package. Each copied fixture character has a name text of three lines. The FLMM test did not try such a
+    /// text, so each of these characters gets a refusal that names it.
+    /// </summary>
+    [Fact]
+    public void TheFlmmScriptOfASavedBasePutsItBeforeTheFirstSystemAndCopiesItsFiles()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        var plan = Create(session, Station() with { Rooms = ["Deck"], Text = Texts(session) });
+        var fixtures = session.Base(New)!.Characters.Where(c => c.Role != null).Select(c => c.Nickname).ToList();
+        Assert.True(session.Save().Saved);
+        var act = Mod.Load(ws.ModFolder("act"));
+        var files = TargetBuild.Run(GameBase.Standard(ws.Base), [act], ModExport.DllName(act.Id),
+            TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator, keepPlaceholders: true);
+
+        var script = FlmmScript.Build(files, act, FlmmHeader.Of(PublishTexts.Of(act.Manifest), ExportTarget.Vanilla),
+            probe: false);
+
+        Assert.Contains("method=\"filereplace\">\r\n<dest>\r\n[system]\r\nnickname = Ol01\r\n</dest>\r\n<source>\r\n" +
+                        $"[Base]\r\nnickname = {New}\r\n", script.Xml);
+        Assert.Contains("strid_name = 0 ;GENERATESTRRES(\"Harbor Rock\")\r\n", script.Xml);
+        Assert.DoesNotContain(script.Problems, p => p.Source.Equals(BaseWorkspace.UniversePath, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(plan.Files.Order(StringComparer.OrdinalIgnoreCase),
+            script.Files.Select(f => f.Path).Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+        Assert.All(script.Files, f => Assert.Equal(files.File(f.Path)!.Bytes, f.Bytes));
+        Assert.NotEmpty(fixtures);
+        var refusals = script.Problems.Where(p => p.Message.Contains("has more than one line")).Select(p => p.Message).ToList();
+        Assert.Equal(fixtures.Count, refusals.Count);
+        Assert.All(fixtures, f => Assert.Contains(refusals, r => r.Contains($" of the character {f} has more than one line")));
+        Assert.All(refusals, r => Assert.EndsWith("Use the drop-in zip, or change the mod.", r));
+    }
+
     /// <summary>Checks the order of the new sections in the merged files.</summary>
     private static void AssertOrder(Func<string, IReadOnlyList<Section>> sections)
     {

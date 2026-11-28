@@ -32,22 +32,31 @@ namespace OpenLancer.Data.Export;
 /// anchor is the header line and the key line of a section.</item>
 /// <item><c>sectionreplace</c> finds the line of <c>dest</c> below the header of the section that <c>section</c>
 /// finds. It replaces that line with the line of <c>source</c>. FLMM changes only the lines below the header.</item>
+/// <item><c>filereplace</c> replaces the text of the lines of <c>dest</c> in the whole file with the lines of
+/// <c>source</c>.</item>
 /// <item><c>key = 0 ;GENERATESTRRES("text")</c> and <c>key = 0 ;GENERATEXMLRES("text")</c> give the id of a new
 /// string or infocard in a text DLL of FLMM. The macro comes after <c>;</c>, so it must be the last value of its
 /// line.</item>
 /// </list>
 /// <para>FLMM takes the first match of an anchor. The test did not show if FLMM matches whole lines or text. So an
 /// anchor must occur once as a run of whole lines, and its first match as text must be the anchor itself. The same
-/// rule holds for the line of <c>dest</c> below the header of its section.</para>
+/// rule holds for the line of <c>dest</c> below the header of its section. The test did not show if a
+/// <c>filereplace</c> replaces the first match or each match. So its <c>dest</c> must occur once as text in the whole
+/// file.</para>
 /// <para>The script writes <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> with their XML escapes, also in a content line.
 /// The FLMM test did not show if FLMM writes the characters or the escapes into the game file. So a text with these
 /// characters, for example each infocard, is not checked in FLMM yet.</para>
 /// <para>A change that the operations cannot express puts the whole merged file into the package. A whole file
-/// cannot hold mod text, so such a change with mod text is a refusal.</para>
-/// <para>A new <c>[Base]</c> of <c>universe.ini</c> is a refusal too. It must go before the <c>[system]</c> sections
-/// (see <see cref="UniverseOrder"/>), and an <c>append</c> puts it at the end of the file. This version of the package
-/// cannot put a section before the first <c>[system]</c> yet. Each refusal names the drop-in zip, which always carries
-/// the new content.</para>
+/// cannot hold mod text, so such a change with mod text is a refusal. Each refusal names the drop-in zip, which always
+/// carries the new content.</para>
+/// <para>A new <c>[Base]</c> of <c>universe.ini</c> goes directly before the first <c>[system]</c> (see
+/// <see cref="UniverseOrder"/>). An <c>append</c> puts a section at the end of the file, and a
+/// <c>sectionreplace</c> cannot change a header line. So each new <c>[Base]</c> is a <c>filereplace</c>: its
+/// <c>dest</c> holds the header line and the key line of the first <c>[system]</c>, and its <c>source</c> holds the
+/// <c>[Base]</c>, an empty line and the same two lines. A test with FLMM 1.31 and vanilla 1.1 put a new <c>[Base]</c>
+/// there, and FLMM gave one id to one text on two lines. HD Edition 0.7.1 was not tested.</para>
+/// <para>The FLMM test did not try a text with a line end, for example the three-line name of a bar character. So
+/// such a text is a refusal.</para>
 /// </remarks>
 internal sealed partial class FlmmScript
 {
@@ -179,7 +188,8 @@ internal sealed partial class FlmmScript
                     : $"FLMM can find '{raw.Lines[last]}' at more than one place in freelancer.ini");
                 return;
             }
-            Operation(file.Path, new Op("sectionappend", [raw.Lines[last]], null, [.. group.Select(d => d.Line)]));
+            Operation(file.Path, new Op("sectionappend", [raw.Lines[last]], [], [.. group.Select(d => d.Line)],
+                $"[{DataSection}]"));
         }
     }
 
@@ -192,17 +202,6 @@ internal sealed partial class FlmmScript
     private void AddIni(TargetFile file)
     {
         var diff = file.Diff!;
-        if (UniverseOrder.IsUniverse(file.Path) &&
-            diff.Added.Where(m => UniverseOrder.IsBase(diff.MergedSections[m])).ToList() is { Count: > 0 } bases)
-        {
-            // The nickname names the base. A [Base] without a nickname keeps the name of its section.
-            var names = bases.Select(m => SectionIdentity.Of(diff.MergedSections, m)).Select(s => s.Key ?? s.ToString());
-            Refuse(file.Path, $"the mod adds the new {(bases.Count == 1 ? "base" : "bases")} {string.Join(", ", names)} to " +
-                              "universe.ini. The game links a base to its station only when the [Base] comes before the " +
-                              "[system] sections. This version of the FLMM package cannot put a section before the " +
-                              "systems yet");
-            return;
-        }
         var binary = file.BaseDocument!.IsBinary;
         var raw = RawIni.Scan(binary ? file.BaseDocument.ToText() : file.BaseBytes!, out _);
         if (binary)
@@ -233,10 +232,15 @@ internal sealed partial class FlmmScript
             return "the mod removes a section";
         var text = new RawText(raw);
         var lastMatched = diff.Matched.Count > 0 ? diff.Matched.Max(m => m.Merged) : -1;
+        // The inserts of the new bases come first, in the order of the merged file.
+        var bases = NewBases(path, diff);
+        if (bases.Count > 0 && BaseInserts(text, diff, bases, ops) is { } baseReason)
+            return baseReason;
 
         foreach (var pair in diff.Changed)
         {
             var section = diff.MergedSections[pair.Merged];
+            var item = ItemOf(diff.MergedSections, pair.Merged);
             var rawSection = raw.Sections[pair.Base];
             if (pair.Removed.Any())
                 return $"the mod removes a line of [{section.Name}]";
@@ -259,38 +263,90 @@ internal sealed partial class FlmmScript
                 if (!text.Finds(rawSection.Header + 1, end, line, line))
                     return $"FLMM can find '{raw.Lines[line]}' at more than one place in its section";
                 var merged = section[pair.MergedOf[i]];
-                ops.Add(new Op("sectionreplace", anchor, raw.Lines[line],
-                    [raw.Indent(line) + IniLines.Line(raw.RawKey(line), merged) + raw.Comment(line)]));
+                ops.Add(new Op("sectionreplace", anchor, [raw.Lines[line]],
+                    [raw.Indent(line) + IniLines.Line(raw.RawKey(line), merged) + raw.Comment(line)], item));
             }
             if (pair.Inserted.Any())
-                ops.Add(new Op("sectionappend", anchor, null, [.. pair.Inserted.Select(j => IniLines.Line(section[j].Name, section[j]))]));
+                ops.Add(new Op("sectionappend", anchor, [],
+                    [.. pair.Inserted.Select(j => IniLines.Line(section[j].Name, section[j]))], item));
         }
 
         foreach (var m in diff.Added)
         {
+            if (bases.Contains(m))
+                continue;
             var section = diff.MergedSections[m];
+            var item = ItemOf(diff.MergedSections, m);
             if (m < lastMatched)
                 return $"the mod adds [{section.Name}] between other sections";
             if (MarketAnchor(text, diff, section) is { } market)
             {
-                ops.Add(new Op("sectionappend", market, null,
+                ops.Add(new Op("sectionappend", market, [],
                 [
                     .. section.Where(e => !e.Name.Equals("base", StringComparison.OrdinalIgnoreCase))
                         .Select(e => IniLines.Line(e.Name, e)),
-                ]));
+                ], item));
                 continue;
             }
-            ops.Add(new Op("append", [], null, ["", .. IniLines.SectionLines(section)]));
+            ops.Add(new Op("append", [], [], ["", .. IniLines.SectionLines(section)], item));
         }
         return null;
+    }
+
+    /// <summary>The new <c>[Base]</c> sections that the merge puts before the first <c>[system]</c> of
+    /// <c>universe.ini</c> (see <see cref="UniverseOrder"/>). Empty for another file and for a file without a
+    /// <c>[system]</c>, in which a new base is at the end.</summary>
+    private static List<int> NewBases(string path, FileDiff diff)
+    {
+        var first = UniverseOrder.IsUniverse(path) ? UniverseOrder.FirstSystem(diff.MergedSections) : -1;
+        return first < 0 ? [] : [.. diff.Added.Where(m => m < first && UniverseOrder.IsBase(diff.MergedSections[m]))];
+    }
+
+    /// <summary>
+    /// Adds one <c>filereplace</c> for each new base, in the order of the merged file. The <c>dest</c> holds the header
+    /// line and the key line of the first <c>[system]</c>. The <c>source</c> holds the <c>[Base]</c>, an empty line
+    /// and the same two lines. So each base goes after the bases that come before it. Returns the reason why the
+    /// operations cannot put the bases there, or null.
+    /// </summary>
+    /// <param name="bases">The merged indexes of the new bases (see <see cref="NewBases"/>).</param>
+    private static string? BaseInserts(RawText text, FileDiff diff, IReadOnlyList<int> bases, List<Op> ops)
+    {
+        var first = UniverseOrder.FirstSystem(diff.MergedSections);
+        if (diff.Matched.FirstOrDefault(p => p.Merged == first) is not { } system)
+            return "the mod adds a [Base] and the first [system] of the file";
+        if (!bases.SequenceEqual(Enumerable.Range(first - bases.Count, bases.Count)))
+            return "the mod adds [Base] between other sections";
+        var rawSystem = text.Raw.Sections[system.Base];
+        if (AnchorLines(text.Raw, system.Base, diff.BaseSections[system.Base]) is not { } lines ||
+            lines.To != rawSystem.Header + 1)
+            return "the first [system] has no nickname line directly after its header";
+        if (!text.OccursOnce(lines.From, lines.To))
+            return "FLMM can find the anchor of the first [system] at more than one place";
+        var dest = text.Raw.Lines.GetRange(lines.From, lines.To - lines.From + 1);
+        foreach (var m in bases)
+            ops.Add(new Op("filereplace", [], dest, [.. IniLines.SectionLines(diff.MergedSections[m]), "", .. dest],
+                ItemOf(diff.MergedSections, m)));
+        return null;
+    }
+
+    /// <summary>The section of an operation, as a refusal names it: "the character &lt;nickname&gt;" for a
+    /// <c>[GF_NPC]</c>, else the type and the key of the section.</summary>
+    private static string ItemOf(IReadOnlyList<Section> sections, int index)
+    {
+        var id = SectionIdentity.Of(sections, index);
+        if (id.Key == null)
+            return $"[{id.Type}]";
+        return id.Type.Equals("GF_NPC", StringComparison.OrdinalIgnoreCase) ? $"the character {id.Key}" : $"[{id.Type}] {id.Key}";
     }
 
     /// <summary>One operation of the script, with the text placeholders of the mod still in its source.</summary>
     /// <param name="Method">The method of the <c>data</c> element.</param>
     /// <param name="Section">The lines of the <c>section</c> element, or no lines for no element.</param>
-    /// <param name="Dest">The line of the <c>dest</c> element, or null for no element.</param>
+    /// <param name="Dest">The lines of the <c>dest</c> element, or no lines for no element.</param>
     /// <param name="Source">The lines of the <c>source</c> element.</param>
-    private sealed record Op(string Method, IReadOnlyList<string> Section, string? Dest, IReadOnlyList<string> Source);
+    /// <param name="Item">The section of the source lines, as a refusal names it (see <see cref="ItemOf"/>).</param>
+    private sealed record Op(string Method, IReadOnlyList<string> Section, IReadOnlyList<string> Dest,
+        IReadOnlyList<string> Source, string Item);
 
     /// <summary>
     /// The raw lines of the anchor of a section: its header line and the line of its key, when the key line directly
@@ -373,14 +429,14 @@ internal sealed partial class FlmmScript
         List<string> source;
         try
         {
-            source = [.. op.Source.Select(Macro)];
+            source = [.. op.Source.Select(line => Macro(line, op.Item))];
         }
         catch (FlmmTextException e)
         {
             Refuse(path, e.Message);
             return;
         }
-        foreach (var line in op.Section.Concat(op.Dest == null ? Array.Empty<string>() : [op.Dest]).Concat(source))
+        foreach (var line in op.Section.Concat(op.Dest).Concat(source))
         {
             if (line.FirstOrDefault(c => c > 127) is var c and not '\0')
             {
@@ -393,8 +449,8 @@ internal sealed partial class FlmmScript
         Tag(xml, $"<data file=\"{EscapeAttribute(DiskPath(path))}\" method=\"{op.Method}\">");
         if (op.Section.Count > 0)
             Element(xml, "section", op.Section);
-        if (op.Dest != null)
-            Element(xml, "dest", [op.Dest]);
+        if (op.Dest.Count > 0)
+            Element(xml, "dest", op.Dest);
         Element(xml, "source", source);
         Tag(xml, "</data>");
         operations.Add(xml.ToString());
@@ -404,9 +460,11 @@ internal sealed partial class FlmmScript
     /// <c>key = 0 ;GENERATESTRRES("text")</c>. A line without a placeholder stays as it is.</summary>
     /// <remarks>The macro comes after <c>;</c>, so the game reads the rest of the line as a comment. So the placeholder
     /// must be the last value of the line. A comment after the placeholder goes away.</remarks>
+    /// <param name="line">The line.</param>
+    /// <param name="item">The section of the line, as a refusal names it (see <see cref="ItemOf"/>).</param>
     /// <exception cref="FlmmTextException">The line has more than one placeholder, the placeholder is not its last
     /// value, or the macro cannot hold the text.</exception>
-    private string Macro(string line)
+    private string Macro(string line, string item)
     {
         var matches = Placeholder().Matches(line);
         if (matches.Count == 0)
@@ -427,8 +485,8 @@ internal sealed partial class FlmmScript
         if (content.Contains('"') && !probe)
             throw new FlmmTextException($"the text of '{placeholder}' has a quote, and FLMM has no known escape for it");
         if (content.Contains('\n') || content.Contains('\r'))
-            throw new FlmmTextException($"the text of '{placeholder}' has a line end. FLMM reads a text macro only on " +
-                                        "one line");
+            throw new FlmmTextException($"the text '{placeholder}' of {item} has more than one line. The FLMM test did " +
+                                        "not try a text with a line end, so the package cannot hold it yet");
         var macro = placeholder.Kind == StringKind.String ? "GENERATESTRRES" : "GENERATEXMLRES";
         return $"{line[..match.Index]}0 ;{macro}(\"{content}\")";
     }
@@ -525,6 +583,16 @@ internal sealed partial class FlmmScript
         /// file, else null.</summary>
         public IReadOnlyList<string>? AnchorOf(int from, int to) =>
             Finds(0, Raw.Lines.Count - 1, from, to) ? Raw.Lines.GetRange(from, to - from + 1) : null;
+
+        /// <summary>True when the text of the raw lines <paramref name="from"/> to <paramref name="to"/> occurs once in
+        /// the whole file, with exact letter case and with any letter case. The <c>dest</c> of a <c>filereplace</c>
+        /// needs this rule.</summary>
+        public bool OccursOnce(int from, int to)
+        {
+            var anchor = Raw.Join(from, to);
+            return Finds(0, Raw.Lines.Count - 1, from, to) &&
+                   Comparisons.All(c => text.IndexOf(anchor, c) == text.LastIndexOf(anchor, c));
+        }
 
         /// <summary>
         /// True when FLMM finds the raw lines <paramref name="from"/> to <paramref name="to"/> in the lines

@@ -115,11 +115,14 @@ public sealed partial class FlmmScriptTests
     /// <summary>
     /// The games keep the last line of a good at a base. A line that changes or removes a line of the game must come
     /// after it, so its new section goes to the end of the file with an append. A section of new goods only keeps the
-    /// section append after the header of the game section.
+    /// section append after the header of the game section. The cases are a changed price, a remove, a price line of a
+    /// hull good and the remove of a hull good line with the multiplier 1.
     /// </summary>
     [Theory]
     [InlineData("marketgood = lf_hull, 0, -1, 1, 1, 0, 2, 1")]
     [InlineData("marketgood = lf_hull, 0, -1, 0, 0, 1, 1, 1")]
+    [InlineData("marketgood = lf_hull, 0, -1, 0, 0, 1, 0.9")]
+    [InlineData("marketgood = lf_hull, 0, -1, 0, 0, 1, 1")]
     public void AMarketLineOfAGoodOfTheGameSectionIsAnAppend(string line)
     {
         using var game = new ExportGame();
@@ -259,8 +262,9 @@ public sealed partial class FlmmScriptTests
             """{ "strings": { "n": "One\nTwo" } }""");
 
         var error = Assert.Single(script.Problems);
-        Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the text of '$str:n' has a line end. FLMM reads " +
-                     "a text macro only on one line. Use the drop-in zip, or change the mod.", error.Message);
+        Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the text '$str:n' of [Good] n has more than " +
+                     "one line. The FLMM test did not try a text with a line end, so the package cannot hold it yet. Use " +
+                     "the drop-in zip, or change the mod.", error.Message);
         Assert.Empty(SteLint.Problems(error.Message));
     }
 
