@@ -36,6 +36,16 @@ public sealed partial class EditSession
     /// </summary>
     public BaseView? Base(string nickname) => BaseView.Of(this, nickname);
 
+    /// <summary>True for a <c>[Base]</c> section of <c>universe.ini</c>: the entry of a base. The base plans delete and
+    /// rename it (see <see cref="BasePlans"/>).</summary>
+    public bool IsBaseSection(SectionRef section) =>
+        UniversePath is { } universe && IO.VfsPath.Comparer.Equals(section.Path, universe) &&
+        section.Id.Type.Equals("Base", System.StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for a <c>[GF_NPC]</c> section of <c>mBases.ini</c>: a character of the bar data of a base.</summary>
+    public bool IsCharacterSection(SectionRef section) =>
+        section.Id.Type.Equals("GF_NPC", System.StringComparison.OrdinalIgnoreCase) && IsMBasesFile(section.Path);
+
     /// <summary>True when a <c>[Base]</c> of W of <c>universe.ini</c> has the nickname, in any letter case. An unsaved
     /// new base counts, so a check can tell a base that the game data gets only after the save.</summary>
     public bool HasBase(string nickname) => Bases.Has(nickname);

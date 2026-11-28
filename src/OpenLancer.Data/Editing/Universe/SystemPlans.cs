@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using LibreLancer.Data;
 using LibreLancer.Data.Ini;
+using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.IO;
@@ -101,9 +102,6 @@ public static class SystemPlans
     /// <summary>The detail code of a system of the game or of a lower mod, which the editor does not rename or
     /// delete.</summary>
     public const string GameSystem = "GameSystem";
-
-    /// <summary>The detail code of a system with bases, which this version does not delete.</summary>
-    public const string HasBases = "HasBases";
 
     /// <summary>The largest place on each axis of the nav map grid.</summary>
     public const int MapMax = 15;
@@ -396,15 +394,18 @@ public static class SystemPlans
     /// Plans the delete of a system that the active mod adds, as one entry of the edit history. The entry deletes the
     /// <c>[system]</c> of <c>universe.ini</c> and the file of the system. Each object of another system whose
     /// <c>goto</c> line names the system goes too, with its traffic zones and its gate lock lines, as
-    /// <see cref="ConnectionPlans.DeletePair"/> deletes a pair. The mission lines that name the system or its objects
-    /// show "Missing".
+    /// <see cref="ConnectionPlans.DeletePair"/> deletes a pair. Each base whose <c>system</c> line names the system goes
+    /// too, with the parts that <see cref="BasePlans.Delete"/> removes. The mission lines that name the system, its
+    /// objects or its bases show "Missing".
     /// </summary>
     /// <remarks>
-    /// <para>The plan always asks before it runs. Its deletes and its warnings name the partner objects and the file.
-    /// The texts of the deleted sections stay in the text of the mod, as for each other delete.</para>
-    /// <para>The plan refuses a system of the game or of a lower mod, and a system with a base, because this version has
-    /// no delete of a base. A file stays when the active mod does not add it in its folder, or when another system uses
-    /// it. The plan then deletes only the <c>[system]</c>, and a warning tells why the file stays.</para>
+    /// <para>The plan always asks before it runs. Its deletes and its warnings name the partner objects, the bases and
+    /// the files. The texts of the deleted sections of the system stay in the text of the mod, as for each other delete.
+    /// The texts that only the parts of a deleted base use go, as in the delete of a base.</para>
+    /// <para>The plan refuses a system of the game or of a lower mod. It also refuses a system with a base that the
+    /// active mod does not add, with the detail <see cref="BasePlans.LowerBase"/>. A file stays when the active mod does
+    /// not add it in its folder, or when another system uses it. The plan then deletes only the <c>[system]</c>, and a
+    /// warning tells why the file stays.</para>
     /// </remarks>
     public static UniversePlan Delete(EditSession session, string system)
     {
@@ -423,15 +424,21 @@ public static class SystemPlans
                                           "only systems that the active mod adds.", item, GameSystem);
         if (view.ReadOnlyReason is { } reason)
             return plan.Refuse(item.Path, $"{nickname}: {reason}", item);
-        var bases = session.Lists.ReferencesTo("system", nickname)
-            .Where(r => SceneSections.Is(r.Section.Id.Type, "Base") && SceneSections.Is(r.Key, "system"))
-            .Select(r => r.Section.Id.Key ?? r.Section.Id.ToString())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (bases.Count > 0)
-            return plan.Refuse(item.Path, $"{nickname} has the {(bases.Count == 1 ? "base" : "bases")} " +
-                                          $"{SceneSections.Join(bases)}. This version cannot delete a system with bases.",
-                item, HasBases);
+        // Each base of the system goes with it, by the rules of the delete of a base.
+        var bases = new List<BaseView>();
+        foreach (var name in session.Lists.ReferencesTo("system", nickname)
+                     .Where(r => session.IsBaseSection(r.Section) && SceneSections.Is(r.Key, "system"))
+                     .Select(r => r.Section.Id.Key)
+                     .OfType<string>()
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (session.Base(name) is not { } baseView)
+                continue;
+            if (BasePlans.EditRefusal(session, baseView, "deletes") is { } baseRefusal)
+                return plan.Refuse(baseView.Entry.Path, $"{nickname} has the base {baseView.Nickname}. " +
+                                                        baseRefusal.Message, baseView.Entry, baseRefusal.Rule);
+            bases.Add(baseView);
+        }
 
         // The file goes with the system when it is a file of the active mod that no other system uses.
         var path = session.SystemPath(nickname);
@@ -453,7 +460,10 @@ public static class SystemPlans
         }
         var deletesFile = file is { State.Exists: true } && kept == null;
 
-        List<SectionRef> gone = [item, .. deletesFile ? session.Sections(path!) : []];
+        var deleting = bases.Select(b => b.Nickname).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var removals = bases.Select(b => BasePlans.Removal(session, b, deleting, $"system = {nickname}")).ToList();
+        var baseGone = BasePlans.Gone(session, removals);
+        List<SectionRef> gone = [item, .. deletesFile ? session.Sections(path!) : [], .. baseGone];
         // Each object of another system whose goto line names the system. A partner of an object of the file comes
         // with the pair of that object too.
         var cascades = session.Lists.ReferencesTo("system", nickname)
@@ -475,11 +485,17 @@ public static class SystemPlans
             .Select(m => new NamedMention(nickname, m.Path, m.Count));
         plan.System = item;
         plan.File = deletesFile ? path : null;
-        plan.Deletes = [new PlannedDelete(item, 0, DeleteReason.Target, null), .. delete.Deletes];
-        plan.Fixes = delete.Fixes;
+        plan.Deletes =
+        [
+            new PlannedDelete(item, 0, DeleteReason.Target, null), .. removals.SelectMany(r => r.Deletes), .. delete.Deletes,
+        ];
+        plan.Fixes = [.. delete.Fixes, .. removals.SelectMany(r => r.Fixes)];
         plan.Missing = delete.Missing;
         plan.MissionMissing =
-            [.. delete.MissionMissing, .. session.Missions.References.Missing([MissionValueKind.System], [nickname])];
+        [
+            .. delete.MissionMissing, .. session.Missions.References.Missing([MissionValueKind.System], [nickname]),
+            .. session.Missions.References.Missing([MissionValueKind.Base], deleting),
+        ];
         plan.Mentions = [.. mentions, .. delete.Mentions];
         plan.Warnings =
         [
@@ -489,12 +505,16 @@ public static class SystemPlans
             {
                 Target = item,
             },
+            .. removals.SelectMany(r => r.Warnings),
             .. delete.Warnings,
         ];
         plan.NeedsConfirmation = true;
         plan.Command = EditCommand.Group(plan.Label,
-            [delete.Command!, EditCommand.DeleteSection(item), .. deletesFile ? new[] { EditCommand.DeleteFile(path!) } : []],
-            session.Snapshot());
+        [
+            delete.Command!, .. BasePlans.Commands(session, removals),
+            .. BasePlans.UnusedTexts(session, baseGone, gone), EditCommand.DeleteSection(item),
+            .. deletesFile ? new[] { EditCommand.DeleteFile(path!) } : [],
+        ], session.Snapshot());
         return plan;
     }
 

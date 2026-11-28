@@ -4,8 +4,9 @@ using OpenLancer.Data.Editing.Commands;
 namespace OpenLancer.Data.Editing.Bases;
 
 /// <summary>
-/// The plan of a new base (see <see cref="BasePlans.Create"/>). It tells what the command adds, changes, fixes and
-/// warns about, and it names the parts that a caller shows in its result.
+/// The plan of a command of the bases (see <see cref="BasePlans"/>): a new base, a delete, a rename, or a change of its
+/// market or its characters. It tells what the command adds, changes, deletes, fixes and warns about, and it names the
+/// parts that a caller shows in its result.
 /// </summary>
 /// <remarks>A plan reads W when it is made. Its command runs only while W and the text are as the plan read them, so
 /// make the plan and run it at once.</remarks>
@@ -15,14 +16,21 @@ public sealed class BasePlan : EditPlan
     {
     }
 
-    /// <summary>The <c>[Base]</c> of <c>universe.ini</c> that the plan adds, or null when the plan refuses.</summary>
+    /// <summary>The <c>[Base]</c> of <c>universe.ini</c> that the plan adds, or that a rename gives the new nickname.
+    /// Null when the plan refuses, and for a delete.</summary>
     public SectionRef? Base { get; internal set; }
 
-    /// <summary>The install path of the new base file, or null when the plan refuses.</summary>
+    /// <summary>The install path of the new base file, or of the base file after a rename. Null when the plan refuses,
+    /// and for a delete.</summary>
     public string? File { get; internal set; }
 
-    /// <summary>The install paths of the new files: the base file, then each copy of a room file.</summary>
+    /// <summary>The install paths of the new files: the base file, then each copy of a room file. A rename gives the
+    /// new places of the files that it moves.</summary>
     public IReadOnlyList<string> Files { get; internal set; } = [];
+
+    /// <summary>The install paths of the files that the command deletes: the base file and the room copies of a
+    /// delete, or the old places of the files that a rename moves.</summary>
+    public IReadOnlyList<string> RemovedFiles { get; internal set; } = [];
 
     /// <summary>The new <c>[MBase]</c> of <c>mBases.ini</c>, or null when the template has none.</summary>
     public SectionRef? MBase { get; internal set; }

@@ -171,12 +171,12 @@ public sealed class BasePlansCreateTests
         session.Text(new StringPlaceholder(kind, key));
 
     /// <summary>The sections of a file of W with their lines as text, to compare two states.</summary>
-    private static string Dump(EditSession session, string path) => string.Join("\n", session.Sections(path).Select(s =>
+    internal static string Dump(EditSession session, string path) => string.Join("\n", session.Sections(path).Select(s =>
         $"{s.Id}: " + string.Join("; ", session.Get(s)!.Entries.Select(e => $"{e.Name} = {string.Join(", ", e.Values)}"))));
 
     /// <summary>The names of the game for the tests: a bartender with three lines, a trader with one line, and a
     /// faction.</summary>
-    private static readonly Dictionary<string, string> GameTexts = new()
+    internal static readonly Dictionary<string, string> GameTexts = new()
     {
         ["1100"] = "Old Guild\nTest Station Bartender\nAda Vance",
         ["1101"] = "Kim Trader",
@@ -184,7 +184,7 @@ public sealed class BasePlansCreateTests
     };
 
     /// <summary>A text source of the host that knows <see cref="GameTexts"/>.</summary>
-    private static Func<SectionRef, string, string?> Texts(EditSession session) => (section, key) =>
+    internal static Func<SectionRef, string, string?> Texts(EditSession session) => (section, key) =>
         session.Get(section) is { } view && SceneSections.Last(view, key) is { } value &&
         GameTexts.TryGetValue(value, out var text)
             ? text

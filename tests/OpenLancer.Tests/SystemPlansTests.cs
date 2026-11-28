@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Editing.Universe;
@@ -593,27 +594,108 @@ public sealed class SystemPlansTests
         Assert.Equal(lane.Rings, LanePlans.LaneOf(session, lane.Rings[1])!.Rings);
     }
 
-    /// <summary>A system with a base refuses the delete, because this version has no delete of a base. A system of the
-    /// game and a system that does not exist refuse too.</summary>
+    /// <summary>A system with a base of a lower mod refuses the delete, because the editor deletes only a base that the
+    /// active mod adds. A system of the game and a system that does not exist refuse too.</summary>
     [Fact]
-    public void ADeleteRefusesASystemWithABaseAndASystemOfTheGame()
+    public void ADeleteRefusesASystemWithABaseOfALowerModAndASystemOfTheGame()
+    {
+        using var ws = NewSystemWorkspace.Create(lowerFiles: new()
+        {
+            [@"patches\" + ListWorkspace.UniversePath] = "[Base]\nol.new = true\nnickname = Lw01_01_Base\nsystem = Av01\n",
+        });
+        var session = ws.Session("act");
+        NewSystemWorkspace.CreateAv01(session);
+
+        var withBase = SystemPlans.Delete(session, "Av01");
+        var game = SystemPlans.Delete(session, "Li01");
+
+        Assert.Equal((BasePlans.LowerBase, "Av01 has the base Lw01_01_Base. The active mod does not add the base " +
+                                           "Lw01_01_Base. In this version, the editor deletes only a base that the active " +
+                                           "mod adds."), (withBase.Refusals[0].Rule, withBase.Refusals[0].Message));
+        Assert.False(withBase.CanRun);
+        Assert.Equal((SystemPlans.GameSystem, "Li01 is a system of the game or of a lower mod. This version deletes only " +
+                                              "systems that the active mod adds."),
+            (game.Refusals[0].Rule, game.Refusals[0].Message));
+        Assert.Equal(MissionErrors.ItemNotFound, SystemPlans.Delete(session, "Xx01").Refusals[0].Rule);
+    }
+
+    /// <summary>
+    /// A delete of a system takes each base of the active mod whose system line names it (#31 and #24). The base is a
+    /// cascade of the system line, and the save games of the base get their warning. One undo gives back the system and
+    /// the base.
+    /// </summary>
+    [Fact]
+    public void ADeleteOfASystemTakesItsBases()
     {
         using var ws = NewSystemWorkspace.Create();
         var session = ws.Session("act");
         NewSystemWorkspace.CreateAv01(session);
         session.Execute(EditCommand.AddSection(ListWorkspace.UniversePath, "Base",
             [ListWorkspace.Line("nickname", "Av01_01_Base"), ListWorkspace.Line("system", "Av01")]));
+        var entry = new SectionRef(ListWorkspace.UniversePath, new SectionIdentity("Base", "Av01_01_Base"));
 
-        var withBase = SystemPlans.Delete(session, "Av01");
-        var game = SystemPlans.Delete(session, "Li01");
+        var plan = SystemPlans.Delete(session, "Av01");
 
-        Assert.Equal((SystemPlans.HasBases, "Av01 has the base Av01_01_Base. This version cannot delete a system with " +
-                                            "bases."), (withBase.Refusals[0].Rule, withBase.Refusals[0].Message));
-        Assert.False(withBase.CanRun);
-        Assert.Equal((SystemPlans.GameSystem, "Li01 is a system of the game or of a lower mod. This version deletes only " +
-                                              "systems that the active mod adds."),
-            (game.Refusals[0].Rule, game.Refusals[0].Message));
-        Assert.Equal(MissionErrors.ItemNotFound, SystemPlans.Delete(session, "Xx01").Refusals[0].Rule);
+        Assert.True(plan.CanRun, string.Join("\n", plan.Refusals.Select(r => r.Message)));
+        Assert.Equal([(Av01, DeleteReason.Target, null), (entry, DeleteReason.Cascade, "system = Av01")],
+            plan.Deletes.Select(d => (d.Section, d.Why, d.Cause)));
+        Assert.Empty(plan.Missing);
+        Assert.Contains(plan.Warnings, w => w.Message == "A save game that ended at Av01_01_Base does not find the base " +
+                                                         "after the delete.");
+        session.Execute(plan.Command!);
+        Assert.Null(session.Get(entry));
+        Assert.Null(session.Get(Av01));
+
+        session.Undo();
+        Assert.NotNull(session.Get(entry));
+        Assert.NotNull(session.Get(Av01));
+    }
+
+    /// <summary>
+    /// A delete of a new system with a new base in it removes the base file, the room copy, the bar data, the news, the
+    /// market and the station of the base with the system file. The commands of the base and of the system are one entry
+    /// of the edit history, so one undo gives back each file, each section and the text of the mod.
+    /// </summary>
+    [Fact]
+    public void ADeleteOfASystemWithANewBaseGivesBackEachFileWithOneUndo()
+    {
+        using var ws = BasePlansCreateTests.Workspace();
+        ws.WriteBase(BaseWorkspace.Ol01Path, BaseWorkspace.Ol01 + "\n[Object]\nnickname = Ol01_sun\npos = 0, 0, 0\n" +
+                                             "archetype = ol_sun\nstar = ol_star\n");
+        var session = ws.Session("act");
+        var system = SystemPlans.Create(session, "Ol07", "Ol01", (6, 6), "Haven", null);
+        Assert.True(system.CanRun, string.Join("\n", system.Refusals.Select(r => r.Message)));
+        session.Execute(system.Command!);
+        var spec = new BaseSpec("Ol07_01_Base", "Ol07", BaseWorkspace.Station, "Haven Dock")
+        {
+            Rooms = ["Deck"], Dock = new DockSpec { Position = new System.Numerics.Vector3(3000, 0, 0) },
+        };
+        var create = BasePlans.Create(session, spec);
+        Assert.True(create.CanRun, string.Join("\n", create.Refusals.Select(r => r.Message)));
+        session.Execute(create.Command!);
+        string[] paths = [BaseWorkspace.UniversePath, BaseWorkspace.MBasesPath, BaseWorkspace.NewsPath, system.File!,
+            BaseWorkspace.MiscMarketPath, BaseWorkspace.CommodityMarketPath, .. create.Files];
+        var before = paths.Select(p => BasePlansCreateTests.Dump(session, p)).ToList();
+        var text = session.CurrentText;
+
+        var plan = SystemPlans.Delete(session, "Ol07");
+
+        Assert.True(plan.CanRun, string.Join("\n", plan.Refusals.Select(r => r.Message)));
+        Assert.Contains(plan.Deletes, d => d.Section.Equals(create.Base) && d.Cause == "system = Ol07");
+        Assert.Contains(plan.Deletes, d => d.Section.Equals(create.MBase));
+        Assert.Empty(plan.Fixes);
+        session.Execute(plan.Command!);
+        Assert.Null(session.SystemSection("Ol07"));
+        Assert.Null(session.Base("Ol07_01_Base"));
+        Assert.All([system.File!, .. create.Files], f => Assert.False(session.OpenDocument(f)?.State.Exists == true));
+        Assert.Empty(session.Items.BaseMarketLines("Ol07_01_Base"));
+        Assert.Null(session.Text(new StringPlaceholder(StringKind.String, "ol07_01_base")));
+
+        session.Undo();
+        Assert.Equal(before, paths.Select(p => BasePlansCreateTests.Dump(session, p)));
+        Assert.All([system.File!, .. create.Files], f => Assert.True(session.OpenDocument(f)!.State.Exists));
+        Assert.Same(text, session.CurrentText);
+        Assert.Equal("Haven Dock", session.Text(new StringPlaceholder(StringKind.String, "ol07_01_base")));
     }
 
     /// <summary>A new [system] that names a file of the game deletes only its [system], and the warning tells why the
