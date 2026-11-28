@@ -51,6 +51,11 @@ internal sealed class TestAgentHost(EditSession? session, AgentHostKind kind = A
 
     public AgentLimits TestLimits { get; set; } = new();
 
+    /// <summary>The tools of the host, or null for each tool of the table.</summary>
+    public IReadOnlyList<StudioTool>? TestTools { get; init; }
+
+    public override IReadOnlyList<StudioTool> Tools => TestTools ?? base.Tools;
+
     /// <summary>The linked games of the host, or null for the base folder of the profile, as the host without a window
     /// has it.</summary>
     public AgentGames? TestGames { get; set; }

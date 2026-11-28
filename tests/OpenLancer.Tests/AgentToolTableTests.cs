@@ -189,6 +189,18 @@ public sealed class AgentToolTableTests
         Assert.NotEmpty(SteLint.Problems(string.Join(" ", Enumerable.Repeat("Call", 21)) + ".", SteLint.InstructionWords));
     }
 
+    /// <summary>The guide of the workflows joins its own text and the texts of the prompts with the lines that the
+    /// server makes: the name and the title, the arguments and the tools of each workflow. Each line of the whole guide
+    /// passes the lint.</summary>
+    [Fact]
+    public void TheGuideOfTheWorkflowsPassesTheSteLint()
+    {
+        var guide = AgentResources.Find("openlancer://guide/workflows")!.Read(new TestAgentHost(null));
+
+        Assert.Contains("\nWorkflow build_outpost: ", guide);
+        Assert.All(guide.Split('\n'), line => Assert.Empty(SteLint.Problems(line)));
+    }
+
     /// <summary>A prompt gives the steps of a workflow with the names of real tools (section 9.4 of the MCP1 design).
     /// Each <c>{name}</c> of its lines is an argument, and each argument shows in the lines. A host lists the prompt
     /// only when it has each tool that the steps need, so a host that only reads lists no prompt. An optional tool of a
@@ -226,11 +238,33 @@ public sealed class AgentToolTableTests
             "get_trade_lane"], system.Tools);
         Assert.Equal(["render_scene", "save"], system.OptionalTools);
         Assert.Equal(["nickname", "neighbor"], system.Arguments.Select(a => a.Name));
-        Assert.Equal([mission, cutscene, system], AgentPrompts.For(AgentTools.All));
-        Assert.Equal([mission, cutscene, system], AgentPrompts.For(AgentTools.All.Where(t =>
+        // The outpost of #70: a template of list_bases, the base, its market and the checks. The new system, the lane,
+        // the image and the save are optional.
+        var outpost = Assert.Single(AgentPrompts.All, p => p.Name == "build_outpost");
+        Assert.Equal(["studio_status", "get_system", "list_bases", "get_base", "list_items", "list_values", "check",
+            "base_create", "base_set_market"], outpost.Tools);
+        Assert.Equal(["save", "render_scene", "trade_lane_create", "system_create"], outpost.OptionalTools);
+        Assert.Equal(["system"], outpost.Arguments.Select(a => a.Name));
+        // The steps of the patrol and wreck example of docs/MCP.md.
+        var wreck = Assert.Single(AgentPrompts.All, p => p.Name == "patrol_and_wreck");
+        Assert.Equal(["studio_status", "list_items", "list_values", "get_raw_ini", "check", "set_fields",
+            "scene_place_wreck", "scene_place_patrol_route", "undo"], wreck.Tools);
+        Assert.Equal(["render_scene", "save"], wreck.OptionalTools);
+        Assert.Equal(["system"], wreck.Arguments.Select(a => a.Name));
+        Assert.Equal([mission, cutscene, system, outpost, wreck], AgentPrompts.All);
+        Assert.Equal([mission, cutscene, system, outpost, wreck], AgentPrompts.For(AgentTools.All));
+        Assert.Equal([mission, cutscene, system, outpost, wreck], AgentPrompts.For(AgentTools.All.Where(t =>
             !HeadlessHost.SaveTools.Contains(t.Name) && t.Name is not ("render_cutscene" or "render_scene"))));
-        Assert.Equal([mission, system], AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("cutscene_"))));
-        Assert.Equal([mission, cutscene], AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("trade_lane_"))));
+        Assert.Equal([mission, system, outpost, wreck],
+            AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("cutscene_"))));
+        Assert.Equal([mission, cutscene, outpost, wreck],
+            AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("trade_lane_"))));
+        Assert.Equal([mission, cutscene, outpost, wreck],
+            AgentPrompts.For(AgentTools.All.Where(t => t.Name != "system_create")));
+        Assert.Equal([mission, cutscene, system, wreck],
+            AgentPrompts.For(AgentTools.All.Where(t => t.Name != "base_set_market")));
+        Assert.Equal([mission, cutscene, system, outpost],
+            AgentPrompts.For(AgentTools.All.Where(t => t.Name != "scene_place_wreck")));
         Assert.Empty(AgentPrompts.For(AgentTools.ReadOnly));
         Assert.Contains(@"msn:DATA\MISSIONS\my_mission.ini 1", mission.Text(new Dictionary<string, string>
         {

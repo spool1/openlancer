@@ -121,25 +121,33 @@ public static class AgentResources
     private static readonly string[] Builders =
         ["scene_place_wreck", "scene_place_patrol_route", "system_create", "connection_create", "trade_lane_create"];
 
-    /// <summary>The resources that the server makes from data, by URI, and if they read the session. Each other
-    /// resource is the text of <c>agent-tools.json</c>.</summary>
-    private static readonly Dictionary<string, (bool Session, Func<AgentHost, string> Read)> Data = new()
+    private const string JsonType = "application/json";
+
+    private const string TextType = "text/plain";
+
+    /// <summary>The URI of the guide of the workflows.</summary>
+    private const string WorkflowsUri = "openlancer://guide/workflows";
+
+    /// <summary>The resources that the server makes from data, by URI, with their MIME type and if they read the
+    /// session. Each other resource is the text of <c>agent-tools.json</c>.</summary>
+    private static readonly Dictionary<string, (string MimeType, bool Session, Func<AgentHost, string> Read)> Data = new()
     {
-        ["openlancer://schema/mission-names"] = (false, _ => MissionNames()),
-        ["openlancer://schema/mission-sections"] = (false, _ => MissionSections()),
-        ["openlancer://schema/objlist-directives"] = (false, _ => Directives()),
-        ["openlancer://catalog/prefabs"] = (true, PrefabCatalog),
-        ["openlancer://catalog/base-templates"] = (true, host => Json(BaseTools.Templates(host))),
-        ["openlancer://catalog/lists"] = (false, _ => ListCatalog()),
-        ["openlancer://catalog/thn-events"] = (false, _ => ThnEvents()),
+        ["openlancer://schema/mission-names"] = (JsonType, false, _ => MissionNames()),
+        ["openlancer://schema/mission-sections"] = (JsonType, false, _ => MissionSections()),
+        ["openlancer://schema/objlist-directives"] = (JsonType, false, _ => Directives()),
+        ["openlancer://catalog/prefabs"] = (JsonType, true, PrefabCatalog),
+        ["openlancer://catalog/base-templates"] = (JsonType, true, host => Json(BaseTools.Templates(host))),
+        ["openlancer://catalog/lists"] = (JsonType, false, _ => ListCatalog()),
+        ["openlancer://catalog/thn-events"] = (JsonType, false, _ => ThnEvents()),
+        [WorkflowsUri] = (TextType, false, _ => Workflows()),
     };
 
     /// <summary>The resources in the order of <c>resources/list</c>.</summary>
     public static IReadOnlyList<AgentResource> All { get; } = AgentTexts.Resources.Select(r =>
         Data.TryGetValue(r.Key, out var data)
-            ? new AgentResource(r.Key, r.Value.Name, r.Value.Title, r.Value.Description, "application/json",
-                data.Session, data.Read)
-            : new AgentResource(r.Key, r.Value.Name, r.Value.Title, r.Value.Description, "text/plain", false,
+            ? new AgentResource(r.Key, r.Value.Name, r.Value.Title, r.Value.Description, data.MimeType, data.Session,
+                data.Read)
+            : new AgentResource(r.Key, r.Value.Name, r.Value.Title, r.Value.Description, TextType, false,
                 _ => string.Join("\n", r.Value.Text))).ToList();
 
     /// <summary>The server instructions of a host with a tool set, one step on each line (section 9.2 of the MCP1
@@ -247,6 +255,27 @@ public static class AgentResources
     private static string ThnEvents() => Json(new ThnEventsView(
         [.. ThnTemplates.Roles.Select(r => new ThnEventRow(r.Type, r.First, r.Second, r.SecondRequired, ThnSchema.HasLength(r.Type)))],
         [.. ThnTemplates.EntityTypes.Select(t => new ThnEntityRow(t, ThnTemplates.HasPlace(t)))]));
+
+    /// <summary>The guide of the workflows: the lines of its text in <c>agent-tools.json</c>, then the steps of each
+    /// prompt with its arguments and its tools. So an agent program that does not show prompts reads the same steps, and
+    /// each new prompt adds its workflow. The guide gives each prompt, also a prompt that a host does not list.</summary>
+    private static string Workflows()
+    {
+        var lines = new List<string>(AgentTexts.Resources[WorkflowsUri].Text);
+        foreach (var prompt in AgentPrompts.All)
+        {
+            lines.Add("");
+            lines.Add($"Workflow {prompt.Name}: {prompt.Title}.");
+            lines.Add(prompt.Description);
+            lines.AddRange(prompt.Arguments.Select(a => $"Argument {{{a.Name}}}: {a.Description}"));
+            lines.Add($"Tools: {string.Join(", ", prompt.Tools)}.");
+            if (prompt.OptionalTools.Count > 0)
+                lines.Add($"Optional tools: {string.Join(", ", prompt.OptionalTools)}.");
+            lines.Add("");
+            lines.AddRange(prompt.Lines);
+        }
+        return string.Join("\n", lines);
+    }
 
     /// <summary>A name of the schema with the mark of the mission runtime of OpenLancer, as the editor loads it.</summary>
     private static MissionNameRow Row(MissionName name) => new(name.Name, name.Plain, name.Kind, name.Group,

@@ -1925,6 +1925,19 @@
         "An install path uses \\ between its parts. A request can also use /. The tools match a path without letter case. A result gives the path in the letter case of the file.",
         "A result gives the most specific form, for example obj: before sec:."
       ]
+    },
+    "openlancer://guide/workflows": {
+      "name": "workflows",
+      "title": "The steps of the example workflows",
+      "description": "The steps of each example workflow, with its arguments and the tools that it needs. Each workflow is also a prompt. Read this guide when your agent program does not show prompts.",
+      "text": [
+        "The steps of the example workflows of OpenLancer. Each workflow is also a prompt of the server, with the same name.",
+        "An agent program shows a prompt as a command. If your agent program does not show prompts, use the steps here.",
+        "Each workflow starts with its name, its title, its description and its arguments.",
+        "A word in braces in the steps, for example {system}, is an argument. Put the value of the argument in its place.",
+        "The line Tools gives the tools that the steps need. A host lists the prompt only when it has each of these tools.",
+        "The line Optional tools gives the tools that the steps name but do not need. The steps tell what to do without them."
+      ]
     }
   },
   "prompts": {
@@ -2030,6 +2043,88 @@
         "10. Tell the user what you added. Do not call save until the user asks for it.",
         "11. After a save, wait until studio_status shows data_load ready. Then call render_scene with the system {nickname}.",
         "   Only the editor host can render. If render_scene gives not_available, do not do this step."
+      ]
+    },
+    "build_outpost": {
+      "title": "Build an outpost in a system",
+      "description": "Gives the steps to build an outpost: a new station with a base and a market. The steps also make an image of the place and run the checks.",
+      "arguments": {
+        "system": "The nickname of the system of the outpost, for example Li01. list_systems gives the systems. A new system of the active mod also counts."
+      },
+      "optional_tools": [
+        "save",
+        "render_scene",
+        "trade_lane_create",
+        "system_create"
+      ],
+      "text": [
+        "Build an outpost in the system {system}: a new station with a base and a market. Do the steps in this order.",
+        "The names my_outpost_base and Outpost One are examples. Use names that fit the outpost.",
+        "",
+        "1. Call studio_status. Make sure that can_edit is true.",
+        "2. Call get_system with the system {system}. Read its bases.",
+        "   If get_system gives not_found, ask the user if you must make the system.",
+        "   To make it, call system_create with the nickname {system}, a name, like and a free map_pos.",
+        "3. Pick a station template. Call list_bases with the kind station, or read the resource openlancer://catalog/base-templates.",
+        "   Pick a template with the rooms Bar, Trader and ShipDealer. Then the outpost has a bar, a commodity trader and a ship dealer.",
+        "4. Call get_base with the template. Read its rooms, its market rows and the archetype of its dock object.",
+        "5. Call list_items with the system {system} and the kinds object and zone. Find a free place for the station.",
+        "   Keep the station away from the other objects. Keep it out of the asteroid fields, the nebulae and the zones with damage.",
+        "6. Call base_create with the nickname my_outpost_base, the system {system}, the template and the name Outpost One.",
+        "   Give dock_object with the free place as position. Give preview true, and read the result and its new_problems.",
+        "   Then call base_create again with the same values and without preview. The result gives the new station in dock_object.",
+        "7. Call base_set_market with the base my_outpost_base and four rows in goods: three commodities and one ship package.",
+        "   Get the goods from the market rows of the template, or from list_values with the list good.",
+        "   Give the row of the ship package the rank 0, so that a new pilot can buy the ship.",
+        "   Read the warnings and the new_problems of the result. Correct each error.",
+        "8. When the host has trade_lane_create, add a trade lane to the new station.",
+        "   Call trade_lane_create with the system {system}, start_near the new station and end_near a planet or another station.",
+        "   Pick an end so that the lane does not cross another lane or an object.",
+        "9. Call get_base with the base my_outpost_base. Make sure that no step of its completeness is missing.",
+        "   Then call check with the scope all. Correct each error. An error stops the save. A warning does not stop it.",
+        "10. Call render_scene with the system {system} and the new station in frame. Look at the image.",
+        "   Only the editor host can render. If render_scene gives not_available, go to the next step.",
+        "   In a system of the loaded game data, the image shows the new station before the save.",
+        "   A new system is not in the game data until the save. Then render_scene gives refused with the detail NotLoaded.",
+        "   In that case, ask the user to save. Wait until studio_status shows data_load ready. Then call render_scene again.",
+        "11. Tell the user what you added. Do not call save until the user asks for it."
+      ]
+    },
+    "patrol_and_wreck": {
+      "title": "Place a patrol and a wreck",
+      "description": "Gives the steps to place a patrol route of NPC ships and a wreck with cargo in a system, with an image and the checks.",
+      "arguments": {
+        "system": "The nickname of the system, for example Li01. list_systems gives the systems."
+      },
+      "optional_tools": [
+        "render_scene",
+        "save"
+      ],
+      "text": [
+        "Place a patrol of NPC ships and a wreck with cargo in the system {system}. Do the steps in this order.",
+        "The names my_patrol and my_wreck are examples. Use names that fit the system.",
+        "",
+        "1. Call studio_status. Make sure that can_edit is true.",
+        "2. Call list_items with the system {system} and the kinds object and zone. Find a free area for the patrol and the wreck.",
+        "3. Call list_values with the list faction. Read the label of each row, and pick a faction.",
+        "4. Call list_values with the list encounter_of_system and the system {system}. Pick a patrol encounter.",
+        "   An encounter spawns NPCs only when its faction has ships for the ship classes of the encounter. The check does not test this.",
+        "   So use an encounter and a faction that a zone of {system} uses together. Call get_raw_ini on a zone with encounter lines to find them.",
+        "5. Call scene_place_patrol_route with the system {system}, the name my_patrol, the usage patrol and three points in the free area.",
+        "   Give the radius 750 and one encounter group with the encounter and the faction.",
+        "6. Call list_values with the list solar_archetype and the text MISSION_SATELLITE. Pick a wreck archetype.",
+        "7. Call list_values with the list ship. Pick the ship that the wreck was.",
+        "8. Call scene_place_wreck with the system {system}, a position in the free area and the two archetypes.",
+        "   Give the nickname my_wreck, a name and the cargo rows in loot. Get the cargo from list_values with the list equipment.",
+        "9. Call render_scene with the system {system} and obj:my_wreck in frame. Look at the image.",
+        "   Only the editor host can render. If render_scene gives not_available, go to the next step.",
+        "   A new system is not in the game data until the save. If render_scene gives refused with the detail NotLoaded, go to the next step.",
+        "10. Call check with the scope all.",
+        "11. If the loadout of the wreck has an error, call undo before the next edit.",
+        "   Only undo changes the loadout of a placed wreck. It reverts the last edit of the agent.",
+        "12. If you called undo, call scene_place_wreck again with the correct rows.",
+        "13. Correct each other error with set_fields, for example an error of the patrol.",
+        "14. Tell the user what you added. Do not call save until the user asks for it."
       ]
     }
   },

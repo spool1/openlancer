@@ -218,10 +218,11 @@ public sealed class McpServerTests
             "openlancer://schema/mission-names", "openlancer://schema/mission-sections",
             "openlancer://schema/objlist-directives", "openlancer://catalog/prefabs", "openlancer://catalog/base-templates",
             "openlancer://catalog/lists", "openlancer://catalog/thn-events", "openlancer://guide/rules",
-            "openlancer://guide/refs",
+            "openlancer://guide/refs", "openlancer://guide/workflows",
         ], resources.Select(r => r.Uri));
         Assert.Equal(["application/json", "application/json", "application/json", "application/json", "application/json",
-            "application/json", "application/json", "text/plain", "text/plain"], resources.Select(r => r.MimeType));
+            "application/json", "application/json", "text/plain", "text/plain", "text/plain"],
+            resources.Select(r => r.MimeType));
         var catalog = JsonNode.Parse(Assert.IsType<TextResourceContents>(Assert.Single(lists.Contents)).Text)!;
         // The 66 lists of the rule data, and the characters of one base.
         Assert.Equal(67, catalog["lists"]!.AsArray().Count);
@@ -447,7 +448,8 @@ public sealed class McpServerTests
         var result = await client.GetPromptAsync("two_trigger_mission",
             new Dictionary<string, object?> { ["script"] = script }, cancellationToken: Token);
 
-        Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system"], prompts.Select(p => p.Name));
+        Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost", "patrol_and_wreck"],
+            prompts.Select(p => p.Name));
         var prompt = prompts[0].ProtocolPrompt;
         Assert.Equal(("two_trigger_mission", AgentTexts.Prompts["two_trigger_mission"].Title), (prompt.Name, prompt.Title));
         var argument = Assert.Single(prompt.Arguments!);
@@ -521,7 +523,8 @@ public sealed class McpServerTests
             var result = await client.GetPromptAsync("short_cutscene",
                 new Dictionary<string, object?> { ["name"] = "my_intro" }, cancellationToken: Token);
 
-            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system"], prompts.Select(p => p.Name));
+            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost", "patrol_and_wreck"],
+            prompts.Select(p => p.Name));
             var argument = Assert.Single(prompts[1].ProtocolPrompt.Arguments!);
             Assert.Equal(("name", true), (argument.Name, argument.Required));
             var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Messages).Content).Text;
@@ -541,7 +544,7 @@ public sealed class McpServerTests
         {
             await using var connection = new Connection(host);
             var client = await connection.Client();
-            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system"],
+            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost", "patrol_and_wreck"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
         }
     }
@@ -576,6 +579,150 @@ public sealed class McpServerTests
         Assert.DoesNotContain("{neighbor}", text);
         await Assert.ThrowsAsync<McpProtocolException>(() => client.GetPromptAsync("new_system",
             new Dictionary<string, object?> { ["nickname"] = "my_sys01" }, cancellationToken: Token).AsTask());
+    }
+
+    /// <summary>The prompt build_outpost (#70) gives the steps of an outpost in the system of its argument: a template of
+    /// list_bases, the base and its station with base_create, the market with base_set_market and the checks. The image
+    /// of a new system comes after the save, and the agent asks before the save.</summary>
+    [Fact]
+    public async Task ThePromptOfAnOutpostGivesItsStepsWithTheSystem()
+    {
+        await using var connection = new Connection(new TestAgentHost(null));
+        var client = await connection.Client();
+
+        var prompts = await client.ListPromptsAsync(cancellationToken: Token);
+        var result = await client.GetPromptAsync("build_outpost",
+            new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token);
+
+        var prompt = prompts.Single(p => p.Name == "build_outpost").ProtocolPrompt;
+        Assert.Equal(AgentTexts.Prompts["build_outpost"].Title, prompt.Title);
+        Assert.Equal([("system", true)], prompt.Arguments!.Select(a => (a.Name, a.Required)));
+        Assert.Equal(AgentTexts.Prompts["build_outpost"].Description, result.Description);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Messages).Content).Text;
+        Assert.StartsWith("Build an outpost in the system Li01: a new station with a base and a market.", text);
+        Assert.Contains("2. Call get_system with the system Li01.", text);
+        Assert.Contains("call system_create with the nickname Li01", text);
+        Assert.Contains("Call list_bases with the kind station, or read the resource openlancer://catalog/base-templates.",
+            text);
+        Assert.Contains("4. Call get_base with the template.", text);
+        Assert.Contains("6. Call base_create with the nickname my_outpost_base, the system Li01, the template", text);
+        Assert.Contains("Give preview true", text);
+        Assert.Contains("Then call base_create again with the same values and without preview.", text);
+        Assert.Contains("7. Call base_set_market with the base my_outpost_base and four rows in goods: three commodities " +
+                        "and one ship package.", text);
+        Assert.Contains("8. When the host has trade_lane_create, add a trade lane to the new station.", text);
+        Assert.Contains("Then call check with the scope all.", text);
+        Assert.Contains("10. Call render_scene with the system Li01 and the new station in frame.", text);
+        Assert.Contains("render_scene gives refused with the detail NotLoaded.", text);
+        Assert.Contains("ask the user to save. Wait until studio_status shows data_load ready. Then call render_scene again.",
+            text);
+        Assert.EndsWith("11. Tell the user what you added. Do not call save until the user asks for it.", text);
+        Assert.DoesNotContain("{system}", text);
+        await Assert.ThrowsAsync<McpProtocolException>(() =>
+            client.GetPromptAsync("build_outpost", cancellationToken: Token).AsTask());
+    }
+
+    /// <summary>The prompt patrol_and_wreck (#70) gives the steps of the patrol and wreck example of docs/MCP.md in the
+    /// system of its argument.</summary>
+    [Fact]
+    public async Task ThePromptOfAPatrolAndAWreckGivesItsStepsWithTheSystem()
+    {
+        await using var connection = new Connection(new TestAgentHost(null));
+        var client = await connection.Client();
+
+        var prompts = await client.ListPromptsAsync(cancellationToken: Token);
+        var result = await client.GetPromptAsync("patrol_and_wreck",
+            new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token);
+
+        var prompt = prompts.Single(p => p.Name == "patrol_and_wreck").ProtocolPrompt;
+        Assert.Equal(AgentTexts.Prompts["patrol_and_wreck"].Title, prompt.Title);
+        Assert.Equal([("system", true)], prompt.Arguments!.Select(a => (a.Name, a.Required)));
+        Assert.Equal(AgentTexts.Prompts["patrol_and_wreck"].Description, result.Description);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Messages).Content).Text;
+        Assert.StartsWith("Place a patrol of NPC ships and a wreck with cargo in the system Li01.", text);
+        Assert.Contains("2. Call list_items with the system Li01 and the kinds object and zone.", text);
+        Assert.Contains("4. Call list_values with the list encounter_of_system and the system Li01.", text);
+        Assert.Contains("5. Call scene_place_patrol_route with the system Li01, the name my_patrol, the usage patrol and " +
+                        "three points in the free area.", text);
+        Assert.Contains("Give the radius 750 and one encounter group with the encounter and the faction.", text);
+        Assert.Contains("6. Call list_values with the list solar_archetype and the text MISSION_SATELLITE.", text);
+        Assert.Contains("8. Call scene_place_wreck with the system Li01", text);
+        Assert.Contains("9. Call render_scene with the system Li01 and obj:my_wreck in frame.", text);
+        Assert.Contains("11. If the loadout of the wreck has an error, call undo before the next edit.", text);
+        Assert.Contains("13. Correct each other error with set_fields", text);
+        Assert.EndsWith("Do not call save until the user asks for it.", text);
+        Assert.DoesNotContain("{system}", text);
+        await Assert.ThrowsAsync<McpProtocolException>(() => client.GetPromptAsync("patrol_and_wreck",
+            new Dictionary<string, object?> { ["system"] = " " }, cancellationToken: Token).AsTask());
+    }
+
+    /// <summary>A host lists a prompt only when it has each tool that the steps need (#70). A host without
+    /// base_set_market does not list build_outpost, and a get of it is a protocol error. A host without save,
+    /// render_scene and trade_lane_create lists it, because the steps tell what to do without them.</summary>
+    [Fact]
+    public async Task AHostListsAPromptOnlyWithEachToolThatItsStepsNeed()
+    {
+        var noMarket = new TestAgentHost(null)
+        {
+            TestTools = [.. AgentTools.All.Where(t => t.Name != "base_set_market")],
+        };
+        var noOptional = new TestAgentHost(null)
+        {
+            TestTools = [.. AgentTools.All.Where(t => t.Name is not ("save" or "render_scene" or "trade_lane_create"))],
+        };
+
+        await using (var connection = new Connection(noMarket))
+        {
+            var client = await connection.Client();
+            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "patrol_and_wreck"],
+                (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
+            await Assert.ThrowsAsync<McpProtocolException>(() => client.GetPromptAsync("build_outpost",
+                new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token).AsTask());
+        }
+        await using (var connection = new Connection(noOptional))
+        {
+            var client = await connection.Client();
+            Assert.Equal(["two_trigger_mission", "short_cutscene", "build_outpost", "patrol_and_wreck"],
+                (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
+            var result = await client.GetPromptAsync("build_outpost",
+                new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token);
+            Assert.Contains("When the host has trade_lane_create",
+                Assert.IsType<TextContentBlock>(Assert.Single(result.Messages).Content).Text);
+        }
+    }
+
+    /// <summary>The resource openlancer://guide/workflows (#70) gives the steps of each prompt, with its arguments and
+    /// its tools. An agent program that does not show prompts reads the same steps. The guide needs no profile, so its
+    /// read does not wait for the session thread.</summary>
+    [Fact]
+    public async Task TheGuideOfTheWorkflowsGivesTheStepsOfEachPrompt()
+    {
+        await using var connection = new Connection(new TestAgentHost(null));
+        var client = await connection.Client();
+
+        var result = await client.ReadResourceAsync("openlancer://guide/workflows", cancellationToken: Token);
+
+        var contents = Assert.IsType<TextResourceContents>(Assert.Single(result.Contents));
+        Assert.Equal("text/plain", contents.MimeType);
+        var text = contents.Text;
+        Assert.StartsWith(AgentTexts.Resources["openlancer://guide/workflows"].Text[0], text);
+        var workflows = System.Text.RegularExpressions.Regex.Matches(text, @"^Workflow (\w+): ",
+            System.Text.RegularExpressions.RegexOptions.Multiline).Select(m => m.Groups[1].Value);
+        Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost", "patrol_and_wreck"],
+            workflows);
+        foreach (var prompt in AgentPrompts.All)
+        {
+            Assert.Contains($"Workflow {prompt.Name}: {prompt.Title}.\n{prompt.Description}\n", text);
+            Assert.Contains(string.Join("\n", prompt.Lines), text);
+            Assert.Contains($"\nTools: {string.Join(", ", prompt.Tools)}.\n", text);
+        }
+        Assert.Contains("Argument {system}: " + AgentTexts.Prompts["build_outpost"].Arguments[0].Help, text);
+        Assert.Contains("\nOptional tools: save, render_scene, trade_lane_create, system_create.\n", text);
+        // The prompt of the mission has no optional tool, so its workflow has no such line.
+        var mission = text[text.IndexOf("Workflow two_trigger_mission:", StringComparison.Ordinal)..
+            text.IndexOf("Workflow short_cutscene:", StringComparison.Ordinal)];
+        Assert.DoesNotContain("Optional tools:", mission);
+        Assert.Equal(0, connection.Thread.Queue.Waiting);
     }
 
     [Fact]
