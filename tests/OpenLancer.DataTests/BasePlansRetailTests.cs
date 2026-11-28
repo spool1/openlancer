@@ -240,7 +240,7 @@ public sealed class BasePlansRetailTests(ITestOutputHelper output)
     }
 
     /// <summary>The texts of the game of a folder, for the name texts of the copied characters.</summary>
-    private static Func<SectionRef, string, string?> Texts(EditSession session, string root)
+    internal static Func<SectionRef, string, string?> Texts(EditSession session, string root)
     {
         var texts = new InfocardManager(new FreelancerIni(FileSystem.FromPath(root)).Resources);
         return (section, key) => session.Get(section) is { } view && SceneSections.Last(view, key) is { } value &&

@@ -202,27 +202,7 @@ public sealed partial class FlmmScriptTests
     private static string[] Ids(IReadOnlyList<LibreLancer.Data.Ini.Section> sections) =>
         [.. SectionIdentity.Identify(sections).Select(s => s.Key == null ? s.Type : $"{s.Type} {s.Key}")];
 
-    /// <summary>
-    /// The sections of a game file after the filereplace operations of a script, in order. Each operation replaces the
-    /// text of its dest with the text of its source, as FLMM does. The dest occurs once, so the first match is the only
-    /// match.
-    /// </summary>
-    private static List<LibreLancer.Data.Ini.Section> Replaced(string gameText, string xml)
-    {
-        var text = gameText.Replace("\r\n", "\n").Replace("\n", "\r\n");
-        foreach (Match op in FileReplaceOp().Matches(xml))
-        {
-            var dest = op.Groups["dest"].Value.TrimEnd('\r', '\n');
-            var source = op.Groups["source"].Value.TrimEnd('\r', '\n');
-            var at = text.IndexOf(dest, StringComparison.Ordinal);
-            Assert.True(at >= 0, dest);
-            Assert.Equal(at, text.LastIndexOf(dest, StringComparison.Ordinal));
-            text = text[..at] + source + text[(at + dest.Length)..];
-        }
-        return ExportGame.Parse(text).Sections;
-    }
-
-    [GeneratedRegex("method=\"filereplace\">\r\n<dest>\r\n(?<dest>.*?)</dest>\r\n<source>\r\n(?<source>.*?)</source>",
-        RegexOptions.Singleline)]
-    private static partial Regex FileReplaceOp();
+    /// <summary>The sections of a game file after the filereplace operations of a script on <c>universe.ini</c>.</summary>
+    private static List<LibreLancer.Data.Ini.Section> Replaced(string gameText, string xml) =>
+        ExportGame.Parse(FlmmFileReplace.Apply(gameText, xml, Universe)).Sections;
 }
