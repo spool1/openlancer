@@ -584,7 +584,7 @@ The agent tool `system_create` makes a new system (see "The universe tools" in `
 
 A rename of a system changes its nickname and value 0 of each `goto` that names it. It also changes the `system` line of each `[Base]` of the system and the mission lines that name it. The file keeps its path. OpenLancer renames only a system that the active mod adds. A save game in the system does not find it after the rename.
 
-A delete of a system removes its `[system]` and its file. Each object of another system whose `goto` names the system goes too, with its traffic zones and its gate lock lines. OpenLancer deletes only a system that the active mod adds, and it always asks first. A system with a base cannot go in this version. The mission lines that name the system or its objects show "Missing". A save game in the system does not find it after the delete.
+A delete of a system removes its `[system]` and its file. Each object of another system whose `goto` names the system goes too, with its traffic zones and its gate lock lines. Each base whose `system` line names the system goes too, as "Delete and rename of a base" tells. OpenLancer deletes only a system that the active mod adds, and it always asks first. A base of the game or of a lower mod in the system stops the delete. The mission lines that name the system, its objects or its bases show "Missing". A save game in the system does not find it after the delete.
 
 The file stays when the active mod does not add it in its folder, or when another system uses it. The delete then removes only the `[system]`, and a warning tells why the file stays.
 
@@ -1263,6 +1263,26 @@ A rename with a warning opens a dialog first:
 - Lines that name the new nickname while no item has it. After the rename, they name this item.
 
 A rename changes the hash of the item. A saved game keeps the visit flags and the gate locks of the old hash.
+
+#### Delete and rename of a base
+
+A base is one item of many parts. These are its `[Base]` in `universe.ini`, its base file, its rooms, its bar data in `mBases.ini`, its market lines and its news. A delete or a rename of a base changes all its parts in one entry of the edit history. So one Undo takes back each file, each section and the text of the mod. OpenLancer deletes and renames only a base that the active mod adds. The agent tools `delete_items` and `rename_item` take a `base:` reference.
+
+A delete of a base removes these parts, by the rules of Unity:
+
+- The `[Base]`, and the `[MBase]` with its child sections.
+- The base file, and each room copy of the mod that no other base uses. A file stays when the active mod does not add it in its folder, or when another base uses it. A warning then tells why.
+- Each `[BaseGood]` of the active mod for the base.
+- Each news item of the active mod that names only the base. A news item that names more bases loses only its line of the base.
+- The texts of the mod that only these sections use. The name of the base stays while a dock object shows it.
+
+The `dock_with` and `base` lines of the dock objects go as safe fixes. The objects stay, as Unity keeps a GameObject when its asset goes. The mission lines that name the base stay and show "Missing". The delete always asks first, because a save game that ended at the base does not find the base after the delete.
+
+A rename of a base gives the new nickname to the `[Base]`, the `[BaseInfo]` and the `[MBase]`. It also changes the `base` lines of the `[BaseGood]` sections and the news items of the active mod, and the mission lines. It changes the `dock_with` and `base` lines of the objects in each layer. A patch changes the line of an object of a lower layer. The base file and the room copies move to the places of the new nickname, and the `[Base]` and each `[Room]` name the new places. The name keeps its text key. The rules of a new base nickname apply (see "Bases"). The rename asks first when it changes mission lines. A save game that ended at the base does not find the base after the rename.
+
+A delete of a character of a base of the active mod removes its `[GF_NPC]` with its fixture lines and its crowd lines. These lines are parts of the character, so the delete does not ask.
+
+The name of a base and the name of its dock object keep one text key. The games link a base to its object only when both have the same name id. A new text of one of them goes to the other too. The file line of a `[Base]` is locked, as the file of a `[system]` is, because a change moves all rooms of the base. A copy of a base needs the agent tool `base_create` with the base as the template.
 
 #### Components
 

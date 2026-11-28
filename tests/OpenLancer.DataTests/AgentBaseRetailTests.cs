@@ -160,6 +160,59 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
         Assert.False(session.IsDirty);
     }
 
+    /// <summary>
+    /// rename_item and delete_items on a new base from Li01_13_Base. The rename moves the base file and changes each
+    /// line that names the base. The renamed base has no error of the base checks, and the save gate passes. One undo of
+    /// the agent gives back each file. The delete removes the base with its files, and the save gate passes. One undo of
+    /// the agent gives back each file again.
+    /// </summary>
+    [Fact]
+    public void RenameAndDeleteOfANewBaseFromLi0113PassTheGateAndUndo()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c5agentbaseedit");
+        using var host = OpenToEdit(workspace);
+        var session = host.Session!;
+        var created = Run(host, "base_create", """
+            { "nickname": "Li01_50_Base", "system": "Li01", "template": "Li01_13_Base", "name": "Harbor Rock",
+              "dock_object": { "position": [-20000, 0, -45000] } }
+            """);
+        var view = session.Base(New)!;
+        string[] files = [view.File!, .. view.Rooms.Where(r => r.Own).Select(r => r.File!)];
+        string[] paths =
+        [
+            session.UniversePath!, session.Bases.MBasesPath!, session.Bases.NewsPath!, session.SystemPath("Li01")!,
+            .. session.Items.List(ItemFileKind.Markets).Select(m => m.Path).Distinct(StringComparer.OrdinalIgnoreCase),
+            .. files,
+        ];
+        var before = paths.Select(p => Dump(session, p)).ToList();
+        output.WriteLine($"{(string?)created["file"]}: {files.Length} files, {view.Characters.Count} characters, " +
+                         $"{view.Market.Count} market lines");
+
+        var renamed = Run(host, "rename_item", """{ "ref": "base:Li01_50_Base", "new_name": "Li01_51_Base", "confirm": true }""");
+
+        Assert.Equal("base:Li01_51_Base", (string?)renamed["renames"]![0]!["to"]);
+        Assert.Null(session.Base(New));
+        Assert.Equal(view.Market.Count, session.Base("Li01_51_Base")!.Market.Count);
+        Assert.NotNull(session.Base("Li01_51_Base")!.NamedObject);
+        Assert.All(files, f => Assert.False(session.HasFile(f)));
+        Assert.DoesNotContain(BaseChecks.Problems(session, "Li01_51_Base"), p => p.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
+        Run(host, "undo", "{}");
+        Assert.Equal(before, paths.Select(p => Dump(session, p)));
+
+        var deleted = Run(host, "delete_items", """{ "refs": ["base:Li01_50_Base"], "confirm": true }""");
+
+        output.WriteLine($"{Texts(deleted["changes"]).Length} changes, {deleted["deletes"]!.AsArray().Count} deletes, " +
+                         $"{deleted["fixes"]!.AsArray().Count} fixes");
+        Assert.Null(session.Base(New));
+        Assert.All(files, f => Assert.False(session.HasFile(f)));
+        Assert.Empty(session.Items.BaseMarketLines(New));
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
+        Run(host, "undo", "{}");
+        Assert.Equal(before, paths.Select(p => Dump(session, p)));
+        Assert.All(files, f => Assert.True(session.HasFile(f)));
+    }
+
     /// <summary>The nickname of the new base of the market tests.</summary>
     private const string New = "Li01_50_Base";
 

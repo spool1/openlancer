@@ -389,13 +389,18 @@ public sealed class AgentItemToolTests
         var limit = Error(host, "delete_items", $$"""{ "refs": [{{many}}] }""");
         host.TestLimits = new AgentLimits { EditItems = 1 };
         var small = Error(host, "delete_items", """{ "refs": ["obj:Li01_dock", "obj:Li01_child"] }""");
-        var data = Error(host, "delete_items", """{ "refs": ["base:Li01_01_Base"] }""");
+        var archetype = ItemRefs.Canonical(session,
+            new SectionRef(ListWorkspace.SolarPath, new SectionIdentity("Solar", "station1")));
+        var data = Error(host, "delete_items", $$"""{ "refs": [{{Json(archetype)}}] }""");
+        // A base of the game refuses with the reason of the delete of a base.
+        var gameBase = Error(host, "delete_items", """{ "refs": ["base:Li01_01_Base"] }""");
         var missing = Call(host, "delete_items", """{ "refs": ["obj:none"] }""");
 
         Assert.Equal(("limit", "EditItems", "One call can name at most 200 items in refs. Split the call."), limit);
         Assert.Equal(("limit", "EditItems"), (small.Code, small.Detail));
         Assert.Equal("refused", data.Code);
         Assert.Contains("the Scene can delete only an object", data.Message);
+        Assert.Equal(("refused", OpenLancer.Data.Editing.Bases.BasePlans.LowerBase), (gameBase.Code, gameBase.Detail));
         Assert.Equal(("not_found", "refs[0]"), ((string?)missing.Content["code"], (string?)missing.Content["field"]));
         Assert.False(session.CanUndo);
     }

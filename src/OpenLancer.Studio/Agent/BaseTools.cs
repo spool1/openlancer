@@ -8,7 +8,6 @@ using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Editing.Scene;
-using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
 using OpenLancer.Studio.Commands;
@@ -450,11 +449,6 @@ internal static class BaseTools
             throw ToolInput.Bad(field, AgentTexts.Error("base_ref", ("name", field), ("ref", text)));
         return ItemRefs.ResolveSection(session, reference).Id.Key ?? reference.Name;
     }
-
-    /// <summary>True for a <c>[Base]</c> of <c>universe.ini</c>. <c>duplicate_items</c> refuses it.</summary>
-    internal static bool IsEntry(EditSession session, SectionRef section) =>
-        SceneSections.Is(section.Id.Type, "Base") && session.UniversePath is { } universe &&
-        VfsPath.Comparer.Equals(section.Path, universe);
 
     /// <summary>The first <c>[Base]</c> of W of <c>universe.ini</c> for each nickname, in file order, without the intro
     /// bases.</summary>

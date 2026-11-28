@@ -52,13 +52,15 @@ public static class DatabaseCommands
     /// <para>The template of each cutscene COMPOUND that names a renamed ship or equipment changes too (#81). The plan
     /// gives these entities in <see cref="EditPlan.CutsceneChanges"/>. It warns about each such template that the edit
     /// cannot change, for example in a cutscene that the editor cannot change.</para>
+    /// <para>A <c>[Base]</c> of <c>universe.ini</c> gets the rename of a base (see <see cref="BaseCommands.Rename"/>),
+    /// which also moves its files. So the Database and the agent tools rename a base with one plan.</para>
     /// <para>The mentions are the files that name the old nickname as text and that the rename does not change, for
     /// example a file that no rule of the data lists reads (see <see cref="EditSession.StoryMentions"/>). A warning, a
     /// "Missing" line or a mention makes the plan need a confirmation, as a rename in the Scene does (decision
     /// D242). A change of a mission line or of a cutscene template alone needs no confirmation.</para>
     /// </remarks>
     public static EditPlan Rename(EditSession session, SectionRef item, string newNickname) =>
-        new RenamePlan(session, item, newNickname);
+        session.IsBaseSection(item) ? BaseCommands.Rename(session, item, newNickname) : new RenamePlan(session, item, newNickname);
 
     /// <summary>The plan of a template plan.</summary>
     private sealed class TemplateEditPlan : EditPlan

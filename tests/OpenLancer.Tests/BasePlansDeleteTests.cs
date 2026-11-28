@@ -282,6 +282,36 @@ public sealed class BasePlansDeleteTests
         Assert.NotNull(Text(session, StringKind.String, "ol01_05_base_trader.individual_name"));
     }
 
+    /// <summary>
+    /// The editor and the agent use one plan. The command of the delete gives the plan of the base, and the dialog of
+    /// the editor lists the parts that go too with their files. The rename of the Database gives the plan of the base
+    /// rename for a [Base]. The rename field gets the reason of a base of the game and the problem of a taken nickname.
+    /// </summary>
+    [Fact]
+    public void TheEditorCommandsUseThePlansOfTheBase()
+    {
+        using var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        var session = ws.Session("act");
+        CreateHarbor(session);
+
+        var delete = Studio.Commands.BaseCommands.Delete(session, [Entry]);
+        var rename = Studio.Commands.DatabaseCommands.Rename(session, Entry, "Ol01_09_Base");
+
+        Assert.Equal(BasePlans.Delete(session, [New]).Deletes, delete.Deletes);
+        Assert.Contains("Ol01_05_Base (nickname = Ol01_05_Base) in mBases.ini", Editor.Dialogs.PlanDialog.GoesToo(delete));
+        Assert.Equal(2, Editor.Dialogs.PlanDialog.GoesToo(delete).Count(l => l.EndsWith("in news.ini", System.StringComparison.Ordinal)));
+        var basePlan = Assert.IsType<BasePlan>(rename);
+        Assert.Equal([ContentPaths.NewRoomFile("act", "Ol01_09_Base", "Deck"), ContentPaths.NewBaseFile("act", "Ol01_09_Base")],
+            basePlan.Files);
+        var game = new SectionRef(BaseWorkspace.UniversePath, new SectionIdentity("Base", BaseWorkspace.Station));
+        Assert.Equal("The active mod does not add the base Ol01_01_Base. In this version, the editor renames only a base " +
+                     "that the active mod adds.", Studio.Commands.BaseCommands.RenameUnavailable(session, game));
+        Assert.Null(Studio.Commands.BaseCommands.RenameUnavailable(session, Entry));
+        Assert.Equal("The base nickname Ol02_01_Base is taken by the base Ol02_01_Base.",
+            Studio.Commands.BaseCommands.RenameProblem(session, Entry, BaseWorkspace.Pirate));
+        Assert.Null(Studio.Commands.BaseCommands.RenameProblem(session, Entry, New));
+    }
+
     /// <summary>A character of a base of the game refuses with the detail LowerBase.</summary>
     [Fact]
     public void ADeleteOfACharacterOfABaseOfTheGameRefuses()

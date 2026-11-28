@@ -394,13 +394,16 @@ public sealed class FieldBindingTests
         Assert.Equal("another [LightSource] section also has nickname = light_twice.",
             Bind(session, SystemWorkspace.Li01Section("LightSource", "light_twice"), "pos").ReadOnlyReason);
 
-        // The same names in other places take edits: faction of an object is no group, and the file of the texture
-        // panels and of a [Base] of universe.ini is no system file.
-        Assert.Null(Bind(session, SceneSections[SceneSection.Object], "faction").ReadOnlyReason);
-        Assert.Null(Bind(session, SceneSections[SceneSection.TexturePanels], "file").ReadOnlyReason);
+        // The file of a [Base] of universe.ini holds the rooms of the base, so it is locked too (section E.5 of the bases
+        // design).
         var baseSection = new SectionRef(SystemWorkspace.UniversePath, new SectionIdentity("Base", "Li01_01_Base"));
         Assert.NotNull(session.Schema(baseSection, "file"));
-        Assert.Null(Bind(session, baseSection, "file").ReadOnlyReason);
+        Assert.Equal(FieldBinding.BaseFileReason, Bind(session, baseSection, "file").ReadOnlyReason);
+
+        // The same names in other places take edits: faction of an object is no group, and the file of the texture
+        // panels is no system file.
+        Assert.Null(Bind(session, SceneSections[SceneSection.Object], "faction").ReadOnlyReason);
+        Assert.Null(Bind(session, SceneSections[SceneSection.TexturePanels], "file").ReadOnlyReason);
         Assert.Null(Bind(session, SceneSections[SceneSection.Zone], "pos").ReadOnlyReason);
         Assert.Null(Bind(session, SystemWorkspace.System("Li01"), "strid_name").ReadOnlyReason);
     }

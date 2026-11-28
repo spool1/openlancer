@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Strings;
@@ -96,6 +97,9 @@ public static class FieldCommands
     /// active mod, and the line of the section gets its placeholder (see <see cref="ItemEdits.SetText"/>). An infocard
     /// key gets the text as RDL XML, one paragraph for each line (see <see cref="ItemEdits.ToInfocard"/>).
     /// </summary>
+    /// <remarks>The name of a base and the name of its dock objects keep one key. The games link a base to its object
+    /// only when both have the same name id. So each section of <see cref="BasePlans.SharedName"/> always gets
+    /// the new text too (section E.5 of the bases design).</remarks>
     /// <param name="text">The plain text.</param>
     /// <param name="also">Other sections that show the same text and get the new text too, for example the good of a
     /// gun (see <see cref="ItemEdits.SharedText"/>), or null.</param>
@@ -108,8 +112,9 @@ public static class FieldCommands
         var value = kind == StringKind.Infocard ? ItemEdits.ToInfocard(text) : text;
         if (value.Trim().Length == 0)
             return CommandPlan.Refused(label, EmptyText, section, MissionErrors.FieldValue);
-        return CommandPlan.Of(label, () => ItemEdits.SetText(session, section, name, value, also),
-            [section, .. (also ?? []).Where(s => !s.Equals(section))]);
+        IReadOnlyList<SectionRef> targets =
+            [.. (also ?? []).Concat(BasePlans.SharedName(session, section, name)).Where(s => !s.Equals(section)).Distinct()];
+        return CommandPlan.Of(label, () => ItemEdits.SetText(session, section, name, value, targets), [section, .. targets]);
     }
 
     /// <summary>

@@ -61,6 +61,9 @@ internal static partial class ItemEditTools
     /// does not ask. The result warns about each other section of the item that shows the same text, so the agent can
     /// call the tool on it too. A mission item gets the text of a line (see <see cref="SetMissionText"/>).
     /// </summary>
+    /// <remarks>The name of a base and the name of its dock objects keep one key (see
+    /// <see cref="Data.Editing.Bases.BasePlans.SharedName"/>). So these sections get the new text too, and the result
+    /// names each of them in a warning.</remarks>
     public static ToolStep SetText(ToolCall call) => EditTools.Apply(call, scope =>
     {
         var session = scope.Session;
@@ -73,7 +76,8 @@ internal static partial class ItemEditTools
         var section = target.Section!;
         var name = TextKey(session, section, call.Args.Text("field")!);
         // The shared sections keep the old text, so the check reads them before the edit.
-        var shared = ItemEdits.SharedText(session, section, name);
+        var linked = Data.Editing.Bases.BasePlans.SharedName(session, section, name);
+        var shared = ItemEdits.SharedText(session, section, name).Where(s => !linked.Contains(s)).ToList();
         var plan = FieldCommands.SetText(session, section, name, call.Args.Text("text")!);
         if (!plan.CanRun)
         {
@@ -81,15 +85,16 @@ internal static partial class ItemEditTools
             throw new EditException(refusal with { Field = refusal.Kind == EditErrorKind.InvalidArgument ? "field" : "text" });
         }
         scope.Run(plan, [section]);
-        if (shared.Count == 0)
+        if (shared.Count == 0 && linked.Count == 0)
             return;
+        Problem Warning(SectionRef other, string text) => new(DiagnosticSeverity.Warning,
+            AgentTexts.Error(text, ("ref", ItemRefs.Canonical(session, other)), ("key", name)))
+        {
+            Ref = ItemRefs.Canonical(session, other),
+        };
         scope.Report(new EditResult(EditStatus.Applied)
         {
-            Warnings = shared.Select(s => new Problem(DiagnosticSeverity.Warning,
-                AgentTexts.Error("text_shared", ("ref", ItemRefs.Canonical(session, s)), ("key", name)))
-            {
-                Ref = ItemRefs.Canonical(session, s),
-            }).ToList(),
+            Warnings = [.. linked.Select(s => Warning(s, "text_base_name")), .. shared.Select(s => Warning(s, "text_shared"))],
         });
     });
 
@@ -97,9 +102,10 @@ internal static partial class ItemEditTools
     /// Gives an item a new nickname with each line that names it. An item of a system calls the rename of the Scene
     /// (decisions D12, D231 and D257). A mission item calls the rename of the mission studio (see
     /// <see cref="RenameMissionItem"/>). A <c>[system]</c> of <c>universe.ini</c> calls the rename of a system (see
-    /// <see cref="SystemPlans.Rename"/>), which changes only a system that the active mod adds. Another item calls the
-    /// rename of the Database, which changes only an item that the active mod adds (review finding R4 of MCP1-2). The
-    /// result gives the old and the new reference.
+    /// <see cref="SystemPlans.Rename"/>), which changes only a system that the active mod adds. A <c>[Base]</c> calls
+    /// the rename of a base (see <see cref="BaseCommands.Rename"/>), which changes only a base that the active mod adds
+    /// and moves its files. Another item calls the rename of the Database, which changes only an item that the active
+    /// mod adds (review finding R4 of MCP1-2). The result gives the old and the new reference.
     /// </summary>
     public static ToolStep RenameItem(ToolCall call) => EditTools.Apply(call, scope =>
     {
@@ -120,6 +126,11 @@ internal static partial class ItemEditTools
         if (session.IsSystemSection(section))
         {
             RenameSystem(scope, section, name);
+            return;
+        }
+        if (session.IsBaseSection(section))
+        {
+            RenameBase(scope, section, name);
             return;
         }
         var scene = SceneSections.KindOf(session, section) != null;
@@ -143,11 +154,13 @@ internal static partial class ItemEditTools
     /// <summary>
     /// Deletes items. Items of a system go with the cascade of decision D81: the children, and the lines that a rule
     /// removes. A jump gate or a jump hole goes with its pair. The other lines that name them show "Missing". A
-    /// <c>[system]</c> of <c>universe.ini</c> goes with its file and the partners of its jump objects (see
-    /// <see cref="SystemPlans.Delete"/>). Each system delete is one plan. The plan of the other items of the system files
-    /// runs after them, without the items that went with a deleted system. The editor has no delete of a data item, so
-    /// such a reference refuses (review finding R4 of MCP1-2). Mission items go with the deletes of the mission studio
-    /// (see <see cref="DeleteMissionItems"/>).
+    /// <c>[system]</c> of <c>universe.ini</c> goes with its file, its bases and the partners of its jump objects (see
+    /// <see cref="SystemPlans.Delete"/>). Each system delete is one plan. The bases of the call go in one plan (see
+    /// <see cref="BaseCommands.Delete"/>), and the characters of bases in one plan (see
+    /// <see cref="BaseCommands.DeleteCharacters"/>). The plan of the other items of the system files runs last. These
+    /// plans do not take the items that went with a deleted system. The editor has no delete of a data item, so such a
+    /// reference refuses (review finding R4 of MCP1-2). Mission items go with the deletes of the mission studio (see
+    /// <see cref="DeleteMissionItems"/>).
     /// </summary>
     public static ToolStep DeleteItems(ToolCall call) => EditTools.Apply(call, scope =>
     {
@@ -155,7 +168,13 @@ internal static partial class ItemEditTools
         var (scene, missions, cutscene) = Split(call, scope, "Delete");
         foreach (var system in scene.Where(session.IsSystemSection))
             scope.Run(SystemPlans.Delete(session, system.Id.Key!), [system]);
-        var items = scene.Where(s => !session.IsSystemSection(s) && session.Get(s) != null).ToList();
+        var bases = scene.Where(s => session.IsBaseSection(s) && session.Get(s) != null).ToList();
+        if (bases.Count > 0)
+            scope.Run(BaseCommands.Delete(session, bases), bases);
+        var characters = scene.Where(s => session.IsCharacterSection(s) && session.Get(s) != null).ToList();
+        if (characters.Count > 0)
+            scope.Run(BaseCommands.DeleteCharacters(session, characters), characters);
+        var items = scene.Where(s => PlanOf(session, s) == DeletePlan.Items && session.Get(s) != null).ToList();
         if (items.Count > 0)
             scope.Run(SceneCommands.Delete(session, items), items);
         if (missions.Count > 0)
@@ -177,7 +196,7 @@ internal static partial class ItemEditTools
     {
         var (scene, missions, cutscene) = Split(call, scope, "Duplicate");
         // A copy of a [Base] would have no base file, rooms or bar data of its own (section E.5 of the bases design).
-        if (scene.FirstOrDefault(s => BaseTools.IsEntry(scope.Session, s)) is { } entry)
+        if (scene.FirstOrDefault(scope.Session.IsBaseSection) is { } entry)
         {
             var reference = ItemRefs.Canonical(scope.Session, entry);
             throw new EditException(new EditError(EditErrorKind.Refused, BaseTools.BaseCopy,
@@ -208,6 +227,37 @@ internal static partial class ItemEditTools
             Renames = [new ResultRename(from, ItemRefs.Canonical(session, plan.System!))],
         });
     }
+
+    /// <summary>Gives a base that the active mod adds a new nickname (see <see cref="BaseCommands.Rename"/>). The result
+    /// gives the old and the new <c>base:</c> reference.</summary>
+    private static void RenameBase(EditScope scope, SectionRef entry, string name)
+    {
+        var session = scope.Session;
+        var from = ItemRefs.Canonical(session, entry);
+        var plan = BaseCommands.Rename(session, entry, name);
+        scope.Run(plan, [entry]);
+        scope.Report(new EditResult(EditStatus.Applied)
+        {
+            Renames = [new ResultRename(from, ItemRefs.Canonical(session, plan.Base!))],
+        });
+    }
+
+    /// <summary>The plans of a delete of INI sections. A delete runs one plan for each system and one for the bases.
+    /// It runs one more for the characters of bases, and one for the other items.</summary>
+    private enum DeletePlan
+    {
+        System,
+        Base,
+        Character,
+        Items,
+    }
+
+    /// <summary>The plan of a delete that takes a section (see <see cref="DeleteItems"/>).</summary>
+    private static DeletePlan PlanOf(EditSession session, SectionRef section) =>
+        session.IsSystemSection(section) ? DeletePlan.System
+        : session.IsBaseSection(section) ? DeletePlan.Base
+        : session.IsCharacterSection(section) ? DeletePlan.Character
+        : DeletePlan.Items;
 
     /// <summary>Copies items of a system, then moves the copies with a position by the offset.</summary>
     private static void DuplicateSceneItems(EditScope scope, IReadOnlyList<SectionRef> targets, Vector3? offset)
@@ -255,9 +305,11 @@ internal static partial class ItemEditTools
                 ? (g.Any(t => t.Element.Kind == ThnElementKind.Event) ? 1 : 0) +
                   g.Count(t => t.Element.Kind == ThnElementKind.Entity)
                 : 1);
-        // A delete runs one plan for each system and one plan for the other items of the system files.
-        var systems = verb == "Delete" ? scene.Count(call.Session.IsSystemSection) : 0;
-        var scenePlans = systems + (scene.Count > systems ? 1 : 0);
+        // A delete runs one plan for each system and one plan for each other kind of section (see DeletePlan). A copy
+        // runs one plan.
+        var scenePlans = verb == "Delete"
+            ? scene.Select(s => PlanOf(call.Session, s)).GroupBy(k => k).Sum(g => g.Key == DeletePlan.System ? g.Count() : 1)
+            : scene.Count > 0 ? 1 : 0;
         if (scenePlans + (missions.Count > 0 ? 1 : 0) + cutscenePlans > 1)
             scope.Batch.Label ??= $"{verb} {scene.Count + missions.Count + cutscene.Count} items";
         return (scene, missions, cutscene);

@@ -478,11 +478,18 @@ internal sealed class SceneEdits(EditorWindow window)
     }
 
     /// <summary>Deletes an item (decisions D81 and D238): at once when nothing else changes, else after the dialog. A
-    /// refused delete shows its reason.</summary>
+    /// refused delete shows its reason. A <c>[Base]</c> of <c>universe.ini</c> goes with the delete of a base (see
+    /// <see cref="BaseCommands.Delete"/>), which always shows the dialog with its side effects.</summary>
     public void Delete(SectionRef section)
     {
         if (window.Session is not { } session)
             return;
+        if (session.Edits.IsBaseSection(section))
+        {
+            var basePlan = BaseCommands.Delete(session.Edits, [section]);
+            dialog.Show(basePlan, rename: false, () => RunBase(basePlan, rename: false));
+            return;
+        }
         var plan = SceneCommands.Delete(session.Edits, [section]);
         if (!plan.CanRun || plan.NeedsConfirmation)
         {
@@ -501,7 +508,9 @@ internal sealed class SceneEdits(EditorWindow window)
             return;
         // The item of a new section shows after the next flush of the scene, so the check reads the section.
         var reason = session.NoEditReason ?? (window.IsEditing ? "Wait until the field edit ends." : null) ??
-                     ScenePlans.Unavailable(session.Edits, SceneAction.Rename, section);
+                     (session.Edits.IsBaseSection(section)
+                         ? BaseCommands.RenameUnavailable(session.Edits, section)
+                         : ScenePlans.Unavailable(session.Edits, SceneAction.Rename, section));
         if (reason != null)
         {
             window.Log.Add(ConsoleSeverity.Warning, Source, reason, section);
@@ -520,7 +529,9 @@ internal sealed class SceneEdits(EditorWindow window)
     /// <summary>Why the text of the rename field cannot be the new nickname, or null.</summary>
     public string? RenameProblem() =>
         Renaming != null && window.Session is { } session
-            ? ScenePlans.RenameProblem(session.Edits, Renaming, RenameText)
+            ? session.Edits.IsBaseSection(Renaming)
+                ? BaseCommands.RenameProblem(session.Edits, Renaming, RenameText)
+                : ScenePlans.RenameProblem(session.Edits, Renaming, RenameText)
             : null;
 
     /// <summary>Runs the rename of the field: at once, or after the dialog of its warnings. A text that is the old
@@ -533,6 +544,17 @@ internal sealed class SceneEdits(EditorWindow window)
         var target = ScenePlans.RenameTarget(session.Edits, section);
         if (string.Equals(target.Id.Key, RenameText.Trim(), StringComparison.Ordinal))
             return;
+        if (session.Edits.IsBaseSection(section))
+        {
+            // The rename of a base moves its files and asks when it changes mission lines (section E.5 of the bases
+            // design).
+            var basePlan = BaseCommands.Rename(session.Edits, section, RenameText);
+            if (basePlan.CanRun && basePlan.NeedsConfirmation)
+                dialog.Show(basePlan, rename: true, () => RunBase(basePlan, rename: true));
+            else
+                RunBase(basePlan, rename: true);
+            return;
+        }
         var plan = SceneCommands.Rename(session.Edits, section, RenameText);
         if (plan.CanRun && plan.NeedsConfirmation)
             dialog.Show(plan, () => Run(plan));
@@ -568,6 +590,23 @@ internal sealed class SceneEdits(EditorWindow window)
         }
 
         if (plan.Action == SceneAction.Delete && plan.Deletes.Count > 0)
+            deleted[plan.Label] = plan.Deletes[0].Section;
+    }
+
+    /// <summary>Runs a plan of a base through the command runner. The selection follows Unity, as for an item of the
+    /// Scene: a delete clears it, and a rename keeps it on the base.</summary>
+    private void RunBase(EditPlan plan, bool rename)
+    {
+        if (window.Commands.Run(plan).Status is not (EditStatus.Applied or EditStatus.NoChange))
+            return;
+        if (rename)
+        {
+            if (plan.SelectAfter is { } renamed && window.Selection is SectionRef)
+                window.Selection = renamed;
+            return;
+        }
+        window.Selection = null;
+        if (plan.Deletes.Count > 0)
             deleted[plan.Label] = plan.Deletes[0].Section;
     }
 

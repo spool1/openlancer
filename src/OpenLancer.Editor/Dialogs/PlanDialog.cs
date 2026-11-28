@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using ImGuiNET;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Editor.Ui;
 
@@ -10,23 +11,29 @@ namespace OpenLancer.Editor.Dialogs;
 /// <summary>
 /// The dialog of a delete or a rename of the Scene (decisions D238 and D242 of the M3 design): what goes too, what lines
 /// change, what lines show "Missing", the files that name the item as text, and the other warnings. A refused plan shows
-/// the reason and one button, OK.
+/// the reason and one button, OK. The delete and the rename of a base use it too.
 /// </summary>
 internal sealed class PlanDialog : ModalDialog
 {
-    private ScenePlan? plan;
+    private EditPlan? plan;
+    private bool rename;
     private Action? run;
     private string title = "Delete";
 
     protected override string Title => $"{title}###plan";
 
     /// <param name="run">Runs the command of the plan when the user clicks Delete or Rename.</param>
-    public void Show(ScenePlan plan, Action run)
+    public void Show(ScenePlan plan, Action run) => Show(plan, plan.Action == SceneAction.Rename, run);
+
+    /// <param name="rename">True for a rename, false for a delete.</param>
+    /// <param name="run">Runs the command of the plan when the user clicks Delete or Rename.</param>
+    public void Show(EditPlan plan, bool rename, Action run)
     {
         this.plan = plan;
+        this.rename = rename;
         this.run = run;
         title = !plan.CanRun
-            ? plan.Action == SceneAction.Delete ? "Cannot delete" : "Cannot rename"
+            ? rename ? "Cannot rename" : "Cannot delete"
             : plan.Label;
         Open();
     }
@@ -65,13 +72,13 @@ internal sealed class PlanDialog : ModalDialog
                 : "These files name the items as text:",
             plan.Mentions.Select(m => $"{m.Path} ({m.Count} {(m.Count == 1 ? "time" : "times")})"));
         List("Warnings:", plan.Warnings.Select(w => w.Message));
-        if (plan.Action == SceneAction.Delete && plan.Deletes.Count == 1 && plan.Fixes.Count == 0 && plan.Missing.Count == 0)
+        if (!rename && plan.Deletes.Count == 1 && plan.Fixes.Count == 0 && plan.Missing.Count == 0)
         {
             ImGui.TextWrapped($"Delete {nickname}?");
         }
 
         ImGui.Spacing();
-        if (Button(plan.Action == SceneAction.Rename ? "Rename" : "Delete", primary: true))
+        if (Button(rename ? "Rename" : "Delete", primary: true))
         {
             Close();
             run?.Invoke();
@@ -87,7 +94,7 @@ internal sealed class PlanDialog : ModalDialog
 
     /// <summary>The lines of "These items go too:": each item that goes with a target, with the line that names the
     /// target and its file. For a jump gate, the partner and its file come here.</summary>
-    internal static System.Collections.Generic.IEnumerable<string> GoesToo(ScenePlan plan) =>
+    internal static System.Collections.Generic.IEnumerable<string> GoesToo(EditPlan plan) =>
         plan.Deletes.Where(d => d.Why == DeleteReason.Cascade)
             .Select(d => $"{d.Section.Id.Key ?? d.Section.Id.ToString()} ({d.Cause}) in {Path.GetFileName(d.Section.Path)}");
 

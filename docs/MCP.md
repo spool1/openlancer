@@ -134,7 +134,7 @@ The known limits of this version:
 - The FLMM package refuses a mod with a new system file, because the file holds the text of the mod. The drop-in zip holds the new system. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
 - OpenLancer Play (F5) does not lock gates. A gate that a new game of the retail game locks is open in OpenLancer Play.
 - A new system has no `msg_id_prefix`. NPC speech that names the system is silent.
-- The editor renames and deletes only a system that the active mod adds. A system with a base cannot go in this version.
+- The editor renames and deletes only a system that the active mod adds. A delete of a system also deletes its bases. A base of the game or of a lower mod in the system stops the delete.
 - A system holds at most 10 jump gates, jump holes and airlock gates. In vanilla 1.1, Li01 has 9 of them and Li02 has 5. So Li01 takes only one more.
 - An encounter spawns NPCs only when its faction has ships for the ship classes of the encounter. The check does not test this. So use the encounter and the faction of a retail zone of the same kind.
 - The Universe panel is read-only. The editor has no hand tools that make a system, a jump connection or a lane. The agent tools make them. The Inspector has the "Lock at start" choice of a jump connection and the ring buttons of a lane.
@@ -172,7 +172,7 @@ Before the save, the Scene and the Hierarchy show the new station, and the Inspe
 The known limits of this version:
 
 - The FLMM package refuses a mod with a new base. The drop-in zip holds the new base. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
-- This version has no agent tool that changes the characters or the rooms of a base after `base_create`. `set_fields` and `set_text` change single lines of its sections. `base_set_market` changes the market (see "The base tools").
+- This version has no agent tool that changes the characters or the rooms of a base after `base_create`. `set_fields` and `set_text` change single lines of its sections. `base_set_market` changes the market (see "The base tools"). `delete_items` removes a character, and `rename_item` and `delete_items` take the whole base.
 - The editor has no hand tools that make a base. The agent tools make it.
 
 ## The tools
@@ -234,8 +234,8 @@ These tools change the data of the active mod. They work in both hosts. The olto
 |---|---|
 | `set_fields` | Sets fields of one item by their INI keys, or of a cutscene entity or event by their THN paths. |
 | `set_text` | Sets the name, the infocard or another text of one item, or a text id of a mission line. The text goes into the `strings.json` of the active mod. It does not change cutscene items. Use `set_fields` for their texts. |
-| `rename_item` | Gives an item a new nickname, and changes each line that names it. A line that the active mod cannot change keeps the old nickname and shows "Missing". A data item and a system must be items that the active mod adds. A rename of a ship or equipment also changes the templates of the cutscene COMPOUNDs that name it. A cutscene entity gets a new name, and the events of its script that name it change too. |
-| `delete_items` | Deletes items of a system with their children, mission items, and cutscene entities and events. Other lines that name them show "Missing". A cutscene entity goes with the events that name it. A trade lane ring goes, and its neighbors link to each other. A system that the active mod adds goes with its file. |
+| `rename_item` | Gives an item a new nickname, and changes each line that names it. A line that the active mod cannot change keeps the old nickname and shows "Missing". A data item, a system and a base must be items that the active mod adds. A rename of a ship or equipment also changes the templates of the cutscene COMPOUNDs that name it. A cutscene entity gets a new name, and the events of its script that name it change too. |
+| `delete_items` | Deletes items of a system with their children, mission items, and cutscene entities and events. Other lines that name them show "Missing". A cutscene entity goes with the events that name it. A trade lane ring goes, and its neighbors link to each other. A system that the active mod adds goes with its file and its bases. A base that the active mod adds goes with its files, its bar data, its market and its news. |
 | `duplicate_items` | Copies items of a system with their children, mission items and cutscene events. With `offset`, the copies of a system move by the offset. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. With `time_offset`, each copy of an event is at the time of its event plus the offset. |
 | `undo` | Undoes the last edit of the agent. |
 | `redo` | Redoes the last edit that the agent undid. |
@@ -253,13 +253,13 @@ A trade lane ring goes, and the neighbors of the ring link to each other. The en
 
 When a lane keeps one ring or none, the whole lane goes with its lane zone, and the delete needs `confirm: true`. A one-way link to a ring of the call gives `refused`, because the relink does not change such a line. The message names the fix. `trade_lane_delete` deletes a whole lane (see "The universe tools").
 
-`delete_items` also takes a system that the active mod adds, by its `system:` reference. The delete always needs `confirm: true`. The system file goes too, and each object of another system whose `goto` line names the system goes with its pair. The mission lines that name the system show "Missing". A call can also name items of the system. These items go with the system.
+`delete_items` also takes a system that the active mod adds, by its `system:` reference. The delete always needs `confirm: true`. The system file goes too, and each object of another system whose `goto` line names the system goes with its pair. Each base of the system goes with its parts, as a delete of the base removes them (see "The base tools"). The mission lines that name the system or its bases show "Missing". A call can also name items of the system. These items go with the system.
 
-A system with a base gives `refused` in this version. A system of the game or of a lower mod gives `refused` with the detail `GameSystem`.
+A system of the game or of a lower mod gives `refused` with the detail `GameSystem`. A system with a base of the game or of a lower mod gives `refused` with the detail `LowerBase`.
 
 `duplicate_items` takes objects, zones and lights of a system. A jump gate, a jump hole, an airlock gate and a trade lane ring give `refused`, because a copy has no partner. Use `connection_create` for a pair, and `trade_lane_create` or `trade_lane_insert_ring` for a lane. A base gives `refused` with the detail `BaseCopy`. Use `base_create` with the base as the template.
 
-`rename_item` takes an item of a system, and a ship, equipment or a good that the active mod adds. It also takes a system that the active mod adds. The rename of a system changes the `goto` lines, the `[Base]` lines and the mission lines that name it, and its file keeps its path. Another section, for example a loadout, gives `refused`. A rename of a trade lane ring also changes the link lines of its neighbors, as each rename changes the lines that name the item.
+`rename_item` takes an item of a system, and a ship, equipment or a good that the active mod adds. It also takes a system and a base that the active mod adds. The rename of a system changes the `goto` lines, the `[Base]` lines and the mission lines that name it, and its file keeps its path. The rename of a base moves its files (see "The base tools"). Another section, for example a loadout, gives `refused`. A rename of a trade lane ring also changes the link lines of its neighbors, as each rename changes the lines that name the item.
 
 A rename of a ship or equipment also changes the template of each cutscene COMPOUND that names it, as the data API does. A rename of a good also renames its equipment, so the COMPOUNDs of that equipment change too. The result gives these entities in `changes` as `thn:` references. Such a change alone needs no `confirm: true`. When the rename asks for another reason, the question also names their cutscenes. A cutscene that the editor cannot change keeps the old name, and the rename asks with a warning.
 
@@ -542,6 +542,24 @@ The result gives the changed, added and deleted `[BaseGood]` sections. `new_prob
 | `RepeatedGood` | `invalid_argument` | One good is in two rows, or in `goods` and in `remove`. |
 | `EditItems` | `limit` | More rows in `goods`, or more goods in `remove`, than the limit "Items of one edit" (200 by default). |
 | `NoChange` | `refused` | The call changes no line. |
+
+The generic edit tools also work on bases:
+
+- `delete_items` takes `base:<nickname>` of a base that the active mod adds. The delete always needs `confirm: true`, and a preview lists the side effects. The base goes with its `[MBase]` and its child sections, its base file and its own room copies. The `[BaseGood]` sections and the news items of the active mod go too, and so do the texts that only these parts use. A news item that names more bases loses only its line of the base. The `dock_with` and `base` lines of the dock objects go as fixes, and the objects stay. The mission lines that name the base show "Missing".
+- `delete_items` takes the `sec:` reference of a `[GF_NPC]` of a base that the active mod adds. The character goes with its fixture lines and its crowd lines. These lines are parts of the character, so the call needs no `confirm: true`.
+- `rename_item` takes `base:<nickname>` of a base that the active mod adds. It changes the `[Base]`, the `[BaseInfo]`, the `[MBase]` and the market and news lines of the active mod. It also changes the dock lines of the objects in each layer and the mission lines. The base file and the room copies move to the places of the new nickname. The text key of the name stays. The rename needs `confirm: true` when it changes mission lines. The result gives the old and the new `base:` reference.
+- `set_fields` takes `base:<nickname>` for the lines of the `[Base]`, and the `sec:` references of the parts of a base. The `file` line of a `[Base]` gives `refused`, as the `file` line of a `[system]` does, because a change moves all rooms of the base.
+- `set_text` on `base:<nickname>` changes the name of the base and of each dock object with the same text key. The games link a base to its object only when both have the same name id, so the key stays one key. The result names each other section in a warning. `set_text` on such a dock object keeps the key of the base too.
+- `duplicate_items` refuses a base with the detail `BaseCopy`. Use `base_create` with the base as the template.
+
+A delete and a rename warn about save games. A save game that ended at the base does not find the base after the edit. The refusals of a delete and a rename are:
+
+| Detail | Error | Cause |
+|---|---|---|
+| `LowerBase` | `refused` | The base is a base of the game or of a lower mod. In this version, the editor deletes and renames only a base that the active mod adds, and deletes a character only of such a base. |
+| `NameInvalid` | `refused` | The new nickname breaks the rule of a base nickname, or starts with `intro`. A nickname that differs only in letter case gives it too. |
+| `NameTaken` | `name_taken` | Another base has the new nickname or its FLHash, or an `[MBase]` has the new nickname. |
+| `ReferenceNotFound` | `not_found` | The reference names a base that the edit view does not have. |
 
 ### The mission tools
 

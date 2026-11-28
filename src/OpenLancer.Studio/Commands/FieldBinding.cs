@@ -16,11 +16,17 @@ namespace OpenLancer.Studio.Commands;
 /// </summary>
 internal sealed class FieldBinding
 {
-    /// <summary>The key of a <c>[system]</c> of universe.ini that names the file of the system.</summary>
+    /// <summary>The key of a <c>[system]</c> or a <c>[Base]</c> of universe.ini that names the file of the system or
+    /// of the base.</summary>
     private const string SystemFileKey = "file";
 
     private const string SystemFileReason =
         "Changing the file of a system moves all its contents. This version cannot change the file of a system.";
+
+    /// <summary>Why a row and a field edit cannot change the file of a base.</summary>
+    public const string BaseFileReason =
+        "Changing the file of a base moves all its rooms. This version cannot change the file of a base. A rename of a " +
+        "base that the active mod adds moves its base file with it.";
 
     /// <summary>The key of an <c>[Object]</c> of a system file that links the two ends of a jump connection.</summary>
     private const string JumpKey = "goto";
@@ -136,7 +142,8 @@ internal sealed class FieldBinding
 
     /// <summary>
     /// Why a row cannot change one key of a section that takes edits, or null. A row cannot change the key entry that a
-    /// patch finds the section by, a key of a group of lines that belong together, or the file of a system.
+    /// patch finds the section by, or a key of a group of lines that belong together. It also cannot change the file
+    /// of a system or a base.
     /// </summary>
     internal static string? KeyLock(EditSession session, SectionRef section, SectionView view, KeySchema? key, string name)
     {
@@ -145,10 +152,15 @@ internal sealed class FieldBinding
         // For example, a change of the encounter lines of a zone gives its faction lines to another encounter.
         if (view.IsLinked(name))
             return "This key belongs to a group of lines that belong together. The Inspector cannot edit the group.";
-        return name.Equals(SystemFileKey, StringComparison.OrdinalIgnoreCase) && session.IsSystemSection(section)
-            ? SystemFileReason
-            : null;
+        return name.Equals(SystemFileKey, StringComparison.OrdinalIgnoreCase) ? FileReason(session, section) : null;
     }
+
+    /// <summary>Why the file of a section cannot change, or null. The file of a <c>[system]</c> holds its contents,
+    /// and the file of a <c>[Base]</c> holds its rooms.</summary>
+    private static string? FileReason(EditSession session, SectionRef section) =>
+        session.IsSystemSection(section) ? SystemFileReason
+        : session.IsBaseSection(section) ? BaseFileReason
+        : null;
 
     /// <summary>
     /// Why a row and a field edit cannot change a key that links two items, or null. These keys are the <c>goto</c>,
@@ -172,14 +184,13 @@ internal sealed class FieldBinding
 
     /// <summary>
     /// Why a revert of a whole section cannot run, or null. A revert puts back all the lines of the lower layer, also
-    /// the lines of the keys that no row can change. Of those keys, only the file of a system moves contents. So a
-    /// revert cannot run when the active mod sets the file of a system. A revert of the key entry keeps the section,
-    /// and a revert of a group of lines that belong together puts back the whole group.
+    /// the lines of the keys that no row can change. Of those keys, only the file of a system or a base moves contents.
+    /// So a revert cannot run when the active mod sets the file of a system or a base. A revert of the key entry keeps
+    /// the section, and a revert of a group of lines that belong together puts back the whole group.
     /// </summary>
     public static string? RevertLock(EditSession session, SectionRef section) =>
-        session.IsSystemSection(section) && session.Get(section) != null &&
-        session.Origin(section, SystemFileKey).Origin == ValueOrigin.ActiveMod
-            ? SystemFileReason
+        session.Get(section) != null && session.Origin(section, SystemFileKey).Origin == ValueOrigin.ActiveMod
+            ? FileReason(session, section)
             : null;
 
     /// <summary>True when the value texts are the lines that the key has now.</summary>

@@ -17,7 +17,7 @@ namespace OpenLancer.Tests;
 /// <c>duplicate_items</c> and the resources of the bases. The install is the station workspace of the create tests
 /// (see <see cref="BasePlansCreateTests.Workspace"/>). The data is made up.
 /// </summary>
-public sealed class AgentBaseToolTests
+public sealed partial class AgentBaseToolTests
 {
     /// <summary>The arguments of a new base Ol01_05_Base in Ol01 from the station Ol01_01_Base, with a new
     /// station.</summary>
