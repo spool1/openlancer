@@ -1728,13 +1728,6 @@
                       ],
                       "description": "The reference of the item of the step, or none."
                     },
-                    "fix": {
-                      "type": [
-                        "string",
-                        "null"
-                      ],
-                      "description": "What the fix of a missing step adds, or none."
-                    },
                     "is_error": {
                       "type": "boolean",
                       "description": "True when the missing step is an error of the checks."

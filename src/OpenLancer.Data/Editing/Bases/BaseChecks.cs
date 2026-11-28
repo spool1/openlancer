@@ -73,20 +73,11 @@ internal static class BaseChecks
     /// <summary>The most characters of a base nickname for which the retail game finds the <c>[MBase]</c>.</summary>
     public const int BarDataNameLength = 63;
 
-    /// <summary>The end of the warning of the ship lines check, in the gate and on the targets. The buy-only lines of
-    /// the ship packages keep the vanilla form of the ship markets. The price and the trade-in of a ship come from the
-    /// market line of its hull good (fork commit OL-0080), so the lines do not change them.</summary>
-    internal const string ShipLinesNote =
-        "Add these lines only to match that form. They do not change the price or the trade-in of a ship.";
-
     /// <summary>The nickname prefix of an intro base. The OpenLancer engine shows its rooms in the main menu.</summary>
     private const string IntroPrefix = "intro";
 
     /// <summary>The keys of a character that the game needs to show it.</summary>
     private static readonly string[] CharacterKeys = ["body", "base_appr", "voice", "individual_name"];
-
-    /// <summary>The most ship packages that the warning of the ship lines names.</summary>
-    private const int ShownShips = 5;
 
     /// <summary>The <c>$terrain_*</c> templates that a room scene can name, each with the key of its line in the
     /// <c>[Base]</c>.</summary>
@@ -365,8 +356,7 @@ internal static class BaseChecks
                     $"The character {nickname} of {Name} has no {Words.Join(missing, "and no")}. The game does not show it.");
         }
 
-        /// <summary>The goods that the dealers of the base sell, the places for ships for sale and the ship lines: the
-        /// buy-only lines of the ship packages that the base does not sell, in the vanilla form.</summary>
+        /// <summary>The goods that the dealers of the base sell, and the places for ships for sale.</summary>
         private void Market()
         {
             // The game keeps the last line of a good (load order of the market files) that it does not skip.
@@ -408,12 +398,6 @@ internal static class BaseChecks
                         : $"{Name} sells {Words.Count(ships, "ship")}, but its rooms show at most {places}. The game shows " +
                           $"only the first {places}.");
             }
-            // Only a market that the active mod adds or changes. A new ship package of the mod does not warn about each
-            // base of the game that does not list it. The market plans add the same lines (MarketPlans.ShipLines).
-            if (ships > 0 && MarketPlans.MissingShipLines(session, view) is { Count: > 0 } missing)
-                Add(false, view.Entry, "nickname",
-                    $"{Name} sells ships, but its market has no line for {ShipList(missing)}. The ship markets of the " +
-                    $"game list each ship package at each base that sells ships. {ShipLinesNote}");
         }
 
         /// <summary>The goods of the category of a dealer in plain words, for example "commodities".</summary>
@@ -423,12 +407,6 @@ internal static class BaseChecks
             BaseDealer.EquipmentDealer => "equipment",
             _ => "ships",
         };
-
-        private static string ShipList(IReadOnlyList<string> ships) =>
-            ships.Count == 1
-                ? $"the ship package {ships[0]}"
-                : $"{ships.Count} ship packages: {string.Join(", ", ships.Take(ShownShips))}" +
-                  (ships.Count > ShownShips ? $" and {ships.Count - ShownShips} more" : "");
 
         /// <summary>The objects that dock with the base and that link to it.</summary>
         private void Docks()
@@ -469,8 +447,6 @@ internal static class BaseChecks
         private readonly Dictionary<string, string?> categories = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, IReadOnlyList<string>> terrain = new(VfsPath.Comparer);
         private HashSet<string>? changed;
-        private IReadOnlyList<string>? shipPackages;
-        private bool? buyOnly;
 
         /// <summary>The state of W that the results are for (<see cref="EditSession.CacheRevision"/>).</summary>
         public int Revision => revision;
@@ -491,33 +467,6 @@ internal static class BaseChecks
             if (!categories.TryGetValue(good, out var category))
                 categories[good] = category = BaseMarkets.CategoryOf(session, good);
             return category;
-        }
-
-        /// <summary>The ship packages of the goods files: the goods of the category <c>ship</c>, in file
-        /// order.</summary>
-        public IReadOnlyList<string> ShipPackages => shipPackages ??= session.Items.List(ItemFileKind.Goods)
-            .Where(g => g.Id.Key != null && BaseMarkets.Ship.Equals(Category(g.Id.Key), StringComparison.OrdinalIgnoreCase))
-            .Select(g => g.Id.Key!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-        /// <summary>True when the ship markets of the game and the lower mods use the buy-only pattern (see
-        /// <see cref="BaseMarkets.UsesBuyOnlyShipLines"/>). The lines of the active mod do not count, so a buy-only
-        /// line that the mod writes does not make the pattern.</summary>
-        public bool UsesBuyOnlyShipLines => buyOnly ??= BaseMarkets.UsesBuyOnlyShipLines(LowerShipLines());
-
-        private IEnumerable<IReadOnlyList<ValueBase>> LowerShipLines()
-        {
-            var packages = ShipPackages.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var market in session.Items.List(ItemFileKind.Markets))
-            {
-                if (session.Origin(market, "marketgood").Origin == ValueOrigin.ActiveMod ||
-                    session.Items.Section(market) is not { } section)
-                    continue;
-                foreach (var line in section.Where(e => SceneSections.Is(e.Name, "marketgood") && e.Count > 0))
-                {
-                    if (packages.Contains(line[0].ToString()!.Trim()))
-                        yield return line.ToList();
-                }
-            }
         }
 
         /// <summary>The keys of the <c>terrain_*</c> lines that the scripts of a room file need: one for each

@@ -1565,7 +1565,6 @@ The base checks also give warnings, which do not block the save. The Inspector s
 - A base that sells goods without the dealer of their category. The player cannot buy them.
 - A dealer whose category the market does not sell. The dealer shows an empty list.
 - A base of the active mod without an `[MBase]`. Its bar has no characters, and it offers no missions.
-- A base whose market the active mod adds or changes, when the base sells a ship and has no line for each ship package. The check runs only when the ship markets of the game and of the lower mods have buy-only lines, as vanilla has. Vanilla lists each ship package at each base that sells ships. These lines only match that form. They do not change the price or the trade-in of a ship (see "Markets"). The completeness of the base gives a fix that adds the missing buy-only lines.
 - A room scene that shows a `$terrain_*` template, when the base has no `terrain_*` line for it. The room shows no model there.
 - A character of the active mod without a body or a costume, a voice or a name. The game does not show the character.
 
@@ -1968,7 +1967,6 @@ Librelancer loads some data that the retail game does not accept or does not rea
 | A base nickname with more than 63 characters | Error | It ignores the bar data of the base. |
 | A base with the nickname or the FLHash of another base | Error | It drops one of the two bases. The check reads the bases of the game of each target. So a base of the mod can collide with a base of one target game only. |
 | A fixture of an `[MRoom]` that names no `[GF_NPC]` before it in its `[MBase]` | Error | It shows no character at this place. |
-| A base whose market the mods add or change, when it sells a ship and has no line for each ship package | Warning | Vanilla lists each ship package at each base that sells ships. These lines only match that form. They do not change the price or the trade-in of a ship. The check runs only for a target whose ship markets have buy-only lines. Vanilla 1.1 has them, and HD Edition 0.7.1 does not. So a mod that you make on HD Edition data can get the warning for the vanilla target. |
 
 A mod without a retail target gets warnings for the door, the first line, the long nickname and the fixture. The base checks give them (see "The save gate").
 

@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
+using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Editor.Inspector;
 using OpenLancer.Studio.Agent;
@@ -547,58 +548,29 @@ public sealed partial class BaseSaveGateTests
         Assert.Empty(Problems(session, BaseWorkspace.Planet));
     }
 
-    /// <summary>With the buy-only pattern of vanilla, a base that sells a ship needs a line for each ship package. The
-    /// check reads a market that the active mod adds or changes, and the warning names the packages without a line. The
-    /// planet of the base game lists no ol_ship3_package, but the active mod does not change its market, so it gets no
-    /// warning first.</summary>
-    [Fact]
-    public void WithTheBuyOnlyPatternABaseThatSellsAShipNeedsALineForEachShip()
+    /// <summary>
+    /// Owner decision of 2026-11-24: the check of the ship lines goes. The trade-in reads the market price of the hull
+    /// good, and the buy-only lines of the ship packages change nothing in either game. So a base whose market the
+    /// active mod changes, and that sells a ship without a line for each ship package, gives no finding. This is true
+    /// with the buy-only lines of vanilla in the game data and without them, as HD Edition 0.7.1 has.
+    /// </summary>
+    [Theory]
+    [InlineData("marketgood = ol_ship2_package, 0, -1, 0, 0, 1, 1, 1\n")]
+    [InlineData("")]
+    public void ABaseThatSellsAShipWithoutAShipPackageLineGivesNoFinding(string buyOnlyLine)
     {
-        using var ws = ShipWorkspace("""
-            [BaseGood]
-            base = Ol01_02_Base
-            marketgood = ol_ship_package, 0, -1, 1, 1, 0, 1, 1
-            marketgood = ol_ship2_package, 0, -1, 0, 0, 1, 1, 1
-            """);
+        using var ws = ShipWorkspace(
+            "[BaseGood]\nbase = Ol01_02_Base\nmarketgood = ol_ship_package, 0, -1, 1, 1, 0, 1, 1\n" + buyOnlyLine);
         var session = ws.Session("act");
-        Assert.Empty(Problems(session, BaseWorkspace.Planet));
 
         session.Execute(SellShip2AtThePlanet());
+
         Assert.Contains(session.Base(BaseWorkspace.Planet)!.Market,
             r => r is { Good: "ol_ship2_package", Origin: ValueOrigin.ActiveMod } && BaseMarkets.Sells(r.Line.Values, ship: true));
-        var warning = One(session, "Ol01_02_Base sells ships, but its market has no line", BaseWorkspace.Planet);
-
-        Assert.Equal("Ol01_02_Base sells ships, but its market has no line for the ship package ol_ship3_package. The ship " +
-                     "markets of the game list each ship package at each base that sells ships. Add these lines " +
-                     "only to match that form. They do not change the price or the trade-in of a ship.", warning.Message);
-        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
-    }
-
-    /// <summary>Without buy-only ship lines in the data of the game (as HD Edition 0.7.1), a base lists only the ships
-    /// that it sells, and the check gives no warning. A buy-only line of the active mod does not make the pattern. The
-    /// planet sells two ships, and its market does not list ol_ship3_package.</summary>
-    [Fact]
-    public void WithoutTheBuyOnlyPatternTheCheckOfTheShipLinesGivesNoWarning()
-    {
-        using var ws = ShipWorkspace("""
-            [BaseGood]
-            base = Ol01_02_Base
-            marketgood = ol_ship_package, 0, -1, 1, 1, 0, 1, 1
-            """);
-        var session = ws.Session("act");
-        session.Execute(SellShip2AtThePlanet());
+        Assert.DoesNotContain(session.Base(BaseWorkspace.Planet)!.Market, r => r.Good == "ol_ship3_package");
         Assert.Empty(Problems(session, BaseWorkspace.Planet));
-
-        session.Execute(EditCommand.AddSection(BaseWorkspace.ShipMarketPath, "BaseGood",
-        [
-            ListWorkspace.Line("base", BaseWorkspace.Station),
-            MarketGood("ol_ship3_package, 0, -1, 0, 0, 1, 1, 1"),
-        ]));
-
-        Assert.Contains(session.Base(BaseWorkspace.Station)!.Market,
-            r => r is { Good: "ol_ship3_package", Origin: ValueOrigin.ActiveMod } && BaseMarkets.IsBuyOnly(r.Line.Values));
-        Assert.False(session.BaseCheckState.UsesBuyOnlyShipLines);
-        Assert.Empty(Problems(session, BaseWorkspace.Planet));
+        Assert.Equal(CompletenessState.Done,
+            BaseCompleteness.Of(session, BaseWorkspace.Planet)!.Steps.Single(s => s.Name == "Market").State);
     }
 
     /// <summary>A market line of the active mod: the planet also sells ol_ship2_package.</summary>

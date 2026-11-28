@@ -11,7 +11,7 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The market change of one base (section C.5 of the bases design): the rows, the copy of another base, the replace,
-/// the price factor, the remove, the later lines that replace lower lines, and the buy-only lines of the ship packages.
+/// the price factor, the remove and the later lines that replace lower lines. A ship gets no buy-only ship lines.
 /// The data is made up (see <see cref="BaseWorkspace"/>).
 /// </summary>
 public sealed class MarketPlansSetTests
@@ -193,65 +193,29 @@ public sealed class MarketPlansSetTests
                      "ol_ship_hull at the base.", Assert.Single(plan.Warnings).Message);
     }
 
-    /// <summary>With the buy-only form of vanilla, a base that sells a ship after the change gets a buy-only line for
-    /// each ship package without a line. The fix names them.</summary>
-    [Fact]
-    public void WithTheBuyOnlyFormABaseThatSellsAShipGetsALineForEachShipPackage()
+    /// <summary>
+    /// Owner decision of 2026-11-24: a market change adds no buy-only line of a ship package. The trade-in reads the
+    /// market price of the hull good, so these lines change nothing in either game. A base that sells a ship gets only
+    /// the lines of the rows, with the buy-only lines of vanilla in the game data and without them. The plan has no fix,
+    /// and the market step of the completeness has no fix either.
+    /// </summary>
+    [Theory]
+    [InlineData(BuyOnlyShips)]
+    [InlineData(SoldShipsOnly)]
+    public void ABaseThatSellsAShipGetsNoBuyOnlyShipLines(string shipMarket)
     {
-        using var ws = BaseSaveGateTests.ShipWorkspace(BuyOnlyShips);
+        using var ws = BaseSaveGateTests.ShipWorkspace(shipMarket);
         var session = ws.Session("act");
 
         var plan = Run(session, BaseWorkspace.Station, [new MarketRow("ol_ship_package")]);
 
         Assert.Equal(["market_misc.ini: 0, -1, 1, 1, 0, 1, 1"], Lines(session, BaseWorkspace.Station, "ol_ship_package"));
-        Assert.Equal(["market_misc.ini: 0, -1, 0, 0, 1, 1, 1"], Lines(session, BaseWorkspace.Station, "ol_ship2_package"));
-        Assert.Equal(["market_misc.ini: 0, -1, 0, 0, 1, 1, 1"], Lines(session, BaseWorkspace.Station, "ol_ship3_package"));
-        var fix = Assert.Single(plan.Fixes);
-        Assert.Equal("Ol01_01_Base sells ships, so it gets a buy-only line for 2 ship packages: ol_ship2_package, " +
-                     "ol_ship3_package. The ship markets of the game list each ship package at each base that sells ships. " +
-                     "The lines do not change the price or the trade-in of a ship.",
-            fix.Text);
-        Assert.Equal(Assert.Single(plan.Adds), fix.Section);
-        Assert.Empty(MarketPlans.MissingShipLines(session, session.Base(BaseWorkspace.Station)!));
-    }
-
-    /// <summary>Without buy-only ship lines in the data of the game, as HD Edition 0.7.1 has, the base lists only the
-    /// ships that it sells.</summary>
-    [Fact]
-    public void WithoutTheBuyOnlyFormTheBaseGetsNoShipLines()
-    {
-        using var ws = BaseSaveGateTests.ShipWorkspace(SoldShipsOnly);
-        var session = ws.Session("act");
-
-        var plan = Run(session, BaseWorkspace.Station, [new MarketRow("ol_ship_package")]);
-
-        Assert.Empty(plan.Fixes);
         Assert.Empty(Lines(session, BaseWorkspace.Station, "ol_ship2_package"));
-    }
-
-    /// <summary>The fix of the completeness report adds the missing ship lines of a market that the active mod
-    /// changes.</summary>
-    [Fact]
-    public void TheMarketStepOffersTheShipLinesAndTheFixAddsThem()
-    {
-        using var ws = BaseSaveGateTests.ShipWorkspace(BuyOnlyShips);
-        var session = ws.Session("act");
-        // A line of the Inspector sells the ship, without the ship lines that a market change adds.
-        session.Execute(MarketPlans.AddToBase(session, "ol_ship_package", BaseWorkspace.Station,
-            MarketPlans.DefaultValues("ship")));
-
-        var report = BaseCompleteness.Of(session, BaseWorkspace.Station)!;
-        var market = report.Steps.Single(s => s.Name == "Market");
-        Assert.Equal((CompletenessState.Missing, BaseCompleteness.ShipLinesFix), (market.State, market.Fix));
-
-        var fix = MarketPlans.ShipLines(session, BaseWorkspace.Station);
-        Assert.True(fix.CanRun);
-        AssertSte(fix);
-        session.Execute(fix.Command!);
-        Assert.Equal("Add the ship lines of Ol01_01_Base", session.UndoLabel);
-        Assert.Empty(MarketPlans.MissingShipLines(session, session.Base(BaseWorkspace.Station)!));
-        Assert.Null(BaseCompleteness.Of(session, BaseWorkspace.Station)!.Steps.Single(s => s.Name == "Market").Fix);
-        Assert.False(MarketPlans.ShipLines(session, BaseWorkspace.Station).CanRun);
+        Assert.Empty(Lines(session, BaseWorkspace.Station, "ol_ship3_package"));
+        Assert.Empty(plan.Fixes);
+        Assert.DoesNotContain(BaseChecks.Problems(session, BaseWorkspace.Station),
+            p => p.Message.Contains("ship package", System.StringComparison.Ordinal));
+        Assert.All(BaseCompleteness.Of(session, BaseWorkspace.Station)!.Steps, s => Assert.Null(s.Fix));
     }
 
     public static TheoryData<IReadOnlyList<MarketRow>, IReadOnlyList<string>, string?, MarketPriceScale?, string, string?,

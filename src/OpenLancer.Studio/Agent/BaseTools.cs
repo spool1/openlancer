@@ -93,9 +93,8 @@ internal sealed record BaseTerrainRow(string Key, string Archetype);
 /// <summary>A step of the completeness of a base (tool <c>get_base</c>).</summary>
 /// <param name="Detail">What is missing: the message of the first problem of the step, or null.</param>
 /// <param name="GoTo">The reference of the item of the step, or null.</param>
-/// <param name="Fix">What the fix of a missing step adds, or null.</param>
 internal sealed record BaseStepRow(string Name, CompletenessState State, string Reason, string? Detail, string? GoTo,
-    string? Fix, bool IsError);
+    bool IsError);
 
 /// <summary>The completeness of a base (tool <c>get_base</c>).</summary>
 internal sealed record BaseCompletenessView(int Done, int Total, IReadOnlyList<BaseStepRow> Steps);
@@ -300,7 +299,7 @@ internal static class BaseTools
             Terrain = view.Terrain.Select(t => new BaseTerrainRow(t.Key, t.Value)).ToList(),
             Origin = AgentRows.OriginOf(session, view.Entry, session.Get(view.Entry)!, "nickname"),
             Completeness = new BaseCompletenessView(report.Done, report.Total,
-                report.Steps.Select(s => Step(session, view.Nickname, s)).ToList()),
+                report.Steps.Select(s => Step(session, s)).ToList()),
             Problems = BaseChecks.Problems(session, view.Nickname).Select(p => AgentRows.ProblemOf(session, p)).ToList(),
         });
     }
@@ -437,18 +436,10 @@ internal static class BaseTools
             characters, goods, docks, AgentRows.OriginOf(session, entry, view, "nickname"));
     }
 
-    /// <summary>A step of the completeness report as a row. The fix of the market step tells which buy-only lines of
-    /// ship packages it adds (see <see cref="MarketPlans.ShipLines"/>).</summary>
-    private static BaseStepRow Step(EditSession session, string baseNickname, CompletenessStep step)
-    {
-        var fix = step.Fix == BaseCompleteness.ShipLinesFix
-            ? string.Join(" ", MarketPlans.ShipLines(session, baseNickname).Fixes.Select(f => f.Text)) is { Length: > 0 } text
-                ? text
-                : null
-            : step.Fix;
-        return new BaseStepRow(step.Name, step.State, step.Reason, step.Detail,
-            step.GoTo is SectionRef section ? ItemRefs.Canonical(session, section) : null, fix, step.IsError);
-    }
+    /// <summary>A step of the completeness report as a row.</summary>
+    private static BaseStepRow Step(EditSession session, CompletenessStep step) =>
+        new(step.Name, step.State, step.Reason, step.Detail,
+            step.GoTo is SectionRef section ? ItemRefs.Canonical(session, section) : null, step.IsError);
 
     /// <summary>The dock object of the request, or null when the call gives none.</summary>
     private static DockSpec? Dock(ToolArgs? group)

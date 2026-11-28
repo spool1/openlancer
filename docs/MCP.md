@@ -483,7 +483,7 @@ Each row of `list_bases` gives the name, the system, the kind, the rooms and the
 
 The market rows of `get_base` come from each market file, in load order. `kept` marks the line that the games keep for each good. The result also gives the objects that dock with the base, the named object and the terrain lines.
 
-`completeness` gives the seven steps of a base. These are the universe entry, the base file, the start room, the rooms, the characters, the market and the dock object. A missing step gives what is missing, why the step is necessary and the item to go to. The market step can give a fix in plain words, for example the buy-only lines of the ship packages that the market does not list. `problems` gives the problems of the base checks, as "The save gate" of `docs/MOD_FORMAT.md` tells.
+`completeness` gives the seven steps of a base. These are the universe entry, the base file, the start room, the rooms, the characters, the market and the dock object. A missing step gives what is missing, why the step is necessary and the item to go to. `problems` gives the problems of the base checks, as "The save gate" of `docs/MOD_FORMAT.md` tells.
 
 `base_create` takes `nickname`, `system`, `template` and `name`. The nickname has 1 to 31 letters, digits or `_`, and starts with a letter. A mission condition holds at most 31 characters of a base nickname. The nickname cannot start with `intro`, because the OpenLancer engine shows such a base in the main menu.
 

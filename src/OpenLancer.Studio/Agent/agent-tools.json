@@ -2712,7 +2712,6 @@
     "BaseStepRow.reason": "Why the step is necessary.",
     "BaseStepRow.detail": "What is missing: the message of the first problem of the step, or none.",
     "BaseStepRow.go_to": "The reference of the item of the step, or none.",
-    "BaseStepRow.fix": "What the fix of a missing step adds, or none.",
     "BaseStepRow.is_error": "True when the missing step is an error of the checks.",
     "RouteChange.new": "The routes between two systems that the edit adds.",
     "RouteChange.shorter": "The routes that get fewer jumps.",

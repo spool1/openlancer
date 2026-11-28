@@ -602,6 +602,32 @@ public sealed class BasePlansCreateTests
         Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Message.Contains("shows an empty list"));
     }
 
+    /// <summary>
+    /// Owner decision of 2026-11-24: the market copy of a new base adds no buy-only line of a ship package. The template
+    /// sells a ship, and the game data has the buy-only ship lines of vanilla at the planet. The new base gets only the
+    /// lines of the template, the plan has no fix, and the base checks give no finding about the ship packages.
+    /// </summary>
+    [Fact]
+    public void ANewBaseThatSellsAShipGetsNoBuyOnlyShipLines()
+    {
+        using var ws = Workspace();
+        ws.WriteBase(BaseWorkspace.ShipMarketPath, ShipMarket.Replace(
+            "marketgood = ol_ship_package, 0, -1, 1, 1, 0, 1, 1\n",
+            "marketgood = ol_ship_package, 0, -1, 1, 1, 0, 1, 1\nmarketgood = ol_ship2_package, 0, -1, 0, 0, 1, 1, 1\n"));
+        System.IO.File.AppendAllText(System.IO.Path.Combine(ws.Base, @"DATA\EQUIPMENT\goods.ini"),
+            "\n[Good]\nnickname = ol_ship2_package\ncategory = ship\nhull = ol_ship_hull\n");
+        var session = ws.Session("act");
+
+        var plan = Create(session, Station());
+
+        Assert.Equal("market_ships.ini: ol_ship_package, 2, -1, 1, 1, 0, 1, 1",
+            Assert.Single(MarketOf(session, New), l => l.StartsWith("market_ships.ini", System.StringComparison.Ordinal)));
+        Assert.DoesNotContain(MarketOf(session, New), l => l.Contains("ol_ship2_package", System.StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Fixes, f => f.Key == "marketgood");
+        Assert.DoesNotContain(BaseChecks.Problems(session, New),
+            p => p.Message.Contains("ship package", System.StringComparison.Ordinal));
+    }
+
     /// <summary>The request can copy the market of another base, or give the base no market.</summary>
     [Fact]
     public void TheRequestCopiesTheMarketOfAnotherBaseOrNone()

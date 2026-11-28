@@ -110,15 +110,8 @@ public static class MarketPlans
     private const string MarketGood = "marketgood";
     private const string BaseGood = "BaseGood";
 
-    /// <summary>The values after the good of a buy-only line of a ship package, in the form of the retail ship
-    /// lines.</summary>
-    private const string BuyOnlyShipValues = "0, -1, 0, 0, 1, 1, 1";
-
     /// <summary>The buy-only form in the words of the fields of the "Markets" section.</summary>
     public const string BuyOnlyText = "The buy-only form (no stock and \"Buys or sells\" set to \"Only buys\")";
-
-    /// <summary>The most ship packages that a fix text names.</summary>
-    private const int ShownShips = 5;
 
     /// <summary>The values of a line that have a field, in the order of the line. The transaction type has its
     /// dropdown (see <see cref="SetTransaction"/>), and the engine does not read the values after the price
@@ -338,8 +331,6 @@ public static class MarketPlans
     /// <item><paramref name="priceScale"/> multiplies the price multiplier of each copied and named good, but not of a
     /// ship package. A line of a ship package does not change the price of the ship (see
     /// <see cref="NoEffectReason"/>). A row that gives the price multiplier of a ship package gets a warning.</item>
-    /// <item>When the base sells a ship after the change, and the ship markets of the game use buy-only lines, each
-    /// ship package without a line at the base gets a buy-only line. The fixes list them.</item>
     /// </list>
     /// </remarks>
     /// <param name="baseNickname">The base. It must be a base of W.</param>
@@ -360,44 +351,7 @@ public static class MarketPlans
     }
 
     /// <summary>
-    /// Plans the buy-only lines of the ship packages that a base does not list, when the base sells a ship and the ship
-    /// markets of the game use buy-only lines (see <see cref="MissingShipLines"/>). The completeness report of a base
-    /// gives it as the fix of its market.
-    /// </summary>
-    public static MarketPlan ShipLines(EditSession session, string baseNickname)
-    {
-        var name = baseNickname.Trim();
-        var plan = new MarketPlan($"Add the ship lines of {name}");
-        if (session.Base(name) is not { } view)
-            return plan.Refuse("", $"No [Base] of universe.ini has the nickname {name}.", MissionErrors.ItemNotFound,
-                "base");
-        if (MissingShipLines(session, view).Count == 0)
-            return plan.Refuse("", $"The market of {view.Nickname} lists each ship package, or the base sells no ship.");
-        return Plan(session, plan, view.Nickname, [], [], null, false, null);
-    }
-
-    /// <summary>
-    /// The ship packages that a base does not list while it sells a ship, when the ship markets of the game and the
-    /// lower mods use buy-only lines (see <see cref="BaseMarkets.UsesBuyOnlyShipLines"/>). Vanilla lists each ship
-    /// package at each base that sells ships. The list is empty for a base whose market neither the active mod adds nor
-    /// changes. So a new ship package of the mod does not name each base of the game.
-    /// </summary>
-    public static IReadOnlyList<string> MissingShipLines(EditSession session, BaseView view)
-    {
-        var state = session.BaseCheckState;
-        if (!state.UsesBuyOnlyShipLines ||
-            view.Origin != ValueOrigin.ActiveMod && view.Market.All(r => r.Origin != ValueOrigin.ActiveMod))
-            return [];
-        var kept = BaseMarkets.KeptLines(view.Market, r => r.Good, r => r.Line.Values);
-        if (!kept.Any(r => BaseMarkets.Ship.Equals(state.Category(r.Good), StringComparison.OrdinalIgnoreCase) &&
-                           BaseMarkets.Sells(r.Line.Values, ship: true)))
-            return [];
-        var listed = kept.Select(r => r.Good).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return state.ShipPackages.Where(p => !listed.Contains(p)).ToList();
-    }
-
-    /// <summary>
-    /// Plans the market lines of a base for <see cref="Set"/>, <see cref="ShipLines"/> and the market copy of a new base.
+    /// Plans the market lines of a base for <see cref="Set"/> and the market copy of a new base.
     /// The base need not be in W yet: the plan of a new base runs the market commands in the same edit as the new
     /// <c>[Base]</c>.
     /// </summary>
@@ -487,7 +441,6 @@ public static class MarketPlans
                 foreach (var good in draft.Goods().Where(g => !given.Contains(g)).ToList())
                     draft.RemoveGood(good);
             }
-            draft.AddShipLines();
             // A market file that takes no edits refuses when the draft makes its commands.
             draft.Fill(plan);
         }
@@ -655,9 +608,6 @@ public static class MarketPlans
         /// <summary>The market files in load order.</summary>
         private readonly List<string> files = [];
 
-        /// <summary>The fixes of the draft, by the section that gets the lines.</summary>
-        private readonly List<(Part Part, string Text)> fixes = [];
-
         public Draft(EditSession session, string baseNickname)
         {
             this.session = session;
@@ -780,37 +730,6 @@ public static class MarketPlans
             Target(path).Lines.Add(Write(good, values));
         }
 
-        /// <summary>
-        /// Adds a buy-only line for each ship package without a line, when the base sells a ship and the ship markets
-        /// of the game and the lower mods use buy-only lines. The lines go into the market file in which the base
-        /// sells the ship.
-        /// </summary>
-        public void AddShipLines()
-        {
-            var state = session.BaseCheckState;
-            if (!state.UsesBuyOnlyShipLines)
-                return;
-            var kept = BaseMarkets.KeptLines(Lines(), l => l.Good, l => ParseLine(l.Text));
-            var ship = kept.FirstOrDefault(l => BaseMarkets.Ship.Equals(state.Category(l.Good), StringComparison.OrdinalIgnoreCase) &&
-                                                BaseMarkets.Sells(ParseLine(l.Text), ship: true));
-            if (ship == null)
-                return;
-            var listed = kept.Select(l => l.Good).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var missing = state.ShipPackages.Where(p => !listed.Contains(p)).ToList();
-            if (missing.Count == 0)
-                return;
-            var target = ship.Part.Own ? ship.Part : Target(ship.Part.Path);
-            foreach (var package in missing)
-                target.Lines.Add($"{package}, {BuyOnlyShipValues}");
-            var names = missing.Count <= ShownShips
-                ? SceneSections.Join(missing)
-                : $"{string.Join(", ", missing.Take(ShownShips))} and {missing.Count - ShownShips} more";
-            var count = missing.Count == 1 ? "1 ship package" : $"{missing.Count} ship packages";
-            fixes.Add((target, $"{baseNickname} sells ships, so it gets a buy-only line for {count}: {names}. The ship " +
-                               "markets of the game list each ship package at each base that sells ships. The lines " +
-                               "do not change the price or the trade-in of a ship."));
-        }
-
         /// <summary>The command of the draft.</summary>
         /// <exception cref="InvalidOperationException">The market does not change.</exception>
         public EditCommand Command(string label)
@@ -821,15 +740,14 @@ public static class MarketPlans
                 : EditCommand.Group(label, commands);
         }
 
-        /// <summary>Gives the plan the command, the changed, added and deleted sections and the fixes. A draft without a
-        /// change gives no command.</summary>
+        /// <summary>Gives the plan the command and the changed, added and deleted sections. A draft without a change gives
+        /// no command.</summary>
         public void Fill(MarketPlan plan)
         {
             var (commands, adds, changes, deletes) = Commands();
             plan.Adds = adds;
             plan.Changes = changes;
             plan.Deletes = deletes;
-            plan.Fixes = fixes.Select(f => new PlannedFix(Final(f.Part.Reference!, deletes), MarketGood, f.Text)).ToList();
             plan.Steps = commands;
             plan.Command = commands.Count == 0 ? null : EditCommand.Group(plan.Label, commands, session.Snapshot());
             if (commands.Count == 0 && plan.Refusals.Count == 0)
@@ -878,7 +796,6 @@ public static class MarketPlans
                 added[part.Path] = count + 1;
                 var ordinal = session.Sections(part.Path).Count(s => Is(s.Id.Type, BaseGood)) + count;
                 var reference = new SectionRef(part.Path, new SectionIdentity(BaseGood, null, null, ordinal));
-                part.Reference = reference;
                 commands.Add(EditCommand.AddSection(part.Path, BaseGood,
                     [new EntryView("base", [new StringValue(baseNickname)])]));
                 commands.Add(EditCommand.SetLinesFromText(reference, MarketGood, lines));
@@ -994,9 +911,6 @@ public static class MarketPlans
         {
             public string Path { get; } = path;
             public SectionRef? Section { get; } = section;
-
-            /// <summary>The section of the part: <see cref="Section"/>, or the new section after the commands.</summary>
-            public SectionRef? Reference { get; set; } = section;
             public bool Own { get; } = own;
             public List<string?> Lines { get; } = lines;
             public IReadOnlyList<string?> Original { get; } = [.. lines];

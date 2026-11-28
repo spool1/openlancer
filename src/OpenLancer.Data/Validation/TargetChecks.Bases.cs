@@ -20,25 +20,17 @@ namespace OpenLancer.Data.Validation;
 /// reads that room without a test. The game reads the first line of an <c>[MBase]</c> as its nickname. An
 /// <c>[MBase]</c> whose nickname names no base stops the read of the blocks after it. The game copies the nickname of a
 /// base into a buffer of 64 bytes to find its <c>[MBase]</c>. It drops a fixture whose character comes later in the
-/// block. The id of a base is the FLHash of its nickname, and the game drops a second base with the same id. Vanilla
-/// lists each ship package at each base that sells ships.</para>
-/// <para>The checks give errors, except the check of the ship lines. It gives a warning, and only when the ship markets
-/// of the target use buy-only lines (see <see cref="BaseMarkets.UsesBuyOnlyShipLines"/>). Vanilla does, and HD Edition
-/// 0.7.1 does not. The ship lines do not give the trade-in value of a ship. They keep the vanilla form of the ship
-/// markets.</para>
+/// block. The id of a base is the FLHash of its nickname, and the game drops a second base with the same id.</para>
+/// <para>Each check gives an error.</para>
 /// </remarks>
 public static partial class TargetChecks
 {
     /// <summary>The most characters of a base nickname for which the game finds the <c>[MBase]</c>.</summary>
     private const int BarDataNameLength = 63;
 
-    /// <summary>The most ship packages that the warning of the ship lines names.</summary>
-    private const int ShownShips = 5;
-
-    /// <summary>The doors, the names and the bar data of the bases, and the ship lines of the bases that sell
-    /// ships.</summary>
+    /// <summary>The doors, the names and the bar data of the bases.</summary>
     private static IEnumerable<Finding> Bases(Side side, Scope scope) =>
-        BaseNames(side, scope).Concat(BarData(side, scope)).Concat(Doors(side, scope)).Concat(ShipLines(side, scope));
+        BaseNames(side, scope).Concat(BarData(side, scope)).Concat(Doors(side, scope));
 
     /// <summary>The length of each base nickname, and two bases with one id, when the mods change
     /// <c>universe.ini</c>.</summary>
@@ -130,40 +122,6 @@ public static partial class TargetChecks
         }
     }
 
-    /// <summary>
-    /// The ship lines of each base that sells a ship and whose market lines the mods add or change. The check runs only
-    /// when the ship markets of the target use buy-only lines, as vanilla lists each ship package at each base that sells
-    /// ships. A new ship package of a mod gives no finding for the bases that the mods do not change.
-    /// </summary>
-    private static IEnumerable<Finding> ShipLines(Side side, Scope scope)
-    {
-        if (!scope.ChangesMarkets || !scope.UsesBuyOnlyShipLines)
-            yield break;
-        var packages = side.ShipPackages;
-        var bases = side.Bases.Select(b => b.Nickname).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var (baseName, lines) in side.MarketLines.Where(m => bases.Contains(m.Key) && scope.MarketBases.Contains(m.Key)))
-        {
-            // The game keeps the last line of a good that it does not skip.
-            var kept = BaseMarkets.KeptLines(lines, l => l.Good, l => l.Values);
-            if (!kept.Any(l => packages.Contains(l.Good) && BaseMarkets.Sells(l.Values, ship: true)))
-                continue;
-            var listed = kept.Select(l => l.Good).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var missing = packages.Where(p => !listed.Contains(p)).Order(StringComparer.OrdinalIgnoreCase).ToList();
-            if (missing.Count == 0)
-                continue;
-            var at = lines.FirstOrDefault(l => packages.Contains(l.Good)) ?? lines[0];
-            var list = missing.Count == 1
-                ? $"the ship package {missing[0]}"
-                : $"{missing.Count} ship packages: {string.Join(", ", missing.Take(ShownShips))}" +
-                  (missing.Count > ShownShips ? $" and {missing.Count - ShownShips} more" : "");
-            yield return new($"shiplines|{baseName.ToLowerInvariant()}|{string.Join(",", missing).ToLowerInvariant()}",
-                Problem(false, at.Path, at.Id, "marketgood",
-                    $"Base '{baseName}': the base sells ships, but its market has no line for {list}. The ship " +
-                    "markets of this game list each ship package at each base that sells ships. " +
-                    BaseChecks.ShipLinesNote));
-        }
-    }
-
     /// <summary>One <c>[Base]</c> of <c>universe.ini</c>.</summary>
     /// <param name="File">The install path of the base file of the last <c>file</c> line, or null.</param>
     /// <param name="Lines">The text of all lines of the section, to compare the two sides.</param>
@@ -173,17 +131,10 @@ public static partial class TargetChecks
     /// <param name="File">The install path of the room file of the last <c>file</c> line, or null.</param>
     private sealed record RoomEntry(string Nickname, SectionIdentity Id, string? File);
 
-    /// <summary>One <c>marketgood</c> line of a base.</summary>
-    /// <param name="Path">The market file.</param>
-    /// <param name="Id">The <c>[BaseGood]</c> section.</param>
-    private sealed record MarketEntry(string Path, SectionIdentity Id, string Good, IReadOnlyList<ValueBase> Values);
-
     private sealed partial class Side
     {
         private IReadOnlyList<BaseEntry>? bases;
         private readonly Dictionary<string, IReadOnlyList<RoomEntry>> rooms = new(VfsPath.Comparer);
-        private IReadOnlySet<string>? shipPackages;
-        private IReadOnlyDictionary<string, List<MarketEntry>>? marketLines;
 
         /// <summary>The install path of <c>universe.ini</c>, or null.</summary>
         public string? UniversePath => Editing.SystemFiles.ReadUniversePath(FreelancerIni);
@@ -225,34 +176,6 @@ public static partial class TargetChecks
                 .Where(h => Is(Last(h.Section, "behavior"), "ExitDoor") && Last(h.Section, "room_switch") != null)
                 .Select(h => (Last(h.Section, "name") ?? "", Last(h.Section, "room_switch")!));
 
-        /// <summary>The ship packages of the goods files: the goods of the category <c>ship</c>.</summary>
-        public IReadOnlySet<string> ShipPackages => shipPackages ??= DataFiles("goods")
-            .SelectMany(p => Each(p, "Good"))
-            .Where(g => Is(Last(g.Section, "category"), BaseMarkets.Ship))
-            .Select(g => ItemIndex.First(g.Section, "nickname")?.Trim()).OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        /// <summary>The <c>marketgood</c> lines of each base of the market files, in load order.</summary>
-        public IReadOnlyDictionary<string, List<MarketEntry>> MarketLines => marketLines ??= ReadMarkets();
-
-        private Dictionary<string, List<MarketEntry>> ReadMarkets()
-        {
-            var result = new Dictionary<string, List<MarketEntry>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in DataFiles("markets"))
-            {
-                foreach (var (section, id) in Each(path, "BaseGood"))
-                {
-                    if (ItemIndex.First(section, "base")?.Trim() is not { Length: > 0 } baseName)
-                        continue;
-                    if (!result.TryGetValue(baseName, out var lines))
-                        result[baseName] = lines = [];
-                    foreach (var line in section.Where(e => Is(e.Name, "marketgood") && e.Count > 0))
-                        lines.Add(new MarketEntry(path, id, line[0].ToString()!.Trim(), line.ToList()));
-                }
-            }
-            return result;
-        }
-
         /// <summary>True when a file has a <c>[Hotspot]</c> section, so its doors can change.</summary>
         public bool HasHotspot(string path) => Each(path, "Hotspot").Any();
 
@@ -266,9 +189,6 @@ public static partial class TargetChecks
     private sealed partial class Scope
     {
         private HashSet<string>? doorBases;
-        private bool? buyOnly;
-        private bool? changesMarkets;
-        private HashSet<string>? marketBases;
 
         /// <summary>
         /// The bases whose doors the checks read on both sides. These are the bases whose <c>[Base]</c>, base file or
@@ -276,37 +196,6 @@ public static partial class TargetChecks
         /// checks read the base files of all bases only for such a file.
         /// </summary>
         public IReadOnlySet<string> DoorBases => doorBases ??= FindDoorBases();
-
-        /// <summary>The bases whose market lines differ on the two sides: the mods add, change or remove a line of
-        /// the base.</summary>
-        public IReadOnlySet<string> MarketBases => marketBases ??= FindMarketBases();
-
-        private HashSet<string> FindMarketBases()
-        {
-            static string Text(List<MarketEntry> lines) =>
-                string.Join("\n", lines.Select(l => string.Join(",", l.Values.Select(v => v.ToString()?.Trim()))));
-            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (!ChangesMarkets)
-                return result;
-            foreach (var name in without.MarketLines.Keys.Union(with.MarketLines.Keys, StringComparer.OrdinalIgnoreCase))
-            {
-                if (!without.MarketLines.TryGetValue(name, out var before) || !with.MarketLines.TryGetValue(name, out var after) ||
-                    Text(before) != Text(after))
-                    result.Add(name);
-            }
-            return result;
-        }
-
-        /// <summary>True when the mods change a market file or a goods file.</summary>
-        public bool ChangesMarkets => changesMarkets ??= new[] { without, with }
-            .SelectMany(s => s.DataFiles("markets").Concat(s.DataFiles("goods"))).Any(Changed.Contains);
-
-        /// <summary>True when the ship markets of the data without the mods use buy-only lines (see
-        /// <see cref="BaseMarkets.UsesBuyOnlyShipLines"/>). Both sides use this answer, so their findings
-        /// compare.</summary>
-        public bool UsesBuyOnlyShipLines => buyOnly ??= BaseMarkets.UsesBuyOnlyShipLines(
-            without.MarketLines.Values.SelectMany(l => l).Where(l => without.ShipPackages.Contains(l.Good))
-                .Select(l => l.Values));
 
         private HashSet<string> FindDoorBases()
         {

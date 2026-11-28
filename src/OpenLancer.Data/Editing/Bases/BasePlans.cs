@@ -88,9 +88,8 @@ public static partial class BasePlans
     /// in place of its <c>base</c> lines.</item>
     /// <item>The market: one new <c>[BaseGood]</c> of the new base in each market file in which the template sells, with
     /// the last line of each good of the template (owner check of 2026-11-23: each of the market files). The request can
-    /// name another base to copy, or no market (see <see cref="BaseSpec.MarketFrom"/>). When the base sells a ship and
-    /// the ship markets of the game use buy-only lines, each ship package without a line gets one (see
-    /// <see cref="MarketPlans.Set"/>). The plan lists them in its fixes.</item>
+    /// name another base to copy, or no market (see <see cref="BaseSpec.MarketFrom"/>). The plan adds no buy-only line
+    /// of a ship package that the template does not list.</item>
     /// <item>The dock objects of the request (see <see cref="DockSpec"/>).</item>
     /// </list>
     /// <para>The plan does not warn about a base that no object docks with. The base checks give that problem (see
@@ -189,7 +188,6 @@ public static partial class BasePlans
         {
             commands.AddRange(market.Steps);
             adds.AddRange(market.Adds);
-            fixes.AddRange(market.Fixes);
             warnings.AddRange(market.Warnings);
         }
         var (dock, dockRefusal) = DockCommands(session, spec, template, system, nickname, nameValue, texts);

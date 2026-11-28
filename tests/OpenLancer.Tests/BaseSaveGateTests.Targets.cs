@@ -320,45 +320,25 @@ public sealed partial class BaseSaveGateTests
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
     }
 
-    /// <summary>A new base that sells one ship and lists no other ship gets the warning of the ship lines on a target whose ship
-    /// markets have buy-only lines (vanilla), also when the mod was made on data without them (HD Edition). A target
-    /// without buy-only lines gives no warning.</summary>
+    /// <summary>
+    /// Owner decision of 2026-11-24: the target check of the ship lines goes. A new base that sells one ship and lists no
+    /// other ship package gives no finding, on a target whose ship markets have buy-only lines (vanilla) and on a target
+    /// without them (HD Edition 0.7.1). A new ship package of a mod gives no finding either.
+    /// </summary>
     [Theory]
-    [InlineData(BuyOnlyShips, true)]
+    [InlineData(BuyOnlyShips, false)]
     [InlineData(SoldShipsOnly, false)]
-    public void TheShipLinesFollowTheShipMarketsOfTheTarget(string shipMarket, bool warns)
+    [InlineData(BuyOnlyShips, true)]
+    public void ABaseThatSellsAShipWithoutAShipPackageLineGivesNoTargetFinding(string shipMarket, bool newPackage)
     {
         using var game = TargetGame(shipMarket);
         var files = NewBaseMod();
         files[@"patches\" + ExportGame.MarketPath] =
             "[BaseGood]\nol.new = true\nbase = Ol01_02_Base\nmarketgood = ol_p1, 0, -1, 1, 1, 0, 1, 1\n";
+        if (newPackage)
+            files[@"patches\" + ExportGame.GoodsPath] = "[Good]\nol.new = true\nnickname = ol_p4\ncategory = ship\n";
 
-        var findings = TargetFindings(game, files);
-
-        if (!warns)
-        {
-            Assert.Empty(findings);
-            return;
-        }
-        var warning = Assert.Single(findings);
-        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
-        Assert.Equal("Base 'Ol01_02_Base': the base sells ships, but its market has no line for 2 ship packages: ol_p2, " +
-                     "ol_p3. The ship markets of this game list each ship package at each base that sells ships. Add " +
-                     "these lines only to match that form. They do not change the price or the trade-in of a ship.",
-            warning.Message);
-    }
-
-    /// <summary>A new ship package of a mod gives no finding of the ship lines for the bases whose markets the mod does not
-    /// change.</summary>
-    [Fact]
-    public void ANewShipPackageGivesNoShipLinesFindingForTheBasesOfTheGame()
-    {
-        using var game = TargetGame();
-
-        Assert.Empty(TargetFindings(game, new()
-        {
-            [@"patches\" + ExportGame.GoodsPath] = "[Good]\nol.new = true\nnickname = ol_p4\ncategory = ship\n",
-        }));
+        Assert.Empty(TargetFindings(game, files));
     }
 
     /// <summary>
