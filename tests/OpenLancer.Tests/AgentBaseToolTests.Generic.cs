@@ -146,17 +146,81 @@ public sealed partial class AgentBaseToolTests
         Assert.Equal(["obj:ol01_station_1"], result["warnings"]!.AsArray().Select(w => (string)w!["ref"]!));
         Assert.Equal("obj:ol01_station_1 shows the same name and gets the new text too. The game links a base to its " +
                      "object only when both have the same name id.", (string?)result["warnings"]![0]!["message"]);
-        Assert.Equal([key], EditSessionTests.Values(session, entry, "strid_name"));
-        Assert.Equal([key], EditSessionTests.Values(session, NewStation, "ids_name"));
+        Assert.Empty(Messages(result["new_problems"]));
+        AssertOneName(session, entry, NewStation, key);
         Assert.True(StringPlaceholder.TryParse(key, out var placeholder));
         Assert.Equal("Harbor Haven", session.Text(placeholder));
         Assert.NotNull(session.Base(NewBase)!.NamedObject);
 
-        Ok(host, "set_text", """{ "ref": "obj:ol01_station_1", "field": "name", "text": "Haven Rock" }""");
+        var fromStation = Ok(host, "set_text", """{ "ref": "obj:ol01_station_1", "field": "name", "text": "Haven Rock" }""");
 
-        Assert.Equal([key], EditSessionTests.Values(session, entry, "strid_name"));
-        Assert.Equal([key], EditSessionTests.Values(session, NewStation, "ids_name"));
+        Assert.Empty(Messages(fromStation["new_problems"]));
+        AssertOneName(session, entry, NewStation, key);
         Assert.Equal("Haven Rock", session.Text(placeholder));
+    }
+
+    /// <summary>
+    /// set_text on a base of the game, whose name is a number that its station shares, gives the [Base] and the
+    /// station one new placeholder. The [Base] gets no ids_name line, and the station gets no strid_name line. A second
+    /// call on the station keeps the key.
+    /// </summary>
+    [Fact]
+    public void SetTextOnABaseOfTheGameGivesItsStationTheSamePlaceholder()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        var entry = Entry(BaseWorkspace.Station);
+        var station = new SectionRef(BaseWorkspace.Ol01Path, new SectionIdentity("Object", "Ol01_01"));
+
+        var result = Ok(host, "set_text", """{ "ref": "base:Ol01_01_Base", "field": "name", "text": "Freeport Nine" }""");
+
+        Assert.Equal(["obj:Ol01_01"], result["warnings"]!.AsArray().Select(w => (string)w!["ref"]!));
+        Assert.Empty(Messages(result["new_problems"]));
+        AssertOneName(session, entry, station, "$str:ol01_01_base");
+        Assert.Equal("Freeport Nine", session.Text(new StringPlaceholder(StringKind.String, "ol01_01_base")));
+        Assert.NotNull(session.Base(BaseWorkspace.Station)!.NamedObject);
+
+        var fromStation = Ok(host, "set_text", """{ "ref": "obj:Ol01_01", "field": "name", "text": "Freeport Ten" }""");
+
+        Assert.Equal(["base:Ol01_01_Base"], fromStation["warnings"]!.AsArray().Select(w => (string)w!["ref"]!));
+        Assert.Empty(Messages(fromStation["new_problems"]));
+        AssertOneName(session, entry, station, "$str:ol01_01_base");
+        Assert.Equal("Freeport Ten", session.Text(new StringPlaceholder(StringKind.String, "ol01_01_base")));
+    }
+
+    /// <summary>
+    /// set_text on the station of a base of the game gives the [Base] the placeholder of the station. The editor field
+    /// path (FieldCommands.SetText with the sections of the "same text" dialog) does the same for the [Base].
+    /// </summary>
+    [Fact]
+    public void SetTextOnTheStationOfABaseOfTheGameGivesTheBaseTheSamePlaceholder()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        var entry = Entry(BaseWorkspace.Station);
+        var station = new SectionRef(BaseWorkspace.Ol01Path, new SectionIdentity("Object", "Ol01_01"));
+
+        var result = Ok(host, "set_text", """{ "ref": "obj:Ol01_01", "field": "name", "text": "Freeport Nine" }""");
+
+        Assert.Equal(["base:Ol01_01_Base"], result["warnings"]!.AsArray().Select(w => (string)w!["ref"]!));
+        Assert.Empty(Messages(result["new_problems"]));
+        AssertOneName(session, entry, station, "$str:ol01_01");
+
+        Ok(host, "undo");
+        FakeCommandHost.Runner(session).Run(s => FieldCommands.SetText(s, entry, "strid_name", "Freeport Ten", []));
+
+        AssertOneName(session, entry, station, "$str:ol01_01_base");
+        Assert.Equal("Freeport Ten", session.Text(new StringPlaceholder(StringKind.String, "ol01_01_base")));
+    }
+
+    /// <summary>The [Base] and its station have one placeholder in their own name keys, and no line of the other
+    /// key.</summary>
+    private static void AssertOneName(EditSession session, SectionRef entry, SectionRef station, string placeholder)
+    {
+        Assert.Equal([placeholder], EditSessionTests.Values(session, entry, "strid_name"));
+        Assert.Equal([placeholder], EditSessionTests.Values(session, station, "ids_name"));
+        Assert.Empty(EditSessionTests.Values(session, entry, "ids_name"));
+        Assert.Empty(EditSessionTests.Values(session, station, "strid_name"));
     }
 
     /// <summary>set_fields on a base sets the lines of its [Base]. The file line is locked, as the file of a system is,

@@ -127,7 +127,7 @@ public sealed class ItemTemplatesTests
         var session = ws.Session("act");
         session.Execute(ItemTemplates.Build(ItemTemplates.Plan(session, Gun("gun1"), "gun2")));
         session.Execute(ItemEdits.SetText(session, Gun("gun2"), "ids_name", "Gun Two",
-            ItemEdits.SharedText(session, Gun("gun2"), "ids_name")));
+            [.. ItemEdits.SharedText(session, Gun("gun2"), "ids_name").Select(s => new TextLine(s, "ids_name"))]));
 
         session.Execute(ItemTemplates.Build(ItemTemplates.Plan(session, Gun("gun2"), "gun3")));
 
@@ -135,7 +135,7 @@ public sealed class ItemTemplatesTests
         Assert.Equal(["$str:gun3"], Firsts(session, Good(WeaponGoodsPath, "gun3"), "ids_name"));
         Assert.Equal("Gun Two", session.Text(new StringPlaceholder(StringKind.String, "gun3")));
         session.Execute(ItemEdits.SetText(session, Gun("gun3"), "ids_name", "Gun Three",
-            ItemEdits.SharedText(session, Gun("gun3"), "ids_name")));
+            [.. ItemEdits.SharedText(session, Gun("gun3"), "ids_name").Select(s => new TextLine(s, "ids_name"))]));
         Assert.Equal(["$str:gun3"], Firsts(session, Good(WeaponGoodsPath, "gun3"), "ids_name"));
         Assert.Equal("Gun Two", session.Text(new StringPlaceholder(StringKind.String, "gun2")));
         Assert.Equal("Gun Three", session.Text(new StringPlaceholder(StringKind.String, "gun3")));

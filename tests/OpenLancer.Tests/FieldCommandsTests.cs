@@ -144,7 +144,7 @@ public sealed class FieldCommandsTests
     {
         var shared = new[] { Good(WeaponGoodsPath, "gun1") };
         AssertParity(() => Create(), WeaponGoodsPath,
-            s => s.Execute(ItemEdits.SetText(s, Gun("gun1"), "ids_name", "Ion Gun", shared)),
+            s => s.Execute(ItemEdits.SetText(s, Gun("gun1"), "ids_name", "Ion Gun", [new TextLine(shared[0], "ids_name")])),
             s => FieldCommands.SetText(s, Gun("gun1"), "ids_name", "Ion Gun", shared), WeaponsPath);
 
         using var ws = Create();

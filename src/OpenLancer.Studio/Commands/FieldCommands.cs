@@ -98,11 +98,12 @@ public static class FieldCommands
     /// key gets the text as RDL XML, one paragraph for each line (see <see cref="ItemEdits.ToInfocard"/>).
     /// </summary>
     /// <remarks>The name of a base and the name of its dock objects keep one key. The games link a base to its object
-    /// only when both have the same name id. So each section of <see cref="BasePlans.SharedName"/> always gets
-    /// the new text too (section E.5 of the bases design).</remarks>
+    /// only when both have the same name id. So each line of <see cref="BasePlans.SharedName"/> always gets
+    /// the new text too (section E.5 of the bases design). Each line keeps its own key: the <c>strid_name</c> of the
+    /// <c>[Base]</c> and the <c>ids_name</c> of each object.</remarks>
     /// <param name="text">The plain text.</param>
-    /// <param name="also">Other sections that show the same text and get the new text too, for example the good of a
-    /// gun (see <see cref="ItemEdits.SharedText"/>), or null.</param>
+    /// <param name="also">Other sections that show the same text in the same key and get the new text too, for
+    /// example the good of a gun (see <see cref="ItemEdits.SharedText"/>), or null.</param>
     public static EditPlan SetText(EditSession session, SectionRef section, string name, string text,
         IReadOnlyList<SectionRef>? also = null)
     {
@@ -112,9 +113,13 @@ public static class FieldCommands
         var value = kind == StringKind.Infocard ? ItemEdits.ToInfocard(text) : text;
         if (value.Trim().Length == 0)
             return CommandPlan.Refused(label, EmptyText, section, MissionErrors.FieldValue);
-        IReadOnlyList<SectionRef> targets =
-            [.. (also ?? []).Concat(BasePlans.SharedName(session, section, name)).Where(s => !s.Equals(section)).Distinct()];
-        return CommandPlan.Of(label, () => ItemEdits.SetText(session, section, name, value, targets), [section, .. targets]);
+        IReadOnlyList<TextLine> lines =
+        [
+            .. (also ?? []).Select(s => new TextLine(s, name)).Concat(BasePlans.SharedName(session, section, name))
+                .Where(l => !l.Section.Equals(section)).Distinct(),
+        ];
+        return CommandPlan.Of(label, () => ItemEdits.SetText(session, section, name, value, lines),
+            [section, .. lines.Select(l => l.Section).Distinct()]);
     }
 
     /// <summary>

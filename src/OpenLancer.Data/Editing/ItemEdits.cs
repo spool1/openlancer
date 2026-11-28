@@ -260,7 +260,7 @@ public static class ItemEdits
 
     /// <summary>
     /// Sets the text of a text key of a section, for example <c>ids_name</c>: the edit puts the text into the
-    /// strings.json of the active mod, and sets the line of the section and of the <paramref name="also"/> sections to
+    /// strings.json of the active mod, and sets the line of the section and each line of <paramref name="also"/> to
     /// the placeholder of the text. The text of no other section changes.
     /// </summary>
     /// <remarks>
@@ -269,22 +269,30 @@ public static class ItemEdits
     /// <see cref="NewTextKeys"/>) that no other section uses and that is not the key of an unused text of the mod.
     /// So two sections share a text only when <paramref name="also"/> says so, for example a gun and its good, which
     /// have the same nickname.</para>
+    /// <para>Each line of <paramref name="also"/> has its own text key. An example is a base and its station: the
+    /// <c>strid_name</c> of the <c>[Base]</c> and the <c>ids_name</c> of the <c>[Object]</c> get the same
+    /// placeholder.</para>
     /// <para>Run the edit at once: it fails when it runs after the edit view or the text changed.</para>
     /// </remarks>
     /// <param name="text">The text. For an infocard, RDL XML (see <see cref="ToInfocard"/>).</param>
-    /// <param name="also">Other sections that get the same placeholder in their line of the name, for example the
-    /// sections of <see cref="SharedText"/>.</param>
-    /// <exception cref="ArgumentException">The name holds no text id, the edit view has no such section, or the key
-    /// of the text is not valid.</exception>
+    /// <param name="also">Other lines that get the same placeholder, for example the line of the same key in each
+    /// section of <see cref="SharedText"/>.</param>
+    /// <exception cref="ArgumentException">The name holds no text id, the edit view has no such section, the key
+    /// of the text is not valid, or a key of <paramref name="also"/> holds the id of another kind of text.</exception>
     public static EditCommand SetText(EditSession session, SectionRef section, string name, string text,
-        IReadOnlyList<SectionRef>? also = null)
+        IReadOnlyList<TextLine>? also = null)
     {
         var kind = SchemaCatalog.TextKind(section.Id.Type, name) ??
                    throw new ArgumentException($"'{name}' does not hold the id of a text.", nameof(name));
         var view = session.Get(section) ??
                    throw new ArgumentException($"The edit view has no section {section}.", nameof(section));
-        var targets = new[] { section }.Concat(also ?? []).Distinct().ToList();
-        var owners = targets.Select(t => t with { Path = VfsPath.Normalize(t.Path) ?? t.Path }).ToHashSet();
+        var targets = new[] { new TextLine(section, name) }.Concat(also ?? []).Distinct().ToList();
+        var wrong = targets.FindIndex(t => SchemaCatalog.TextKind(t.Section.Id.Type, t.Key) != kind);
+        if (wrong >= 0)
+            throw new ArgumentException($"'{targets[wrong].Key}' of {targets[wrong].Section.Id} does not hold the id of " +
+                                        $"the same kind of text as '{name}'.", nameof(also));
+        var owners = targets.Select(t => t.Section with { Path = VfsPath.Normalize(t.Section.Path) ?? t.Section.Path })
+            .ToHashSet();
         var uses = session.TextUses();
         // A key is free when no other section uses it. The key of an unused text of the mod stays as it is.
         bool Free(string key)
@@ -302,8 +310,8 @@ public static class ItemEdits
         var commands = new List<EditCommand> { EditCommand.SetText(kind, key, text) };
         foreach (var target in targets)
         {
-            if (TextValue(session.Get(target), name) != result)
-                commands.Add(EditCommand.SetLines(target, name, [[new StringValue(result)]]));
+            if (TextValue(session.Get(target.Section), target.Key) != result)
+                commands.Add(EditCommand.SetLines(target.Section, target.Key, [[new StringValue(result)]]));
         }
         return EditCommand.Group($"Set {name} of {section.Id.Key}", commands, session.Snapshot());
     }

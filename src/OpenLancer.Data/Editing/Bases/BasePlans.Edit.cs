@@ -515,13 +515,14 @@ public static partial class BasePlans
     }
 
     /// <summary>
-    /// The other sections that keep one name text with a section. The games link a base to its object only when both
-    /// have the same name id. For the <c>strid_name</c> of a <c>[Base]</c>, these are its dock objects whose
-    /// <c>ids_name</c> has the same value. For the <c>ids_name</c> of such an object, these are the base and its other
-    /// dock objects with the value. A new text of the section goes to these sections too, so the key stays one key.
+    /// The name lines of the other sections that keep one name text with a section. The games link a base to its
+    /// object only when both have the same name id. For the <c>strid_name</c> of a <c>[Base]</c>, these are the
+    /// <c>ids_name</c> lines of its dock objects with the same value. For the <c>ids_name</c> of such an object, these
+    /// are the <c>strid_name</c> of the base and the <c>ids_name</c> of its other dock objects with the value. A new
+    /// text of the section goes to these lines too, so the key stays one key.
     /// </summary>
     /// <param name="key">The text key of the section, for example <c>strid_name</c>.</param>
-    internal static IReadOnlyList<SectionRef> SharedName(EditSession session, SectionRef section, string key)
+    internal static IReadOnlyList<TextLine> SharedName(EditSession session, SectionRef section, string key)
     {
         if (session.Get(section) is not { } view || SceneSections.Last(view, key) is not { } value)
             return [];
@@ -539,17 +540,17 @@ public static partial class BasePlans
                 .Where(b => b.Name is { } name && SceneSections.Is(name, value));
         else
             return [];
-        var result = new List<SectionRef>();
+        var result = new List<TextLine>();
         foreach (var baseView in bases)
         {
             if (baseView.Name is not { } name || !SceneSections.Is(name, value))
                 continue;
             foreach (var other in baseView.DockObjects.Select(d => d.Section).Prepend(baseView.Entry))
             {
-                if (!other.Equals(section) && !result.Contains(other) && session.Get(other) is { } otherView &&
-                    SceneSections.Is(SceneSections.Last(otherView, other.Equals(baseView.Entry) ? "strid_name" : "ids_name") ?? "",
-                        value))
-                    result.Add(other);
+                var line = new TextLine(other, other.Equals(baseView.Entry) ? "strid_name" : "ids_name");
+                if (!other.Equals(section) && !result.Contains(line) && session.Get(other) is { } otherView &&
+                    SceneSections.Is(SceneSections.Last(otherView, line.Key) ?? "", value))
+                    result.Add(line);
             }
         }
         return result;

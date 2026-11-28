@@ -253,7 +253,7 @@ public sealed class EditorEndToEndTests(ITestOutputHelper output)
         var saved = Files(workspace.ModFolder);
 
         session.Execute(ItemEdits.SetText(session, items.Gun, "ids_name", GunName + " Mk II",
-            ItemEdits.SharedText(session, items.Gun, "ids_name")));
+            [.. ItemEdits.SharedText(session, items.Gun, "ids_name").Select(s => new TextLine(s, "ids_name"))]));
         session.Execute(EditCommand.SetLines(items.GunGood, "price", [[new Int32Value(600)]]));
         session.Execute(EditCommand.AddSection(objList.Path, "Trigger",
         [
@@ -333,7 +333,8 @@ public sealed class EditorEndToEndTests(ITestOutputHelper output)
         var ammo = Assert.Single(session.Related(gun, ItemRelation.Munition));
         session.Execute(EditCommand.SetLines(ammo, "hull_damage", [[new SingleValue(HullDamage, null)]]));
         // The gun and its good have the same retail name. Both get the new name.
-        session.Execute(ItemEdits.SetText(session, gun, "ids_name", GunName, ItemEdits.SharedText(session, gun, "ids_name")));
+        session.Execute(ItemEdits.SetText(session, gun, "ids_name", GunName,
+            [.. ItemEdits.SharedText(session, gun, "ids_name").Select(s => new TextLine(s, "ids_name"))]));
 
         var shipPlan = ItemTemplates.Plan(session, session.Find(ItemFileKind.Ships, "li_elite")!, ShipNickname);
         Assert.Empty(shipPlan.Problems);
@@ -344,7 +345,7 @@ public sealed class EditorEndToEndTests(ITestOutputHelper output)
         var ship = session.Find(ItemFileKind.Ships, ShipNickname)!;
         var hull = Assert.Single(session.Related(ship, ItemRelation.Hull));
         var package = Assert.Single(session.Related(ship, ItemRelation.Package));
-        session.Execute(ItemEdits.SetText(session, ship, "ids_name", ShipName, [hull]));
+        session.Execute(ItemEdits.SetText(session, ship, "ids_name", ShipName, [new TextLine(hull, "ids_name")]));
         session.Execute(EditCommand.SetLines(hull, "price", [[new Int32Value(HullPrice)]]));
         // The li_elite takes a gun of type hp_gun_special_1 on HpWeapon01.
         var addons = session.Get(package)!.Lines("addon").Select(l => l.Values)

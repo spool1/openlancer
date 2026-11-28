@@ -105,7 +105,8 @@ public sealed class ItemEditsTests
         var session = ws.Session("act");
         var good = Good(WeaponGoodsPath, "gun1");
 
-        session.Execute(ItemEdits.SetText(session, Gun("gun1"), "ids_name", "Ion Gun", ItemEdits.SharedText(session, Gun("gun1"), "ids_name")));
+        session.Execute(ItemEdits.SetText(session, Gun("gun1"), "ids_name", "Ion Gun",
+            [.. ItemEdits.SharedText(session, Gun("gun1"), "ids_name").Select(s => new TextLine(s, "ids_name"))]));
         session.Execute(ItemEdits.SetText(session, Gun("gun1"), "ids_info", ItemEdits.ToInfocard("Fast.")));
 
         Assert.Equal(["$str:gun1"], Firsts(session, Gun("gun1"), "ids_name"));
@@ -114,7 +115,7 @@ public sealed class ItemEditsTests
         Assert.Equal(["$ifc:gun1.info"], Firsts(session, Gun("gun1"), "ids_info"));
         // A second edit of the sections that share the text keeps the key, and changes only the text.
         session.Execute(ItemEdits.SetText(session, good, "ids_name", "Ion Blaster",
-            ItemEdits.SharedText(session, good, "ids_name")));
+            [.. ItemEdits.SharedText(session, good, "ids_name").Select(s => new TextLine(s, "ids_name"))]));
         Assert.Equal(["$str:gun1"], Firsts(session, good, "ids_name"));
         Assert.Equal("Ion Blaster", session.Text(new StringPlaceholder(StringKind.String, "gun1")));
         Assert.Equal("Set ids_name of gun1", session.UndoLabel);
@@ -155,7 +156,7 @@ public sealed class ItemEditsTests
 
         // The offer joins the two sections in one text. A later edit of one of them alone gives it a new key. The
         // key of the text that no section uses now stays as it is.
-        session.Execute(ItemEdits.SetText(session, Gun("gun1"), "ids_name", "Both", [good]));
+        session.Execute(ItemEdits.SetText(session, Gun("gun1"), "ids_name", "Both", [new TextLine(good, "ids_name")]));
         Assert.Equal(["$str:gun1"], Firsts(session, good, "ids_name"));
         session.Execute(ItemEdits.SetText(session, good, "ids_name", "Shop only"));
         Assert.Equal(["$str:gun1.good_2"], Firsts(session, good, "ids_name"));
