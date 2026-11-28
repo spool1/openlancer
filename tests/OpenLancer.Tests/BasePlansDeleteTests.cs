@@ -155,7 +155,8 @@ public sealed class BasePlansDeleteTests
         Assert.Equal(MissionErrors.ItemNotFound, BasePlans.Delete(session, ["Xx99_Base"]).Refusals[0].Rule);
     }
 
-    /// <summary>The mission lines that name the base stay and show "Missing". The plan names them.</summary>
+    /// <summary>The mission lines that name the base stay and show "Missing". The plan names them, and the confirmation
+    /// of the editor lists them with the stop of the save.</summary>
     [Fact]
     public void TheMissionLinesThatNameTheBaseShowMissing()
     {
@@ -176,6 +177,9 @@ public sealed class BasePlansDeleteTests
 
         var missing = Assert.Single(plan.MissionMissing);
         Assert.Equal("Cnd_BaseEnter", missing.Key);
+        Assert.StartsWith("trg:", missing.Ref, System.StringComparison.Ordinal);
+        Assert.Equal([$"{missing.Ref} 'Cnd_BaseEnter'. The game ignores this line, because the game data has no item " +
+                      "with this name. The save stops until you fix it."], Editor.Dialogs.PlanDialog.MissingLines(plan));
         session.Execute(plan.Command!);
         Assert.Contains(session.OpenDocument(@"DATA\MISSIONS\OL_TEST\ol_test.ini")!.Working[1],
             e => e.Name == "Cnd_BaseEnter" && e[0].ToString() == New);

@@ -64,15 +64,14 @@ internal sealed class PlanDialog : ModalDialog
         var nickname = plan.Deletes.FirstOrDefault()?.Section.Id.Key ?? plan.SelectAfter?.Id.Key ?? "";
         List("These items go too:", GoesToo(plan));
         List("These lines change:", plan.Fixes.Select(f => f.Text));
-        List("These lines show Missing:", plan.Missing.Select(m =>
-            $"{m.Reference.Section.Id} '{m.Reference.Key}' in {Path.GetFileName(m.Reference.Section.Path)}. {m.Consequence}" +
-            (m.BlocksSave ? " The save stops until you fix it." : "")));
+        List("These lines show Missing:", MissingLines(plan));
         List(plan.Mentions.Select(m => m.Nickname).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1
                 ? $"These files name {plan.Mentions[0].Nickname} as text:"
                 : "These files name the items as text:",
             plan.Mentions.Select(m => $"{m.Path} ({m.Count} {(m.Count == 1 ? "time" : "times")})"));
         List("Warnings:", plan.Warnings.Select(w => w.Message));
-        if (!rename && plan.Deletes.Count == 1 && plan.Fixes.Count == 0 && plan.Missing.Count == 0)
+        if (!rename && plan.Deletes.Count == 1 && plan.Fixes.Count == 0 && plan.Missing.Count == 0 &&
+            plan.MissionMissing.Count == 0)
         {
             ImGui.TextWrapped($"Delete {nickname}?");
         }
@@ -97,6 +96,17 @@ internal sealed class PlanDialog : ModalDialog
     internal static System.Collections.Generic.IEnumerable<string> GoesToo(EditPlan plan) =>
         plan.Deletes.Where(d => d.Why == DeleteReason.Cascade)
             .Select(d => $"{d.Section.Id.Key ?? d.Section.Id.ToString()} ({d.Cause}) in {Path.GetFileName(d.Section.Path)}");
+
+    /// <summary>The lines of "These lines show Missing:": each line of the lists and each mission line that names a
+    /// target, with its consequence. A mission line names its trigger or its section by the item reference.</summary>
+    internal static System.Collections.Generic.IEnumerable<string> MissingLines(EditPlan plan) =>
+        plan.Missing.Select(m =>
+                $"{m.Reference.Section.Id} '{m.Reference.Key}' in {Path.GetFileName(m.Reference.Section.Path)}. " +
+                m.Consequence + (m.BlocksSave ? SaveStops : ""))
+            .Concat(plan.MissionMissing.Select(m => $"{m.Ref} '{m.Key}'. {m.Consequence}" +
+                                                    (m.BlocksSave ? SaveStops : "")));
+
+    private const string SaveStops = " The save stops until you fix it.";
 
     /// <summary>A heading and a bullet for each line, or nothing when there are no lines.</summary>
     private static void List(string heading, System.Collections.Generic.IEnumerable<string> lines)
