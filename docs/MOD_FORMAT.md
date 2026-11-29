@@ -421,7 +421,7 @@ These keys hold a text id. The retail data confirms the kind of text of each key
 | `ids_info`, `ids_info1`, `ids_info2`, `ids_info3` | `$ifc:` (an infocard) |
 | `ids_info` of a `[KeyCmd]` | `$str:` (a string) |
 
-`individual_name` is the name of a bar character in `mBases.ini` and of a mission NPC. The name of a bar character has three lines: the faction, the title and the name of the person. For example, the three lines are "Ol Guild", "Harbor Rock Bartender" and "Ada Vance". `base_create` writes such a text for each copied bartender and dealer, and `base_set_characters` writes one for each new character.
+`individual_name` is the name of a bar character in `mBases.ini` and of a mission NPC. The name of a bartender or a dealer has three lines: the faction, the title and the name of the person. For example, the three lines are "Ol Guild", "Harbor Rock Bartender" and "Ada Vance". The name of a character of the bar crowd has two lines: the faction and the name of the person. `base_create` writes a text of three lines for each copied bartender and dealer. `base_set_characters` writes a text for each new character, with three lines for a dealer and two lines for a character of the crowd.
 
 Freelancer also shows a string id in `ids_info` as an infocard with plain text, and some retail solars, objects and commodities use that. Librelancer shows only infocards, so use `$ifc:` for `ids_info`.
 
@@ -851,7 +851,7 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
 
 - The drop-in zip holds each part of a base: the merged files and the new files.
 - The FLMM package puts a new `[Base]` before the first `[system]` with a `filereplace`. It copies the base file and the room copies as whole files.
-- The FLMM package refuses each text with a line end. So it refuses the three-line name of each copied bartender and dealer. It also refuses the infocard of a new station or planet, because the XML header of an infocard of the editor has quotes. See "FLMM package (preview)".
+- The FLMM package refuses each text with a line end. So it refuses the three-line name of each copied bartender and dealer, and each name of two or three lines that `base_set_characters` writes. It also refuses the infocard of a new station or planet, because the XML header of an infocard of the editor has quotes. See "FLMM package (preview)".
 
 ## Prop groups
 
@@ -1998,7 +1998,7 @@ When the zip holds `EXE\freelancer.ini`, the README gives each line that the mod
 - A new `[BaseGood]` of new goods adds its lines to the `[BaseGood]` of the same base. The games keep the last line of a good at a base, and a line there comes before the line of the game. So a new `[BaseGood]` with a good that the game section of the base sells is an `append` at the end of the file. An example is a line that changes or removes a line of the game. A new `[Data]` line goes after the last line of its key.
 - The text of the mod becomes `<key> = 0 ;GENERATESTRRES("<text>")` and `<key> = 0 ;GENERATEXMLRES("<text>")`. FLMM makes its own text DLL and writes the id of the text in the line. The game reads the text after the semicolon as a comment. So the text must be the last value of its line, and a line can hold only one text. Else the export refuses the change.
 - A text with `"` or with a character outside ASCII refuses the change, because no known FLMM rule can hold such a text.
-- A text with a line end refuses the change too, because the FLMM test did not try one. An example is the name of a bar character, which has three lines. The refusal names the section of the text, for example the character.
+- A text with a line end refuses the change too, because the FLMM test did not try one. An example is the name of a bar character, which has two or three lines. The refusal names the section of the text, for example the character.
 - The script writes `&`, `<` and `>` as `&amp;`, `&lt;` and `&gt;`, also in a content line. The FLMM test did not show if FLMM writes the characters or the escapes into the game file. So a text with these characters, for example each infocard, is not checked in FLMM yet.
 - A change that the operations cannot express puts the whole merged file into the package, with a warning. One example is a removed line or section. Others are a key line that does not directly follow its header, and an anchor that FLMM can find at more than one place. A whole file cannot hold the text of the mod, so such a change with text refuses the package.
 - A new whole INI file of the mod with mod text refuses the package, because FLMM reads its text macros only in script operations.
