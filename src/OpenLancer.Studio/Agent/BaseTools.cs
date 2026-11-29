@@ -157,10 +157,11 @@ internal sealed record BaseTemplatesView(IReadOnlyList<BaseTemplateRow> Template
 
 /// <summary>
 /// The tools of the bases (section E of the bases design). They make a new base from a template base, set the market
-/// of a base, read one base and list the bases. <c>base_create</c> calls the plan of the bases (see
-/// <see cref="BasePlans.Create"/>), and <c>base_set_market</c> the market plan (see <see cref="MarketPlans.Set"/>). Both
-/// run in the shared edit call of <see cref="EditTools"/>, so each call is one Undo step. The read tools read the base view of W
-/// (see <see cref="BaseView"/>), so a new base shows before the save.
+/// and the characters of a base, read one base and list the bases. <c>base_create</c> and <c>base_set_characters</c>
+/// call the plans of the bases (see <see cref="BasePlans.Create"/> and <see cref="BasePlans.SetCharacters"/>), and
+/// <c>base_set_market</c> the market plan (see <see cref="MarketPlans.Set"/>). Each one runs in the shared edit call of
+/// <see cref="EditTools"/>, so each call is one Undo step. The read tools read the base view of W (see
+/// <see cref="BaseView"/>), so a new base shows before the save.
 /// </summary>
 /// <remarks>A refusal of the plan keeps the text of the plan, so the editor and the agent read one text. The tool gives
 /// it the error kind of its detail code and the argument that the plan names (see
@@ -178,6 +179,9 @@ internal static class BaseTools
 
     /// <summary>The words of <c>transaction</c> of a row of <c>base_set_market</c>, the default first.</summary>
     public static IReadOnlyList<string> Transactions { get; } = AgentTools.Names<MarketTransaction>();
+
+    /// <summary>The words of <c>role</c> of a row of <c>add</c> of <c>base_set_characters</c>.</summary>
+    public static IReadOnlyList<string> Roles { get; } = AgentTools.Names<CharacterRole>();
 
     /// <summary>The words of <c>price_scale.category</c> of <c>base_set_market</c>.</summary>
     public static IReadOnlyList<string> PriceCategories { get; } =
@@ -221,6 +225,22 @@ internal static class BaseTools
         [MissionErrors.ItemNotFound] = EditErrorKind.InvalidValue,
         [MissionErrors.FieldValue] = EditErrorKind.InvalidValue,
         [MarketPlans.RepeatedGood] = EditErrorKind.InvalidArgument,
+        [MarketPlans.NoChange] = EditErrorKind.Refused,
+    };
+
+    /// <summary>The error kind of each refusal of <see cref="BasePlans.SetCharacters"/>, by the detail code of the
+    /// refusal. A room, a faction, a look or a character that the base or the edit view does not have is a value of a
+    /// row. So it is <c>invalid_value</c>. A row that misses a part is <c>invalid_argument</c>. The tool finds the base
+    /// before the plan.</summary>
+    private static readonly Dictionary<string, EditErrorKind> CharacterRefusals = new()
+    {
+        [MissionErrors.FieldValue] = EditErrorKind.InvalidValue,
+        [BasePlans.RoomUnknown] = EditErrorKind.InvalidValue,
+        [BasePlans.LowerBase] = EditErrorKind.Refused,
+        [BasePlans.NoFixturePlace] = EditErrorKind.Refused,
+        [BasePlans.NoLook] = EditErrorKind.InvalidArgument,
+        [BasePlans.NoName] = EditErrorKind.InvalidArgument,
+        [BasePlans.RepeatedRole] = EditErrorKind.InvalidArgument,
         [MarketPlans.NoChange] = EditErrorKind.Refused,
     };
 
@@ -299,6 +319,34 @@ internal static class BaseTools
         // The problems of the base checks name the [Base], so the checks of the call read it before and after.
         UniverseTools.Run(scope, plan,
             error => (MarketRefusals.GetValueOrDefault(error.Detail ?? "", error.Kind), plan.RefusedPart),
+            [session.Base(nickname)!.Entry]);
+    });
+
+    /// <summary>
+    /// Changes the characters of a base that the active mod adds (see <see cref="BasePlans.SetCharacters"/>). The call
+    /// can add bar characters and dealers, remove characters and set the faction that owns the base. The call is one
+    /// Undo step "Set characters of &lt;base&gt;". The problems of the base checks of the base come in
+    /// <c>new_problems</c>.
+    /// </summary>
+    public static ToolStep SetCharacters(ToolCall call) => EditTools.Apply(call, scope =>
+    {
+        var session = scope.Session;
+        var args = call.Args;
+        var rows = args.Rows("add") ?? [];
+        var remove = args.Texts("remove") ?? [];
+        EditTools.RequireItemLimit(call, rows.Count, "limit_base_characters", "add");
+        EditTools.RequireItemLimit(call, remove.Count, "limit_base_characters", "remove");
+        var nickname = EditTools.At("base", () => Nickname(session, args.Text("base")!, "base"));
+        var values = new RowValues(session);
+        var faction = UniverseTools.Listed(values, args.Text("local_faction"), "local_faction", "faction");
+        var add = rows.Select((row, i) => CharacterRowOf(call, values, row, i)).ToList();
+        var removed = remove.Select((text, i) => CharacterName(call, text, $"remove[{i}]")).ToList();
+        values.ThrowIfAny();
+        var plan = BaseCommands.SetCharacters(session,
+            new CharacterSpec(nickname) { Add = add, Remove = removed, LocalFaction = faction }, call.Texts);
+        // The problems of the base checks name the [Base], so the checks of the call read it before and after.
+        UniverseTools.Run(scope, plan,
+            error => (CharacterRefusals.GetValueOrDefault(error.Detail ?? "", error.Kind), plan.RefusedPart),
             [session.Base(nickname)!.Entry]);
     });
 
@@ -489,6 +537,52 @@ internal static class BaseTools
             Reputation = (float?)row.Number("reputation"),
         };
     }
+
+    /// <summary>A row of <c>add</c> of <c>base_set_characters</c>. Each value of a list must be an entry of its list.
+    /// The errors of the values go to <paramref name="values"/>.</summary>
+    /// <param name="index">The place of the row in <c>add</c>, for the field of an error.</param>
+    private static CharacterRow CharacterRowOf(ToolCall call, RowValues values, ToolArgs row, int index)
+    {
+        var at = $"add[{index}]";
+        string? Listed(string name, string list) => UniverseTools.Listed(values, row.Text(name), $"{at}.{name}", list);
+        var role = Enum.GetValues<CharacterRole>().First(r => AgentTools.Snake(r.ToString()) == row.Text("role"));
+        return new CharacterRow(role, row.Text("room")!)
+        {
+            Faction = Listed("faction", "faction"),
+            LookFrom = row.Text("look_from") is { } look ? Character(call, look, $"{at}.look_from") : null,
+            Head = Listed("head", "head"),
+            Body = Listed("body", "body"),
+            Accessory = Listed("accessory", "accessory"),
+            Voice = Listed("voice", "voice"),
+            Name = row.Text("name"),
+        };
+    }
+
+    /// <summary>
+    /// The character that an argument names: a <c>sec:</c> reference, or the nickname of a <c>[GF_NPC]</c> of
+    /// <c>mBases.ini</c>. For a nickname, the first character of the file with it counts.
+    /// </summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.NotFound"/> when the edit view has no such
+    /// character.</exception>
+    private static SectionRef Character(ToolCall call, string text, string field)
+    {
+        // No nickname holds a ':' (section 5.6 of the MCP1 design), so a text with one is a reference.
+        if (text.Contains(':'))
+            return EditTools.Section(call, text, field);
+        var session = call.Session;
+        var nickname = text.Trim();
+        return (session.Bases.MBasesPath is { } path
+                   ? session.Sections(path).FirstOrDefault(s => session.IsCharacterSection(s) &&
+                                                                SceneSections.Is(s.Id.Key ?? "", nickname))
+                   : null) ??
+               throw new EditException(new EditError(EditErrorKind.NotFound, ItemRefs.NotFound,
+                   AgentTexts.Error("character_none", ("name", nickname))) { Field = field, Target = nickname });
+    }
+
+    /// <summary>The nickname of a character of <c>remove</c> of <c>base_set_characters</c>: the nickname, or the key of
+    /// the section of a <c>sec:</c> reference. The plan checks that the base has the character.</summary>
+    private static string CharacterName(ToolCall call, string text, string field) =>
+        text.Contains(':') ? EditTools.Section(call, text, field).Id.Key ?? text.Trim() : text.Trim();
 
     /// <summary>The dock object of the request, or null when the call gives none.</summary>
     private static DockSpec? Dock(ToolArgs? group)

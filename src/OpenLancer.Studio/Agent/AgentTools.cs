@@ -73,6 +73,20 @@ public static class AgentTools
         new NumberParam("reputation", false, -1, 1),
     ];
 
+    /// <summary>The members of a row of <c>add</c> of <c>base_set_characters</c>.</summary>
+    private static readonly IReadOnlyList<ToolParam> CharacterAddRow =
+    [
+        new TextParam("role", true, BaseTools.Roles, null),
+        new TextParam("room", true, null, null),
+        new TextParam("faction", false, null, null),
+        new TextParam("look_from", false, null, null),
+        new TextParam("head", false, null, null),
+        new TextParam("body", false, null, null),
+        new TextParam("accessory", false, null, null),
+        new TextParam("voice", false, null, null),
+        new TextParam("name", false, null, null, BaseTools.MaxName),
+    ];
+
     /// <summary>The tools in the order of <c>tools/list</c>.</summary>
     public static IReadOnlyList<StudioTool> All { get; } =
     [
@@ -346,6 +360,12 @@ public static class AgentTools
                 new RowsParam("goods", false, MarketGoodRow),
                 new TextListParam("remove", false)),
             BaseTools.SetMarket, ToolGroup.Scene),
+        Edit("base_set_characters", ToolHints.Changing, EditTools.Input(false,
+                Text("base", true),
+                new RowsParam("add", false, CharacterAddRow),
+                new TextListParam("remove", false),
+                Text("local_faction")),
+            BaseTools.SetCharacters, ToolGroup.Scene),
         Mission("mission_edit", ToolHints.Changing, MissionEditTools.EditInput, MissionEditTools.Edit),
         Mission("mission_add_trigger", ToolHints.Adding, MissionEditTools.AddTriggerInput, MissionEditTools.NewTrigger),
         Mission("mission_set_condition", ToolHints.Changing, MissionEditTools.SetConditionInput,

@@ -619,6 +619,25 @@
         "remove": "The goods that the base stops selling. A line of the active mod goes. For a line of a lower layer, the tool writes a later line in the buy-only form. For a hull good, it writes the price multiplier 1."
       }
     },
+    "base_set_characters": {
+      "title": "Set the characters of a base",
+      "description": "Adds bar characters and dealers to a base, removes characters, and sets the faction that owns the base. It works only on a base that the active mod adds. A dealer row takes the place of the dealer of its role in its room. The tool makes one Undo step.",
+      "fields": {
+        "base": "The base: its nickname or its base: reference. The active mod must add the base. A new base of base_create in the same batch counts.",
+        "add": "One row for each new character. A row copies the look and the voice of look_from, or gives head, body and voice. A part that the row gives takes the place of the part of look_from.",
+        "add.role": "The role of the character. bartender, trader, equipment and ship_dealer are dealers at a fixed place. crowd is a character of the bar crowd. A dealer takes the place of the dealer of its role in the room. Without such a dealer, the tool takes the place of that role from another base with the same room.",
+        "add.room": "The room of the base where the character stands, for example Bar. Get the rooms from get_base.",
+        "add.faction": "The faction of the character. Without it, the faction that owns the base. A character of the crowd joins the bar faction row of its faction, or a new row with the weight 1. Get the values from list_values with the list faction.",
+        "add.look_from": "A character whose look and voice the new character copies: a sec: reference from get_base, or the nickname of a character of mBases.ini. Its name also gives the name of the person when the row gives no name.",
+        "add.head": "The head of the character. Without look_from, give head, body and voice. Get the values from list_values with the list head.",
+        "add.body": "The body of the character. Without look_from, the hands come from a character with the same head or body. Get the values from list_values with the list body.",
+        "add.accessory": "An accessory of the character, for example a hat. Get the values from list_values with the list accessory.",
+        "add.voice": "The voice of the character. The game does not show a character without a voice. Get the values from list_values with the list voice.",
+        "add.name": "The name of the person, for example Ada Vance. The tool writes a name text of three lines: the faction, the title and this name. A dealer has the name of the base and its role as its title. Without it, the name of the person of look_from.",
+        "remove": "The characters of the base that go: their nicknames or their sec: references. Their fixture lines and their crowd lines go too.",
+        "local_faction": "The faction that owns the base. It also sets the reputation of each dock object. A base without bar data gets an [MBase]. Get the values from list_values with the list faction."
+      }
+    },
     "mission_edit": {
       "title": "Run mission commands",
       "description": "Runs mission commands as one Undo step, all or nothing. Each command sees the result of the commands before it. The tool refuses an edit that adds an error to a script. The result gives the inverse: give it to this tool to revert the edit after later edits. Read get_mission and describe_mission_name first. Set preview to true to see the result first.",
@@ -1723,6 +1742,8 @@
     "limit_moves": "One call can give at most {max} moves. Split the call.",
     "limit_legs": "One route can have at most {max} legs, and this route has {count}. Split the route.",
     "limit_market_goods": "One call can give at most {max} goods in goods and at most {max} goods in remove. Split the call.",
+    "limit_base_characters": "One call can give at most {max} rows in add and at most {max} characters in remove. Split the call.",
+    "character_none": "No character of mBases.ini has the nickname {name}. Get the characters of a base from get_base.",
     "route_key": "The tool writes the key {key} of each zone of the route. Remove the key from fields.",
     "route_key_argument": "The tool writes the key {key} of each zone of the route. Remove the key from fields, and use the argument {argument}.",
     "component_value": "An add needs the value of the component, for example the nickname of a loadout.",

@@ -95,7 +95,7 @@ When another program uses the port, the server does not start. The status bar th
 | Time of a check or an image (s) | 60 | How long a check of a retail target or an image can take. An image of the game (`play_capture`) can take 60 s more for its `delay`. |
 | Size of a request (MB) | 4 | The largest request. The change applies at the next start of the server. |
 | Largest side of an image (pixels) | 2048 | The most pixels on each side of an image. A larger panel capture or image of the game becomes smaller. A `render_scene`, `render_cutscene` or `play_capture` call with a larger `width` or `height` gives the error `limit`. |
-| Items of one edit | 200 | The most items that one call of `delete_items`, `duplicate_items` or `prop_group_save` names. Also the most moves of one `scene_transform` call, the most events of one `cutscene_move_events` call and the most rows of `expect_events`. Also the most rows of `goods` and the most goods of `remove` of one `base_set_market` call. |
+| Items of one edit | 200 | The most items that one call of `delete_items`, `duplicate_items` or `prop_group_save` names. Also the most moves of one `scene_transform` call, the most events of one `cutscene_move_events` call and the most rows of `expect_events`. Also the most rows of `goods` and the most goods of `remove` of one `base_set_market` call, and the most rows of `add` and the most characters of `remove` of one `base_set_characters` call. |
 | Sections of one edit | 2000 | The most sections that one edit call changes, adds or removes. Also the most keys of `fields` of cutscene items that one call sets, in all steps of `edit_batch`. A larger edit changes nothing and gives the error `limit`. |
 | Steps of one batch | 100 | The most steps of one `edit_batch` call, and the most commands of one `mission_edit` call. |
 | Legs of one route | 50 | The most legs of one `scene_place_patrol_route` call. Each leg is one zone. A retail route has at most 12 legs. |
@@ -151,11 +151,12 @@ The prompt `build_outpost` gives the agent similar steps, with a market of three
 4. Ask the agent: "Which bases can be a template for a station?" The agent reads `openlancer://catalog/base-templates`, or calls `list_bases` with `kind: station`.
 5. Ask the agent: "Make the base ol_harbor_base in Li01 like Li01_13_Base. Name it Harbor Rock, and put a new station near Rochester." The agent calls `get_system` to find a free place, then `base_create` with `dock_object`.
 6. Ask the agent: "Sell water and food at the new base at two times the price of Rochester." The agent calls `base_set_market` with `copy_from` and `price_scale`, or with one row for each good.
-7. Ask the agent: "Check the new base, and tell me the problems." The agent calls `get_base` and `check`. An error stops the save. A warning does not stop it.
-8. Click **File > Save**, or ask the agent to save.
-9. Wait until the editor loads the game data again. The agent waits until `studio_status` gives `data_load: ready`.
-10. Pick **Play > Play at base**, then the new base in the list of Li01. The expected result: the player is on the deck of the new station, with the bar and the dealers of the template.
-11. Launch, and fly back to the station with the autopilot. The expected result: the ship docks with the new station.
+7. Ask the agent: "The base belongs to the Junkers. Put two Junker characters in the bar." The agent calls `base_set_characters` with `local_faction` and two rows of the crowd.
+8. Ask the agent: "Check the new base, and tell me the problems." The agent calls `get_base` and `check`. An error stops the save. A warning does not stop it.
+9. Click **File > Save**, or ask the agent to save.
+10. Wait until the editor loads the game data again. The agent waits until `studio_status` gives `data_load: ready`.
+11. Pick **Play > Play at base**, then the new base in the list of Li01. The expected result: the player is on the deck of the new station, with the bar and the dealers of the template.
+12. Launch, and fly back to the station with the autopilot. The expected result: the ship docks with the new station.
 
 OpenLancer Play (F5) showed these results in a test. Nobody checked them in the retail games yet.
 
@@ -174,7 +175,7 @@ Before the save, the Scene and the Hierarchy show the new station, and the Inspe
 The known limits of this version:
 
 - The FLMM package puts a new base before the first `[system]`, but it refuses each text with a line end. So it refuses the three-line name of each copied bartender and dealer. It also refuses the infocard of a new station or planet, because the XML header of that infocard has quotes (see "The export"). The drop-in zip holds the new base. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
-- This version has no agent tool that changes the characters or the rooms of a base after `base_create`. `set_fields` and `set_text` change single lines of its sections. `base_set_market` changes the market (see "The base tools"). `delete_items` removes a character, and `rename_item` and `delete_items` take the whole base.
+- This version has no agent tool that changes the rooms of a base after `base_create`. `base_set_characters` changes the characters, and `base_set_market` changes the market (see "The base tools"). `set_fields` and `set_text` change single lines of the sections of a base. `rename_item` and `delete_items` take the whole base.
 - The editor has no hand tools that make a base. The agent tools make it.
 
 ## The tools
@@ -469,9 +470,9 @@ In `edit_batch`, a step of these edit tools gives the result of its edit, withou
 
 ### The base tools
 
-These tools make a new base, set the market of a base and read the bases of the edit view. They work in both hosts. They are in the group Scene.
+These tools make a new base, set the market and the characters of a base and read the bases of the edit view. They work in both hosts. They are in the group Scene.
 
-`base_create` is one Undo step, also when it changes `universe.ini`, `mBases.ini`, `news.ini`, the market files, a system file and the text of the mod. `base_set_market` is one Undo step, also when it changes more than one market file. Both can be steps of `edit_batch`. A later step can name the new base.
+`base_create` is one Undo step, also when it changes `universe.ini`, `mBases.ini`, `news.ini`, the market files, a system file and the text of the mod. `base_set_market` is one Undo step, also when it changes more than one market file. `base_set_characters` is one Undo step, also when it changes `mBases.ini`, a system file and the text of the mod. Each one can be a step of `edit_batch`. A later step can name the new base.
 
 | Tool | What it does |
 |---|---|
@@ -479,6 +480,7 @@ These tools make a new base, set the market of a base and read the bases of the 
 | `get_base` | Gives one base with its parts, its completeness and its problems. |
 | `base_create` | Makes a new base of the active mod from a template base. See "Make a new base with an agent" for the parts that it makes. |
 | `base_set_market` | Sets the goods that a base sells and buys, and their prices. It works on each base, also a base of the game. |
+| `base_set_characters` | Adds, replaces and removes the bar characters and the dealers of a base that the active mod adds. It also sets the faction that owns the base. |
 
 `list_bases` takes the filters `system`, `text`, `has_rooms`, `kind` and `active_mod_only`. `text` reads the nickname and the name. `has_rooms` keeps the bases that have each room of the list. `kind` is `station` for a base whose start room is Deck, `planet` for Cityscape or Planetscape, and `other`. `active_mod_only` keeps the bases that the active mod adds.
 
@@ -545,6 +547,33 @@ The result gives the changed, added and deleted `[BaseGood]` sections. `new_prob
 | `RepeatedGood` | `invalid_argument` | One good is in two rows, or in `goods` and in `remove`. |
 | `EditItems` | `limit` | More rows in `goods`, or more goods in `remove`, than the limit "Items of one edit" (200 by default). |
 | `NoChange` | `refused` | The call changes no line. |
+
+`base_set_characters` takes `base` of a base that the active mod adds. It changes the characters of the bar data of the base in `mBases.ini`, and it can set the faction that owns the base.
+
+- `add` gives one row for each new character: `role`, `room`, `faction`, `look_from`, `head`, `body`, `accessory`, `voice` and `name`. `role` is `bartender`, `trader`, `equipment` or `ship_dealer` for a dealer at a fixed place, or `crowd` for a character of the bar crowd. Without `faction`, the character has the faction that owns the base.
+- `look_from` names a character whose look and voice the new character copies: a `sec:` reference from `get_base`, or the nickname of a character of `mBases.ini`. A part that the row gives takes the place of the part of that character. Without `look_from`, the row gives `head`, `body` and `voice`. The hands then come from a character with the same head, else with the same body.
+- `name` is the name of the person. The tool writes a name text of three lines: the name of the faction, the title and the name of the person. A dealer has the name of the base and the word of its role as its title, for example "Harbor Rock Bartender". A character of the crowd has the title of the character of `look_from`. Without `name`, the character gets the name of the person of `look_from`.
+- A dealer takes the place of the character of the fixture of its role in its room. The old character goes when no other line names it. When the room has no such fixture, the tool takes the place and the idle script of that role from another base. That base has the same room file, or a room file with the same scene.
+- A character of the crowd gets a `room` line and an `npc` line in the `[BaseFaction]` of its faction. A faction without a `[BaseFaction]` at the base gets a new one with the weight 1. A room without an `[MRoom]` gets a new one with a crowd density.
+- `remove` gives the characters that go: their nicknames or their `sec:` references. Their fixture lines and their crowd lines go as fixes.
+- `local_faction` sets the faction that owns the base in the `[MBase]`, and the `reputation` of each dock object. A base without an `[MBase]` gets one.
+
+Each new `[GF_NPC]` goes before the `[MRoom]` sections of the block, because the retail games show no character for a fixture that names a character after it. The tool changes only the sections of the block of the base. So two new bases with an `[MRoom]` Bar each keep their own bar.
+
+The result gives the new and the changed sections, the characters that go and the fixes. `new_problems` gives the new problems of the base checks. The refusals are:
+
+| Detail | Error | Cause |
+|---|---|---|
+| `LowerBase` | `refused` | The base is a base of the game or of a lower mod. In this version, the tool changes the characters only of a base that the active mod adds. |
+| `RoomUnknown` | `invalid_value` | The `room` of a row is not a room of the base. The `field` names the row, for example `add[1].room`. |
+| `FieldValue` | `invalid_value` | A value that its list does not have, a `look_from` that is not a character, or a character of `remove` that the base does not have. Also a row without `faction` when no faction owns the base. |
+| `NoFixturePlace` | `refused` | A dealer row for a room without a fixture of its role. No other base with the same room file or scene has a place for that role. |
+| `NoLook` | `invalid_argument` | A row without `look_from` that does not give `head`, `body` and `voice`. The game does not show a character without a body or a voice. |
+| `NoName` | `invalid_argument` | A row without `name`, when `look_from` gives no name. |
+| `RepeatedRole` | `invalid_argument` | Two rows add a dealer of one role to one room. |
+| `ReferenceNotFound` | `not_found` | `base` names a base that the edit view does not have, or `look_from` names no character. |
+| `EditItems` | `limit` | More rows in `add`, or more characters in `remove`, than the limit "Items of one edit" (200 by default). |
+| `NoChange` | `refused` | The call changes nothing. |
 
 The generic edit tools also work on bases:
 

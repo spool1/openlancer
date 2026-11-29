@@ -422,7 +422,8 @@ public sealed class AgentToolTableTests
     /// trade_lane_create adds data, an insert changes the links of the neighbors, and a second repair changes nothing.
     /// get_trade_lane follows the other read tools of the universe. base_create follows create_from_template. It can
     /// give an existing planet the base and its name, so it is destructive. base_set_market follows base_create. It can
-    /// change and remove market lines, so it is destructive. The tools of section 7.6 come next. mission_edit can remove triggers and items, so it is destructive. A tool that adds data
+    /// change and remove market lines, so it is destructive. base_set_characters follows base_set_market. It can remove
+    /// characters, so it is destructive. The tools of section 7.6 come next. mission_edit can remove triggers and items, so it is destructive. A tool that adds data
     /// is not destructive, and a tool that can change or remove data is (review finding R7 of MCP1-2). So a mission
     /// tool that sets, moves or links lines is destructive. edit_batch can have a step that removes data, so it is
     /// destructive (final finding of MCP1-2). play and mission_play can save the mod, so
@@ -462,6 +463,7 @@ public sealed class AgentToolTableTests
         ["create_from_template"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["base_create"] = (ToolKind.Edit, new ToolHints(false, true, false)),
         ["base_set_market"] = (ToolKind.Edit, new ToolHints(false, true, false)),
+        ["base_set_characters"] = (ToolKind.Edit, new ToolHints(false, true, false)),
         ["mission_edit"] = (ToolKind.Edit, new ToolHints(false, true, false)),
         ["mission_add_trigger"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["mission_set_condition"] = (ToolKind.Edit, new ToolHints(false, true, false)),

@@ -62,6 +62,19 @@ internal static class BaseCommands
     public static BasePlan DeleteCharacters(EditSession session, IReadOnlyList<SectionRef> characters) =>
         BasePlans.DeleteCharacters(session, characters);
 
+    /// <summary>
+    /// Plans a change of the characters of a base that the active mod adds: new characters, removed characters and the
+    /// faction that owns the base. See <see cref="BasePlans.SetCharacters"/>. The texts of the game give the name of a
+    /// faction and the name of the character whose look a new character copies. The tool <c>base_set_characters</c>
+    /// calls it.
+    /// </summary>
+    /// <param name="texts">The texts of the items of the edit view.</param>
+    public static BasePlan SetCharacters(EditSession session, CharacterSpec spec, ItemTexts texts) =>
+        BasePlans.SetCharacters(session, spec with
+        {
+            Text = (section, key) => texts.TextOf(section, key) is { Length: > 0 } text ? text : null,
+        });
+
     /// <summary>Why the editor cannot rename a base now, or null. The base can be a base that the active mod does not
     /// add, or a section that takes no edits. The rename field of a base row shows only when it is null.</summary>
     public static string? RenameUnavailable(EditSession session, SectionRef entry) => EditUnavailable(session, entry, "renames");
