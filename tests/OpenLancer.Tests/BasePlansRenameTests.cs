@@ -162,6 +162,85 @@ public sealed class BasePlansRenameTests
         Assert.Equal(MissionErrors.ItemNotFound, BasePlans.Rename(session, "Xx99_Base", "Xx98_Base").Refusals[0].Rule);
     }
 
+    /// <summary>
+    /// A second new base from the first new base as the template shares the room copy of the first base. A rename of
+    /// the first base moves its base file, but the room copy stays, because the second base uses it. The renamed base
+    /// still names the room copy, and neither base has an error.
+    /// </summary>
+    [Fact]
+    public void ARenameKeepsARoomCopyThatAnotherNewBaseUses()
+    {
+        const string second = "Ol01_06_Base";
+        using var ws = Workspace(mission: false);
+        var session = ws.Session("act");
+        CreateHarbor(session);
+        var copy = BasePlans.Create(session, new BaseSpec(second, "Ol01", New, "Second Rock")
+        {
+            Dock = new DockSpec { Position = new System.Numerics.Vector3(9000, 0, -3000) },
+            Text = BasePlansCreateTests.Texts(session),
+        });
+        Assert.True(copy.CanRun, string.Join("\n", copy.Refusals.Select(r => r.Message)));
+        session.Execute(copy.Command!);
+        Assert.Equal(RoomCopy, Assert.Single(session.Base(second)!.Rooms).File, ignoreCase: true);
+
+        var plan = BasePlans.Rename(session, New, Renamed);
+
+        Assert.True(plan.CanRun, string.Join("\n", plan.Refusals.Select(r => r.Message)));
+        AssertSte(plan);
+        Assert.Equal([NewFile], plan.RemovedFiles);
+        Assert.Equal([RenamedFile], plan.Files);
+        session.Execute(plan.Command!);
+        Assert.True(Exists(session, RoomCopy));
+        Assert.False(Exists(session, RenamedRoom));
+        Assert.Equal(RoomCopy, Assert.Single(session.Base(Renamed)!.Rooms).File, ignoreCase: true);
+        Assert.DoesNotContain(BaseChecks.Problems(session, second), p => p.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(BaseChecks.Problems(session, Renamed), p => p.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>
+    /// A base file that another base uses stays in its place. The rename then gives the [BaseInfo] of the file the new
+    /// nickname in place, and the room copy stays with the base file. The [Base] keeps its file line, and the plan
+    /// removes and adds no file.
+    /// </summary>
+    [Fact]
+    public void ARenameOfABaseWithASharedBaseFileRenamesItsBaseInfoInPlace()
+    {
+        using var ws = Workspace(mission: false);
+        var session = ws.Session("act");
+        CreateHarbor(session);
+        session.Execute(EditCommand.AddSection(BaseWorkspace.UniversePath, "Base",
+        [
+            ListWorkspace.Line("nickname", "Ol01_06_Base"), ListWorkspace.Line("system", "Ol01"),
+            ListWorkspace.Line("file", ContentPaths.DataValue(NewFile)!),
+        ]));
+
+        var plan = BasePlans.Rename(session, New, Renamed);
+
+        Assert.True(plan.CanRun, string.Join("\n", plan.Refusals.Select(r => r.Message)));
+        AssertSte(plan);
+        Assert.Empty(plan.RemovedFiles);
+        Assert.Empty(plan.Files);
+        Assert.Equal(NewFile, plan.File, ignoreCase: true);
+        Assert.Equal("A save game that ended at Ol01_05_Base does not find the base after the rename.",
+            plan.Warnings[0].Message);
+        var info = new SectionRef(NewFile, new SectionIdentity("BaseInfo", Renamed));
+        Assert.Contains(plan.Changes, c => c.Path.Equals(NewFile, System.StringComparison.OrdinalIgnoreCase) &&
+                                           c.Id.Type == "BaseInfo");
+        session.Execute(plan.Command!);
+        Assert.True(Exists(session, NewFile));
+        Assert.True(Exists(session, RoomCopy));
+        Assert.False(Exists(session, RenamedFile));
+        var view = session.Base(Renamed)!;
+        Assert.Equal(NewFile, view.File, ignoreCase: true);
+        Assert.Equal([Renamed], EditSessionTests.Values(session, view.Info!, "nickname"));
+        Assert.Equal(info.Id.Key, view.Info!.Id.Key);
+        Assert.Equal(RoomCopy, Assert.Single(view.Rooms).File, ignoreCase: true);
+        Assert.DoesNotContain(BaseChecks.Problems(session, Renamed), p => p.Severity == DiagnosticSeverity.Error);
+
+        session.Undo();
+        Assert.Equal([New], EditSessionTests.Values(session, session.Base(New)!.Info!, "nickname"));
+    }
+
     /// <summary>A save after the rename writes the base file at its new place and removes the old file from the
     /// mod.</summary>
     [Fact]

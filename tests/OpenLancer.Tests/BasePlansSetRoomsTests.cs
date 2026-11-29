@@ -392,6 +392,23 @@ public sealed class BasePlansSetRoomsTests
         Assert.Empty(DoorProblems(session));
     }
 
+    /// <summary>A terrain line that the base already has stays. The room brings only the terrain lines that the base
+    /// does not have, so the plan lists no terrain fix.</summary>
+    [Fact]
+    public void ATerrainLineThatTheBaseHasStays()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session, Planet2);
+        var entry = BasePlansDeleteTests.Entry;
+        session.Execute(EditCommand.SetLines(entry, "terrain_tiny", [[new LibreLancer.Data.Ini.StringValue("ol_rock_own")]]));
+
+        var plan = Run(session, Add("Cityscape", BaseWorkspace.Planet));
+
+        Assert.Equal(["ol_rock_own"], EditSessionTests.Values(session, entry, "terrain_tiny"));
+        Assert.DoesNotContain(plan.Fixes, f => f.Key.StartsWith("terrain_", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>A door that sets a virtual room goes when its room of the base has no such virtual room. The deck of the
     /// pirate base has no equipment dealer as a virtual room.</summary>
     [Fact]
@@ -442,6 +459,33 @@ public sealed class BasePlansSetRoomsTests
             plan.Deletes.Skip(1).Select(d => d.Cause!).Order(StringComparer.Ordinal));
         Assert.Contains(plan.Fixes, f => f.Key == "npc" && f.Part);
         Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>
+    /// A character goes only when each of its rooms goes. The character of the crowd stands in the bar by its room line
+    /// and in the deck by a fixture. So a remove of the bar keeps the character, its name and its npc line.
+    /// </summary>
+    [Fact]
+    public void ACharacterThatAlsoStandsInAKeptRoomStays()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+        const string crowd = "Ol01_05_Base_npc_1";
+        var deck = BaseWorkspace.MBasePart(session, New, "MRoom", "Deck");
+        var fixtures = session.Get(deck)!.Lines("fixture").Select(l => string.Join(", ", l.Values.Select(v => v.ToString())))
+            .Append($"{crowd}, Zs/NPC/Trader/02/A/Stand, scripts\\vendors\\ol_trader_fidget.thn, trader")
+            .ToList();
+        session.Execute(EditCommand.SetLinesFromText(deck, "fixture", fixtures));
+        var character = BaseWorkspace.MBasePart(session, New, "GF_NPC", crowd);
+        var name = SceneSections.Last(session.Get(character)!, "individual_name");
+
+        Run(session, new RoomSpec(New) { Remove = ["bar"] });
+
+        Assert.Contains(crowd, session.Base(New)!.Characters.Select(c => c.Nickname));
+        Assert.DoesNotContain("Ol01_05_Base_bartender", session.Base(New)!.Characters.Select(c => c.Nickname));
+        Assert.Equal([crowd], EditSessionTests.Values(session, BaseWorkspace.MBasePart(session, New, "BaseFaction"), "npc"));
+        Assert.Equal(name, SceneSections.Last(session.Get(character)!, "individual_name"));
     }
 
     /// <summary>

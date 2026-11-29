@@ -658,6 +658,42 @@ public sealed class SystemPlansTests
     }
 
     /// <summary>
+    /// A mission line that names a base of the deleted system shows Missing, as a mission line that names the system
+    /// does. The plan lists both lines, and the delete dialog tells that the save stops on them.
+    /// </summary>
+    [Fact]
+    public void ADeleteOfASystemListsTheMissionLinesThatNameItsBases()
+    {
+        const string basePath = @"DATA\MISSIONS\OL_BASE\ol_base.ini";
+        using var ws = NewSystemWorkspace.Create();
+        ws.WriteBase(basePath, """
+            [Mission]
+
+            [Trigger]
+            nickname = ol_dock
+            InitState = ACTIVE
+            Cnd_BaseEnter = Av01_01_Base
+            Act_ChangeState = SUCCEED
+            """);
+        var session = ws.Session("act");
+        NewSystemWorkspace.CreateAv01(session);
+        session.Execute(EditCommand.AddSection(ListWorkspace.UniversePath, "Base",
+            [ListWorkspace.Line("nickname", "Av01_01_Base"), ListWorkspace.Line("system", "Av01")]));
+
+        var plan = SystemPlans.Delete(session, "Av01");
+
+        Assert.True(plan.CanRun, string.Join("\n", plan.Refusals.Select(r => r.Message)));
+        Assert.Equal(["Cnd_BaseEnter", "Cnd_SystemEnter"], plan.MissionMissing.Select(m => m.Key).Order(StringComparer.Ordinal));
+        var baseLine = Assert.Single(plan.MissionMissing, m => m.Key == "Cnd_BaseEnter");
+        Assert.True(baseLine.BlocksSave);
+        Assert.Contains($"{baseLine.Ref} 'Cnd_BaseEnter'. The game ignores this line, because the game data has no item " +
+                        "with this name. The save stops until you fix it.", Editor.Dialogs.PlanDialog.MissingLines(plan));
+        session.Execute(plan.Command!);
+        Assert.Contains(session.OpenDocument(basePath)!.Working[1],
+            e => e.Name == "Cnd_BaseEnter" && e[0].ToString() == "Av01_01_Base");
+    }
+
+    /// <summary>
     /// A delete of a new system with a new base in it removes the system file and the station of the base. It also
     /// removes the base file, the room copy, the bar data, the news and the market. The commands of the base and of the
     /// system are one entry of the edit history. So one undo gives back each file, each section and the text of the mod.
