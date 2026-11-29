@@ -839,7 +839,7 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
 
 - `base_set_market` sets the goods and the prices of each base, also of a base of the game. See "Markets" and "The base tools" in `docs/MCP.md`.
 - `base_set_characters` adds, replaces and removes the bar characters and the dealers of a base that the active mod adds. It also sets the faction that owns the base and the reputation of each dock object. See "The base tools" in `docs/MCP.md`.
-  - A dealer takes the place of the character of the fixture of its role in its room. When the room has no such fixture, the dealer gets the place and the idle script of that role from another base with the same room file or the same scene.
+  - A dealer takes the place of the character of the fixture of its role in its room. When the room has no such fixture, the dealer gets the place and the idle script of that role from another base. That base has the same room file or the same scene.
   - A character of the crowd gets a `room` line and an `npc` line in the `[BaseFaction]` of its faction. A room without an `[MRoom]` gets one with a crowd density, because the games show the crowd only in a room with a crowd density.
   - Each new dealer gets its own name text with the faction, the title and the name of the person (see "Text: strings.json"). A new character of the crowd gets the faction and the name of the person, as the bar crowd of the game has.
   - The tool changes only the sections of the block of the base. A patch finds a child section of `mBases.ini` by its nickname, and two new bases of one mod can both have an `[MRoom]` Bar. The patch writes each new block whole, so each base keeps its own bar.
