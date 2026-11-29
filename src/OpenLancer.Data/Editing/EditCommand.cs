@@ -110,6 +110,28 @@ public abstract class EditCommand
         return new InsertSectionCommand($"Add [{type}]", path, type, entries, before);
     }
 
+    /// <summary>
+    /// Adds a child section directly before another child section, under the same parent. A plan uses it to keep the
+    /// order of the child sections that the game reads in order. An example is a character of <c>mBases.ini</c> before
+    /// the <c>[MRoom]</c> whose fixture names it. <see cref="AddSection"/> puts a child after the other children of its
+    /// parent.
+    /// </summary>
+    /// <remarks>When it runs, the command throws an <see cref="InvalidOperationException"/> for a type that is not a
+    /// child type. It also throws for a place before a section that is not a child section. In a patch, it throws for a
+    /// place before a child section of the lower layer. A section there moves each later child of the lower file. A
+    /// patch writes a new child of the active mod in the order of W, so a place before such a child is
+    /// valid.</remarks>
+    /// <param name="before">The child section that the new section goes before.</param>
+    public static EditCommand InsertChild(string type, IReadOnlyList<EntryView> entries, SectionRef before)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        if (!PatchFormatter.TryFormatHeader(type, out _, out var error))
+            throw new ArgumentException(error, nameof(type));
+        foreach (var entry in entries)
+            CheckName(entry.Name);
+        return new InsertChildCommand($"Add [{type}]", type, entries, before);
+    }
+
     /// <summary>Deletes a section, and its child sections.</summary>
     public static EditCommand DeleteSection(SectionRef target) => new DeleteSectionCommand($"Delete {target.Id}", target);
 
@@ -422,6 +444,28 @@ public abstract class EditCommand
                 throw new InvalidOperationException(
                     $"{before.Id} is a child section. A section before it takes the child sections after it from their " +
                     "parent section.");
+            document.Insert(at, SectionEdits.Build(type, entries));
+            scope.Changed(new SectionRef(document.Path, document.IdentityAt(at)), structural: true);
+        }
+    }
+
+    private sealed class InsertChildCommand(string label, string type, IReadOnlyList<EntryView> entries,
+        SectionRef before) : EditCommand(label)
+    {
+        internal override void Run(EditSession.CommandScope scope)
+        {
+            if (!SectionKeys.IsChild(type))
+                throw new InvalidOperationException(
+                    $"A [{type}] section is not a child section. Add it with InsertSection or AddSection.");
+            var (document, at) = scope.Find(before);
+            if (!SectionKeys.IsChild(document.Working[at].Name))
+                throw new InvalidOperationException(
+                    $"{before.Id} is not a child section. A child section goes before another child of its parent.");
+            if (!document.IsWholeFile && document.InBase(before.Id))
+                throw new InvalidOperationException(
+                    $"{before.Id} is a section of the game or of a lower mod. In a patch, a new child section goes " +
+                    "before a child section of the active mod only, because a section in the middle moves each later " +
+                    "child of the lower file.");
             document.Insert(at, SectionEdits.Build(type, entries));
             scope.Changed(new SectionRef(document.Path, document.IdentityAt(at)), structural: true);
         }

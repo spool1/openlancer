@@ -107,4 +107,65 @@ public sealed class InsertSectionTests
         Assert.Throws<ArgumentException>(() => EditCommand.InsertSection(bases, "Bad]", [], room));
         Assert.Equal(["MBase", "MRoom", "MBase"], session.Sections(bases).Select(s => s.Id.Type));
     }
+
+    /// <summary>
+    /// <see cref="EditCommand.InsertChild"/> puts a child section directly before another child of the same parent. In a
+    /// patch, it takes a place before a child that the active mod adds. The save writes the new block in the order of
+    /// W. Undo takes the child back.
+    /// </summary>
+    [Fact]
+    public void AChildGoesBeforeAChildOfTheActiveModAlsoInAPatch()
+    {
+        using var ws = BaseWorkspace.Create();
+        var session = ws.Session("act");
+        const string path = BaseWorkspace.MBasesPath;
+        // The planet of the workspace has no bar data, so a new [MBase] can name it.
+        var mbase = new SectionRef(path, new SectionIdentity("MBase", BaseWorkspace.Planet));
+        session.Execute(EditCommand.AddSection(path, "MBase", [ListWorkspace.Line("nickname", BaseWorkspace.Planet)]));
+        session.Execute(EditCommand.AddSection(path, "MRoom", [ListWorkspace.Line("nickname", "Bar")], mbase));
+        var bar = new SectionRef(path, new SectionIdentity("MRoom", "Bar", mbase.Id));
+        string[] Block() => session.Sections(path).Where(s => s.Equals(mbase) || s.Id.Parent == mbase.Id)
+            .Select(s => s.Id.Type).ToArray();
+
+        session.Execute(EditCommand.InsertChild("GF_NPC", [ListWorkspace.Line("nickname", "ol09_01_npc")], bar));
+
+        Assert.Equal(["MBase", "GF_NPC", "MRoom"], Block());
+        Assert.NotNull(session.Get(bar));
+        Assert.Equal("Add [GF_NPC]", session.UndoLabel);
+        session.Undo();
+        Assert.Equal(["MBase", "MRoom"], Block());
+        session.Redo();
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join("\n", saved.Problems));
+        var text = ws.ReadModFile(@"patches\" + path);
+        var order = new[] { $"nickname = {BaseWorkspace.Planet}", "[GF_NPC]", "nickname = ol09_01_npc", "[MRoom]" }
+            .Select(h => text.IndexOf(h, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+    }
+
+    /// <summary>The child insert refuses a type that is not a child type and a place before a section that is not a
+    /// child. It also refuses a place in a patch before a child of the lower layer. Nothing changes.</summary>
+    [Fact]
+    public void TheChildInsertRefusesAPlaceThatAPatchCannotKeep()
+    {
+        using var ws = BaseWorkspace.Create();
+        var session = ws.Session("act");
+        const string path = BaseWorkspace.MBasesPath;
+        // The trader is a child of the base data. Its key is unique, so a patch can change it.
+        var trader = BaseWorkspace.MBasePart(session, BaseWorkspace.Station, "GF_NPC", "ol01_01_trader");
+        var mbase = BaseWorkspace.Section(session, path, "MBase", BaseWorkspace.Station);
+        string Refused(EditCommand command) =>
+            Assert.Throws<InvalidOperationException>(() => session.Execute(command)).Message;
+
+        Assert.StartsWith("A [MBase] section is not a child section.",
+            Refused(EditCommand.InsertChild("MBase", [ListWorkspace.Line("nickname", "Ol09_01_Base")], trader)));
+        Assert.StartsWith($"{mbase.Id} is not a child section.",
+            Refused(EditCommand.InsertChild("GF_NPC", [ListWorkspace.Line("nickname", "ol09_01_npc")], mbase)));
+        Assert.Equal($"{trader.Id} is a section of the game or of a lower mod. In a patch, a new child section goes before a " +
+                     "child section of the active mod only, because a section in the middle moves each later child of " +
+                     "the lower file.",
+            Refused(EditCommand.InsertChild("GF_NPC", [ListWorkspace.Line("nickname", "ol09_01_npc")], trader)));
+        Assert.False(session.IsDirty);
+    }
 }
