@@ -298,6 +298,8 @@ When you would see a dialog for a delete or a rename, the tool gives `needs_conf
 
 The result of an edit gives the new items (`adds`), the changed items (`changes`), the removed items (`deletes`) and the renamed items (`renames`). It also gives the "Missing" lines, the warnings, the text mentions, and the problems that the edit adds and removes. Each reference names the item as it is after the call. So an item that a call adds and then deletes is not in the result, and two renames of one item are one rename. A call that changes nothing gives the status `no_change`, an empty `changes` list and no Undo step.
 
+`new_problems` gives the problems that the edit adds, and `fixed_problems` gives the problems that it removes. These lists also give the problems of the items that the checks link to the items of the edit. Examples are the partner of a jump gate and the system that a jump gate leads to. Other examples are the base of a dock object and the other rings of a trade lane. So a player lock of a gate pair gives the lock warning of each end, as `check` gives it.
+
 `select` names the item that the call selects last, with its last reference. So a create and a rename of the new item in one call give the new nickname. A call that deletes that item gives no `select`, as Unity selects nothing after a delete of the selected item. Each step of `edit_batch` gives the `select` of its own commands.
 
 #### Batches
@@ -431,13 +433,13 @@ A new end gets its lines, its nickname, its name, its position and its traffic z
 
 When a refusal is about one argument, the `field` of the error names it, for example `to.object`. `JumpLimit` names no argument, because the limit is about the jump objects of a system. The message is the text that the editor shows for the same refusal.
 
-`connection_set_lock` sets `locked` to `none`, `player`, `npc` or `both`. With `pair`, the default, the partner gets the same lock when it goes back to the object. A gate of the game or of a lower mod works too, because the patch of the gate lock file changes. A player lock gives a warning: the route tables leave out the jump gate or the jump hole, also after a mission unlocks it. A second call with the same lock gives `no_change`. An object that is no jump gate and no jump hole gives `invalid_value` with the detail `NotConnection`.
+`connection_set_lock` sets `locked` to `none`, `player`, `npc` or `both`. With `pair`, the default, the partner gets the same lock when it goes back to the object. A gate of the game or of a lower mod works too, because the patch of the gate lock file changes. The patch adds and removes only the lock lines of the gates, so the other lock lines of each target game stay (see "Item lists" in `docs/MOD_FORMAT.md`). A player lock gives a warning: the route tables leave out the jump gate or the jump hole, also after a mission unlocks it. A second call with the same lock gives `no_change`. An object that is no jump gate and no jump hole gives `invalid_value` with the detail `NotConnection`.
 
 `get_universe` gives one page of systems in the order of `universe.ini`, and the connections of these systems in the order of each system file. With `system`, it gives one system and its connections. Each connection gives its kind, the object that it goes to, if that object goes back (`pair_ok`), and its lock. `route_files_change` is true when the route tables of the mods differ from the route tables of the game without mods. Ctrl+F5 and an export for a retail game then write the route files, as "Route tables" of `docs/MOD_FORMAT.md` tells.
 
 `get_route` gives the shortest route from `from` to each system that the table reaches, and the systems that it does not reach. `kind` picks the table: `all`, `gates` or `holes`. The tables leave out each jump gate and each jump hole that is locked for the player. OpenLancer Play computes its own routes, so these tables show what the retail games read.
 
-`trade_lane_create` makes the rings, the end names and the lane zone, as "Trade lanes" of `docs/MOD_FORMAT.md` tells. Each end is a point (`start`, `end`), an object of the system (`start_near`, `end_near`), or both. An end at an object and without a point goes on the line toward the other end. Its distance from the object is the `solar_radius` of the archetype of the object plus a clearance. A zone with damage at that place, for example the death zone of a sun, moves the end out of the zone. An end without `start_name` or `end_name` takes the name of its object.
+`trade_lane_create` makes the rings, the end names and the lane zone, as "Trade lanes" of `docs/MOD_FORMAT.md` tells. Each end is a point (`start`, `end`), an object of the system (`start_near`, `end_near`), or both. Give the object by its nickname or by its `obj:` reference, as for the `object` of an end of `connection_create`. An end at an object and without a point goes on the line toward the other end. Its distance from the object is the `solar_radius` of the archetype of the object plus a clearance. A zone with damage at that place, for example the death zone of a sun, moves the end out of the zone. An end without `start_name` or `end_name` takes the name of its object.
 
 Without `rings`, the lane gets one ring for each 7500 m of length, plus one. With `zone: false`, the tool makes no lane zone, and the lane has no lane traffic. The result gives `rings` in order, `zone` and `spacing`. A ring inside a zone with damage or inside an object gives a warning. A spacing outside the retail range of 5165 to 9445 m also gives a warning. Give the lane zone its encounters with `scene_set_encounters`.
 
@@ -453,7 +455,7 @@ The refusals of the trade lane tools are:
 
 | Detail | Error | Cause |
 |---|---|---|
-| `LaneRings` | `invalid_value` | A ring count above 100, or a spacing outside 1000 to 20000 m. |
+| `LaneRings` | `invalid_value` | A ring count above 100, or a spacing outside 1000 to 20000 m. The message gives the length of the lane, the spacing of the ring count and the ring counts that fit the length. |
 | `LaneEnd` | `invalid_argument` | An end without a point and without an object. Or two ends at objects that are too close for the clearance, so that the rings pass each other. |
 | `LaneEndName` | `invalid_argument` | An end without a name and without an object with a name. |
 | `LaneArchetype` | `invalid_value` | `like` is not a trade lane ring, or the profile has no ring archetype. |
@@ -463,7 +465,7 @@ The refusals of the trade lane tools are:
 | `NameTaken` | `name_taken` | Another object has the nickname of the new ring. |
 | `NameInvalid` | `invalid_value` | An INI line cannot hold `nickname`, for example a nickname with a `;` or a line break. |
 | `FieldValue` | `invalid_value` | An object without a position: `start_near` or `end_near` without a point, a ring without a position for an insert without `position`, or a ring of a repair. |
-| `ItemNotFound` | `not_found` | `start_near` or `end_near` names an item that is not an object, for example a zone. |
+| `ItemNotFound` | `not_found` | `start_near` or `end_near` names an item that is not an object, for example a zone. Or it gives a nickname that no object of the system has. |
 | `EndOtherSystem` | `invalid_argument` | `start_near` or `end_near` names an object of another system. |
 
 When a refusal is about one argument, the `field` of the error names it, as for `connection_create`. A ring count below 2 gives `invalid_argument` with the detail `BadArgument` before the plan runs, because the input schema of `rings` has the minimum 2.
@@ -507,7 +509,7 @@ The market rows of `get_base` come from each market file, in load order. `kept` 
 
 `ring` gives the docking ring of the planet. Without `ring`, the ring copies the ring of the template, at the same height above the surface. Without `dock_object`, no object docks with the base. The result then gives the problem of the base checks in `new_problems`.
 
-The result gives `base`, `file`, `dock_object` and `ring`. `select` is the dock object, or the base without one. The refusals are:
+The result gives `base`, `file` and `dock_object`. Only a planet base also gives `ring`, the new docking ring of its planet. `select` is the dock object, or the base without one. The refusals are:
 
 | Detail | Error | Cause |
 |---|---|---|
@@ -1022,7 +1024,7 @@ The result gives the written and the deleted files, relative to the folder of th
 
 | Argument | What it does |
 |---|---|
-| `targets` | The target games of the packages. Without it, the export takes each target of `mod.json` that has a linked game. In the oltool host, the base folder of the profile is the one linked game. |
+| `targets` | The target games of the packages. Without it, the export takes each target of `mod.json` that it can make. It can make each retail target with a linked game, and the target `openlancer`, which needs no linked game. In the oltool host, the base folder of the profile is the one linked game. A refusal of a retail target without a linked game tells how to link one in the host. |
 | `formats` | The package forms of a retail target: `drop_in`, `flmm` or both. Without it, the export makes both. |
 | `replace_version` | Replaces an earlier export of the same version with other game files, as **Replace version** of the Export dialog does. |
 

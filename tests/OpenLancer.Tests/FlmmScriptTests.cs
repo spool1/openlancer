@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -5,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
+using LibreLancer.Data.Ini;
 using OpenLancer.Data;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Mods;
@@ -303,6 +305,40 @@ public sealed partial class FlmmScriptTests
         Assert.Equal($"The FLMM package cannot hold the character U+00E9 in {Goods}. Use the drop-in zip.",
             Assert.Single(script.Problems).Message);
         Assert.DoesNotContain("Caf", script.Xml);
+    }
+
+    /// <summary>Each binary INI file that the mod changes gives one warning, and the warning names the file. The result
+    /// of an export can show the message without its source (case 6 of #99).</summary>
+    [Fact]
+    public void EachBinaryFileGivesOneWarningThatNamesTheFile()
+    {
+        using var game = new ExportGame();
+        WriteBini(game, GoodsPath, ExportGame.Goods);
+        WriteBini(game, MarketPath, ExportGame.Market);
+        var mod = game.Mod("m", new()
+        {
+            [@"patches\" + GoodsPath] = "[Good]\nnickname = g2\nprice = 1\n",
+            [@"patches\" + MarketPath] = "[BaseGood]\nbase = li01_01_base\nmarketgood = g2, 0, -1, 1, 1, 0, 1, 1\n",
+        });
+
+        var script = Script(game, mod);
+
+        var warnings = script.Problems.Where(p => p.Message.Contains("binary INI file", StringComparison.Ordinal))
+            .Select(p => p.Message).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal([Binary(GoodsPath), Binary(MarketPath)], warnings);
+        Assert.All(script.Problems, p => Assert.Equal(DiagnosticSeverity.Warning, p.Severity));
+
+        static string Binary(string path) => $"{path} is a binary INI file. FLMM converts it to text before it edits it. " +
+                                             "The text that FLMM writes is not known. Check the package with FLMM before " +
+                                             "you publish it.";
+    }
+
+    /// <summary>Replaces a file of the game with a binary (BINI) file of the same sections.</summary>
+    private static void WriteBini(ExportGame game, string path, string text)
+    {
+        using var bytes = new MemoryStream();
+        IniWriter.WriteBini(bytes, IniFile.ParseFile(path, new MemoryStream(Encoding.ASCII.GetBytes(text))).ToArray());
+        game.Game.WriteBytes(path, bytes.ToArray());
     }
 
     [Fact]
@@ -620,6 +656,39 @@ public sealed partial class FlmmScriptTests
         using var probeReadme = new StreamReader(probeZip.GetEntry("m README.txt")!.Open(), Encoding.UTF8);
         Assert.Contains("Probe for the FLMM check. Do not publish.", probeReadme.ReadToEnd());
         Assert.False(FlmmPackage.Checked);
+    }
+
+    /// <summary>
+    /// A new lock of a mod for both games (issue #94) is one sectionappend after the header of [locked_gates], on each
+    /// game. The package has no whole file and no warning, and the merged file keeps each lock line of the game. The play
+    /// copy of a linked game gets the same merged file.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANewLockIsOneSectionAppendOnEachGame(bool hd)
+    {
+        using var game = new ExportGame(hd);
+        var world = hd ? ItemListMergeTests.Hde : ItemListMergeTests.Vanilla;
+        game.Game.Write(ItemListMergeTests.WorldPath, world);
+        var line = $"locked_gate = {ItemListMergeTests.Hash("Ol03_to_Ol01")}";
+        var mod = game.Mod("m", new()
+        {
+            [@"patches\" + ItemListMergeTests.WorldPath] = $"[locked_gates]\nol.append = true\n{line}\n",
+        });
+        var files = game.Build(mod, keepPlaceholders: true);
+
+        var script = FlmmScript.Build(files, mod, FlmmHeader.Of(PublishTexts.Of(mod.Manifest), game.Target), false);
+
+        Assert.Empty(script.Problems);
+        Assert.Empty(script.Files);
+        Assert.Contains(Op("sectionappend", ["[locked_gates]"], null, [line], ItemListMergeTests.WorldPath), script.Xml);
+        Assert.Single(Regex.Matches(script.Xml, "<data "));
+        var merged = Parse(Text(files.File(ItemListMergeTests.WorldPath)!.Bytes)).Sections;
+        var before = Parse(world).Sections;
+        Assert.Equal([.. ItemListMergeTests.Locks(before, "locked_gate"), ItemListMergeTests.Hash("Ol03_to_Ol01")],
+            ItemListMergeTests.Locks(merged, "locked_gate"));
+        Assert.Equal(ItemListMergeTests.Locks(before, "npc_locked_gate"), ItemListMergeTests.Locks(merged, "npc_locked_gate"));
     }
 
     /// <summary>The game has the route tables, but the package copies a generated table as a whole file, with no

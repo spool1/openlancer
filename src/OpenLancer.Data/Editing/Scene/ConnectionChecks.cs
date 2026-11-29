@@ -6,6 +6,7 @@ using System.Numerics;
 using LibreLancer.Data;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing.Universe;
+using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Validation;
@@ -59,8 +60,34 @@ internal static class ConnectionChecks
         var type = SceneSections.ArchetypeType(session, view);
         if (type is "jump_gate" or "jump_hole" && GateLocks.PlayerLocked(session, name) &&
             !GateLocks.PlayerLocked(session, name, lower: true))
-            result.Add(Warning(section, LockText(name, !view.IsNew)));
+            result.Add(Warning(section, LockText(name, IsLowerGate(session, section))));
         return result;
+    }
+
+    /// <summary>
+    /// The other sections whose problems of <see cref="Check"/> read a section. For an object, these are the partner
+    /// of a jump object, because its check reads the <c>goto</c> line of the object, and each <c>[locked_gates]</c>
+    /// section with a lock line of the object. For a <c>[locked_gates]</c> section, these are the jump objects of the
+    /// jump graph that its lock lines name, because the lock warning of an object reads the lines. Empty for another
+    /// section.
+    /// </summary>
+    public static IReadOnlyList<SectionRef> Linked(EditSession session, SectionRef section)
+    {
+        if (session.Get(section) is not { } view)
+            return [];
+        if (IsLockSection(session, section))
+        {
+            var hashes = view.Entries.Where(e => IsLockLine(e) && e.Values.Count > 0)
+                .Select(e => ItemLists.HashOf(e.Values[0])).OfType<uint>().ToHashSet();
+            return session.Routes.Graph.Connections.Where(c => hashes.Contains(FLHash.CreateID(c.Object)))
+                .Select(c => ConnectionPlans.ObjectOf(session, c.System, c.Object)).OfType<SectionRef>().ToList();
+        }
+        if (SceneSections.KindOf(session, section) != SceneKind.Object || section.Id.Key is not { } name)
+            return [];
+        var linked = GateLocks.Of(session, name).Select(l => l.Section).ToList();
+        if (IsJump(view) && ConnectionPlans.PartnerOf(session, view) is { } partner)
+            linked.Add(partner.Section);
+        return linked;
     }
 
     /// <summary>
@@ -112,6 +139,16 @@ internal static class ConnectionChecks
         $"The route tables leave out {gate}, because a new game locks it for the player. After a mission unlocks it with " +
         "Act_LockDock, nav map routes and NPC routes still do not use it. Set its lock to npc or none to keep it on the " +
         $"routes. Use {SceneSections.LockTool}." + (lowerGate ? " The story can depend on this lock." : "");
+
+    /// <summary>
+    /// True for a jump object of the game or of a mod that loads before the active mod. The story of the game or of
+    /// that mod can lock it. A jump object that the active mod adds is not one. This includes each object of a system
+    /// file in the folder of the active mod, also after a save: B of such a whole file is the saved file of the mod,
+    /// and the lower layer does not have the file. False when the edit view has no such section, for example for a new
+    /// end of a plan.
+    /// </summary>
+    public static bool IsLowerGate(EditSession session, SectionRef gate) =>
+        session.Get(gate) is { IsNew: false } && session.OpenDocument(gate.Path) is { IsWholeFile: false };
 
     /// <summary>True for a <c>[locked_gates]</c> section of a file of the role <c>groups</c>.</summary>
     private static bool IsLockSection(EditSession session, SectionRef section) =>
@@ -231,15 +268,18 @@ internal static class ConnectionChecks
         for (var i = 0; i < view.Entries.Count; i++)
         {
             var entry = view.Entries[i];
-            if (!SceneSections.Is(entry.Name, "locked_gate") && !SceneSections.Is(entry.Name, "npc_locked_gate") ||
-                entry.Values.Count == 0)
+            if (!IsLockLine(entry) || entry.Values.Count == 0)
                 continue;
-            if (GateLocks.HashOf(entry.Values[0]) is { } hash && !gates.Contains(hash))
+            if (ItemLists.HashOf(entry.Values[0]) is { } hash && !gates.Contains(hash))
                 yield return Warning(section,
                     $"The gate lock {hash} in {SceneSections.FileName(section.Path)} names no jump gate or jump hole. The " +
                     "game ignores the line.") with { Key = entry.Name, EntryIndex = i };
         }
     }
+
+    /// <summary>True for a <c>locked_gate</c> or an <c>npc_locked_gate</c> line.</summary>
+    private static bool IsLockLine(EntryView entry) =>
+        SceneSections.Is(entry.Name, "locked_gate") || SceneSections.Is(entry.Name, "npc_locked_gate");
 
     private static bool Same(ValueBase value, string text) =>
         value.ToString().Trim().Equals(text, StringComparison.OrdinalIgnoreCase);
