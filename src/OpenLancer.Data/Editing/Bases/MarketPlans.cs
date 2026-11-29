@@ -456,7 +456,7 @@ public static class MarketPlans
                 if (IsSkipped(row.Good, values))
                     return plan.Refuse("", SkippedText(baseNickname, row.Good, values), MissionErrors.FieldValue,
                         places.TryGetValue(row.Good, out var place) ? $"goods[{place}]" : "price_scale.factor");
-                if ((row.Rank != null || row.Reputation != null) && IsBuyOnly(values) &&
+                if ((row.Rank != null || row.Reputation != null) && IsBuyOnly(row.Good, values) &&
                     !Is(category, BaseMarkets.Hull))
                     plan.Warnings = [.. plan.Warnings, Diagnostic.Warning("", BuyOnlyRankText(baseNickname, row.Good))];
                 draft.SetGood(row.Good, values, file);
@@ -514,7 +514,7 @@ public static class MarketPlans
         var values = current?.Skip(1).ToList() ?? [.. defaults];
         for (var place = values.Count; place < MarketLine.PriceIndex; place++)
             values.Add(defaults[place]);
-        var wasBuyOnly = IsBuyOnly(values);
+        var wasBuyOnly = IsBuyOnly(row.Good, values);
         static string Whole(int value) => value.ToString(CultureInfo.InvariantCulture);
         if (row.Rank is { } rank)
             values[MarketLine.RankIndex - 1] = Whole(rank);
@@ -559,17 +559,6 @@ public static class MarketPlans
         values[index] = value;
         draft.Set(line, values.Skip(1).ToList());
         return draft.Command(label);
-    }
-
-    /// <summary>True when the values of a line after the good have the buy-only form: the stock 0 and 0 and the
-    /// transaction type 1 (see <see cref="BaseMarkets.IsBuyOnly"/>).</summary>
-    private static bool IsBuyOnly(IReadOnlyList<string> values)
-    {
-        static bool Is(IReadOnlyList<string> values, int index, int value) =>
-            values.Count > index - 1 && float.TryParse(values[index - 1], NumberStyles.Float, CultureInfo.InvariantCulture,
-                out var number) && (int)number == value;
-        return Is(values, MarketLine.MinimumIndex, 0) && Is(values, MarketLine.MaximumIndex, 0) &&
-               Is(values, MarketLine.TransactionIndex, (int)MarketTransaction.BuyOnly);
     }
 
     /// <summary>The value texts of a line, the good first.</summary>
@@ -619,6 +608,11 @@ public static class MarketPlans
     /// <see cref="BaseMarkets.IsSkipped"/>).</summary>
     private static bool IsSkipped(string good, IReadOnlyList<string> values) =>
         BaseMarkets.IsSkipped(ParseLine(LineText(good, values)));
+
+    /// <summary>True when the line of a good with the values after it is a buy-only line (see
+    /// <see cref="BaseMarkets.IsBuyOnly"/>).</summary>
+    private static bool IsBuyOnly(string good, IReadOnlyList<string> values) =>
+        BaseMarkets.IsBuyOnly(ParseLine(LineText(good, values)));
 
     /// <summary>Why a value of a line of a hull good other than the price multiplier has no effect.</summary>
     private const string HullValueText =
