@@ -175,7 +175,7 @@ Before the save, the Scene and the Hierarchy show the new station, and the Inspe
 The known limits of this version:
 
 - The FLMM package puts a new base before the first `[system]`, but it refuses each text with a line end. So it refuses the three-line name of each copied bartender and dealer, and each name of two or three lines that `base_set_characters` writes. It also refuses the infocard of a new station or planet, because the XML header of that infocard has quotes (see "The export"). The drop-in zip holds the new base. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
-- `base_set_rooms` adds a room only from a base of the same kind, and only with a door from the start room. It makes no door between two other rooms. `set_fields` and `set_text` change single lines of the sections of a base. `rename_item` and `delete_items` take the whole base.
+- `base_set_rooms` adds a room only from a base of the same kind, and only with a door from the start room. It makes other doors only to keep a way from the start room to each room and back. `set_fields` and `set_text` change single lines of the sections of a base. `rename_item` and `delete_items` take the whole base.
 - The editor has no hand tools that make a base. The agent tools make it.
 
 ## The tools
@@ -579,27 +579,29 @@ The result gives the new and the changed sections, the characters that go and th
 
 `base_set_rooms` takes `base` of a base that the active mod adds. It changes the rooms of the base file of the base, and the doors follow the rooms. Each door of the base then leads to a room of the base.
 
-- `add` gives one row for each new room: `room` and `from`. `from` names a base of the same kind that has the room, for example the ship dealer room of another station. No room of the base can show the room as a virtual room. Many stations show their dealers inside the deck, so such a station cannot get a ship dealer room.
-- The new room keeps the room file of `from` when no door must change. Else it gets a copy of the file in the folder of the mod. In the copy, a door to the start room of `from` leads to the start room of the base. A door to a room that the base does not have goes. A door that sets a virtual room that its room does not have goes too.
+- `add` gives one row for each new room: `room` and `from`. `from` names another base that has the room, for example the ship dealer room of another station. It must be of the kind that the base has before the call. No other room of the base can show the room as a virtual room. The room also cannot show another room of the base as a virtual room. Many stations show their dealers inside the deck, so such a station cannot get a ship dealer room.
+- The new room keeps the room file of `from` when no door must change. Else it gets a copy of the file in the folder of the mod. In the copy, a door to a room that the base does not have goes. A door to the start room of `from` leads to the start room of the base instead. This applies only when the two start rooms are of one kind, for example a cityscape and a planetscape. A door that sets a virtual room that its room does not have goes too.
 - The start room of the base gets a door to the new room. The door is a copy of the door to the room in the start room of `from`. Without such a door, the door gets the usual name of a door to that room in the retail rooms, for example `IDS_HOTSPOT_SHIPDEALER_ROOM`. A room without either gives `refused`, because the player cannot walk to it.
 - The dealers of the room come with it, as `base_create` copies them. Each one is a new character before the `[MRoom]` sections of the block, with a name of three lines. The room gets a new `[MRoom]` at the end of the block. When a scene of the room shows a `$terrain_*` template, the base gets the `terrain_*` line of `from`.
 - `remove` gives the rooms that go. A room goes with its `[MRoom]` sections and with the characters that stand only in it. Their crowd lines go as fixes. Each door to the room goes. A room file of the active mod that only the removed rooms use goes too.
-- `start_room` sets the room where the player lands. It must be a room of the base after the change. The start room goes only with a new `start_room`.
+- A room in `remove` and in `add` is a replace. The old room goes with its characters, and the room of `from` comes in its place. The `[Room]` keeps its place and names the room file of the new room. The doors to the room stay, except a door that sets a virtual room that the new room does not have.
+- `start_room` sets the room where the player lands. It must be a room of the base after the change. The start room goes only with a new `start_room` or with a replace. The kind of a base comes from its start room, as `list_bases` tells. A `start_room` that changes the kind gives a warning, because a later call can then add rooms only from a base of the new kind.
+- The doors keep a way from the start room to each room and back. A remove or a new start room can cut the way to a room that the start room reached before. The start room then gets a door to that room. A room that the player can enter and that has no way back gets a door to the start room. This applies to a new room, and to a room that had a way back before the call. Such a door is a copy of a door of the rooms of the base, the old start room first. Else it gets the usual door name. A room that needs a door without a door name gives `refused`.
 
 A room file changes in its place only when the active mod adds it in its folder for this base only. Else the room gets a copy of the file at `DATA\MODS\<mod id>\BASES\ROOMS\<base>_<room>.ini`, and the `[Room]` names the copy. The result lists each copy and each changed door in `fixes`. A mod in the OpenLancer repo gets no copy, because the content scan cannot tell a copy from a retail file.
 
-The result gives the new and the changed sections, the sections that go and the fixes. `new_problems` gives the new problems of the base checks. To replace a room, remove it in one step of `edit_batch`. Then add the room of the other base in the next step. The refusals are:
+The result gives the new and the changed sections, the sections that go and the fixes. `new_problems` gives the new problems of the base checks. To replace a room, give it in `remove` and in `add` of one call. The refusals are:
 
 | Detail | Error | Cause |
 |---|---|---|
 | `LowerBase` | `refused` | The base is a base of the game or of a lower mod. In this version, the tool changes the rooms only of a base that the active mod adds. |
 | `RoomUnknown` | `invalid_value` | A room of `remove` that the base does not have, or a `room` that `from` does not have. Also a `start_room` that is not a room of the base after the change. The `field` names the part, for example `add[1].room`. |
-| `RoomExists` | `invalid_value` | The base already has a room with the nickname of `room`. |
-| `RepeatedRoom` | `invalid_argument` | Two rows add one room, or a room is in `add` and in `remove`. |
+| `RoomExists` | `invalid_value` | The base already has a room with the nickname of `room`, or `from` is the base itself. |
+| `RepeatedRoom` | `invalid_argument` | Two rows add one room. |
 | `KindMismatch` | `refused` | `from` is a base of another kind, for example a planet base for a station. |
-| `VirtualRoomExists` | `refused` | A room of the base already shows the room as a virtual room, for example the ship dealer inside the deck. |
-| `StartRoomGoes` | `refused` | `remove` names the start room, and `start_room` gives no other room. |
-| `NoDoor` | `refused` | No door of the start room of `from` leads to the room, and the retail rooms have no usual door name for it. |
+| `VirtualRoomExists` | `refused` | A room of the base already shows the room as a virtual room, for example the ship dealer inside the deck. Also two new rooms that give one dealer twice, or a new room that shows a room of the base as a virtual room. |
+| `StartRoomGoes` | `refused` | `remove` names the start room, `add` does not replace it, and `start_room` gives no other room. |
+| `NoDoor` | `refused` | A room needs a door, but no door leads to it in the start room of `from` or in the rooms of the base. The retail rooms have no usual door name for it either. |
 | `ReferenceNotFound` | `not_found` | `base` or `from` names a base that the edit view does not have. |
 | `EditItems` | `limit` | More rows in `add`, or more rooms in `remove`, than the limit "Items of one edit" (200 by default). |
 | `NoChange` | `refused` | The call changes nothing. |

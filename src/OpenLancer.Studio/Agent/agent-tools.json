@@ -640,14 +640,14 @@
     },
     "base_set_rooms": {
       "title": "Set the rooms of a base",
-      "description": "Adds rooms from other bases, removes rooms, and sets the start room of a base. It works only on a base that the active mod adds. The doors follow the rooms, so each door leads to a room of the base. A change of a door in a room file that the mod does not add makes a copy of the file in the mod. The tool makes one Undo step.",
+      "description": "Adds rooms from other bases, removes or replaces rooms, and sets the start room of a base. It works only on a base that the active mod adds. The doors follow the rooms, so each door leads to a room of the base. The player can walk from the start room to each room and back. A change of a door in a room file that the mod does not add makes a copy of the file in the mod. The tool makes one Undo step.",
       "fields": {
         "base": "The base: its nickname or its base: reference. The active mod must add the base. A new base of base_create in the same batch counts.",
         "add": "One row for each new room. A new room keeps the room file of its base when no door must change. Else it gets a copy of the file in the mod. The start room gets a door to the new room. The dealers of the room come with it.",
         "add.room": "The nickname of the room in the base of from, for example ShipDealer. Get the rooms from get_base or from openlancer://catalog/base-templates.",
-        "add.from": "The base that has the room: its nickname or its base: reference. It must be a base of the same kind, a station for a station and a planet for a planet. No room of the base can show the room as a virtual room, for example the ship dealer inside the deck.",
-        "remove": "The rooms of the base that go, with their bar data and the characters that stand only in them. The doors to these rooms go too. The start room goes only with a new start_room.",
-        "start_room": "The room where the player lands. It must be a room of the base after the change. Without it, the start room stays."
+        "add.from": "Another base that has the room: its nickname or its base: reference. It must be of the kind of the base before the call: a station for a station and a planet for a planet. No room of the base can show the room as a virtual room, for example the ship dealer inside the deck.",
+        "remove": "The rooms of the base that go, with their bar data and the characters that stand only in them. The doors to these rooms go too. A room in remove and in add is a replace: the room of from takes its place, and the doors to it stay. The start room goes only with a new start_room or with a replace.",
+        "start_room": "The room where the player lands. It must be a room of the base after the change. Without it, the start room stays. A start room that changes the kind of the base gives a warning."
       }
     },
     "mission_edit": {
