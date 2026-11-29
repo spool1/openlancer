@@ -29,7 +29,7 @@ public static partial class TargetChecks
         {
             if (side.SystemPath(nickname) is not { } path || side.Sections(path) is not { } sections)
                 continue;
-            var system = new VolumeSystem(path, sections);
+            var system = new VolumeSystem(path, sections, nickname);
             foreach (var index in system.Volumes)
             {
                 var file = side.VolumeFile(system, index);

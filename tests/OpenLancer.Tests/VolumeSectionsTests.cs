@@ -9,7 +9,8 @@ using Xunit;
 
 namespace OpenLancer.Tests;
 
-/// <summary>The rule data of the sections of the nebula files and the asteroid field files (content phase C6).</summary>
+/// <summary>The rule data of the sections of the nebula files and the asteroid field files (content phase
+/// C6).</summary>
 public sealed class VolumeSectionsTests
 {
     /// <summary>Each key of the engine schema of each section of a volume file has a plain label and a tooltip, and the
@@ -74,8 +75,9 @@ public sealed class VolumeSectionsTests
             list.Where(s => s.TintedByField).Select(s => s.Type).ToArray());
     }
 
-    /// <summary>The keys that OpenLancer Play needs follow the engine builders: a band, the far asteroids, the puffs and
-    /// the lightning of the clouds, and the outer puffs. A key with a condition names a key of its own section.</summary>
+    /// <summary>The keys that OpenLancer Play needs follow the engine builders: a band, the far asteroids, the puffs
+    /// and the lightning of the clouds, and the outer puffs. A key with a condition names a key of its own
+    /// section.</summary>
     [Fact]
     public void TheKeysThatPlayNeedsNameKeysOfTheirSection()
     {

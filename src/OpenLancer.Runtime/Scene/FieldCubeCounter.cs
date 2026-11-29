@@ -114,7 +114,8 @@ public sealed class FieldCubeCounter : IFieldCubeCounter
     /// builder puts the asteroid at its position in the cube, with its rotation. The radius is the distance from the
     /// cube center to the farthest vertex. The radius of a field is the largest radius of its cube asteroids.
     /// </summary>
-    /// <param name="vertices">The vertices of the level 0 meshes of the model (see <see cref="Level0Vertices"/>).</param>
+    /// <param name="vertices">The vertices of the level 0 meshes of the model (see
+    /// <see cref="Level0Vertices"/>).</param>
     /// <param name="position">The position in meters from the cube center.</param>
     public static float MeshRadius(IEnumerable<Vector3> vertices, Vector3 position, Quaternion rotation)
     {

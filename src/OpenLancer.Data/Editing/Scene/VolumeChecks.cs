@@ -31,8 +31,8 @@ internal static partial class VolumeChecks
 
     /// <summary>
     /// The problems of a section, also of a lower layer. The section is a <c>[Nebula]</c> or an <c>[Asteroids]</c> of a
-    /// system file, or a section of a nebula file or an asteroid field file. Each problem has one target section, so one
-    /// fault gives one problem. A section of a file with two users can have the problems of each user. Empty for
+    /// system file, or a section of a nebula file or an asteroid field file. Each problem has one target section, so
+    /// one fault gives one problem. A section of a file with two users can have the problems of each user. Empty for
     /// another section.
     /// </summary>
     /// <param name="onlyActiveMod">True to check the section only when the active mod adds or changes it.</param>
@@ -228,11 +228,14 @@ internal static partial class VolumeChecks
         private VolumeSystem? System(string path)
         {
             if (!systems.TryGetValue(path, out var system))
-                systems[path] = system = session.WorkingSections(path) is { } sections ? new VolumeSystem(path, sections) : null;
+                systems[path] = system = session.WorkingSections(path) is { } sections
+                    ? new VolumeSystem(path, sections, session.SystemNicknameOf(path))
+                    : null;
             return system;
         }
 
-        /// <summary>The file of a volume section in a layer, or null when the section names no file that exists.</summary>
+        /// <summary>The file of a volume section in a layer, or null when the section names no file that
+        /// exists.</summary>
         private VolumeFile? FileOf(VolumeSystem system, int index, bool nebula, Func<string, IReadOnlyList<Section>?> read) =>
             Value(system.Sections[index], "file") is { } value && session.DataPath(value) is { } path &&
             read(path) is { } sections

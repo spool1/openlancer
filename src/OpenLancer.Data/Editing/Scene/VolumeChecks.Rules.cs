@@ -122,9 +122,11 @@ internal sealed class VolumeSystem
 {
     private readonly Dictionary<string, Section> zones = new(StringComparer.OrdinalIgnoreCase);
 
-    public VolumeSystem(string path, IReadOnlyList<Section> sections)
+    /// <param name="name">The nickname of the system, or null for the name of its file.</param>
+    public VolumeSystem(string path, IReadOnlyList<Section> sections, string? name = null)
     {
         Path = path;
+        Name = name ?? SceneSections.FileName(path);
         Sections = sections;
         Ids = SectionIdentity.Identify(sections);
         foreach (var section in sections.Where(s => VolumeChecks.Is(s.Name, SceneSections.ZoneType)))
@@ -135,6 +137,10 @@ internal sealed class VolumeSystem
     }
 
     public string Path { get; }
+
+    /// <summary>The name of the system in the messages.</summary>
+    public string Name { get; }
+
     public IReadOnlyList<Section> Sections { get; }
     public SectionIdentity[] Ids { get; }
 
@@ -182,7 +188,8 @@ internal static partial class VolumeChecks
     /// order of the sections, the keys that OpenLancer Play needs, the shapes and their weights, the walls of the
     /// holes, the far asteroids, the fog switch and the mining loot.
     /// </summary>
-    /// <param name="isMovingAsteroid">True for a name of a moving asteroid archetype, or null to take each name.</param>
+    /// <param name="isMovingAsteroid">True for a name of a moving asteroid archetype, or null to take each
+    /// name.</param>
     public static IEnumerable<VolumeFinding> FileFindings(VolumeFile file, Func<string, bool>? isMovingAsteroid)
     {
         var findings = new List<VolumeFinding>();
@@ -340,9 +347,8 @@ internal static partial class VolumeChecks
         }
         if (total <= MaxOuterPuffs)
             return [];
-        var name = SceneSections.FileName(system.Path);
         return nebulae.Select(i => new VolumeFinding(VolumeRule.OuterPuffs, false, system.Path, system.Ids[i], "file", -1,
-            $"The nebulae of {name} draw up to {total} outer puffs. OpenLancer Play draws at most {MaxOuterPuffs} " +
+            $"The nebulae of {system.Name} draw up to {total} outer puffs. OpenLancer Play draws at most {MaxOuterPuffs} " +
             "outer puffs in one system, so it can leave out the outer puffs of a nebula. Set a lower max_bits in the " +
             "[Exterior] of a nebula file."));
     }
@@ -365,7 +371,7 @@ internal static partial class VolumeChecks
             add(VolumeRule.PlayKey, index, key.Name, line == null || line.Count == 0
                 ? $"[{section.Name}] has no '{key.Name}'. OpenLancer Play drops this {what}. {retail} Add a " +
                   $"'{key.Name}' line."
-                : $"'{key.Name}' of [{section.Name}] has {line.Count} values, and OpenLancer Play needs {key.Values}. " +
+                : $"'{key.Name}' of [{section.Name}] has {Count(line.Count, "value")}, and OpenLancer Play needs {key.Values}. " +
                   $"OpenLancer Play drops this {what}. Give {key.Values} values.", -1, false);
         }
     }
@@ -419,7 +425,8 @@ internal static partial class VolumeChecks
         }
     }
 
-    /// <summary>The keys of the values of a wall of a nebula hole that the retail games keep once for each model.</summary>
+    /// <summary>The keys of the values of a wall of a nebula hole that the retail games keep once for each
+    /// model.</summary>
     private static readonly string[] WallKeys = ["shell_scalar", "max_alpha", "exclusion_tint"];
 
     /// <summary>The keys that start a hole.</summary>

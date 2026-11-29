@@ -12,7 +12,8 @@ using static OpenLancer.Tests.AgentCalls;
 
 namespace OpenLancer.Tests;
 
-/// <summary>A data set with a nebula and an asteroid field in Li01 for the volume checks. The data is invented.</summary>
+/// <summary>A data set with a nebula and an asteroid field in Li01 for the volume checks. The data is
+/// invented.</summary>
 internal static class VolumeWorkspace
 {
     public const string CloudPath = @"DATA\SOLAR\NEBULA\cloud.ini";
@@ -244,7 +245,8 @@ public sealed class VolumeChecksTests
         Assert.Equal(DiagnosticSeverity.Warning, One(VolumeChecks.Check(other, Field), "The cube size 0 is below 1.").Severity);
     }
 
-    /// <summary>A zone name with more than 63 characters in a volume section of the active mod stops the save.</summary>
+    /// <summary>A zone name with more than 63 characters in a volume section of the active mod stops the
+    /// save.</summary>
     [Fact]
     public void AZoneNameOfMoreThan63CharactersStopsTheSave()
     {
@@ -418,7 +420,7 @@ public sealed class VolumeChecksTests
     [Fact]
     public void TooManyOuterPuffsInOneSystemGiveAWarning()
     {
-        var warning = One(Problems(CloudWith("max_bits = 6", "max_bits = 140")), "draw up to 420 outer puffs.");
+        var warning = One(Problems(CloudWith("max_bits = 6", "max_bits = 140")), "The nebulae of Li01 draw up to 420 outer puffs.");
         Assert.Equal((VolumeWorkspace.Nebula, "file"), (warning.Target, warning.Key));
         Assert.Empty(Problems(CloudWith("max_bits = 6", "max_bits = 132")));
     }

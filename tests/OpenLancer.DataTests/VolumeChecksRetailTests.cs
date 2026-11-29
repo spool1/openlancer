@@ -40,8 +40,8 @@ public sealed class VolumeChecksRetailTests(ITestOutputHelper output)
     public void TheRetailVolumesOfHdEditionHaveNoVolumeError() =>
         CheckAll(GameDataPaths.RequireHde(), "c6checkshd", VolumeChecks.RetailMaxCubePlaces, holesWithoutEdge: 0);
 
-    /// <summary>The target checks of an empty mod give no volume finding. A mod that changes the Crow nebula file, which
-    /// has a problem of the base game, gives none either, because the checks report only what the mods add.</summary>
+    /// <summary>The target checks of an empty mod give no volume finding. A mod that changes the Crow nebula file gives
+    /// none either. The file has a problem of the base game, and the checks report only what the mods add.</summary>
     [Fact]
     public void TheTargetChecksOfAModGiveNoVolumeFindingOfTheBaseGame()
     {
