@@ -279,6 +279,70 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
         Assert.Equal(before, paths.Select(p => Dump(session, p)));
     }
 
+    /// <summary>
+    /// base_set_rooms on a new base from Li01_14_Base, which has a deck and a bar: the ship dealer room of Li01_13_Base
+    /// comes (example A4 of the bases design). The doors of that room lead to rooms of the new base, so the room keeps its
+    /// room file. The deck of the new base gets a copy with the door of the deck of Li01_13_Base to the ship dealer
+    /// room. The dealers of the room come with it. The base has no door to a missing room and no error, and the save
+    /// gate passes. One undo of the agent gives back each file. A base from Li01_03_Base shows the ship dealer inside
+    /// its deck, so the same room refuses with VirtualRoomExists.
+    /// </summary>
+    [Fact]
+    public void BaseSetRoomsAddsTheShipDealerRoomOfLi0113ToANewBaseFromLi0114()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c5agentrooms");
+        using var host = OpenToEdit(workspace);
+        var session = host.Session!;
+        Run(host, "base_create", """
+            { "nickname": "Li01_50_Base", "system": "Li01", "template": "Li01_14_Base", "name": "Harbor Rock",
+              "dock_object": { "position": [-20000, 0, -45000] } }
+            """);
+        var view = session.Base(New)!;
+        var source = session.Base("Li01_13_Base")!;
+        var dealerRoom = source.Rooms.Single(r => Same(r.Nickname, "ShipDealer"));
+        var dealers = source.Characters.Count(c => c.Role != null && Same(c.Room, "ShipDealer"));
+        string[] paths =
+        [
+            session.UniversePath!, session.Bases.MBasesPath!, session.SystemPath("Li01")!, view.File!,
+        ];
+        var before = paths.Select(p => Dump(session, p)).ToList();
+
+        var result = Run(host, "base_set_rooms",
+            """{ "base": "Li01_50_Base", "add": [ { "room": "ShipDealer", "from": "Li01_13_Base" } ] }""");
+
+        var after = session.Base(New)!;
+        var deck = after.Rooms.Single(r => Same(r.Nickname, "Deck"));
+        var room = after.Rooms.Single(r => Same(r.Nickname, "ShipDealer"));
+        foreach (var problem in Messages(result["new_problems"]))
+            output.WriteLine(problem);
+        output.WriteLine($"{Texts(result["adds"]).Length} adds, {result["fixes"]!.AsArray().Count} fixes, " +
+                         $"{Messages(result["new_problems"]).Length} new problems, {dealers} dealers, deck {deck.File}");
+        Assert.True(deck.Own);
+        Assert.Contains(deck.Doors, d => d.Name == "IDS_HOTSPOT_SHIPDEALER_ROOM" && Same(d.Target, "ShipDealer"));
+        Assert.Equal(dealerRoom.File, room.File);
+        Assert.True(room.Shared);
+        Assert.Equal(dealers, after.Characters.Count(c => c.Role != null && Same(c.Room, "ShipDealer")));
+        Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Severity == DiagnosticSeverity.Error ||
+                                                                     p.Message.StartsWith("The door", StringComparison.Ordinal));
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
+
+        Run(host, "undo", "{}");
+
+        Assert.Equal(before, paths.Select(p => Dump(session, p)));
+        Assert.False(session.HasFile(deck.File!));
+
+        Run(host, "base_create", """
+            { "nickname": "Li01_51_Base", "system": "Li01", "template": "Li01_03_Base", "name": "Hold Fast" }
+            """);
+        var refused = AgentTools.Run(host, "base_set_rooms", JsonNode.Parse(
+            """{ "base": "Li01_51_Base", "add": [ { "room": "ShipDealer", "from": "Li01_12_Base" } ] }""")!.AsObject()).Result!;
+
+        Assert.True(refused.IsError, refused.Text);
+        Assert.Equal(("refused", BasePlans.VirtualRoomExists, "add[0].room"),
+            ((string?)refused.Content["code"], (string?)refused.Content["detail"], (string?)refused.Content["field"]));
+        output.WriteLine((string?)refused.Content["message"]);
+    }
+
     /// <summary>The nickname of the new base of the market tests.</summary>
     private const string New = "Li01_50_Base";
 
