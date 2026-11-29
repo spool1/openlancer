@@ -414,6 +414,65 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
         Assert.Equal(created, Dump(session, file));
     }
 
+    /// <summary>
+    /// The steps 3, 6, 7 and 9 of the prompt build_outpost on the vanilla data. No station has a room Trader, because a
+    /// station shows the commodity trader inside its deck. So step 3 picks a station with the rooms Bar and ShipDealer
+    /// whose rooms have the commodity trader and the ship dealer. Step 6 makes the base without market lines. Step 7
+    /// gives three commodities, one ship package and, for an equipment dealer, one equipment good. Then each step of
+    /// the completeness of the base is done (step 9).
+    /// </summary>
+    [Fact]
+    public void TheStepsOfTheOutpostPromptGiveACompleteStation()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c5outpost");
+        using var host = OpenToEdit(workspace);
+        var withTrader = Run(host, "list_bases", """{ "kind": "station", "has_rooms": ["Bar", "Trader", "ShipDealer"] }""");
+        Assert.Equal(0, (int)withTrader["total"]!);
+
+        var stations = Run(host, "list_bases", """{ "kind": "station", "has_rooms": ["Bar", "ShipDealer"], "limit": 50 }""");
+        static string[] Dealers(JsonObject view) =>
+            view["rooms"]!.AsArray().SelectMany(r => Texts(r!["dealers"])).Distinct().ToArray();
+        var picked = stations["rows"]!.AsArray().Select(r => Run(host, "get_base", $$"""{ "base": "{{(string)r!["ref"]!}}" }"""))
+            .Where(v => Dealers(v).Contains("commodity_trader") && Dealers(v).Contains("ship_dealer"))
+            .ToList();
+        output.WriteLine($"{stations["total"]} stations with a bar and a ship dealer room, {picked.Count} with both dealers");
+        Assert.NotEmpty(picked);
+        var template = picked[0];
+        var templateRef = (string)template["ref"]!;
+        var sold = template["market"]!.AsArray().Where(g => (bool)g!["kept"]! && (string?)g["transaction"] != "buy_only")
+            .ToList();
+        IEnumerable<string> Goods(string category, int count) => sold.Where(g => (string?)g!["category"] == category)
+            .Select(g => (string)g!["good"]!).Distinct().Take(count);
+        var rows = Goods("commodity", 3).Concat(Goods("ship", 1)).ToList();
+        var equipment = Dealers(template).Contains("equipment_dealer");
+        output.WriteLine($"{templateRef}: {string.Join(", ", rows)}, equipment dealer {equipment}");
+        JsonObject Market(IEnumerable<string> goods) => Run(host, "base_set_market", $$"""
+            { "base": "Li01_50_Base", "goods": [ {{string.Join(", ", goods.Select(g => $$"""{ "good": "{{g}}" }"""))}} ] }
+            """);
+        static string? Step(JsonObject view, string name) => (string?)view["completeness"]!["steps"]!.AsArray()
+            .Single(s => (string?)s!["name"] == name)!["state"];
+
+        Run(host, "base_create", $$"""
+            { "nickname": "Li01_50_Base", "system": "Li01", "template": "{{templateRef}}", "name": "Outpost One",
+              "market": "none", "dock_object": { "position": [-20000, 0, -45000] } }
+            """);
+        if (equipment)
+        {
+            // Without an equipment good, the equipment dealer shows an empty list, and the Market step is missing.
+            Market(rows);
+            Assert.Equal("missing", Step(Run(host, "get_base", """{ "base": "Li01_50_Base" }"""), "Market"));
+            Run(host, "undo", "{}");
+            rows.AddRange(Goods("equipment", 1));
+        }
+        Market(rows);
+        var outpost = Run(host, "get_base", """{ "base": "Li01_50_Base" }""");
+
+        var completeness = outpost["completeness"]!;
+        foreach (var step in completeness["steps"]!.AsArray().Where(s => (string?)s!["state"] == "missing"))
+            output.WriteLine($"{step!["name"]}: {step["detail"]}");
+        Assert.Equal((int)completeness["total"]!, (int)completeness["done"]!);
+    }
+
     /// <summary>The nickname of the new base of the market tests.</summary>
     private const string New = "Li01_50_Base";
 

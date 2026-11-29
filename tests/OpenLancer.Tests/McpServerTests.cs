@@ -604,16 +604,23 @@ public sealed class McpServerTests
         Assert.Contains("If the host has no system_create, or the user does not want a new system, stop.", text);
         Assert.Contains("call get_universe and find a free map_pos on the nav map.", text);
         Assert.Contains("call system_create with the nickname Li01", text);
-        Assert.Contains("Call list_bases with the kind station, or read the resource openlancer://catalog/base-templates.",
-            text);
+        // No station has a room Trader, because a station shows the commodity trader inside its deck.
+        Assert.Contains("Call list_bases with the kind station and has_rooms Bar and ShipDealer, or read the resource " +
+                        "openlancer://catalog/base-templates.", text);
+        Assert.Contains("Pick a template whose rooms have the dealers commodity_trader and ship_dealer.", text);
+        Assert.DoesNotContain("the rooms Bar, Trader and ShipDealer", text);
         Assert.Contains("4. Call get_base with the template.", text);
         Assert.Contains("6. Call base_create with the nickname my_outpost_base, the system Li01, the template", text);
         // The base starts with no market lines, so the market of step 7 is the whole market of the outpost.
         Assert.Contains("Give market none, so that the base starts with no market lines.", text);
         Assert.Contains("Give preview true", text);
         Assert.Contains("Then call base_create again with the same values and without preview.", text);
-        Assert.Contains("7. Call base_set_market with the base my_outpost_base and four rows in goods: three commodities " +
+        Assert.Contains("7. Call base_set_market with the base my_outpost_base and these rows in goods: three commodities " +
                         "and one ship package.", text);
+        // Without an equipment good, the equipment dealer of the template shows an empty list, and the Market step of
+        // the completeness is missing.
+        Assert.Contains("When a room of the template has the dealer equipment_dealer, also give a row of one equipment good.",
+            text);
         Assert.Contains("each row adds a new line. The base sells only the goods of the rows.", text);
         Assert.Contains("8. When the host has trade_lane_create, add a trade lane to the new station.", text);
         // A new system of step 2 has only its sun.
