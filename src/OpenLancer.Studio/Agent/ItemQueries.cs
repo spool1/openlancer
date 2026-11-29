@@ -246,13 +246,17 @@ internal static class ItemQueries
     /// <summary>
     /// The values of a data list. A list of one system needs <c>system</c>, and a list of one mission script needs
     /// <c>script</c>. A list of the parts of one base, its rooms or its characters, needs <c>base</c> (see
-    /// <see cref="BaseView.PartLists"/>).
+    /// <see cref="BaseView.PartLists"/>). A list of the shapes of one nebula or field file needs <c>file</c> (see
+    /// <see cref="ListSource.Panels"/>).
     /// </summary>
     public static ToolStep ListValues(ToolCall call)
     {
         var session = call.Session;
         var id = call.Args.Text("list")!;
         var baseText = call.Args.Text("base");
+        var file = call.Args.Text("file");
+        if (file != null && !session.Lists.IsPanels(id))
+            throw ToolInput.Bad("file", AgentTexts.Error("list_no_file", ("list", id)));
         if (BaseView.PartLists.Contains(id))
             return Values(call, BaseValues(call, id, baseText));
         if (baseText != null)
@@ -267,7 +271,23 @@ internal static class ItemQueries
         var system = call.Args.Text("system");
         var script = call.Args.Text("script");
         ListView? view;
-        if (source is { Scoped: true, Role: null })
+        if (source is { Panels: true })
+        {
+            if (system != null)
+                throw ToolInput.Bad("system", AgentTexts.Error("list_no_system", ("list", id)));
+            if (script != null)
+                throw ToolInput.Bad("script", AgentTexts.Error("list_no_script", ("list", id)));
+            var text = file ?? throw ToolInput.Bad("file", AgentTexts.Error("list_needs_file", ("list", id)));
+            var normal = InstallPaths.Parse(text);
+            // A new file after the undo of its create is not in W, as a file that never existed.
+            var path = session.OpenDocument(normal) is { State.Exists: true } found ? found.Path : throw new EditException(
+                new EditError(EditErrorKind.NotFound, ItemRefs.NotFound, AgentTexts.Error("file_none", ("file", normal)))
+                {
+                    Field = "file",
+                });
+            view = session.Lists.PanelsList(id, path);
+        }
+        else if (source is { Scoped: true, Role: null })
         {
             if (script != null)
                 throw ToolInput.Bad("script", AgentTexts.Error("list_no_script", ("list", id)));

@@ -176,6 +176,8 @@ internal static class SceneWorkspace
             exclusion = Zone_hole
             max_alpha = 0.5
             """);
+        // The wall model of the first hole. The rule of zone_shell needs a model file that exists.
+        ws.WriteBase(@"DATA\SOLAR\x.cmp", "model");
         ws.WriteBase(RocksPath, """
             [Field]
             fill_dist = 1250

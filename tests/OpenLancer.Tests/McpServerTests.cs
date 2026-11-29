@@ -224,11 +224,14 @@ public sealed class McpServerTests
             "application/json", "application/json", "text/plain", "text/plain", "text/plain"],
             resources.Select(r => r.MimeType));
         var catalog = JsonNode.Parse(Assert.IsType<TextResourceContents>(Assert.Single(lists.Contents)).Text)!;
-        // The 66 lists of the rule data, and the characters of one base.
-        Assert.Equal(67, catalog["lists"]!.AsArray().Count);
+        // The 72 lists of the rule data, and the characters of one base.
+        Assert.Equal(73, catalog["lists"]!.AsArray().Count);
         // The rooms of a base file are the rooms of one base, not of one system or one script.
         Assert.Contains(catalog["lists"]!.AsArray(), l => (string?)l!["id"] == "room_of_base" && !(bool)l["one_system"]! &&
-                                                          !(bool)l["one_script"]!);
+                                                          !(bool)l["one_script"]! && !(bool)l["one_file"]!);
+        // The shapes of a nebula or field file are the shapes of one file, not of one system (milestone C6).
+        Assert.Contains(catalog["lists"]!.AsArray(), l => (string?)l!["id"] == "texture_shape" && (bool)l["one_file"]! &&
+                                                          !(bool)l["one_system"]!);
         Assert.Contains(catalog["lists"]!.AsArray(), l => (string?)l!["id"] == "mission_trigger" && (bool)l["one_script"]!);
         Assert.Contains(catalog["lists"]!.AsArray(), l => (string?)l!["id"] == "object_of_system" && (bool)l["one_system"]!);
         Assert.Contains(catalog["lists"]!.AsArray(), l => (string?)l!["id"] == "costume");

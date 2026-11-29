@@ -224,12 +224,14 @@ public static class AgentResources
     };
 
     /// <summary>The data lists of the rule data and the lists of the parts of one base: the id, the label, the section
-    /// types that give the values, and if the list holds the items of one system, of one mission script or of one base.
-    /// <c>list_values</c> then needs the argument <c>system</c>, <c>script</c> or <c>base</c>. The rule data has no list
-    /// of the characters of one base, so the catalog adds its row (see <see cref="BaseView.PartLists"/>).</summary>
+    /// types that give the values, and if the list holds the items of one system, of one mission script, of one base or
+    /// of one nebula or field file. <c>list_values</c> then needs the argument <c>system</c>, <c>script</c>, <c>base</c>
+    /// or <c>file</c>. The rule data has no list of the characters of one base, so the catalog adds its row (see
+    /// <see cref="BaseView.PartLists"/>).</summary>
     private static string ListCatalog()
     {
-        JsonObject Row(string id, string label, IEnumerable<string> sections, bool system, bool script, bool fixedValues) => new()
+        JsonObject Row(string id, string label, IEnumerable<string> sections, bool system, bool script, bool file,
+            bool fixedValues) => new()
         {
             ["id"] = id,
             ["label"] = label,
@@ -237,14 +239,16 @@ public static class AgentResources
             ["one_system"] = system,
             ["one_script"] = script,
             ["one_base"] = BaseView.PartLists.Contains(id),
+            ["one_file"] = file,
             ["fixed_values"] = fixedValues,
         };
         var rows = ListRules.Retail.Lists.Values.Select(list => Row(list.Id, list.Label, list.Source?.Sections ?? [],
-                list.Source is { Scoped: true, Role: null },
+                list.Source is { Scoped: true, Role: null, Panels: false },
                 list.Source is { Scoped: true, Role: { } role } && ListRules.Retail.Roles.TryGetValue(role, out var scripts) &&
                 scripts.MissionFiles,
+                list.Source is { Panels: true },
                 list.Enum != null))
-            .Append(Row(BaseView.CharacterList, "Character", ["GF_NPC"], false, false, false))
+            .Append(Row(BaseView.CharacterList, "Character", ["GF_NPC"], false, false, false, false))
             .OrderBy(r => (string)r["id"]!, StringComparer.Ordinal);
         return new JsonObject { ["lists"] = new JsonArray([.. rows]) }.ToJsonString(Compact);
     }

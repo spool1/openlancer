@@ -210,9 +210,10 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     /// files.
     /// </summary>
     /// <remarks>Result: the save passes, because the closed rule of <c>[Nebula] file</c> accepts a file that exists in
-    /// W. The list of the nebula files does not have the new file, because the list reads only
-    /// <c>DATA\SOLAR\NEBULA</c>. The engine loads the new nebula in Li01 with its holes. The target build holds the
-    /// file and a Li01 file that names it.</remarks>
+    /// W. In step 1 the list of the nebula files did not have the new file, because the list read only
+    /// <c>DATA\SOLAR\NEBULA</c>. Since step 3 the list also reads the volume folders of the mods, so it has the new
+    /// file before the save. The engine loads the new nebula in Li01 with its holes. The target build holds the file
+    /// and a Li01 file that names it.</remarks>
     [Fact]
     public void AWholeNebulaFileOfTheModLoadsInPlayAndInTheTargetBuild()
     {
@@ -244,7 +245,7 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         var saved = session.Save();
         Assert.True(saved.Saved, string.Join("\n", saved.Problems));
         Assert.DoesNotContain(gate, p => p.Severity == DiagnosticSeverity.Error);
-        Assert.False(listed);
+        Assert.True(listed);
         Assert.True(exists);
 
         // The data of OpenLancer Play: the play view of the active mod, loaded by the engine.

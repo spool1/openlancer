@@ -58,8 +58,7 @@ public sealed class DataLists
 
     // The files of the edit view of each files list source: its extensions, its folder and its class. The edit view
     // changes only with a save.
-    private readonly Dictionary<(string Extensions, string? Folder, string? FileClass), (ModOverlay View, List<string> Paths)>
-        editViewFiles = [];
+    private readonly Dictionary<string, (ModOverlay View, List<string> Paths)> editViewFiles = [];
 
     // The file system of the edit view, for the file test of a rule with the flag exists.
     private (ModOverlay View, FileSystem Files)? editViewSystem;
@@ -119,6 +118,15 @@ public sealed class DataLists
 
     /// <summary>A scoped list of the sections of one file, for example the objects of a system file.</summary>
     public ListView? List(string id, string scopeFile) => View([id], VfsPath.Normalize(scopeFile));
+
+    /// <summary>
+    /// A list of the scope <c>panels</c> for a referrer file, for example the shapes that a nebula file can name. The
+    /// entries come from the shape files that the <c>[TexturePanels] file</c> lines of the file name. Null when the list
+    /// is not a list of that scope, or when the file names no shape file.
+    /// </summary>
+    /// <param name="file">The install path of the referrer file.</param>
+    public ListView? PanelsList(string id, string file) =>
+        IsPanels(id) && PanelScope(file) is { } scope ? View([id], scope) : null;
 
     /// <summary>
     /// The animation clips of W, with all their files, and the skeletons of bodyparts.ini, from the cache of the list
@@ -402,11 +410,18 @@ public sealed class DataLists
     /// <summary>
     /// The scope file of a rule for a line, or false when the scope names no known system. Null for a list without a
     /// scope. The scope <c>owner</c> gives the system files that name the file of the line, joined with
-    /// <see cref="ScopeSeparator"/>, or false when no system file names it (milestone M3).
+    /// <see cref="ScopeSeparator"/>, or false when no system file names it (milestone M3). The scope <c>panels</c>
+    /// gives the shape files that the file of the line names, in the same form, or false when it names none (see
+    /// <see cref="PanelScope"/>).
     /// </summary>
     internal bool ScopeOf(ListRule rule, string path, IReadOnlyList<ValueBase>? line, out string? scope)
     {
         scope = null;
+        if (rule.PanelsScope)
+        {
+            scope = PanelScope(path);
+            return scope != null;
+        }
         if (rule.OwnerScope)
         {
             var owners = Files.OwnersOf(path);
@@ -429,6 +444,39 @@ public sealed class DataLists
 
     /// <summary>True for a list whose rule gives the file.</summary>
     internal bool IsScoped(string list) => rules.Lists.TryGetValue(list, out var d) && d.Source is { Scoped: true };
+
+    /// <summary>True for a list of the scope <c>panels</c> (see <see cref="ListSource.Panels"/>).</summary>
+    internal bool IsPanels(string list) => rules.Lists.TryGetValue(list, out var d) && d.Source is { Panels: true };
+
+    /// <summary>The section type whose <c>file</c> lines name the shape files of a file.</summary>
+    private const string PanelsSection = "TexturePanels";
+
+    private const string PanelsKey = "file";
+
+    /// <summary>
+    /// The scope <c>panels</c> of a file: the install paths of the shape files that each <c>file</c> line of its
+    /// <c>[TexturePanels]</c> sections names, in file order, each once, joined with <see cref="ScopeSeparator"/>. The
+    /// engine reads each such line relative to the data folder, as it reads the file of a <c>[Nebula]</c>. Null when the
+    /// edit view has no such file, or when the file names no shape file.
+    /// </summary>
+    /// <param name="path">The install path of the file in any form.</param>
+    internal string? PanelScope(string path) =>
+        VfsPath.Normalize(path) is { } normal && TableOf(normal) is { } table ? PanelScope(table) : null;
+
+    /// <summary>The scope <c>panels</c> of the sections of a file (see <see cref="PanelScope(string)"/>).</summary>
+    private static string? PanelScope(FileTable table)
+    {
+        var files = new List<string>();
+        foreach (var index in table.OfType(PanelsSection))
+        {
+            foreach (var line in table.Working[index].Where(e => Is(e.Name, PanelsKey) && e.Count > 0))
+            {
+                if (ThnReferences.PathOf(line[0].ToString().Trim()) is { } file && !files.Contains(file, VfsPath.Comparer))
+                    files.Add(file);
+            }
+        }
+        return files.Count == 0 ? null : string.Join(ScopeSeparator, files);
+    }
 
     /// <summary>The separator of the files of a scope with more than one file. A path cannot hold it.</summary>
     internal const char ScopeSeparator = '|';
@@ -612,9 +660,9 @@ public sealed class DataLists
                     var section = table.Working[index];
                     if (!Matches(section, source.Where))
                         continue;
-                    foreach (var name in Names(section, source))
+                    foreach (var (name, line) in NamedLines(section, source))
                     {
-                        var entry = Entry(table, index, name, definition);
+                        var entry = Entry(table, index, name, definition, line);
                         // Only a repeated name of a unique list needs to know if the active mod changed a section.
                         var changed = definition.Unique && ChangedByActiveMod(table, index);
                         if (byName.TryGetValue(name, out var known))
@@ -670,7 +718,8 @@ public sealed class DataLists
     {
         var extensions = source.Files!;
         var view = session.EditView;
-        var key = (string.Join("|", extensions).ToLowerInvariant(), source.Folder?.ToLowerInvariant(), source.FileClass);
+        var key = string.Join("|", string.Join(",", extensions), source.Folder, source.ModFolders, source.FileClass,
+            string.Join(",", source.FileSections ?? [])).ToLowerInvariant();
         if (!editViewFiles.TryGetValue(key, out var known) || !ReferenceEquals(known.View, view))
         {
             known = (view, FindFiles(view.CreateFileSystem(), source).ToList());
@@ -708,19 +757,43 @@ public sealed class DataLists
                 Unsaved = unsaved,
             });
         }
-        return entries;
+        if (source.First.Count == 0)
+            return entries;
+        // The first values come first, in their order. OrderBy keeps the order of the files for the other entries.
+        int Rank(ListEntry e)
+        {
+            for (var i = 0; i < source.First.Count; i++)
+            {
+                if (ThnReferences.PathOf(source.First[i]) is { } first && VfsPath.Comparer.Equals(first, e.Detail))
+                    return i;
+            }
+            return source.First.Count;
+        }
+        return entries.OrderBy(Rank).ToList();
     }
 
     /// <summary>
     /// The install paths of the files of a files list source in a view. These are the files with an extension of the
     /// source below the folder of the source, or below the install root without a folder. With a file class, only the
-    /// files of the class (see <see cref="OfFileClass"/>).
+    /// files of the class (see <see cref="OfFileClass"/>). A source with mod folders also finds the files of its folder
+    /// below the folder of each mod (see <see cref="ListSource.ModFolders"/>).
     /// </summary>
     private IEnumerable<string> FindFiles(FileSystem view, ListSource source)
     {
-        foreach (var path in VfsFiles.Find(view, source.Files!, FolderOf(source)))
+        var folders = new List<string> { FolderOf(source) };
+        if (source.ModFolders)
         {
-            if (source.FileClassType == null)
+            foreach (var mod in view.GetDirectories(ModsFolder))
+                folders.Add(ModFolderOf(source, mod));
+        }
+        var found = folders.SelectMany(f => VfsFiles.Find(view, source.Files!, f));
+        // The files of more folders take the order of one find of their common folder, as a new file of W takes it (see
+        // FileEntries). So a save does not change the order of the list.
+        if (folders.Count > 1)
+            found = found.Order(Comparer<string>.Create(VfsFiles.CompareInFindOrder));
+        foreach (var path in found)
+        {
+            if (source.FileClassType == null && source.FileSections == null)
             {
                 yield return path;
                 continue;
@@ -745,21 +818,48 @@ public sealed class DataLists
     private static string FolderOf(ListSource source) =>
         source.Folder == null ? "" : ThnReferences.PathOf(source.Folder) ?? "";
 
-    /// <summary>True when an install path has an extension of a files list source and is below its folder.
-    /// <see cref="FindFiles"/> finds the files of the edit view with the same rule.</summary>
+    /// <summary>The install path of the folder of the mods, <c>DATA\MODS</c> (see
+    /// <see cref="ContentPaths.OwnFolder"/>).</summary>
+    private static readonly string ModsFolder = ThnReferences.PathOf("MODS")!;
+
+    /// <summary>The folder of a files list source below the folder of a mod (see
+    /// <see cref="ListSource.ModFolders"/>).</summary>
+    private static string ModFolderOf(ListSource source, string mod) =>
+        ThnReferences.PathOf($@"MODS\{mod}\{source.Folder}") ?? "";
+
+    /// <summary>True when an install path has an extension of a files list source and is below its folder, or below
+    /// the folder of the source in the folder of a mod. <see cref="FindFiles"/> finds the files of the edit view with
+    /// the same rule.</summary>
     private static bool InSource(ListSource source, string path)
     {
+        if (!source.Files!.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
+            return false;
         var folder = FolderOf(source);
-        return source.Files!.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)) &&
-               (folder.Length == 0 || path.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase));
+        if (folder.Length == 0 || Below(path, folder))
+            return true;
+        if (!source.ModFolders || !Below(path, ModsFolder))
+            return false;
+        // DATA\MODS\<mod id>\<folder of the source>\...
+        var rest = path[(ModsFolder.Length + 1)..];
+        var slash = rest.IndexOf('\\');
+        return slash > 0 && Below(path, ModFolderOf(source, rest[..slash]));
     }
 
+    /// <summary>True when an install path is below a folder, without letter case.</summary>
+    private static bool Below(string path, string folder) =>
+        folder.Length > 0 && path.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>True when the sections of a file make it a file of the class of a files list source. A source without
-    /// a class takes each file. With a class, the file has a section, and each section is a section of the class. So
-    /// the texture files of <c>SOLAR\NEBULA</c> are not nebula files.</summary>
-    private static bool OfFileClass(ListSource source, IReadOnlyList<Section> sections) =>
-        source.FileClassType is not { } type ||
-        sections.Count > 0 && sections.All(s => SchemaCatalog.Section(type, s.Name) != null);
+    /// a class and without file sections takes each file. With a class, the file has a section, and each section is a
+    /// section of the class. So the texture files of <c>SOLAR\NEBULA</c> are not nebula files. With file sections, the
+    /// file has a section, and each section has one of the types.</summary>
+    private static bool OfFileClass(ListSource source, IReadOnlyList<Section> sections)
+    {
+        if (source.FileSections is { } types)
+            return sections.Count > 0 && sections.All(s => types.Any(t => Is(s.Name, t)));
+        return source.FileClassType is not { } type ||
+               sections.Count > 0 && sections.All(s => SchemaCatalog.Section(type, s.Name) != null);
+    }
 
     /// <summary>
     /// True when the file that a value names exists. The value is a path below the data folder, as a <c>file</c> line
@@ -784,14 +884,16 @@ public sealed class DataLists
     }
 
     /// <summary>The entry of a name of a section.</summary>
-    private ListEntry Entry(FileTable table, int index, string name, ListDefinition definition)
+    /// <param name="line">The line that gives the name of a values list, or null for a sections list.</param>
+    private ListEntry Entry(FileTable table, int index, string name, ListDefinition definition, Entry? line)
     {
         var section = table.Working[index];
         var id = table.Ids[index];
         var keyName = SectionKeys.For(section.Name).KeyEntry ?? SectionKeys.DefaultKey;
         var (origin, mod, inW, unsaved) = session.EntryOrigin(table, index, keyName);
         var missing = definition.Requires.Where(k => !HasLine(section, k)).ToList();
-        var entry = new ListEntry(name, inW ? new SectionRef(table.Path, id) : null, origin, mod, Detail(section, definition))
+        var entry = new ListEntry(name, inW ? new SectionRef(table.Path, id) : null, origin, mod,
+            Detail(section, definition, line))
         {
             Usable = missing.Count == 0,
             Problem = missing.Count == 0 ? null : $"The [{section.Name}] '{name}' has no '{missing[0]}' line.",
@@ -855,13 +957,20 @@ public sealed class DataLists
         return byId.GetValueOrDefault(table.Ids[index]);
     }
 
-    /// <summary>The detail text of an entry: the first line of each detail key, as "key = values".</summary>
-    private static string Detail(Section section, ListDefinition definition)
+    /// <summary>
+    /// The detail text of an entry: the first line of each detail key, as "key = values". The entry of a values list
+    /// takes the last line of each detail key before its own line. For example, a shape of a <c>[Texture]</c> takes the
+    /// <c>texture_name</c> line before its <c>shape_name</c> line.
+    /// </summary>
+    /// <param name="line">The line that gives the name of a values list, or null for a sections list.</param>
+    private static string Detail(Section section, ListDefinition definition, Entry? line)
     {
         var text = new StringBuilder();
+        var before = line == null ? null : section.TakeWhile(e => !ReferenceEquals(e, line)).ToList();
         foreach (var key in definition.Detail)
         {
-            if (section.FirstOrDefault(e => Is(e.Name, key)) is not { } entry)
+            var entry = before == null ? section.FirstOrDefault(e => Is(e.Name, key)) : before.LastOrDefault(e => Is(e.Name, key));
+            if (entry == null)
                 continue;
             if (text.Length > 0)
                 text.Append(", ");
@@ -893,15 +1002,20 @@ public sealed class DataLists
     }
 
     /// <summary>The names that a section gives to a list: the first value of the last line of each name key, or the
-    /// value of a values list.</summary>
-    internal static IEnumerable<string> Names(Section section, ListSource source)
+    /// value of each line of a key of a values list.</summary>
+    internal static IEnumerable<string> Names(Section section, ListSource source) =>
+        NamedLines(section, source).Select(n => n.Name);
+
+    /// <summary>The names that a section gives to a list (see <see cref="Names"/>). Each name of a values list has its
+    /// line, in file order. A name of a sections list has no line.</summary>
+    private static IEnumerable<(string Name, Entry? Line)> NamedLines(Section section, ListSource source)
     {
         if (source.Values is { } values)
         {
-            foreach (var line in section.Where(e => Is(e.Name, values.Key)))
+            foreach (var line in section.Where(e => values.Keys.Any(k => Is(e.Name, k))))
             {
                 if (line.Count > values.Index && line[values.Index].ToString().Trim() is { Length: > 0 } value)
-                    yield return value;
+                    yield return (value, line);
             }
             yield break;
         }
@@ -910,7 +1024,7 @@ public sealed class DataLists
         {
             if (section.LastOrDefault(e => Is(e.Name, key) && e.Count > 0) is { } line &&
                 line[0].ToString().Trim() is { Length: > 0 } name)
-                yield return name;
+                yield return (name, null);
         }
     }
 
@@ -1132,8 +1246,12 @@ public sealed class DataLists
         var map = new Dictionary<(string, string?, string), List<ListReference>>();
         var usesSystems = false;
         var usesOwners = false;
+        var usesPanels = false;
         var roles = Files.RolesOf(table.Path);
-        var reuse = old != null && ReferenceEquals(old.Universe, universe) && ReferenceEquals(old.Owners, owners);
+        // The scope panels of a line follows the [TexturePanels] lines of the same file.
+        var panels = PanelScope(table);
+        var reuse = old != null && ReferenceEquals(old.Universe, universe) && ReferenceEquals(old.Owners, owners) &&
+                    (!old.UsesPanels || string.Equals(old.Panels, panels, StringComparison.OrdinalIgnoreCase));
         // The rules of each section type, by key. A system file has hundreds of sections of a few types.
         var rulesOfType = new Dictionary<string, Dictionary<string, List<ListRule>>>(StringComparer.OrdinalIgnoreCase);
         var sections = new SectionReferences[table.Working.Count];
@@ -1164,6 +1282,7 @@ public sealed class DataLists
             sections[i] = own;
             usesSystems |= own.UsesSystems;
             usesOwners |= own.UsesOwners;
+            usesPanels |= own.UsesPanels;
             foreach (var (key, reference) in own.References)
             {
                 if (!map.TryGetValue(key, out var all))
@@ -1180,6 +1299,8 @@ public sealed class DataLists
         {
             Owners = owners,
             UsesOwners = usesOwners,
+            Panels = panels,
+            UsesPanels = usesPanels,
             Id = ++partIds,
             FromId = reuse ? old!.Id : 0,
             ChangedKeys = changed,
@@ -1193,6 +1314,7 @@ public sealed class DataLists
         var result = new List<((string, string?, string) Key, ListReference Reference)>();
         var usesSystems = false;
         var usesOwners = false;
+        var usesPanels = false;
         var target = table.Ref(index);
         var lineOfKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in table.Working[index])
@@ -1208,6 +1330,7 @@ public sealed class DataLists
                     continue;
                 usesSystems |= rule.SystemValue >= 0;
                 usesOwners |= rule.OwnerScope;
+                usesPanels |= rule.PanelsScope;
                 if (!ScopeOf(rule, table.Path, entry.ToList(), out var scope))
                     continue;
                 var reference = new ListReference(target, entry.Name, line, at, rule);
@@ -1220,7 +1343,7 @@ public sealed class DataLists
                 }
             }
         }
-        return new SectionReferences(result, usesSystems, usesOwners);
+        return new SectionReferences(result, usesSystems, usesOwners) { UsesPanels = usesPanels };
     }
 
     private static bool Is(string? a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -1244,6 +1367,9 @@ public sealed class DataLists
     {
         /// <summary>A section without references.</summary>
         public static readonly SectionReferences None = new([], false, false);
+
+        /// <summary>True when a line of the section has a <c>panels</c> scope.</summary>
+        public bool UsesPanels { get; init; }
     }
 
     private sealed class MergedReferences
@@ -1281,6 +1407,14 @@ public sealed class DataLists
         /// <summary>True when a line of the file has an <c>owner</c> scope, so the part depends on the owners of the
         /// file.</summary>
         public bool UsesOwners { get; init; }
+
+        /// <summary>The scope <c>panels</c> of the file when the part was built (see <see cref="PanelScope(string)"/>), or
+        /// null.</summary>
+        public string? Panels { get; init; }
+
+        /// <summary>True when a line of the file has a <c>panels</c> scope, so the part depends on the
+        /// <c>[TexturePanels]</c> lines of the file.</summary>
+        public bool UsesPanels { get; init; }
 
         /// <summary>A number of the part that no other part of the session has.</summary>
         public long Id { get; init; }

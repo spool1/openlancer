@@ -128,7 +128,7 @@ public static class AgentTools
         Query("list_values", ToolGroup.Studio, new ToolInput(
                 new TextParam("list", true,
                     ListRules.Retail.Lists.Keys.Concat(BaseView.PartLists).Distinct().Order(StringComparer.Ordinal).ToList(), null),
-                TextFilter, Text("system"), Text("script"), Text("base"), Cursor, Limit),
+                TextFilter, Text("system"), Text("script"), Text("base"), Text("file"), Cursor, Limit),
             typeof(Page<ValueRow>), ItemQueries.ListValues),
         Query("search_assets", ToolGroup.Scene, new ToolInput(
                 new TextParam("kind", false, Names<AssetKind>(), null),

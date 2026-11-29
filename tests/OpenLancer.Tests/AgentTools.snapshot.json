@@ -4053,10 +4053,12 @@
               "body",
               "character_of_base",
               "comm_line",
+              "commodity",
               "costume",
               "curve",
               "cutscene",
               "dock_sphere_type",
+              "dynamic_asteroid",
               "effect",
               "effect_type",
               "encounter_of_system",
@@ -4074,6 +4076,7 @@
               "lens_flare",
               "lens_glow",
               "loadout",
+              "loot_crate",
               "mission_dialog",
               "mission_formation",
               "mission_label",
@@ -4105,10 +4108,13 @@
               "star",
               "star_glow",
               "system",
+              "texture_panel_file",
+              "texture_shape",
               "vis_effect",
               "voice",
               "weapon_type",
-              "zone_of_system"
+              "zone_of_system",
+              "zone_shell"
             ],
             "description": "The id of a data list, for example solar_archetype, loadout or faction. The resource openlancer://catalog/lists has all ids."
           },
@@ -4135,6 +4141,12 @@
             "minLength": 1,
             "maxLength": 1024,
             "description": "The base of a list of the parts of one base, its nickname or its base: reference. The list room_of_base gives its rooms, and the list character_of_base gives its characters."
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The nebula or asteroid field file of a list of the shapes of one file, for example the list texture_shape. Give its install path, for example DATA\\SOLAR\\NEBULA\\Bw05_Crow_nebula.ini. The list gives the shapes of the shape files that the [TexturePanels] file lines of the file name."
           },
           "cursor": {
             "type": "string",

@@ -63,8 +63,9 @@ public enum DeleteAction
 /// <param name="Required">True when the engine drops the item or stops the load without a valid line.</param>
 /// <param name="RequiredWith">A key that makes the rule required when the section has a line of it, or null.</param>
 /// <param name="Empty">True when an empty value is valid.</param>
-/// <param name="Scope">Null, <c>file</c> (the sections of the file of the section), or <c>systemOf:N</c> (the
-/// sections of the system file that value N of the line names).</param>
+/// <param name="Scope">Null, <c>file</c> (the sections of the file of the section), <c>systemOf:N</c> (the sections
+/// of the system file that value N of the line names), <c>owner</c> (see <see cref="ListRule.OwnerScope"/>) or
+/// <c>panels</c> (see <see cref="ListRule.PanelsScope"/>).</param>
 /// <param name="Label">The label of the value in a line with more than one listed value, or null.</param>
 /// <param name="Effect">What the engine does with a value that is not valid, or with a missing line.</param>
 /// <param name="Consequence">The message about what the engine does, or null.</param>
@@ -130,6 +131,12 @@ public sealed record ListRule(string Role, string Section, string Key, int Index
     public bool OwnerScope => Scope == OwnerScopeName;
 
     internal const string OwnerScopeName = "owner";
+
+    /// <summary>True when the scope is <c>panels</c>: the shape files that the <c>[TexturePanels] file</c> lines of the
+    /// file of the line name (milestone C6).</summary>
+    public bool PanelsScope => Scope == PanelsScopeName;
+
+    internal const string PanelsScopeName = "panels";
 
     /// <summary>The value index of a <c>systemOf:N</c> scope, or -1.</summary>
     public int SystemValue =>
@@ -218,9 +225,10 @@ internal sealed record SceneTemplateDefinition(string Id, string Label, IReadOnl
 /// <param name="Sections">The section types whose sections give the entries.</param>
 /// <param name="Keys">The keys that give the names, or null for the key entry of the section type.</param>
 /// <param name="Where">Key values that a section must have, for example <c>type = FLOAT</c>.</param>
-/// <param name="Values">For a values list: the section type, the key and the value index whose distinct values are the
-/// entries. Null for a sections list.</param>
-/// <param name="Scoped">True when the rule gives the file (a scoped list).</param>
+/// <param name="Values">For a values list: the section type, the keys and the value index whose distinct values are
+/// the entries. Each line of each key gives a value. Null for a sections list.</param>
+/// <param name="Scoped">True when the rule gives the file (a scoped list), or the files of the scope
+/// <c>panels</c>.</param>
 /// <param name="Files">For a files list: the extensions of the files whose paths are the entries, for example <c>.thn</c>
 /// (section 5.6 of the M8b design), or <c>.cmp</c>, <c>.3db</c> and <c>.sph</c> for the models (milestone M23). Null for
 /// the other lists.</param>
@@ -234,11 +242,37 @@ internal sealed record SceneTemplateDefinition(string Id, string Label, IReadOnl
 /// section 12.1 of the M8b design): the scripts of the animation files that the <c>[Animations]</c> lines of the files
 /// of the role name (see <see cref="AnimationList"/>). Such a source has a role and no sections.</param>
 internal sealed record ListSource(string? Role, IReadOnlyList<string> Sections, IReadOnlyList<string>? Keys,
-    IReadOnlyDictionary<string, string> Where, (string Section, string Key, int Index)? Values, bool Scoped,
-    IReadOnlyList<string>? Files = null, string? Folder = null, string? FileClass = null, bool AnimationScripts = false)
+    IReadOnlyDictionary<string, string> Where, (string Section, IReadOnlyList<string> Keys, int Index)? Values,
+    bool Scoped, IReadOnlyList<string>? Files = null, string? Folder = null, string? FileClass = null,
+    bool AnimationScripts = false)
 {
     /// <summary>The engine class of <see cref="FileClass"/>, or null.</summary>
     public Type? FileClassType => FileClass == null ? null : typeof(FLHash).Assembly.GetType(FileClass);
+
+    /// <summary>
+    /// True for the scope <c>panels</c> (milestone C6): the entries come from the shape files that the
+    /// <c>[TexturePanels] file</c> lines of the file of the line name. An example is the shapes of a nebula file. Such
+    /// a source is scoped and has no role.
+    /// </summary>
+    public bool Panels { get; init; }
+
+    /// <summary>
+    /// For a files list with a folder: true when the list also holds the files of the same folder below the folder of
+    /// each mod of the edit view, <c>DATA\MODS\&lt;mod id&gt;</c> (milestone C6). An example is
+    /// <c>DATA\MODS\my_mod\SOLAR\NEBULA</c> for the folder <c>SOLAR\NEBULA</c>.
+    /// </summary>
+    public bool ModFolders { get; init; }
+
+    /// <summary>
+    /// For a files list: the section types of a file of the list, or null. A file is an entry only when it has a section
+    /// and each of its sections has one of these types. It takes the place of <see cref="FileClass"/> for a file that
+    /// the engine reads without a generated parser, for example a shape file with <c>[Texture]</c> sections.
+    /// </summary>
+    public IReadOnlyList<string>? FileSections { get; init; }
+
+    /// <summary>For a files list: the values that come first in the list, in this order, for example the hole walls of
+    /// the retail games. They compare without letter case. The other entries keep the order of the files.</summary>
+    public IReadOnlyList<string> First { get; init; } = [];
 }
 
 /// <summary>A top category of the Assets panel (milestone M23, decision D267).</summary>
@@ -360,6 +394,12 @@ internal sealed class ListRules
             var files = lists.Where(l => l.Source?.Files != null).Select(l => l.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var rule in rules.Where(r => r.Exists && !r.Lists.All(files.Contains)))
                 throw new FormatException($"The rule {rule.Section} {rule.Key} has 'exists', which needs a files list.");
+            var panels = lists.Where(l => l.Source is { Panels: true }).Select(l => l.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var rule in rules.Where(r => r.PanelsScope != r.Lists.Any(panels.Contains) ||
+                                                  r.PanelsScope && !r.Lists.All(panels.Contains)))
+                throw new FormatException($"The rule {rule.Section} {rule.Key} needs the scope 'panels' with lists of " +
+                                          "the scope panels only.");
             foreach (var rule in rules.Where(r => r.OwnerScope))
             {
                 if (!roles.TryGetValue(rule.Role, out var role) || role.FieldFiles == null)
@@ -433,8 +473,11 @@ internal sealed class ListRules
         ListSource? source = null;
         if (e.TryGetProperty("source", out var s))
         {
-            (string, string, int)? values = s.TryGetProperty("values", out var v)
-                ? (v.GetProperty("section").GetString()!, v.GetProperty("key").GetString()!, v.GetProperty("index").GetInt32())
+            // A values list names one key ("key") or more keys ("keys").
+            (string, IReadOnlyList<string>, int)? values = s.TryGetProperty("values", out var v)
+                ? (v.GetProperty("section").GetString()!,
+                    v.TryGetProperty("keys", out _) ? Strings(v, "keys") : [v.GetProperty("key").GetString()!],
+                    v.GetProperty("index").GetInt32())
                 : null;
             var where = s.TryGetProperty("where", out var w)
                 ? w.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.OrdinalIgnoreCase)
@@ -446,21 +489,38 @@ internal sealed class ListRules
                 : [f.GetString()!];
             if (files != null && (files.Count == 0 || files.Any(x => x.Length < 2 || x[0] != '.')))
                 throw new FormatException($"The list {id} needs one or more extensions that start with a dot.");
+            var scope = String(s, "scope");
+            if (scope is not (null or "file" or ListRule.PanelsScopeName))
+                throw new FormatException($"The scope '{scope}' of the list {id} is not known.");
             source = new ListSource(String(s, "role"), Strings(s, "sections"),
                 s.TryGetProperty("keys", out _) ? Strings(s, "keys") : null, where, values,
-                String(s, "scope") == "file", files, String(s, "folder"), String(s, "fileClass"),
+                scope != null, files, String(s, "folder"), String(s, "fileClass"),
                 String(s, "sourceKind") switch
                 {
                     null => false,
                     "animationScripts" => true,
                     var other => throw new FormatException($"The source kind '{other}' of the list {id} is not known."),
-                });
+                })
+            {
+                Panels = scope == ListRule.PanelsScopeName,
+                ModFolders = Bool(s, "modFolders"),
+                FileSections = s.TryGetProperty("fileSections", out _) ? Strings(s, "fileSections") : null,
+                First = Strings(s, "first"),
+            };
+            if (source.Panels && source.Role != null)
+                throw new FormatException($"The list {id} has the scope panels, which needs no role.");
             if (source.AnimationScripts && (source.Role == null || source.Sections.Count > 0 || values != null ||
                                             files != null || source.Scoped))
                 throw new FormatException($"The list {id} has the source kind animationScripts, which needs a role and " +
                                           "no sections, values, files or scope.");
-            if (source.Files == null && (source.Folder != null || source.FileClass != null))
-                throw new FormatException($"The list {id} has a folder or a file class, which needs 'files'.");
+            if (source.Files == null && (source.Folder != null || source.FileClass != null || source.ModFolders ||
+                                         source.FileSections != null || source.First.Count > 0))
+                throw new FormatException($"The list {id} has a folder, a file class, mod folders, file sections or " +
+                                          "first values, which need 'files'.");
+            if (source.ModFolders && source.Folder == null)
+                throw new FormatException($"The list {id} has mod folders, which need a folder.");
+            if (source.FileClass != null && source.FileSections != null)
+                throw new FormatException($"The list {id} has a file class and file sections. Give one of them.");
             if (source.FileClass != null && source.FileClassType?.IsDefined(typeof(ParsedIniAttribute), false) != true)
                 throw new FormatException($"The file class {source.FileClass} of the list {id} is not a [ParsedIni] class.");
         }

@@ -74,7 +74,13 @@ public sealed class ListRulesTests
         // templates (section 12.1 of the M8b design).
         [("asteroids", "asteroid")] = typeof(Asteroid),
         [("asteroids", "asteroidmine")] = typeof(Asteroid),
+        // The moving asteroids of the fields (AsteroidArchIni.cs:36-41).
+        [("asteroids", "dynamicasteroid")] = typeof(LibreLancer.Data.Schema.Solar.DynamicAsteroid),
     };
+
+    /// <summary>The keys of the [Texture] sections of a shape file, which the engine reads by hand
+    /// (TexturePanels.cs:73-137).</summary>
+    private static readonly string[] TextureKeys = ["file", "texture_name", "shape_name", "dim", "tex_shape", "name"];
 
     /// <summary>The keys that a hand parser reads, for the files without a section class (VoicesIni.cs:32-44,
     /// GraphIni.cs:24-63).</summary>
@@ -151,13 +157,23 @@ public sealed class ListRulesTests
             }
             if (source.Files != null)
             {
+                // The shape files are the INI files with [Texture] sections (milestone C6). The hole walls are the
+                // models of the nebula folder.
                 Assert.True(source.Files switch
                 {
                     [".thn"] => source.Folder == null && source.FileClass == null,
-                    [".ini"] => source.Folder != null && source.FileClassType != null,
+                    [".ini"] => source.Folder != null && (source.FileClassType != null || source.FileSections != null),
                     [".cmp", ".3db", ".sph"] => source.Folder == "." && source.FileClass == null,
+                    [".3db", ".cmp"] => source.Folder != null && source.FileClass == null,
                     _ => false,
                 }, list.Id);
+                continue;
+            }
+            // The shapes come from the [Texture] sections of the shape files of the scope panels (milestone C6).
+            if (source.Panels)
+            {
+                Assert.Equal((null, "Texture"), (source.Role, source.Values?.Section));
+                Assert.All(source.Values!.Value.Keys.Concat(list.Detail), k => Assert.Contains(k, TextureKeys));
                 continue;
             }
 
@@ -531,6 +547,102 @@ public sealed class ListRulesTests
             Assert.Equal($"The game drops this {item}.", file.MissingText);
             Assert.Contains("FileSystem.cs:", file.Evidence);
         }
+    }
+
+    /// <summary>
+    /// The new sources of milestone C6: the scope panels, the folders of the mods, the file sections and the first
+    /// values of a files list, and a values list with more keys. Each needs the other fields that it reads.
+    /// </summary>
+    [Fact]
+    public void TheVolumeSourcesParse()
+    {
+        var files = ListRules.Parse(FilesRules(
+            """{ "files": ".ini", "folder": "SOLAR", "modFolders": true, "fileSections": ["Texture", "Shape"], "first": ["a.ini"] }""",
+            "")).Lists["nebula_file"].Source!;
+        Assert.True(files.ModFolders);
+        Assert.Equal(["Texture", "Shape"], files.FileSections!);
+        Assert.Equal(["a.ini"], files.First);
+        foreach (var bad in new[]
+                 {
+                     """{ "role": "system", "sections": ["zone"], "modFolders": true }""",
+                     """{ "files": ".ini", "modFolders": true }""",
+                     """{ "files": ".ini", "folder": "SOLAR", "fileClass": "LibreLancer.Data.Schema.Universe.Nebula", "fileSections": ["Fog"] }""",
+                     """{ "role": "system", "sections": ["zone"], "first": ["a"] }""",
+                     """{ "role": "system", "scope": "panels", "values": { "section": "Texture", "key": "shape_name", "index": 0 } }""",
+                     """{ "scope": "other", "sections": ["zone"] }""",
+                 })
+            Assert.Throws<InvalidDataException>(() => ListRules.Parse(FilesRules(bad, "")));
+
+        var shapes = Rules.Lists["texture_shape"].Source!;
+        Assert.Equal((true, true, null, "Texture"), (shapes.Panels, shapes.Scoped, shapes.Role, shapes.Values!.Value.Section));
+        Assert.Equal(["shape_name", "tex_shape"], shapes.Values.Value.Keys);
+        Assert.Equal(["texture_name"], Rules.Lists["texture_shape"].Detail);
+        // A rule of a list of the scope panels needs the scope, and the scope needs such a list.
+        var panels = """
+            { "roles": { "field_files": { "fieldFiles": "Asteroids" } },
+              "lists": [ { "id": "texture_shape", "label": "Shape", "source": { "scope": "panels",
+                "values": { "section": "Texture", "keys": ["shape_name"], "index": 0 } } },
+                { "id": "other", "label": "Other", "source": { "role": "field_files", "sections": ["Field"] } } ],
+              "rules": [ { "role": "field_files", "section": "Band", "key": "shape", "list": "LIST"SCOPE } ] }
+            """;
+        Assert.True(ListRules.Parse(panels.Replace("LIST", "texture_shape").Replace("SCOPE", ", \"scope\": \"panels\""))
+            .All[0].PanelsScope);
+        Assert.Throws<InvalidDataException>(() => ListRules.Parse(panels.Replace("LIST", "texture_shape").Replace("SCOPE", "")));
+        Assert.Throws<InvalidDataException>(() =>
+            ListRules.Parse(panels.Replace("LIST", "other").Replace("SCOPE", ", \"scope\": \"panels\"")));
+    }
+
+    /// <summary>
+    /// The lists and rules of the nebula and asteroid field files (section C.6 of the fields design). The effect of each
+    /// closed rule follows the engine: a [TexturePanels] file that does not exist drops the item, an asteroid or a hole
+    /// wall that does not exist crashes the game when it draws them, and the other values degrade the item.
+    /// </summary>
+    [Fact]
+    public void TheVolumeFileRulesHaveTheirListsAndEffects()
+    {
+        (string Lists, string? Scope, bool Closed, bool Exists, RuleEffect Effect, DeleteAction OnDelete)
+            Row(string role, string section, string key)
+        {
+            var rule = Assert.Single(Rules.Rules(role, section, key));
+            return (string.Join(" ", rule.Lists), rule.Scope, rule.Closed, rule.Exists, rule.Effect, rule.OnDelete);
+        }
+
+        Assert.Equal(("asteroid asteroid_mine", null, true, false, RuleEffect.Crash, DeleteAction.Refuse),
+            Row("field_files", "Cube", "asteroid"));
+        Assert.Equal(("dynamic_asteroid", null, true, false, RuleEffect.Degrade, DeleteAction.Cascade),
+            Row("field_files", "DynamicAsteroids", "asteroid"));
+        Assert.Equal(("commodity", null, true, false, RuleEffect.Degrade, DeleteAction.Clear),
+            Row("field_files", "LootableZone", "dynamic_loot_commodity"));
+        Assert.Equal(("loot_crate", null, true, false, RuleEffect.Degrade, DeleteAction.Clear),
+            Row("field_files", "LootableZone", "dynamic_loot_container"));
+        foreach (var role in new[] { "nebula_files", "field_files" })
+            Assert.Equal(("texture_panel_file", null, true, true, RuleEffect.Drop, DeleteAction.Clear),
+                Row(role, "TexturePanels", "file"));
+        foreach (var (role, section, key) in new[]
+                 {
+                     ("nebula_files", "Exterior", "shape"), ("nebula_files", "Exterior", "fill_shape"),
+                     ("nebula_files", "Clouds", "puff_shape"), ("field_files", "Band", "shape"),
+                     ("field_files", "AsteroidBillboards", "shape"),
+                 })
+            Assert.Equal(("texture_shape", "panels", true, false, RuleEffect.Degrade, DeleteAction.Clear),
+                Row(role, section, key));
+        Assert.Equal(("zone_shell", null, true, true, RuleEffect.Crash, DeleteAction.Clear),
+            Row("nebula_files", "Exclusion Zones", "zone_shell"));
+        // The fork does not read [ExclusionBand], so its rules are open.
+        Assert.Equal(("texture_shape", "panels", false, false, RuleEffect.None, DeleteAction.Clear),
+            Row("field_files", "ExclusionBand", "shape"));
+        Assert.Equal(("zone_of_system", "owner", false, false, RuleEffect.None, DeleteAction.Cascade),
+            Row("field_files", "ExclusionBand", "zone"));
+
+        // The lists of the nebula and field files also read the folders of the mods.
+        Assert.True(Rules.Lists["nebula_file"].Source!.ModFolders);
+        Assert.True(Rules.Lists["asteroid_file"].Source!.ModFolders);
+        Assert.Equal("asteroids", Rules.Lists["dynamic_asteroid"].Source!.Role);
+        Assert.Equal(["DynamicAsteroid"], Rules.Lists["dynamic_asteroid"].Source!.Sections);
+        Assert.Equal(["LootCrate"], Rules.Lists["loot_crate"].Source!.Sections);
+        Assert.Equal(["Commodity"], Rules.Lists["commodity"].Source!.Sections);
+        Assert.Equal((@"SOLAR\NEBULA", true, 6), (Rules.Lists["zone_shell"].Source!.Folder,
+            Rules.Lists["zone_shell"].Source!.ModFolders, Rules.Lists["zone_shell"].Source!.First.Count));
     }
 
     [Fact]

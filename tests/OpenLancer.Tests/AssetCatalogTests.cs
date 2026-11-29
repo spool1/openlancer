@@ -216,7 +216,8 @@ public sealed class AssetCatalogTests
         // stays in the top category.
         Assert.Equal(["EQUIPMENT", "INTERFACE", "SHIPS", "SOLAR"],
             categories.Where(c => c.ParentId == "models").Select(c => c.Label));
-        Assert.Equal(8, categories.Single(c => c.Id == "models").Count);
+        // The 8 model files and the hole wall of the scene workspace.
+        Assert.Equal(9, categories.Single(c => c.Id == "models").Count);
         Assert.Equal("models", AssetWorkspace.Row(session, "models", "loose").CategoryId);
         Assert.DoesNotContain(session.Assets.Rows("models"), r => r.Nickname == "stray");
         Assert.Equal(categories.Where(c => c.ParentId == AssetCatalog.AllId).Sum(c => c.Count), categories[0].Count);

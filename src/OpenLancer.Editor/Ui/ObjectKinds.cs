@@ -297,6 +297,8 @@ internal static class ObjectKinds
         "asteroidfield" => AsteroidField,
         "asteroid" => Assets.Asteroid,
         "model" => Assets.Model,
+        "textureshape" => Lists.TextureShape,
+        "shapefile" => Lists.ShapeFile,
         _ => OtherObject,
     };
 
@@ -377,6 +379,8 @@ internal static class ObjectKinds
         public static readonly ObjectKind Curve = new("Curve", EditorIcons.Stream, EditorTheme.Text);
         public static readonly ObjectKind Fuse = new("Fuse", EditorIcons.Fire, EditorTheme.Text);
         public static readonly ObjectKind Enum = new("Name", EditorIcons.List, EditorTheme.Text);
+        public static readonly ObjectKind TextureShape = new("Texture shape", EditorIcons.Image, EditorTheme.Text);
+        public static readonly ObjectKind ShapeFile = new("Shape file", EditorIcons.Image, EditorTheme.Text);
     }
 
     /// <summary>

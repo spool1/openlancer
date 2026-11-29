@@ -117,7 +117,8 @@
         "text": "Show only the values whose name, label or detail holds this text, without letter case.",
         "system": "The system of a list of one system, for example the list object_of_system: its nickname or its system: reference.",
         "script": "The mission script of a list of one script, for example the list mission_trigger: its msn: reference.",
-        "base": "The base of a list of the parts of one base, its nickname or its base: reference. The list room_of_base gives its rooms, and the list character_of_base gives its characters."
+        "base": "The base of a list of the parts of one base, its nickname or its base: reference. The list room_of_base gives its rooms, and the list character_of_base gives its characters.",
+        "file": "The nebula or asteroid field file of a list of the shapes of one file, for example the list texture_shape. Give its install path, for example DATA\\SOLAR\\NEBULA\\Bw05_Crow_nebula.ini. The list gives the shapes of the shape files that the [TexturePanels] file lines of the file name."
       }
     },
     "search_assets": {
@@ -1588,6 +1589,8 @@
     "list_no_script": "The list {list} is not a list of one mission script. Remove the argument 'script'.",
     "list_needs_base": "The list {list} holds the parts of one base. Give the argument 'base'.",
     "list_no_base": "The list {list} is not a list of one base. Remove the argument 'base'.",
+    "list_needs_file": "The list {list} holds the shapes of one nebula or field file. Give the argument 'file'.",
+    "list_no_file": "The list {list} is not a list of the shapes of one file. Remove the argument 'file'.",
     "script_none": "The edit view has no mission script {script}. Use list_missions to find the scripts.",
     "system_ref": "The argument '{name}' takes a nickname or a system: reference, not {ref}.",
     "tool_failed": "The tool {tool} stopped because of an error of the server: {reason} The tool changed nothing.",
