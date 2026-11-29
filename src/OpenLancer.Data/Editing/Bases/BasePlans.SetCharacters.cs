@@ -82,10 +82,10 @@ public static partial class BasePlans
     /// <see cref="CharacterRow.LookFrom"/>. A part of the row takes the place of a part of that look. A row without
     /// <see cref="CharacterRow.LookFrom"/> gives the head, the body and the voice. Its hands are the hands of the first
     /// character of <c>mBases.ini</c> with the same head, else with the same body.</para>
-    /// <para>The name of a new character is a text of the mod with three lines. These are the name of its faction, its
-    /// title and the name of the person. A dealer has the name of the base and the word of its role as its title, as a copy of
-    /// <see cref="Create"/> has. A character of the crowd has the title of the character of
-    /// <see cref="CharacterRow.LookFrom"/> when its name has three lines, else no title.</para>
+    /// <para>The name of a new character is a text of the mod. A dealer has three lines: the name of its faction, its
+    /// title and the name of the person. Its title is the name of the base and the word of its role, as a copy of
+    /// <see cref="Create"/> has. A character of the crowd has two lines: the name of its faction and the name of the
+    /// person. The names of the bar crowd of the game have the same two lines.</para>
     /// <para>A dealer row takes the place of the character of the fixture of its role in its room. The old character
     /// goes when no other line names it. Without such a fixture, the row adds a fixture with the place and the idle
     /// script of the same role in another base. That base has the room file of the room, or a room file with the same
@@ -209,7 +209,7 @@ public static partial class BasePlans
             if (row.Role == CharacterRole.Crowd)
             {
                 key = Enumerable.Range(1, int.MaxValue).Select(n => $"{name}_npc_{n}").First(n => !taken.Contains(n));
-                title = lookLines is { Length: >= 3 } three ? three[1] : null;
+                title = null;
                 if (parts.FirstOrDefault(p => p.Key == "npc" && Is(p.Name, faction)) is { } factionRow)
                 {
                     factionRow.Lines.Add([new StringValue(key)]);

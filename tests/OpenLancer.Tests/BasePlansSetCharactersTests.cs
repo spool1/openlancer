@@ -101,8 +101,8 @@ public sealed class BasePlansSetCharactersTests
     /// <summary>
     /// Two rows of the crowd of another faction go before the [MRoom] sections of the block. They share one new
     /// [BaseFaction] of their faction with the weight 1, after the faction row of the base. A row with look_from copies
-    /// the look and the voice of that character, and its name takes the title of that character. A row without
-    /// look_from gets the hands of a character with the same head. Each name has the name of the faction.
+    /// the look and the voice of that character, but not its title. A row without look_from gets the hands of a
+    /// character with the same head. Each name has two lines: the name of the faction and the name of the person.
     /// </summary>
     [Fact]
     public void TwoRowsOfTheCrowdOfAnotherFactionGoBeforeTheRoomsWithANewFactionRow()
@@ -142,7 +142,7 @@ public sealed class BasePlansSetCharactersTests
         Assert.Equal(["ol_body", "ol_head", "ol_left", "ol_right", "ol_pirates", "ol_voice", "Bar"],
             new[] { "body", "head", "lefthand", "righthand", "affiliation", "voice", "room" }
                 .Select(k => SceneSections.Last(session.Get(made)!, k)));
-        Assert.Equal("Red Hand\nDock Worker\nLee Hart", NameOf(session, copy));
+        Assert.Equal("Red Hand\nLee Hart", NameOf(session, copy));
         Assert.Equal("Red Hand\nMo Rand", NameOf(session, made));
         Assert.Equal(["ol_pirates", "ol_pirates"],
             session.Base(New)!.Characters.Where(c => c.Nickname.EndsWith("_2") || c.Nickname.EndsWith("_3"))

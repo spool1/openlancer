@@ -633,7 +633,7 @@
         "add.body": "The body of the character. Without look_from, the hands come from a character with the same head or body. Get the values from list_values with the list body.",
         "add.accessory": "An accessory of the character, for example a hat. Get the values from list_values with the list accessory.",
         "add.voice": "The voice of the character. The game does not show a character without a voice. Get the values from list_values with the list voice.",
-        "add.name": "The name of the person, for example Ada Vance. The tool writes a name text of three lines: the faction, the title and this name. A dealer has the name of the base and its role as its title. Without it, the name of the person of look_from.",
+        "add.name": "The name of the person, for example Ada Vance. A dealer gets a name text of three lines: the faction, the name of the base with its role, and this name. A character of the crowd gets two lines: the faction and this name. Without it, the name of the person of look_from.",
         "remove": "The characters of the base that go: their nicknames or their sec: references. Their fixture lines and their crowd lines go too.",
         "local_faction": "The faction that owns the base. It also sets the reputation of each dock object. A base without bar data gets an [MBase]. Get the values from list_values with the list faction."
       }

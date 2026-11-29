@@ -26645,7 +26645,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 64,
-                  "description": "The name of the person, for example Ada Vance. The tool writes a name text of three lines: the faction, the title and this name. A dealer has the name of the base and its role as its title. Without it, the name of the person of look_from."
+                  "description": "The name of the person, for example Ada Vance. A dealer gets a name text of three lines: the faction, the name of the base with its role, and this name. A character of the crowd gets two lines: the faction and this name. Without it, the name of the person of look_from."
                 }
               },
               "additionalProperties": false,
