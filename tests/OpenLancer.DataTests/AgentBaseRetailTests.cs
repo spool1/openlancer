@@ -343,6 +343,77 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
         output.WriteLine((string)refused.Content["message"]!);
     }
 
+    /// <summary>
+    /// base_set_rooms on a new base from Li01_14_Base, which has a deck and a bar. One call replaces the deck with the
+    /// deck of Li01_13_Base. A second call adds the ship dealer room of Li01_13_Base and makes the bar the start room.
+    /// After each call, the player can walk from the start room to each room and back, the base has no door to a missing
+    /// room and no error, and the save gate passes. The second call warns, because the base is then of another kind.
+    /// One undo of the agent takes back each call.
+    /// </summary>
+    [Fact]
+    public void BaseSetRoomsReplacesTheDeckAndMovesTheStartRoomWithAWayToEachRoom()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c5agentroomsway");
+        using var host = OpenToEdit(workspace);
+        var session = host.Session!;
+        Run(host, "base_create", """
+            { "nickname": "Li01_50_Base", "system": "Li01", "template": "Li01_14_Base", "name": "Harbor Rock",
+              "dock_object": { "position": [-20000, 0, -45000] } }
+            """);
+        var file = session.Base(New)!.File!;
+        var created = Dump(session, file);
+        var order = session.Base(New)!.Rooms.Select(r => r.Nickname).ToList();
+
+        void AssertWays()
+        {
+            var view = session.Base(New)!;
+            var doors = view.Rooms.ToDictionary(r => r.Nickname, r => r.Doors.Select(d => d.Target).OfType<string>().ToList(),
+                StringComparer.OrdinalIgnoreCase);
+            HashSet<string> Reach(string from)
+            {
+                var reached = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { from };
+                var next = new Queue<string>([from]);
+                while (next.TryDequeue(out var room))
+                {
+                    foreach (var target in doors.GetValueOrDefault(room) ?? [])
+                    {
+                        if (reached.Add(target))
+                            next.Enqueue(target);
+                    }
+                }
+                return reached;
+            }
+            output.WriteLine($"start {view.StartRoom}: " + string.Join("; ", doors.Select(d => $"{d.Key} > {string.Join(", ", d.Value)}")));
+            Assert.Equal(view.Rooms.Count, Reach(view.StartRoom!).Count(doors.ContainsKey));
+            Assert.All(view.Rooms, r => Assert.Contains(view.StartRoom!, Reach(r.Nickname), StringComparer.OrdinalIgnoreCase));
+            Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Severity == DiagnosticSeverity.Error ||
+                                                                         p.Message.StartsWith("The door", StringComparison.Ordinal));
+            Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
+        }
+
+        var replaced = Run(host, "base_set_rooms",
+            """{ "base": "Li01_50_Base", "remove": ["Deck"], "add": [ { "room": "Deck", "from": "Li01_13_Base" } ] }""");
+
+        Assert.Equal(order, session.Base(New)!.Rooms.Select(r => r.Nickname));
+        Assert.True(session.Base(New)!.Rooms.Single(r => Same(r.Nickname, "Deck")).Own);
+        Assert.Contains(Texts(replaced["changes"]), c => c.EndsWith("#Room/Deck", StringComparison.Ordinal));
+        AssertWays();
+
+        var moved = Run(host, "base_set_rooms",
+            """{ "base": "Li01_50_Base", "add": [ { "room": "ShipDealer", "from": "Li01_13_Base" } ], "start_room": "Bar" }""");
+
+        Assert.Equal("Bar", session.Base(New)!.StartRoom);
+        Assert.Equal([.. order, "ShipDealer"], session.Base(New)!.Rooms.Select(r => r.Nickname));
+        Assert.Contains(moved["warnings"]!.AsArray(), w => ((string)w!["message"]!).StartsWith(
+            "The start room Bar makes Li01_50_Base a base of another kind.", StringComparison.Ordinal));
+        AssertWays();
+
+        Run(host, "undo", "{}");
+        Run(host, "undo", "{}");
+
+        Assert.Equal(created, Dump(session, file));
+    }
+
     /// <summary>The nickname of the new base of the market tests.</summary>
     private const string New = "Li01_50_Base";
 
