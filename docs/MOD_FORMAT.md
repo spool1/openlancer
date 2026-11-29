@@ -175,7 +175,9 @@ The `[Exclusion Zones]` section lists the holes of the nebula or the field. Its 
 
 A `[Nebula]` or an `[Asteroids]` section of a system file names a nebula file or an asteroid field file. The editor knows the keys of each section of such a file. This is also true for a new file of the active mod that a new `[Nebula]` or `[Asteroids]` names before the save. So the Inspector rows and `set_fields` of an agent edit these sections, and the checks check them. A file that no section names stays read-only. The lines of the holes belong together, so the Inspector rows of `[Exclusion Zones]` stay read-only, and `set_fields` refuses them.
 
-The engine reads each hole of `[Exclusion Zones]` as a part of its own. So the checks check each hole on its own. Each hole can have its own `fog_far` line, and two `fog_far` lines in one hole give a warning. A line before the first `exclusion` or `exclude` line gives a warning, because the engine ignores it. The checks skip the keys that the retail games do not read: `fog_enabled` of `[Fog]`, the four `asteroid_loot_*` keys of `[LootableZone]` and `flag` of `[properties]`. Only a moving rock of `[DynamicAsteroids]` drops loot in retail, so the loot keys of the cube asteroids have no effect.
+The retail games read the sections of a nebula file or an asteroid field file in their order. They look up a shape while they read its section, so `[TexturePanels]` must come before each section that names a shape. They tint the band and the billboards while they read them, so `[Field]` must come before `[Band]` and `[AsteroidBillboards]`. OpenLancer Play reads all sections first, so the order has no effect there. The volume checks give a warning for each section in the wrong place (see "The save gate"). The content checks of a retail target read the merged file. So they also find a section of a patch that comes after a lower section.
+
+The engine reads each hole of `[Exclusion Zones]` as a part of its own. So the checks check each hole on its own. Each hole can have its own `fog_far` line, and two `fog_far` lines in one hole give a warning. A line before the first `exclusion` or `exclude` line gives a warning, because the engine ignores it. The checks skip the keys that the retail games do not read: `fog_enabled` of `[Fog]`, the four `asteroid_loot_*` keys of `[LootableZone]` and `flag` of `[properties]`. Only a moving rock of `[DynamicAsteroids]` drops loot in retail, so the loot keys of the cube asteroids have no effect. A field with loot but without a `[DynamicAsteroids]` section with a listed asteroid and a count drops nothing, and the volume checks give a warning.
 
 ### What a patch section does
 
@@ -1731,6 +1733,12 @@ Each save runs the save gate first, also a save with nothing to write, and also 
   - A room file does not exist.
 
   The error comes only from a line or a file of the active mod. The same problem of the base game or of a lower mod is a warning.
+- A nebula or an asteroid field of the active mod with one of these errors. The active mod adds or changes its `[Nebula]` or `[Asteroids]` section, or its file:
+  - The `cube_size` of `[Field]` is below 1 after the game drops the fraction. The retail games stop responding in the field.
+  - The `zone` of the `[Nebula]` or `[Asteroids]` section has more than 63 characters. The game does not find the zone and can stop when the player enters the system.
+  - The file has `[AsteroidBillboards]`, but no `[Field]` with a `fill_dist` of 1 or more. OpenLancer Play draws no billboards in the field, and the retail result is not known.
+
+  The error comes only from the active mod. The same problem of the base game or of a lower mod is a warning. A `[Cube]` `asteroid` line that names no asteroid or mine is an error of the data lists (see "Data lists and pickers"). The game crashes when it draws the field.
 - An error of the format checks of the export or of the content checks of the retail game, when the active mod adds it. See "Format checks" and "Content checks of the retail game". These checks run only for a tier-1 mod that names a retail target. They compare the data with the active mod with the data of the mods that load before it. They do not merge on the files of each target game. Play in the game and the export do that. For example, a good with the price 0 blocks the save, because the retail game can crash when a player buys or sells it.
 - An error of the mission checks in a mission script that the active mod changes. Examples are a trigger without a condition (rule M01) and two triggers whose names have one game id (rule M27). A line of any script that names a name that the active mod removes or renames is an error too. A mission problem that the base game or a lower mod also has is a warning, so it does not block the save.
 - A mission patch that does not merge on the game of a retail target of `mod.json` (rule T01). The check runs for each target with a linked game. It merges the lower mods of the profile on that game first, as Play in the game does. For example, the patch changes a trigger that the game of the target does not have. A section of the target that differs from the `ol.base` of the patch gives a warning (rule T02), because the changes of the target in the section go away. A target without a linked game gives one info line in the Console.
@@ -1776,6 +1784,29 @@ The base checks also give warnings, which do not block the save. The Inspector s
 - A base of the active mod without an `[MBase]`. Its bar has no characters, and it offers no missions.
 - A room scene that shows a `$terrain_*` template, when the base has no `terrain_*` line for it. The room shows no model there.
 - A character of the active mod without a body or a costume, a voice or a name. The game does not show the character.
+
+The volume checks also give warnings, which do not block the save. The Inspector shows them with the sections of a nebula or an asteroid field and of its file, and so does the raw INI block. The agent tools `get_item` and `check` with the scope `item` give them too. An agent edit of the zone of a hole gives the new warnings of the holes of its file. A data mod with a retail target gets some of them from the content checks (see "Content checks of the retail game"):
+
+- A section that names a shape comes before `[TexturePanels]`. The retail games find no shape for it, so they draw nothing for it.
+- `[Field]` comes after `[Band]` or `[AsteroidBillboards]`. The retail games do not tint the band or the billboards with the colors of the field.
+- A key that OpenLancer Play needs is missing, for example `height` of `[Band]` or `max_bits` of an `[Exterior]` with shapes. OpenLancer Play drops the nebula or the field. The message gives the value of the retail games when it is known.
+- A nebula file has no `[Fog]`. OpenLancer Play drops the nebula. The retail games use a fog distance of 10000.
+- A section has more than 8 `shape` or `puff_shape` lines. The retail games use the first 8.
+- A section has fewer weights than shapes, or no weights line. A shape without a weight gets the weight 0. Without a weights line, the retail games give each shape the weight 1, and OpenLancer Play gives each shape the weight 0.
+- A nebula hole is not a sphere, or has no `edge_fraction`. The retail games log a data error. Without an edge fraction, the fog does not fade at the edge of the hole.
+- The center of a nebula hole is in the fade band of the nebula, or outside the nebula. In the fade band, the retail games log a data error, but the hole works. Outside, they skip the hole.
+- Two holes of one nebula use one wall model (`zone_shell`) with other wall values. The retail games give both holes the values of the last hole. Seven retail nebulae have this case.
+- The zone of a nebula is a box, a cylinder or a ring. No retail nebula has such a zone, and OpenLancer Play draws no cloud outside it.
+- The zone of a field with a band or billboards is a box, a cylinder or a ring. OpenLancer Play draws no band, and it draws the billboards in the wrong place.
+- The `size` line of the zone of a volume or of a hole has fewer values than the shape uses. The retail games read 0 for each missing value.
+- A field fills more cubes near the player than any retail field (5904), or more cubes with asteroids than OpenLancer Play draws (4000). The count needs the models of the cube asteroids, so the editor and the agent server count with the engine.
+- `[AsteroidBillboards]` has a `count` above 1000. No retail field has more.
+- The nebulae of one system draw more than 396 outer puffs. OpenLancer Play can leave out the outer puffs of a nebula.
+- `[Fog]` has `fog_enabled = 0`. The retail games do not read the key and show the fog. OpenLancer Play shows no fog.
+- A hole that is not a sphere or an ellipsoid has `exclude_dynamic_asteroids`. The retail games remove moving asteroids only in a sphere or an ellipsoid hole.
+- A field has loot but no `[DynamicAsteroids]` section with a listed asteroid and a count. Only the moving asteroids drop loot, so the retail games drop nothing.
+
+The save also gives a warning for an unused INI file in `SOLAR\NEBULA` or `SOLAR\ASTEROIDS` of the folder of the active mod. No `[Nebula]` or `[Asteroids]` names such a file. The export still copies such a file. A shape file in these folders gives no warning.
 
 A field-check error or a missing required key that the base game has too does not block the save. This is true when the key has the value of the base data, no lower mod changes the section, and the same check of the base version of the section gives the same error. For example, the active mod changes the loadout of a retail object, and the position of the object in the base data has a value that is not a number. The save continues with a warning that ends with "The base game has the same problem, so the save continues." Each other error blocks the save, also when it is a value of the base data: an error of a key that the active mod writes again, an error that a key of the active mod causes, an error of a key that a lower mod changes, and each error that reads another section.
 
@@ -2173,7 +2204,7 @@ Librelancer loads some data that the retail game does not accept or does not rea
 | A system of `universe.ini` whose file has no `[Object]` | Error | It can crash when it loads the system. |
 | A `[Munition]` with `requires_ammo = true`, when `MISSIONS\lootprops.ini` has no `[mLootProps]` for the munition or for a `[Gun]` that fires it | Error | It can crash. |
 | A `[Trigger]` of a mission without a `Cnd_` line | Error | It crashes when it runs the trigger. Write `Cnd_True = no_params` for a trigger without a condition. |
-| An `[Asteroids]` section whose `zone` is not a `[Zone]` of its system | Error | It crashes when it loads the system. |
+| An `[Asteroids]` or a `[Nebula]` section whose `zone` is not a `[Zone]` of its system | Error | It crashes when it loads the system, and for a nebula when the player enters the system. |
 | An `[NPCShipArch]` whose loadout has no engine | Error | It crashes when the ship tries to go into cruise. The check reads `MISSIONS\npcships.ini`, `MISSIONS\npcships_test.ini`, the `npcships.ini` of each mission folder and each file of a mod with an `[NPCShipArch]`. |
 | A key that only Librelancer reads: the section `[Extended]` of `freelancer.ini`, a `[Data]` key that the retail loaders do not know (for example `newplayer`, `mpnewcharacter`, `mbases`, `navmap`, `mouse` or `cameras`), and `cruise_speed` of an `[Engine]` | Error | It does not read the key. Only OpenLancer reads it. |
 | A boolean key with a value other than `true`, `false`, `1` or `0` (in any letter case) | Warning | It reads false and logs an error. For `requires_ammo` and `force_gun_ori`, the check gives an error, because the game can crash. |
@@ -2184,6 +2215,7 @@ Librelancer loads some data that the retail game does not accept or does not rea
 | A base nickname with more than 63 characters | Error | It ignores the bar data of the base. |
 | A base with the nickname or the FLHash of another base | Error | It drops one of the two bases. The check reads the bases of the game of each target. So a base of the mod can collide with a base of one target game only. |
 | A fixture of an `[MRoom]` that names no `[GF_NPC]` before it in its `[MBase]` | Error | It shows no character at this place. |
+| A volume rule of a nebula or an asteroid field: the order of the sections, the shapes and their weights, the holes and their walls, the shape of the zone, the billboards, `fog_enabled` and the loot | Warning | See the volume warnings in "The save gate". The checks read each system that the mods change, and each system that names a nebula file or a field file that the mods change. |
 
 A mod without a retail target gets warnings for the door, the first line, the long nickname and the fixture. The base checks give them (see "The save gate").
 
