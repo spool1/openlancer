@@ -205,7 +205,7 @@ These tools work in both hosts. They change nothing.
 
 `list_values` gives the texture shapes of one nebula or asteroid field file with the argument `file`. An example is the list `texture_shape` with the file `DATA\SOLAR\NEBULA\Bw05_Crow_nebula.ini`. The shapes come from the shape files that the `[TexturePanels] file` lines of the file name. The detail of each row is the texture of the shape. The list `texture_shape` without `file` gives `invalid_argument`, and each other list refuses `file`. A file that the edit view does not have gives `not_found`.
 
-`get_item` and `set_fields` take the sections of a nebula or field file that a `[Nebula]` or an `[Asteroids]` section names, with a `sec:` reference. The lines of a hole of `[Exclusion Zones]` belong together, so `set_fields` refuses them. A file that no section names stays read-only.
+`get_item` and `set_fields` take the sections of a nebula or field file that a `[Nebula]` or an `[Asteroids]` section names, with a `sec:` reference. The lines of a hole of `[Exclusion Zones]` belong together, so `set_fields` refuses them. A file that no section names stays read-only. The Scene shows such an edit only when the system opens again after the save and the reload of the game data.
 
 ### The tools of the editor
 
