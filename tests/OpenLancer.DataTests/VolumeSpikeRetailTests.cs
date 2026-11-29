@@ -40,6 +40,7 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     private const string BadlandsNebula = @"DATA\SOLAR\NEBULA\Li01_Badlands_Nebula.ini";
     private const string BadlandsNebulaZone = "Zone_Li01_Badlands_Nebula";
     private const string BadlandsField = @"DATA\SOLAR\ASTEROIDS\Li01_Badlands_Asteroids.ini";
+    private const string BadlandsFieldZone = "Zone_Li01_Badlands_Asteroids";
 
     /// <summary>A Li01 field file with <c>[AsteroidBillboards]</c> before other sections.</summary>
     private const string DetroitField = @"DATA\SOLAR\ASTEROIDS\Li01_Detroit_high_density_debris.ini";
@@ -48,7 +49,7 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     private const string DetroitZone = "Zone_Li01_Detroit_debris_001";
 
     /// <summary>The size of the cube array of the fork renderer of the asteroid fields.</summary>
-    private const int CubeArray = 4000;
+    private const int CubeArray = AsteroidFieldShared.MaxDrawnCubes;
 
     static VolumeSpikeRetailTests() => AppHandler.ConsoleInit(silent: true);
 
@@ -56,11 +57,12 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     /// The scene builder of a volume (the fields design, section C.2) writes W to text and builds the volume with the
     /// engine. The W text of the Badlands nebula with a new fog color builds through <c>GameItemDb.GetNebula</c> of the
     /// loaded retail data. The nebula keeps its three holes and gets the new color. The W text of the Badlands field
-    /// keeps each hole in the parse. The test checks the field only at the parse level, because the engine builds a
-    /// field only in a private member. The test prints the times, and it asserts no time limit.
+    /// keeps each hole in the parse, and it builds through <c>GameItemDb.GetAsteroidField</c> (public since OL-0084).
+    /// The test prints the times, and it asserts no time limit.
     /// </summary>
-    /// <remarks>Result on vanilla 1.1: the text, the parse and the build of the nebula each take a few
-    /// milliseconds.</remarks>
+    /// <remarks>Result on vanilla 1.1: the text, the parse and the build of the nebula each take a few milliseconds.
+    /// The built nebula keeps the size variation of its outer puffs (a decimal value since OL-0085). The built field
+    /// has the holes, the cube values and the moving rocks of the loaded field.</remarks>
     [Fact]
     public void TheBadlandsNebulaBuildsFromWText()
     {
@@ -95,18 +97,30 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         Assert.Equal((200 / 255f, 40 / 255f, 10 / 255f), (built.FogColor.R, built.FogColor.G, built.FogColor.B));
         Assert.NotEqual(loaded.FogColor, built.FogColor);
         Assert.Equal(loaded.ExteriorBitRadius, built.ExteriorBitRadius);
-        // The file has a bit_radius_random_variation with a fraction below 1, and the engine reads it as 0 today.
-        Assert.Equal(0, built.ExteriorBitRandomVariation);
+        // The file has a bit_radius_random_variation with a fraction below 1. Before OL-0085, the engine read it as 0.
+        Assert.Equal(parsed.Exterior!.BitRadiusRandomVariation, built.ExteriorBitRandomVariation);
+        Assert.Equal(loaded.ExteriorBitRandomVariation, built.ExteriorBitRandomVariation);
+        Assert.InRange(built.ExteriorBitRandomVariation, 0.01f, 0.99f);
 
         var fieldSections = session.WorkingSections(BadlandsField)!;
         var holeLines = fieldSections.Single(s => Is(s.Name, "Exclusion Zones"))
             .Count(e => Is(e.Name, "exclusion") || Is(e.Name, "exclude"));
         var field = new SchemaField();
         field.ParseIni(Stream(IniLines.Text(fieldSections)), BadlandsField);
+        field.IniFile = ContentPaths.DataValue(BadlandsField)!;
+        field.ZoneName = BadlandsFieldZone;
+        var builtField = items.GetAsteroidField(system, field)!;
+        var loadedField = system.AsteroidFields.Single(f => Is(f.Zone!.Nickname, BadlandsFieldZone));
         output.WriteLine($"Badlands field from W: {holeLines} hole lines, {field.ExclusionZones!.Count} holes in the " +
-                         "parse.");
+                         $"parse, {builtField.ExclusionZones.Count} holes in the built field.");
         Assert.True(holeLines > 3, $"{holeLines} hole lines");
         Assert.Equal(holeLines, field.ExclusionZones.Count);
+        Assert.Equal(loadedField.ExclusionZones.Select(e => e.Zone!.Nickname),
+            builtField.ExclusionZones.Select(e => e.Zone!.Nickname));
+        Assert.Equal((loadedField.CubeSize, loadedField.FillDist, loadedField.Cube!.Count),
+            (builtField.CubeSize, builtField.FillDist, builtField.Cube!.Count));
+        Assert.Equal(loadedField.DynamicAsteroids.Select(d => (d.Asteroid!.Nickname, d.Count)),
+            builtField.DynamicAsteroids.Select(d => (d.Asteroid!.Nickname, d.Count)));
         RetailChecks.AssertBaseIsUnchanged(baseFolder);
     }
 
@@ -268,27 +282,28 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
 
     /// <summary>
     /// The engine reads <c>bit_radius_random_variation</c> of <c>[Exterior]</c> and <c>max_velocity</c> and
-    /// <c>max_angular_velocity</c> of <c>[DynamicAsteroids]</c> as integers. The test finds each line of these keys
-    /// with a fraction in the volume files of the retail game. Then it parses the file with the parser of the engine.
+    /// <c>max_angular_velocity</c> of <c>[DynamicAsteroids]</c> as decimal values, as retail does. The test finds each
+    /// line of these keys with a fraction in the volume files of the retail game. Then it parses the file with the
+    /// parser of the engine.
     /// </summary>
     /// <remarks>Result on vanilla 1.1 and on HD Edition 0.7.1: the files have 59 lines of
     /// <c>bit_radius_random_variation</c> with a fraction. They also have 1 such line of <c>max_velocity</c> and 2 of
-    /// <c>max_angular_velocity</c>. Each value is below 1, so the engine reads each of them as 0. Step 2 of the phase
-    /// changes the read of <c>bit_radius_random_variation</c>, and it changes this test with it.</remarks>
+    /// <c>max_angular_velocity</c>. Each value is below 1. Before OL-0085 and OL-0087, the engine read each of them as
+    /// 0. Now it reads each value with its fraction.</remarks>
     [Fact]
-    public void TheEngineReadsTheRetailFractionsOfVolumeFilesAsIntegersForVanilla() =>
+    public void TheEngineKeepsTheRetailFractionsOfVolumeFilesForVanilla() =>
         AssertFractions(GameDataPaths.RequireBase());
 
-    /// <inheritdoc cref="TheEngineReadsTheRetailFractionsOfVolumeFilesAsIntegersForVanilla"/>
+    /// <inheritdoc cref="TheEngineKeepsTheRetailFractionsOfVolumeFilesForVanilla"/>
     [Fact]
-    public void TheEngineReadsTheRetailFractionsOfVolumeFilesAsIntegersForHdEdition() =>
+    public void TheEngineKeepsTheRetailFractionsOfVolumeFilesForHdEdition() =>
         AssertFractions(GameDataPaths.RequireHde());
 
     /// <summary>
     /// The largest count of cube places of a retail field near the player. The count uses the culls of the fork
     /// renderer that need no GPU (see <see cref="CubePlaces"/>). The count of each field is the largest count at its
     /// camera points (see <see cref="CameraPoints"/>). The renderer keeps the cubes of a frame in an array of 4,000
-    /// cubes. It does not check the end of the array.
+    /// cubes. Since OL-0086, the renderer stops at the end of the array and logs a warning.
     /// </summary>
     /// <remarks>Result on vanilla 1.1: the largest count is 1,064, in the St03b nomad field (cube size 400, fill
     /// distance 2000, cube mesh radius 491). This is far below 4,000. Without the empty cubes, the field keeps 507
@@ -348,7 +363,7 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
 
     /// <summary>
     /// The cube places of a field around one camera point, with the culls of the fork renderer that need no GPU. The
-    /// culls are the cube grid around the camera (<see cref="AsteroidFieldShared.GetCloseCube"/>), the fill distance
+    /// culls are the cube grid around the camera (<see cref="AsteroidFieldShared.TryGetCloseCube"/>), the fill distance
     /// and the zone (<see cref="Zone.ContainsPoint"/>). The renderer subtracts the cube mesh radius from the distance
     /// to a cube center (see <see cref="CubeMeshRadius"/>). The count leaves out the view, the fog, the empty cubes
     /// and the holes. So at this camera point, it is an upper bound of the cubes that the renderer keeps.
@@ -356,9 +371,10 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     /// <returns>The centers of the cube places.</returns>
     internal static List<Vector3> CubePlaces(Zone zone, int cubeSize, float fillDist, float radius, Vector3 camera)
     {
-        var close = AsteroidFieldShared.GetCloseCube(camera, cubeSize);
-        var amount = (int)Math.Floor(fillDist / cubeSize) + 1;
         var places = new List<Vector3>();
+        if (!AsteroidFieldShared.TryGetCloseCube(camera, cubeSize, out var close))
+            return places;
+        var amount = AsteroidFieldShared.CubeSteps(fillDist, cubeSize);
         for (var x = -amount; x <= amount; x++)
         {
             for (var y = -amount; y <= amount; y++)
@@ -482,7 +498,7 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     private void AssertFractions(string root)
     {
         var fs = FileSystem.FromPath(root);
-        var found = new List<(string File, string Key, float Raw, int Engine)>();
+        var found = new List<(string File, string Key, float Raw, float Engine)>();
         foreach (var path in VfsFiles.Find(fs, ".ini", @"DATA\SOLAR\NEBULA")
                      .Concat(VfsFiles.Find(fs, ".ini", @"DATA\SOLAR\ASTEROIDS")))
         {
@@ -529,8 +545,8 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         foreach (var line in found.Where(f => f.Key != "bit_radius_random_variation"))
             output.WriteLine($"  {line.File} {line.Key} = {line.Raw} gives {line.Engine}");
 
-        Assert.All(found, f => Assert.Equal((int)f.Raw, f.Engine));
-        Assert.All(found, f => Assert.Equal(0, f.Engine));
+        Assert.All(found, f => Assert.Equal(f.Raw, f.Engine));
+        Assert.All(found, f => Assert.InRange(f.Engine, 0.01f, 0.99f));
         Assert.Equal(59, found.Count(f => f.Key == "bit_radius_random_variation"));
         Assert.Equal(1, found.Count(f => f.Key == "max_velocity"));
         Assert.Equal(2, found.Count(f => f.Key == "max_angular_velocity"));

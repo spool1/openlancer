@@ -178,8 +178,12 @@ public sealed class NebulaRetailTests(ITestOutputHelper output)
         }
 
         var radius = field.CubeSize * MathF.Sqrt(3) / 2;
-        var close = AsteroidFieldShared.GetCloseCube(camera, field.CubeSize);
-        var amount = (int)MathF.Floor(field.FillDist / field.CubeSize) + 1;
+        if (!AsteroidFieldShared.TryGetCloseCube(camera, field.CubeSize, out var close))
+        {
+            return 0;
+        }
+
+        var amount = AsteroidFieldShared.CubeSteps(field.FillDist, field.CubeSize);
         var count = 0;
         for (var x = -amount; x <= amount; x++)
         {

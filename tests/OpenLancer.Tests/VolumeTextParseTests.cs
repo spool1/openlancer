@@ -22,10 +22,10 @@ namespace OpenLancer.Tests;
 /// working sections of a lower file give the same parse through the same text writer. So the scene builder of the
 /// volumes can parse W text. It does not need <see cref="SectionChecks.ParserCopy"/>, which keeps only the last line
 /// of a key that the engine reads once.</para>
-/// <para>The engine reads some keys as integers: <c>bit_radius_random_variation</c>, <c>near</c> and
-/// <c>distance</c> of <c>[Fog]</c>, and <c>max_velocity</c> and <c>max_angular_velocity</c> of
-/// <c>[DynamicAsteroids]</c>. A value with a fraction gives its integer part today: 0.2 gives 0, 1600.5 gives
-/// 1600.</para>
+/// <para>The engine reads <c>near</c> and <c>distance</c> of <c>[Fog]</c> as integers. A value with a fraction gives
+/// its integer part: 1600.5 gives 1600. Before OL-0085 and OL-0087, the engine also read
+/// <c>bit_radius_random_variation</c> of <c>[Exterior]</c>, and <c>max_velocity</c> and <c>max_angular_velocity</c>
+/// of <c>[DynamicAsteroids]</c>, as integers. So 0.2 gave 0. Now it reads these three keys as decimal values.</para>
 /// </remarks>
 public sealed class VolumeTextParseTests
 {
@@ -151,10 +151,11 @@ public sealed class VolumeTextParseTests
         AssertColor(nebula.Fog!.Color, 200, 40, 10);
     }
 
-    /// <summary>The engine reads these keys as integers, so a value with a fraction gives its integer part. Step 2 of
-    /// the phase changes the read of <c>bit_radius_random_variation</c> and changes this test with it.</summary>
+    /// <summary>The engine reads the fog distances as integers, so a value with a fraction gives its integer part. It
+    /// reads the size variation of the outer puffs and the velocities of the moving rocks as decimal values, as retail
+    /// does.</summary>
     [Fact]
-    public void TheEngineReadsAFractionOfAnIntegerKeyAsItsIntegerPart()
+    public void TheEngineKeepsTheFractionsOfTheDecimalKeysOnly()
     {
         const string text = """
             [Fog]
@@ -180,9 +181,9 @@ public sealed class VolumeTextParseTests
         field.ParseIni(Stream(moving), FieldPath);
 
         Assert.Equal((10, 1600), (nebula.Fog!.Near, nebula.Fog.Distance));
-        Assert.Equal(0, nebula.Exterior!.BitRadiusRandomVariation);
+        Assert.Equal(0.2f, nebula.Exterior!.BitRadiusRandomVariation);
         var rocks = Assert.Single(field.DynamicAsteroids);
-        Assert.Equal((0, 2), (rocks.MaxVelocity, rocks.MaxAngularVelocity));
+        Assert.Equal((0.2f, 2.5f), (rocks.MaxVelocity, rocks.MaxAngularVelocity));
     }
 
     private static MemoryStream Stream(string text) => new(IniDocument.TextEncoding.GetBytes(text));
