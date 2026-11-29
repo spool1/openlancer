@@ -340,7 +340,7 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
         Assert.True(refused.IsError, refused.Text);
         Assert.Equal(("refused", BasePlans.VirtualRoomExists, "add[0].room"),
             ((string?)refused.Content["code"], (string?)refused.Content["detail"], (string?)refused.Content["field"]));
-        output.WriteLine((string?)refused.Content["message"]);
+        output.WriteLine((string)refused.Content["message"]!);
     }
 
     /// <summary>The nickname of the new base of the market tests.</summary>
