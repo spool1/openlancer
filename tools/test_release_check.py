@@ -742,7 +742,7 @@ class ReadmeFirstTests(unittest.TestCase):
         for item in play:
             self.assertTrue(item.startswith("Play (F5) "), item)
 
-    def test_what_works_names_the_export_the_mission_editor_and_the_database(self):
+    def test_what_works_names_the_export_the_mission_editor_the_database_and_the_bases(self):
         works = " ".join(self.section(self.filled("1.0.0"), "WHAT WORKS IN THIS VERSION").split())
         self.assertIn("as a drop-in zip and as an FLMM package, with Mod > Export mod...", works)
         # The editor marks the FLMM package as not checked with FLMM (#16).
@@ -750,7 +750,11 @@ class ReadmeFirstTests(unittest.TestCase):
         self.assertIn("The mission editor shows a mission as a graph of triggers.", works)
         self.assertIn("Play from a trigger starts Play, the test run of the editor, at a trigger of the mission. "
                       "It does not start the original game.", works)
-        self.assertIn("Look at the star systems, ships, goods and equipment in the Database.", works)
+        self.assertIn("Look at the star systems, bases, ships, goods and equipment in the Database.", works)
+        # The base work of this build: the agent tools of a base, the Bases group and the base page (#24).
+        self.assertIn("The tools base_set_market, base_set_characters and base_set_rooms change the market, the "
+                      "characters and the rooms of a base.", works)
+        self.assertIn("The Hierarchy shows the bases of a system in a Bases group", works)
 
 
 class ReleaseScriptTests(unittest.TestCase):
