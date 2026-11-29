@@ -24,13 +24,52 @@ public sealed class BasePlansSetCharactersTests
     private const string New = BasePlansDeleteTests.New;
 
     /// <summary>The texts of the game for the tests. These are the texts of the create tests, a character of the crowd
-    /// with three lines, and the names of the three factions.</summary>
+    /// with three lines, the two dealers of <see cref="DealerBases"/>, and the names of the three factions.</summary>
     private static readonly Dictionary<string, string> Names = new(BasePlansCreateTests.GameTexts)
     {
         ["1102"] = "Old Guild\nDock Worker\nRay Moss",
+        ["1103"] = "Red Hand\nTest Pirate Equipment Dealer\nRoy Gear",
+        ["1104"] = "Old Guild\nTest Planet Ship Dealer\nUma Hull",
         ["3002"] = "Red Hand",
         ["3003"] = "Stone Union",
     };
+
+    /// <summary>
+    /// The bar data of <see cref="BaseWorkspace.MBases"/> with two more dealers. Ol02_01_Base gets an equipment dealer
+    /// on its deck, whose scene is the scene of the deck of the station. The planet gets an [MBase] with a ship dealer.
+    /// </summary>
+    private const string DealerBases = BaseWorkspace.MBases + """
+
+        [GF_NPC]
+        nickname = ol02_01_equipment
+        body = ol_body
+        head = ol_head
+        lefthand = ol_left
+        righthand = ol_right
+        individual_name = 1103
+        affiliation = ol_pirates
+        voice = ol_voice
+        [MRoom]
+        nickname = Deck
+        fixture = ol02_01_equipment, Zs/NPC/Equipment/01/A/Stand, scripts\vendors\ol_equipment_fidget.thn, Equipment
+        [MBase]
+        nickname = Ol01_02_Base
+        local_faction = ol_grp
+        [MVendor]
+        num_offers = 1, 2
+        [GF_NPC]
+        nickname = ol01_02_shipdealer
+        body = ol_body
+        head = ol_head
+        lefthand = ol_left
+        righthand = ol_right
+        individual_name = 1104
+        affiliation = ol_grp
+        voice = ol_voice
+        [MRoom]
+        nickname = ShipDealer
+        fixture = ol01_02_shipdealer, Zs/NPC/ShipDealer/01/A/Stand, scripts\vendors\ol_shipdealer_fidget.thn, ShipDealer
+        """;
 
     /// <summary>The station workspace of the create tests with the full system file and a name for each faction.</summary>
     private static TestWorkspace Workspace()
@@ -153,7 +192,7 @@ public sealed class BasePlansSetCharactersTests
             session.Base(New)!.Characters.Where(c => c.Nickname.EndsWith("_2") || c.Nickname.EndsWith("_3"))
                 .Select(c => c.Faction));
         Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Severity == DiagnosticSeverity.Error);
-        Assert.Empty(session.SaveProblems().Where(p => p.Severity == DiagnosticSeverity.Error));
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
     }
 
     /// <summary>
@@ -409,6 +448,32 @@ public sealed class BasePlansSetCharactersTests
         Assert.Equal("Cityscape", view.Characters.Single().Room);
     }
 
+    /// <summary>A row of the crowd without a faction gets the faction that owns the base. It joins the faction row of
+    /// that faction, so the block keeps one faction row. The bar has a crowd density, so it does not change.</summary>
+    [Fact]
+    public void ACrowdRowOfTheOwnerFactionJoinsItsFactionRow()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+        var faction = Part(session, "BaseFaction");
+        var bar = Lines(session, Part(session, "MRoom", "Bar"));
+
+        var plan = Run(session, new CharacterSpec(New)
+        {
+            Add = [new CharacterRow(CharacterRole.Crowd, "Bar") { Head = "ol_head", Body = "ol_body", Voice = "ol_voice", Name = "Mo Rand" }],
+        });
+
+        Assert.Equal(["MVendor", "BaseFaction", "GF_NPC Ol01_05_Base_bartender", "GF_NPC Ol01_05_Base_trader",
+            "GF_NPC Ol01_05_Base_npc_1", "GF_NPC Ol01_05_Base_npc_2", "MRoom Bar", "MRoom Deck"], Parts(session, New));
+        Assert.Equal(["faction = ol_grp", "weight = 100", "npc = Ol01_05_Base_npc_1", "npc = Ol01_05_Base_npc_2"],
+            Lines(session, faction));
+        Assert.Equal([faction], plan.Changes);
+        Assert.Equal([Part(session, "GF_NPC", "Ol01_05_Base_npc_2")], plan.Adds);
+        Assert.Equal(bar, Lines(session, Part(session, "MRoom", "Bar")));
+        Assert.Equal("Order of Tests\nMo Rand", NameOf(session, Part(session, "GF_NPC", "Ol01_05_Base_npc_2")));
+    }
+
     /// <summary>A new faction row gets the largest weight of the faction rows of the block, as its line gives it. The
     /// largest row need not be the first row.</summary>
     [Fact]
@@ -463,12 +528,74 @@ public sealed class BasePlansSetCharactersTests
         Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>The crowd density of a new [MRoom] counts the characters of the crowd that are in the room already, and
+    /// the new ones.</summary>
+    [Fact]
+    public void ANewRoomCountsTheCrowdThatIsInTheRoom()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+        session.Execute(EditCommand.DeleteSection(Part(session, "MRoom", "Bar")));
+
+        Run(session, new CharacterSpec(New)
+        {
+            Add = [new CharacterRow(CharacterRole.Crowd, "Bar") { Head = "ol_head", Body = "ol_body", Voice = "ol_voice", Name = "Mo Rand" }],
+        });
+
+        Assert.Equal(["nickname = Bar", "character_density = 2"], Lines(session, Part(session, "MRoom", "Bar")));
+    }
+
+    /// <summary>
+    /// An equipment row and a ship dealer row get the fixture of their role, with the title of their role. The deck of
+    /// the station has no equipment dealer, so the row takes the place from the deck of Ol02_01_Base, which has the same
+    /// scene. The ship dealer row takes the place of the copied ship dealer of the planet, which goes.
+    /// </summary>
+    [Fact]
+    public void AnEquipmentRowAndAShipDealerRowGetTheFixturesOfTheirRoles()
+    {
+        using var ws = Workspace();
+        ws.WriteBase(BaseWorkspace.MBasesPath, DealerBases);
+        var session = ws.Session("act");
+        Create(session);
+        Create(session, "Ol01_06_Base", template: BaseWorkspace.Planet);
+        var planet = "Ol01_06_Base";
+        var old = Part(session, "GF_NPC", "Ol01_06_Base_shipdealer", planet);
+
+        Run(session, new CharacterSpec(New)
+        {
+            Add = [new CharacterRow(CharacterRole.Equipment, "Deck") { Head = "ol_head", Body = "ol_body", Voice = "ol_voice", Name = "Ivo Bell" }],
+        });
+        var plan = Run(session, new CharacterSpec(planet)
+        {
+            Add = [new CharacterRow(CharacterRole.ShipDealer, "ShipDealer") { Head = "ol_head", Body = "ol_body", Voice = "ol_voice", Name = "Uma Keel" }],
+        });
+
+        var equipment = Part(session, "GF_NPC", "Ol01_05_Base_equipment");
+        Assert.Equal(@"fixture = Ol01_05_Base_equipment, Zs/NPC/Equipment/01/A/Stand, scripts\vendors\ol_equipment_fidget.thn, Equipment",
+            Lines(session, Part(session, "MRoom", "Deck")).Last());
+        Assert.Equal("Order of Tests\nHarbor Rock Equipment Dealer\nIvo Bell", NameOf(session, equipment));
+        var dealer = Part(session, "GF_NPC", "Ol01_06_Base_shipdealer_2", planet);
+        Assert.Equal(["nickname = ShipDealer",
+                @"fixture = Ol01_06_Base_shipdealer_2, Zs/NPC/ShipDealer/01/A/Stand, scripts\vendors\ol_shipdealer_fidget.thn, ShipDealer"],
+            Lines(session, Part(session, "MRoom", "ShipDealer", planet)));
+        Assert.Equal(old, Assert.Single(plan.Deletes).Section);
+        Assert.Null(session.Get(old));
+        Assert.Equal("Order of Tests\nHarbor Rock Ship Dealer\nUma Keel", NameOf(session, dealer));
+        Assert.Equal(["Equipment", "ShipDealer"],
+            new[] { (New, equipment), (planet, dealer) }.Select(b => session.Base(b.Item1)!.Characters
+                .Single(c => c.Section.Equals(b.Item2)).Role));
+        Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(BaseChecks.Problems(session, planet), p => p.Severity == DiagnosticSeverity.Error);
+    }
+
     public static IEnumerable<object?[]> Refusals()
     {
         object?[] Row(string name, string detail, string? part) => [name, detail, part];
         yield return Row("lower base", BasePlans.LowerBase, null);
         yield return Row("room", BasePlans.RoomUnknown, "add[0].room");
         yield return Row("no look", BasePlans.NoLook, "add[0]");
+        yield return Row("no voice", BasePlans.NoLook, "add[0]");
         yield return Row("no name", BasePlans.NoName, "add[0].name");
         yield return Row("not a character", MissionErrors.FieldValue, "add[0].look_from");
         yield return Row("two bartenders", BasePlans.RepeatedRole, "add[1].role");
@@ -495,6 +622,7 @@ public sealed class BasePlansSetCharactersTests
             "lower base" => new CharacterSpec(BaseWorkspace.Station) { LocalFaction = "ol_pirates" },
             "room" => new CharacterSpec(New) { Add = [look with { Room = "Cargo" }] },
             "no look" => new CharacterSpec(New) { Add = [look with { Body = null }] },
+            "no voice" => new CharacterSpec(New) { Add = [look with { Voice = null }] },
             "no name" => new CharacterSpec(New) { Add = [look with { Name = null }] },
             "not a character" => new CharacterSpec(New) { Add = [look with { LookFrom = BasePlansDeleteTests.Entry }] },
             "two bartenders" => new CharacterSpec(New)
