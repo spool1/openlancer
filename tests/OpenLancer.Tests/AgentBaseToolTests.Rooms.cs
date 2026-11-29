@@ -98,6 +98,34 @@ public sealed partial class AgentBaseToolTests
         Assert.Contains("nickname = ShipDealer", Text("Ol01_05_Base.ini"));
     }
 
+    /// <summary>
+    /// One call of base_set_rooms replaces the deck with the deck of another station: the deck is in remove and in add.
+    /// The kind of the base stays, so a second call can still add a room of a station. A later call that makes the bar
+    /// the start room gives a warning, because the base is then of another kind.
+    /// </summary>
+    [Fact]
+    public void BaseSetRoomsReplacesTheStartRoomInOneCall()
+    {
+        var (ws, session, host) = RoomBases();
+        using var _ = ws;
+        Ok(host, "base_create", $$"""{ {{Harbor}} }""");
+
+        var replaced = Ok(host, "base_set_rooms", """
+            { "base": "Ol01_05_Base", "remove": ["Deck"], "add": [ { "room": "Deck", "from": "Ol02_02_Base" } ] }
+            """);
+        var added = Ok(host, "base_set_rooms", """
+            { "base": "Ol01_05_Base", "add": [ { "room": "ShipDealer", "from": "Ol02_02_Base" } ] }
+            """);
+        var moved = Ok(host, "base_set_rooms", """{ "base": "Ol01_05_Base", "start_room": "Bar" }""");
+
+        Assert.Equal("applied", (string?)replaced["status"]);
+        Assert.Contains(Texts(replaced["changes"]), c => c.EndsWith("#Room/Deck", System.StringComparison.Ordinal));
+        Assert.Equal("applied", (string?)added["status"]);
+        Assert.Equal(["Deck", "Bar", "ShipDealer"], session.Base(NewBase)!.Rooms.Select(r => r.Nickname));
+        Assert.Equal("The start room Bar makes Ol01_05_Base a base of another kind. Before, it was a station base. A new " +
+                     "room must come from a base of the same kind.", (string?)moved["warnings"]![0]!["message"]);
+    }
+
     public static IEnumerable<object?[]> RoomRefusals()
     {
         object?[] Row(string arguments, string code, string? detail, string? field) => [arguments, code, detail, field];

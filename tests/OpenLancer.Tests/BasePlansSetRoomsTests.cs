@@ -364,8 +364,9 @@ public sealed class BasePlansSetRoomsTests
 
     /// <summary>
     /// The cityscape of a planet base is its start room, so no room of that base has a door to it. The new door gets the
-    /// usual retail name of a door to a cityscape. The scene of the cityscape shows the small terrain, so the base gets
-    /// the terrain line of the other base.
+    /// usual retail name of a door to a cityscape. The copy of the cityscape loses its door to the ship dealer room, so
+    /// it gets a door back to the planetscape with the usual name. The scene of the cityscape shows the small terrain, so
+    /// the base gets the terrain line of the other base.
     /// </summary>
     [Fact]
     public void ARoomWithATerrainSceneBringsTheTerrainLineAndGetsTheUsualDoorName()
@@ -385,7 +386,7 @@ public sealed class BasePlansSetRoomsTests
         Assert.Contains(entry, plan.Changes);
         Assert.Equal(["Room_Info", "PlayerShipPlacement", "IDS_HOTSPOT_EXIT > Cityscape"],
             Hotspots(session, ContentPaths.NewRoomFile("act", New, "Planetscape")));
-        Assert.Equal(["Room_Info", "PlayerShipPlacement"],
+        Assert.Equal(["Room_Info", "PlayerShipPlacement", "IDS_HOTSPOT_PLANETSCAPE > Planetscape"],
             Hotspots(session, ContentPaths.NewRoomFile("act", New, "Cityscape")));
         Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Message.Contains("$terrain_", StringComparison.Ordinal));
         Assert.Empty(DoorProblems(session));
@@ -468,7 +469,7 @@ public sealed class BasePlansSetRoomsTests
     }
 
     /// <summary>The start room goes only with a new start room. The bar then becomes the start room, and its file gets
-    /// a copy without the door to the deck.</summary>
+    /// a copy without the door to the deck. The base is then of another kind, so the plan warns.</summary>
     [Fact]
     public void TheStartRoomGoesOnlyWithANewStartRoom()
     {
@@ -481,11 +482,182 @@ public sealed class BasePlansSetRoomsTests
         var plan = Run(session, new RoomSpec(New) { Remove = ["Deck"], StartRoom = "bar" });
 
         Assert.Equal((BasePlans.StartRoomGoes, "remove[0]"), (refused.Refusals[0].Rule, refused.RefusedPart));
-        Assert.Equal("The start room Deck cannot go. Give another start room in start_room.", refused.Refusals[0].Message);
+        Assert.Equal("The start room Deck cannot go. Give another start room in start_room, or replace the room with a " +
+                     "room Deck of another base.", refused.Refusals[0].Message);
+        Assert.Equal("The start room Bar makes Ol01_05_Base a base of another kind. Before, it was a station base. A new " +
+                     "room must come from a base of the same kind.", Assert.Single(plan.Warnings).Message);
         Assert.Equal("Bar", SceneSections.Last(session.Get(info)!, "start_room"));
         Assert.Contains(info, plan.Changes);
         Assert.Equal(["Room_Info"], Hotspots(session, ContentPaths.NewRoomFile("act", New, "Bar")));
         Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>
+    /// A new room becomes the start room, and the old start room stays. The door of the bar to the deck stays a door to
+    /// the deck, because the base keeps its deck. The deck gets a door to the bar, so the player can walk back to the
+    /// start room. The kind of the base changes, so the plan warns.
+    /// </summary>
+    [Fact]
+    public void ANewStartRoomKeepsTheDoorToTheOldStartRoomAndGetsADoorBack()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session, rooms: ["Deck"]);
+
+        var plan = Run(session, Add("Bar", Station2) with { StartRoom = "Bar" });
+
+        Assert.Equal("Bar", SceneSections.Last(session.Get(new SectionRef(NewFile, new SectionIdentity("BaseInfo", New)))!,
+            "start_room"));
+        Assert.Empty(plan.Files);
+        Assert.Equal(@"Universe\Systems\Ol01\Bases\Rooms\ol_shared_bar.ini", FileOf(session, "Bar"));
+        Assert.Equal(["Room_Info", "IDS_HOTSPOT_DECK > Deck"], Hotspots(session, BaseWorkspace.BarPath));
+        Assert.Equal(["Room_Info", "PlayerShipPlacement", "IDS_HOTSPOT_COMMODITYTRADER_ROOM > Trader",
+                "IDS_HOTSPOT_EQUIPMENTDEALER_ROOM > Equipment", "IDS_HOTSPOT_BAR > Bar", "IDS_HOTSPOT_COMMODITYTRADER > ",
+                "IDS_HOTSPOT_EQUIPMENTDEALER > "],
+            Hotspots(session, DeckCopy));
+        Assert.Equal([$"The room file {DeckCopy} of the room Deck changes. It gets a door to Bar."],
+            plan.Fixes.Select(f => f.Text));
+        var warning = Assert.Single(plan.Warnings);
+        Assert.Equal("The start room Bar makes Ol01_05_Base a base of another kind. Before, it was a station base. A new " +
+                     "room must come from a base of the same kind.", warning.Message);
+        Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>A change of the start room to a room that the base keeps, with a new room. The new room keeps its door
+    /// to the deck, because the base keeps its deck. The new start room gets the door to the new room.</summary>
+    [Fact]
+    public void ANewRoomGetsItsDoorFromAKeptRoomThatBecomesTheStartRoom()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+        var barCopy = ContentPaths.NewRoomFile("act", New, "Bar");
+
+        var plan = Run(session, Add("ShipDealer", Station2) with { StartRoom = "Bar" });
+
+        Assert.Equal([barCopy], plan.Files);
+        Assert.Equal(ShipDealerValue, FileOf(session, "ShipDealer"));
+        Assert.Equal(@"Universe\Systems\Ol01\Bases\Rooms\ol01_01_deck.ini", FileOf(session, "Deck"));
+        Assert.Equal(["Room_Info", "IDS_HOTSPOT_DECK > Deck", "IDS_HOTSPOT_SHIPDEALER_ROOM > ShipDealer"],
+            Hotspots(session, barCopy));
+        Assert.Equal([$"The room Bar uses a copy of its room file at {barCopy}. It gets a door to ShipDealer."],
+            plan.Fixes.Select(f => f.Text));
+        Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>
+    /// The start room goes, and a kept room becomes the start room. The rooms that only the old start room opened get a
+    /// door from the new start room, as a copy of the door of the old start room. A room whose only door led to the old
+    /// start room gets a door to the new start room. A room that no door opened before the change stays without a door to
+    /// it.
+    /// </summary>
+    [Fact]
+    public void TheNewStartRoomOpensTheRoomsOfTheOldStartRoomAndEachRoomLeadsBack()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session, Station2);
+        string Copy(string room) => ContentPaths.NewRoomFile("act", New, room);
+
+        var plan = Run(session, new RoomSpec(New) { Remove = ["Deck"], StartRoom = "Bar" });
+
+        Assert.Equal(["Bar", "ShipDealer", "Trader", "Deck2"], session.Base(New)!.Rooms.Select(r => r.Nickname));
+        Assert.Equal(["Room_Info", "IDS_HOTSPOT_SHIPDEALER_ROOM > ShipDealer", "IDS_HOTSPOT_COMMODITYTRADER_ROOM > Trader"],
+            Hotspots(session, Copy("Bar")));
+        Assert.Equal(["Room_Info", "ForSaleShipPlacement", "IDS_HOTSPOT_BAR > Bar", "IDS_HOTSPOT_SHIPDEALER_ROOM > ShipDealer",
+                "IDS_HOTSPOT_SHIPDEALER > "],
+            Hotspots(session, Copy("ShipDealer")));
+        Assert.Equal(["Room_Info", "IDS_HOTSPOT_COMMODITYTRADER > ", "IDS_HOTSPOT_BAR > Bar"], Hotspots(session, Copy("Trader")));
+        Assert.Equal(["Room_Info"], Hotspots(session, Copy("Deck2")));
+        Assert.Contains($"The room Bar uses a copy of its room file at {Copy("Bar")}. It gets doors to ShipDealer, Trader. " +
+                        "It has no door to Deck, because the base has no such room.", plan.Fixes.Select(f => f.Text));
+        Assert.Contains($"The room Trader uses a copy of its room file at {Copy("Trader")}. It gets a door to Bar. It has " +
+                        "no door to Deck, because the base has no such room.", plan.Fixes.Select(f => f.Text));
+        Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>
+    /// One call replaces the start room: the deck is in remove and in add. The [Room] of the deck stays in its place and
+    /// names the copy of the deck of the other station. The trader of the old deck goes with the old deck. The kind of the
+    /// base does not change, so the plan does not warn.
+    /// </summary>
+    [Fact]
+    public void OneCallReplacesTheStartRoom()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+        var deckRoom = Room("Deck");
+
+        var plan = Run(session, new RoomSpec(New) { Remove = ["Deck"], Add = [new("Deck", Station2)] });
+
+        Assert.Equal(["Room Deck", "Room Bar"], session.Sections(NewFile).Skip(1).Select(s => $"{s.Id.Type} {s.Id.Key}"));
+        Assert.Equal("Deck", session.Base(New)!.StartRoom);
+        Assert.Equal(@"MODS\act\BASES\ROOMS\Ol01_05_Base_Deck.ini", FileOf(session, "Deck"));
+        Assert.Equal(["Room_Info", "IDS_HOTSPOT_BAR > Bar"], Hotspots(session, DeckCopy));
+        Assert.Equal(["Ol01_05_Base_bartender", "Ol01_05_Base_npc_1"], session.Base(New)!.Characters.Select(c => c.Nickname));
+        Assert.Contains(deckRoom, plan.Changes);
+        Assert.DoesNotContain(plan.Deletes, d => d.Section == deckRoom);
+        Assert.DoesNotContain(deckRoom, plan.Adds);
+        Assert.Equal(deckRoom, plan.SelectAfter);
+        Assert.Contains($"The room Deck uses a copy of the room file of Ol02_02_Base at {DeckCopy}. It has no door to " +
+                        "Trader, ShipDealer, because the base has no such room.", plan.Fixes.Select(f => f.Text));
+        Assert.Empty(plan.Warnings);
+        Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>
+    /// A replace of the deck with a deck without an equipment dealer. The door of the ship dealer room to the equipment
+    /// dealer of the deck goes. The ship dealer room was a room of the old deck only, so the new deck gets the door of the
+    /// old deck to it. The room copy of the old deck goes, and the new copy takes a free name.
+    /// </summary>
+    [Fact]
+    public void AReplaceDropsTheDoorsToAVirtualRoomThatTheNewRoomDoesNotHave()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+        Run(session, Add("ShipDealer", Station2));
+        var newDeck = ContentPaths.NewRoomFile("act", New, "Deck_2");
+
+        var plan = Run(session, new RoomSpec(New) { Remove = ["Deck"], Add = [new("Deck", BaseWorkspace.Pirate)] });
+
+        Assert.Equal([DeckCopy.ToUpperInvariant()], plan.RemovedFiles.Select(f => f.ToUpperInvariant()));
+        Assert.False(session.HasFile(DeckCopy));
+        Assert.Equal(["Room_Info", "IDS_HOTSPOT_BAR > Bar", "IDS_HOTSPOT_SHIPDEALER_ROOM > ShipDealer",
+                "IDS_HOTSPOT_EQUIPMENTDEALER > "],
+            Hotspots(session, newDeck));
+        Assert.Equal(["Room_Info", "ForSaleShipPlacement", "IDS_HOTSPOT_DECK > Deck", "IDS_HOTSPOT_BAR > Bar",
+                "IDS_HOTSPOT_SHIPDEALER_ROOM > ShipDealer", "IDS_HOTSPOT_SHIPDEALER > "],
+            Hotspots(session, ShipDealerCopy));
+        Assert.Contains($"The room ShipDealer uses a copy of its room file at {ShipDealerCopy}. It has no door to the " +
+                        "Equipment of Deck, because that room of the base has no Equipment.", plan.Fixes.Select(f => f.Text));
+        Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>Two rows of one call cannot add a room and another room that shows it as a virtual room, in either
+    /// order.</summary>
+    [Theory]
+    [InlineData(false, "The new room Deck of Ol01_01_Base has the commodity trader inside it, so Ol01_05_Base cannot have " +
+                       "a room Trader too.")]
+    [InlineData(true, "The room Deck of Ol01_01_Base has the commodity trader inside it, so Ol01_05_Base cannot also have " +
+                      "a room Trader.")]
+    public void TwoNewRoomsCannotGiveOneDealerTwice(bool traderFirst, string message)
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session, BaseWorkspace.Pirate);
+        RoomRow deck = new("Deck", BaseWorkspace.Station), trader = new("Trader", Station2);
+
+        var plan = BasePlans.SetRooms(session, new RoomSpec(New)
+        {
+            Remove = ["Deck"], Add = traderFirst ? [trader, deck] : [deck, trader], Text = Texts(session),
+        });
+
+        Assert.False(plan.CanRun);
+        Assert.Equal((BasePlans.VirtualRoomExists, "add[1].room", message),
+            (plan.Refusals[0].Rule, plan.RefusedPart, plan.Refusals[0].Message));
+        Assert.Empty(SteLint.Problems(message));
     }
 
     public static IEnumerable<object?[]> Refusals()
@@ -507,8 +679,8 @@ public sealed class BasePlansSetRoomsTests
         yield return Row(Add("Bar", Station2), BasePlans.RoomExists, "add[0].room", "The base Ol01_05_Base already has a room Bar.");
         yield return Row(new RoomSpec(New) { Add = [new("ShipDealer", Station2), new("ShipDealer", Station2)] },
             BasePlans.RepeatedRoom, "add[1].room", "Two rows add the room ShipDealer. A base has one room with a nickname.");
-        yield return Row(new RoomSpec(New) { Add = [new("Bar", Station2)], Remove = ["Bar"] }, BasePlans.RepeatedRoom,
-            "add[0].room", "The room Bar is in add and in remove. Give the two changes as two steps of edit_batch.");
+        yield return Row(new RoomSpec(New) { Add = [new("Bar", New)], Remove = ["Bar"] }, BasePlans.RoomExists,
+            "add[0].from", "The room Bar is a room of Ol01_05_Base itself. Take the room from another base.");
         yield return Row(Add("ShipDealer", BaseWorkspace.Planet), BasePlans.KindMismatch, "add[0].from",
             "Ol01_05_Base is a station base, and Ol01_02_Base is a planet base. Take the room from a base of the same kind.");
         yield return Row(Add("Trader", Station2), BasePlans.VirtualRoomExists, "add[0].room",

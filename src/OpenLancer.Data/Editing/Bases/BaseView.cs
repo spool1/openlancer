@@ -378,7 +378,8 @@ public sealed class BaseView
             ? session.Sections(universe).FirstOrDefault(s => Is(s.Id.Type, "Base") && Is(s.Id.Key, nickname.Trim()))
             : null;
 
-    private static BaseKind KindOf(string? startRoom) => startRoom?.ToLowerInvariant() switch
+    /// <summary>The kind of a base with a start room. The match ignores letter case.</summary>
+    internal static BaseKind KindOf(string? startRoom) => startRoom?.ToLowerInvariant() switch
     {
         "deck" => BaseKind.Station,
         "cityscape" or "planetscape" => BaseKind.Planet,
