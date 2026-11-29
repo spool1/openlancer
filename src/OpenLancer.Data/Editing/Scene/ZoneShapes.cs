@@ -141,6 +141,7 @@ public static class ZoneShapes
         var shape = ShapeOf(zone.Shape);
         return new Zone
         {
+            Nickname = zone.Nickname,
             Shape = shape,
             RotationMatrix = RotationOf(zone.Rotate),
             Size = SizeOf(zone.Size, shape),
