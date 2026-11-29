@@ -39,6 +39,7 @@ using OpenLancer.Editor.Ui;
 using OpenLancer.Editor.Ui.Fields;
 using OpenLancer.Editor.Universe;
 using OpenLancer.Runtime;
+using OpenLancer.Runtime.Scene;
 using OpenLancer.Runtime.Strings;
 using OpenLancer.Runtime.Thn;
 
@@ -505,6 +506,7 @@ internal sealed partial class EditorWindow : Game
             var active = Settings.ActiveModOf(full, profile.Mods.Select(m => m.Id).ToList());
             edits = EditSession.Open(profile, active, DllStringResourceWriter.Instance, ThornEvaluator.Instance);
             edits.TargetGame = TargetGameOf;
+            edits.CubeCounter = FieldCubeCounter.Instance;
             foreach (var d in edits.OpenProblems.Concat(edits.EditView.Diagnostics))
             {
                 Log.Add(d with { Origin = d.Origin ?? edits.MergeProblemOrigin(d) });

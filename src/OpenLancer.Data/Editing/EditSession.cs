@@ -809,7 +809,7 @@ public sealed partial class EditSession : IDisposable
 
     /// <summary>The file system of the edit view, made once for each edit view. <see cref="LetterCaseOfFiles"/> and
     /// <see cref="HasFile"/> read it.</summary>
-    private LibreLancer.Data.IO.FileSystem EditViewFiles
+    internal LibreLancer.Data.IO.FileSystem EditViewFiles
     {
         get
         {

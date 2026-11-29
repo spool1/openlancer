@@ -33,7 +33,7 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
     /// <summary>The section types of the system files that name a file.</summary>
     private static readonly string[] Types = [NebulaType, AsteroidsType];
 
-    private readonly Dictionary<string, (object? State, List<(string Type, string Path)> Files)> perFile =
+    private readonly Dictionary<string, (object? State, List<(string Type, string Path, SectionIdentity Id)> Files)> perFile =
         new(VfsPath.Comparer);
 
     private int revision = int.MinValue;
@@ -75,6 +75,17 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
     }
 
     /// <summary>
+    /// The sections that name a file: each <c>[Nebula]</c> and <c>[Asteroids]</c> section whose last <c>file</c> line
+    /// names it, in the order of the system files and their sections. A file with two or more users is shared, as a
+    /// Unity material is shared by its renderers. Empty for another file.
+    /// </summary>
+    public IReadOnlyList<SectionRef> UsersOf(string path)
+    {
+        Refresh();
+        return VfsPath.Normalize(path) is { } normal ? result.Users.GetValueOrDefault(normal) ?? [] : [];
+    }
+
+    /// <summary>
     /// The schema of a section type of a nebula or asteroid field file, or null for another file or an unknown type. A
     /// file that a <c>[Nebula]</c> names gets the sections of the engine class <see cref="Nebula"/>. A file that an
     /// <c>[Asteroids]</c> names gets the sections of <see cref="AsteroidField"/>. The map reads W of an open system
@@ -106,6 +117,7 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
         var files = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         var sets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var owners = new Dictionary<string, List<string>>(VfsPath.Comparer);
+        var users = new Dictionary<string, List<SectionRef>>(VfsPath.Comparer);
         foreach (var system in systems)
         {
             var state = StateOf(system);
@@ -123,8 +135,11 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
                 known = (state, Named(sections, ini).ToList());
                 perFile[system] = known;
             }
-            foreach (var (type, path) in known.Files)
+            foreach (var (type, path, id) in known.Files)
             {
+                if (!users.TryGetValue(path, out var named))
+                    users[path] = named = [];
+                named.Add(new SectionRef(system, id));
                 if (!sets.TryGetValue(type, out var set))
                 {
                     sets[type] = set = new HashSet<string>(VfsPath.Comparer);
@@ -140,7 +155,8 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
         }
         read = used.ToArray();
         var next = new Result(files.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value, StringComparer.OrdinalIgnoreCase),
-            sets, owners.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value, VfsPath.Comparer));
+            sets, owners.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value, VfsPath.Comparer),
+            users.ToDictionary(p => p.Key, p => (IReadOnlyList<SectionRef>)p.Value, VfsPath.Comparer));
         // An edit of another line of a system file keeps the result, so the caches of the owners stay.
         if (!next.SameAs(result))
             result = next;
@@ -150,30 +166,40 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
     /// view.</summary>
     private object? StateOf(string path) => session.OpenedDocument(path) is { } document ? document.Working : session.EditView;
 
-    /// <summary>The files that the <c>[Nebula]</c> and <c>[Asteroids]</c> sections of a system file name, in order.</summary>
-    private static IEnumerable<(string Type, string Path)> Named(IReadOnlyList<Section> sections, IReadOnlyList<Section> ini)
+    /// <summary>The files that the <c>[Nebula]</c> and <c>[Asteroids]</c> sections of a system file name, in order,
+    /// with the section that names each.</summary>
+    private static IEnumerable<(string Type, string Path, SectionIdentity Id)> Named(IReadOnlyList<Section> sections,
+        IReadOnlyList<Section> ini)
     {
-        foreach (var section in sections)
+        SectionIdentity[]? ids = null;
+        for (var i = 0; i < sections.Count; i++)
         {
+            var section = sections[i];
             if (Types.FirstOrDefault(t => t.Equals(section.Name, StringComparison.OrdinalIgnoreCase)) is not { } type)
                 continue;
             var file = section.LastOrDefault(e => e.Name.Equals(FileKey, StringComparison.OrdinalIgnoreCase) && e.Count > 0)?
                 [0].ToString();
             if (file != null && DataPaths.Resolve(ini, file.Trim()) is { } path)
-                yield return (type, path);
+                yield return (type, path, (ids ??= SectionIdentity.Identify(sections))[i]);
         }
     }
 
     private sealed record Result(
         IReadOnlyDictionary<string, IReadOnlyList<string>> Files,
         IReadOnlyDictionary<string, HashSet<string>> Sets,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> Owners)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> Owners,
+        IReadOnlyDictionary<string, IReadOnlyList<SectionRef>> Users)
     {
         public static readonly Result Empty = new(new Dictionary<string, IReadOnlyList<string>>(),
-            new Dictionary<string, HashSet<string>>(), new Dictionary<string, IReadOnlyList<string>>());
+            new Dictionary<string, HashSet<string>>(), new Dictionary<string, IReadOnlyList<string>>(),
+            new Dictionary<string, IReadOnlyList<SectionRef>>());
 
-        /// <summary>True when both results have the same files in the same order, with the same owners.</summary>
-        public bool SameAs(Result other) => Same(Files, other.Files) && Same(Owners, other.Owners);
+        /// <summary>True when both results have the same files in the same order, with the same owners and the same
+        /// users.</summary>
+        public bool SameAs(Result other) =>
+            Same(Files, other.Files) && Same(Owners, other.Owners) &&
+            Users.Count == other.Users.Count &&
+            Users.All(p => other.Users.TryGetValue(p.Key, out var named) && named.SequenceEqual(p.Value));
 
         private static bool Same(IReadOnlyDictionary<string, IReadOnlyList<string>> a,
             IReadOnlyDictionary<string, IReadOnlyList<string>> b) =>

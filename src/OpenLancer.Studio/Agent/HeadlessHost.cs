@@ -11,6 +11,7 @@ using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Mods;
 using OpenLancer.Runtime.Missions;
+using OpenLancer.Runtime.Scene;
 using OpenLancer.Runtime.Strings;
 using OpenLancer.Runtime.Thn;
 using OpenLancer.Runtime.Validation;
@@ -133,6 +134,7 @@ public sealed class HeadlessHost : AgentHost, IDisposable
         var session = EditSession.OpenReadOnly(profile, modId, DllStringResourceWriter.Instance, ThornEvaluator.Instance,
             AgentTexts.Error("headless_read_only", ("mod", modId)));
         session.Missions.Coverage = EngineCoverage.Instance;
+        session.CubeCounter = FieldCubeCounter.Instance;
         // The index of the cutscene uses builds in a worker task, so the first check after a break does not wait.
         session.StartCutsceneUses();
         return new HeadlessHost(session, AgentTools.ReadOnly, new HeadlessOptions { WritesRecovery = false });
@@ -157,6 +159,7 @@ public sealed class HeadlessHost : AgentHost, IDisposable
         try
         {
             session.Missions.Coverage = EngineCoverage.Instance;
+            session.CubeCounter = FieldCubeCounter.Instance;
             // The index of the cutscene uses builds in a worker task, so the first check after a break does not wait.
             session.StartCutsceneUses();
             IReadOnlyList<StudioTool> tools = options.NoSave

@@ -5,6 +5,7 @@ using System.Linq;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Lists;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Mods;
@@ -210,6 +211,10 @@ public sealed partial class EditSession
     /// <item>The errors of the base checks of each base that the active mod adds or changes: a base without a base file
     /// that exists, a base file without <c>[BaseInfo]</c>, a <c>[Room]</c> without a nickname or a room file, and a
     /// room file that does not exist (see <see cref="BaseChecks"/>). The game can crash with them.</item>
+    /// <item>The errors of the volume checks of each nebula and asteroid field that the active mod adds or changes: a
+    /// cube size below 1, a zone name of a volume section with more than 63 characters, and far asteroids without
+    /// <c>[Field]</c> with a fill distance of 1 or more (see <see cref="Scene.VolumeChecks"/>). A warning for each
+    /// volume file of the active mod that no section names. It does not block the save.</item>
     /// </list>
     /// <para>Each list error tells what the game does with the data, for example "The game stops loading with this
     /// value."</para>
@@ -315,9 +320,17 @@ public sealed partial class EditSession
         foreach (var problem in CutsceneGateErrors(active))
             Add(problem);
 
-        // The base checks come after the cutscene layer (rule 7 of the 1.0 content scope).
+        // The base checks come after the cutscene layer, and the volume checks after them (rule 7 of the 1.0 content
+        // scope).
         foreach (var problem in BaseChecks.SaveErrors(this))
             Add(problem);
+        foreach (var problem in VolumeChecks.SaveErrors(this))
+            Add(problem);
+        foreach (var warning in VolumeChecks.UnusedFiles(this))
+        {
+            if (seen.Add((warning.Target, null, warning.Message, null)))
+                problems.Add(warning);
+        }
 
         foreach (var warning in AnimationWarnings(active))
         {

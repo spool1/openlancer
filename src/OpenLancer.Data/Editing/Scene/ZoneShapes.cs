@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using LibreLancer;
 using LibreLancer.Data.GameData.World;
+using LibreLancer.Data.Ini;
 using UniverseSchema = LibreLancer.Data.Schema.Universe;
 
 namespace OpenLancer.Data.Editing.Scene;
@@ -55,6 +57,23 @@ public static class ZoneShapes
     /// the edit view has no such section, or when the section has a check error.</summary>
     internal static UniverseSchema.Zone? Read(EditSession session, SectionRef zone) =>
         session.Parse<UniverseSchema.Zone>(zone, UniverseSchema.Zone.TryParse);
+
+    /// <summary>A <c>[zone]</c> of any layer as the engine reads its lines, with the same rules as
+    /// <see cref="Read(EditSession, SectionRef)"/>. Null when the section has a check error. The checks of the merged
+    /// files of a retail target read their zones in this way.</summary>
+    internal static UniverseSchema.Zone? Read(Section zone)
+    {
+        var target = new SectionRef(string.Empty, new SectionIdentity(zone.Name, null, null));
+        if (SectionChecks.Check(ZoneSchema, zone, target, binary: false).Any(p => p.Severity == DiagnosticSeverity.Error))
+            return null;
+        var copy = SectionChecks.ParserCopy(ZoneSchema, zone, binary: false);
+        return UniverseSchema.Zone.TryParse(copy, out var value, null, IniParseProperties.Empty) ? value : null;
+    }
+
+    /// <summary>The schema of a <c>[zone]</c> of a system file.</summary>
+    private static SectionSchema ZoneSchema =>
+        SchemaCatalog.Section(typeof(UniverseSchema.StarSystem), "zone") ??
+        throw new InvalidOperationException("The engine schema has no [zone] of a system file.");
 
     /// <summary>True when the shape of the zone holds the point, as OpenLancer Play finds it
     /// (<see cref="Zone.ContainsPoint"/>). A point on the edge is inside.</summary>
@@ -117,7 +136,7 @@ public static class ZoneShapes
     };
 
     /// <summary>The shape, the size, the rotation and the position of a zone, as the engine builds them.</summary>
-    private static Zone Build(UniverseSchema.Zone zone)
+    internal static Zone Build(UniverseSchema.Zone zone)
     {
         var shape = ShapeOf(zone.Shape);
         return new Zone

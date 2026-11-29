@@ -203,7 +203,7 @@ internal static class VolumeSections
             new("ambient_intensity", "Ambient brightness", "How bright the far asteroids are in the ambient light."),
             new("size", "Size range", "The smallest and the largest size of a far asteroid in meters.")
                 { PlayNeeds = true, Values = 2 },
-        ]),
+        ]) { TintedByField = true },
         new("dynamic_asteroids", MovingType, "Moving asteroids",
             "Small asteroids that move near the player. Only they drop mining loot in the retail games.",
         [

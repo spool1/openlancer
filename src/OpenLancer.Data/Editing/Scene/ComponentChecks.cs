@@ -13,14 +13,15 @@ namespace OpenLancer.Data.Editing.Scene;
 /// universe checks, of the jump connection checks and of the trade lane checks also stop the save (see
 /// <see cref="UniverseChecks"/>, <see cref="ConnectionChecks"/> and <see cref="LaneChecks"/>). The checks of a base,
 /// of the sections of its base file and of <c>mBases.ini</c>, and of an object that docks with a base of another system
-/// come from <see cref="BaseChecks"/>. The gate reads their errors in its own layer. The other checks are warnings until
-/// a retail comparison proves an effect (decision D254).
+/// come from <see cref="BaseChecks"/>. The checks of a nebula, an asteroid field and the sections of their files come
+/// from <see cref="VolumeChecks"/>. The gate reads the errors of both in their own layers. The other checks are
+/// warnings until a retail comparison proves an effect (decision D254).
 /// </summary>
 internal static class ComponentChecks
 {
     /// <summary>The problems of a section of a system file, of a <c>[Base]</c> or a <c>[system]</c> of
-    /// <c>universe.ini</c>, of a section of a base file or of <c>mBases.ini</c>, or of a <c>[locked_gates]</c>
-    /// section.</summary>
+    /// <c>universe.ini</c>, of a section of a base file or of <c>mBases.ini</c>, of a section of a nebula file or an
+    /// asteroid field file, or of a <c>[locked_gates]</c> section.</summary>
     /// <param name="onlyActiveMod">True to check the section only when the active mod adds or changes it. The retail
     /// tests check each section.</param>
     public static IReadOnlyList<Diagnostic> Check(EditSession session, SectionRef section, bool onlyActiveMod = true)
@@ -39,6 +40,7 @@ internal static class ComponentChecks
             return BaseChecks.Check(session, section);
         result.AddRange(ConnectionChecks.Check(session, section));
         result.AddRange(LaneChecks.Check(session, section));
+        result.AddRange(VolumeChecks.Check(session, section, onlyActiveMod));
         switch (SceneSections.KindOf(session, section))
         {
             case SceneKind.Zone:

@@ -70,7 +70,8 @@ public sealed class VolumeSectionsTests
         Assert.All(list.Where(s => s.NamesShapes), s => Assert.True(list.IndexOf(s) > panels, s.Type));
         var field = list.FindIndex(s => s.Type == VolumeSections.FieldType);
         Assert.All(list.Where(s => s.TintedByField), s => Assert.True(field >= 0 && list.IndexOf(s) > field, s.Type));
-        Assert.Equal(nebula ? [] : ["Band"], list.Where(s => s.TintedByField).Select(s => s.Type).ToArray());
+        Assert.Equal(nebula ? [] : ["Band", "AsteroidBillboards"],
+            list.Where(s => s.TintedByField).Select(s => s.Type).ToArray());
     }
 
     /// <summary>The keys that OpenLancer Play needs follow the engine builders: a band, the far asteroids, the puffs and

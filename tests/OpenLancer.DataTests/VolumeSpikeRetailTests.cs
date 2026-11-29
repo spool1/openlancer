@@ -10,7 +10,6 @@ using LibreLancer.Data;
 using LibreLancer.Data.GameData.World;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
-using LibreLancer.Utf.Cmp;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Export;
@@ -20,6 +19,7 @@ using OpenLancer.Data.Mods;
 using OpenLancer.Data.Overlay;
 using OpenLancer.Data.Validation;
 using OpenLancer.Runtime.Play;
+using OpenLancer.Runtime.Scene;
 using OpenLancer.Runtime.Strings;
 using OpenLancer.Runtime.Thn;
 using Xunit;
@@ -301,10 +301,11 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         AssertFractions(GameDataPaths.RequireHde());
 
     /// <summary>
-    /// The largest count of cube places of a retail field near the player. The count uses the culls of the fork
-    /// renderer that need no GPU (see <see cref="CubePlaces"/>). The count of each field is the largest count at its
-    /// camera points (see <see cref="CameraPoints"/>). The renderer keeps the cubes of a frame in an array of 4,000
-    /// cubes. Since OL-0086, the renderer stops at the end of the array and logs a warning.
+    /// The largest count of cube places of a retail field near the player. The count uses the rule of the product,
+    /// with the culls of the renderer that need no GPU (see <see cref="FieldCubeCounter.CubePlaces"/>). The count of
+    /// each field is the largest count at its camera points (see <see cref="FieldCubeCounter.CameraPoints"/>). The
+    /// renderer keeps the cubes of a frame in an array of 4,000 cubes. Since OL-0086, the renderer stops at the end of
+    /// the array and logs a warning.
     /// </summary>
     /// <remarks>Result on vanilla 1.1: the largest count is 1,064, in the St03b nomad field (cube size 400, fill
     /// distance 2000, cube mesh radius 491). This is far below 4,000. Without the empty cubes, the field keeps 507
@@ -342,111 +343,18 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         Assert.True(largest.Count > CubeArray);
     }
 
-    /// <summary>The count keeps a cube place of the grid around the camera when its cube can touch the fill sphere. Its
-    /// center must also be in the zone. A larger cube mesh radius keeps more places. The counts come from the grid by
-    /// hand.</summary>
-    [Fact]
-    public void TheCubeCountKeepsTheGridPlacesInTheFillSphereAndTheZone()
-    {
-        // The grid around the origin has its centers at 50 + 100 n on each axis. With a radius of 86.6, a cube can
-        // touch the fill sphere when its center is nearer than 236.6 to the camera. The places are 8 at (50, 50, 50),
-        // 24 with one value of 150 and 24 with two.
-        var halfDiagonal = 50 * MathF.Sqrt(3);
-        Assert.Equal(56, CubePlaces(Sphere(100000), 100, 150, halfDiagonal, Vector3.Zero).Count);
-        // With a radius of 120, the limit is 270. The 8 places with three values of 150 also count. So do the 12 places
-        // with one value of 250, because the grid goes to 250 on the positive side. Each of these places is at 259.8.
-        Assert.Equal(76, CubePlaces(Sphere(100000), 100, 150, 120, Vector3.Zero).Count);
-        // A zone with a radius of 100 holds only the 8 places nearest to the origin.
-        Assert.Equal(8, CubePlaces(Sphere(100), 100, 150, halfDiagonal, Vector3.Zero).Count);
-        Assert.Equal(7, CameraPoints(Sphere(1000)).Count());
-        Assert.Contains(new Vector3(500, 0, 0), CameraPoints(Sphere(1000)));
-    }
-
-    /// <summary>
-    /// The cube places of a field around one camera point, with the culls of the fork renderer that need no GPU. The
-    /// culls are the cube grid around the camera (<see cref="AsteroidFieldShared.TryGetCloseCube"/>), the fill distance
-    /// and the zone (<see cref="Zone.ContainsPoint"/>). The renderer subtracts the cube mesh radius from the distance
-    /// to a cube center (see <see cref="CubeMeshRadius"/>). The count leaves out the view, the fog, the empty cubes
-    /// and the holes. So at this camera point, it is an upper bound of the cubes that the renderer keeps.
-    /// </summary>
-    /// <returns>The centers of the cube places.</returns>
-    internal static List<Vector3> CubePlaces(Zone zone, int cubeSize, float fillDist, float radius, Vector3 camera)
-    {
-        var places = new List<Vector3>();
-        if (!AsteroidFieldShared.TryGetCloseCube(camera, cubeSize, out var close))
-            return places;
-        var amount = AsteroidFieldShared.CubeSteps(fillDist, cubeSize);
-        for (var x = -amount; x <= amount; x++)
-        {
-            for (var y = -amount; y <= amount; y++)
-            {
-                for (var z = -amount; z <= amount; z++)
-                {
-                    var center = close + new Vector3(x, y, z) * cubeSize;
-                    if (Vector3.Distance(center, camera) - radius < fillDist && zone.ContainsPoint(center))
-                        places.Add(center);
-                }
-            }
-        }
-        return places;
-    }
-
-    /// <summary>The camera points of a zone: its center, and six points on the axes of the zone. Each of these points
-    /// is halfway between the center and the edge of the zone.</summary>
-    internal static IEnumerable<Vector3> CameraPoints(Zone zone)
-    {
-        yield return zone.Position;
-        var size = zone.Size;
-        var half = zone.Shape switch
-        {
-            ShapeKind.Sphere => new Vector3(size.X),
-            ShapeKind.Ellipsoid => size,
-            ShapeKind.Box => size / 2,
-            _ => new Vector3(size.X, size.Y / 2, size.X),
-        } / 2;
-        foreach (var axis in new[] { new Vector3(half.X, 0, 0), new Vector3(0, half.Y, 0), new Vector3(0, 0, half.Z) })
-        {
-            var offset = Vector3.Transform(axis, zone.RotationMatrix);
-            yield return zone.Position + offset;
-            yield return zone.Position - offset;
-        }
-    }
-
-    /// <summary>
-    /// The cube mesh radius of a field, as the cube mesh builder of the fork computes it. The builder puts each
-    /// <c>[Cube]</c> asteroid at its position times the cube size, with its rotation. The radius is the distance from
-    /// the cube center to the farthest vertex of the level 0 meshes of these asteroids. The helper reads the models
-    /// on the CPU, so it needs no GPU.
-    /// </summary>
-    /// <param name="models">The models that the helper read before, by path.</param>
-    internal static float CubeMeshRadius(AsteroidField field, FileSystem vfs, Dictionary<string, ModelFile> models)
-    {
-        var radius = 0f;
-        foreach (var asteroid in field.Cube!)
+    /// <summary>The cube mesh radius of a field with the rule of the product (see
+    /// <see cref="FieldCubeCounter.MeshRadius"/>): the largest radius of its cube asteroids.</summary>
+    /// <param name="models">The vertices of the models that the helper read before, by path.</param>
+    private static float CubeMeshRadius(AsteroidField field, FileSystem vfs, Dictionary<string, Vector3[]> models) =>
+        field.Cube!.Max(asteroid =>
         {
             var path = asteroid.Archetype!.ModelFile!.ModelFile!;
-            if (!models.TryGetValue(path, out var model))
-            {
-                using var stream = vfs.Open(path);
-                models[path] = model = new ModelFile(path, stream);
-            }
-            var level = model.Levels[0]!;
-            var mesh = model.VMeshLibrary?.Meshes.GetValueOrDefault(level.MeshCrc) ??
-                       throw new InvalidDataException($"{path} does not hold the mesh of its level 0.");
-            var transform = new Transform3D(asteroid.Position * field.CubeSize, asteroid.Rotation).Matrix();
-            for (var i = level.StartMesh; i < level.StartMesh + level.MeshCount; i++)
-            {
-                var part = mesh.Meshes[i];
-                var first = level.StartVertex + part.StartVertex;
-                for (var j = part.TriangleStart; j < part.TriangleStart + part.NumRefVertices; j++)
-                {
-                    var vertex = Vector3.Transform(mesh.GetPosition(first + mesh.Indices[j]), transform);
-                    radius = MathF.Max(radius, vertex.Length());
-                }
-            }
-        }
-        return radius;
-    }
+            if (!models.TryGetValue(path, out var vertices))
+                models[path] = vertices = FieldCubeCounter.Level0Vertices(vfs, path) ??
+                                          throw new InvalidDataException($"{path} does not hold the mesh of its level 0.");
+            return FieldCubeCounter.MeshRadius(vertices, asteroid.Position * field.CubeSize, asteroid.Rotation);
+        });
 
     /// <summary>
     /// Prints the largest cube counts of the fields of a game. The renderer draws no cubes in a field without
@@ -464,11 +372,11 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
             .ToList();
         var withCubes = fields.Where(f => f.Field.Cube is { Count: > 0 }).ToList();
         Assert.All(withCubes, f => Assert.True(f.Field.Zone != null && f.Field.CubeSize > 0, f.Field.SourceFile));
-        var models = new Dictionary<string, ModelFile>(StringComparer.OrdinalIgnoreCase);
+        var models = new Dictionary<string, Vector3[]>(StringComparer.OrdinalIgnoreCase);
         var counts = withCubes
             .Select(f => (f.System, f.Field, Radius: CubeMeshRadius(f.Field, vfs, models)))
-            .Select(f => (f.System, f.Field, f.Radius, Places: CameraPoints(f.Field.Zone!)
-                .Select(p => CubePlaces(f.Field.Zone!, f.Field.CubeSize, f.Field.FillDist, f.Radius, p))
+            .Select(f => (f.System, f.Field, f.Radius, Places: FieldCubeCounter.CameraPoints(f.Field.Zone!)
+                .Select(p => FieldCubeCounter.CubePlaces(f.Field.Zone!, f.Field.CubeSize, f.Field.FillDist, f.Radius, p))
                 .MaxBy(p => p.Count)!))
             .OrderByDescending(c => c.Places.Count)
             .ToList();
@@ -559,15 +467,6 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         value != MathF.Floor(value)
             ? value
             : null;
-
-    private static Zone Sphere(float radius) => new()
-    {
-        Nickname = "zone_spike",
-        Position = Vector3.Zero,
-        RotationMatrix = Matrix4x4.Identity,
-        Shape = ShapeKind.Sphere,
-        Size = new Vector3(radius),
-    };
 
     private static List<Section> BaseSections(string baseFolder, string path) =>
         IniDocument.Parse(path, FileSystem.FromPath(baseFolder).ReadAllBytes(path)).Sections;
