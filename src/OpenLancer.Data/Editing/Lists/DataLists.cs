@@ -56,8 +56,8 @@ public sealed class DataLists
     /// <summary>The last <see cref="ReferencePart.Id"/>.</summary>
     private long partIds;
 
-    // The files of the edit view of each files list source: its extensions, its folder and its class. The edit view
-    // changes only with a save.
+    // The files of the edit view of each files list source, by its extensions, its folders and its file filter. The edit
+    // view changes only with a save.
     private readonly Dictionary<string, (ModOverlay View, List<string> Paths)> editViewFiles = [];
 
     // The file system of the edit view, for the file test of a rule with the flag exists.
