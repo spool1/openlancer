@@ -64,7 +64,8 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
 
     /// <summary>The tooltip of "Add good" of the market of a base.</summary>
     internal const string AddGoodTip =
-        "Makes the base sell a good: a line in a [BaseGood] of the base that the active mod adds.";
+        "Adds a market line of a good to the base. The line goes into a [BaseGood] that the active mod adds. A line " +
+        "of a hull good sets only the price of its ship.";
 
     private readonly FilterList<string> bases = new();
     private readonly ValuePicker goodPicker = new();

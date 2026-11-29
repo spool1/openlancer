@@ -39,7 +39,7 @@ internal sealed partial class HierarchyModel
         var id = "b:" + view.Nickname;
         var name = text(view.Entry, "strid_name");
         var kind = ObjectKinds.Base;
-        var tooltip = $"Base {view.Nickname}, {KindText(view.Kind)}. Select it to show the base page.";
+        var tooltip = $"Base {view.Nickname}, {KindText(view.Kind).ToLowerInvariant()}. Select it to show the base page.";
         var node = name.Length == 0
             ? new HierarchyNode(id, kind, view.Nickname, "", view.Entry, tooltip) { IsCompound = true }
             : new HierarchyNode(id, kind, name, view.Nickname, view.Entry, tooltip) { IsCompound = true };
@@ -68,7 +68,8 @@ internal sealed partial class HierarchyModel
     /// <summary>The row of a character: the person of its name text, or its nickname, and its role.</summary>
     private static HierarchyNode CharacterNode(string baseId, BaseCharacter character, Func<object, string, string> text)
     {
-        // A name text of a bar character has three lines: the faction, the title and the person.
+        // The person is the last line of the name text. A bartender or a dealer has three lines: the faction, the title
+        // and the person. A character of the crowd has two lines: the faction and the person.
         var person = text(character.Section, "individual_name").Split('\n', StringSplitOptions.TrimEntries)[^1];
         var role = RoleText(character.Role);
         var tooltip = character.Room is { } room ? $"{role} in the room {room}." : $"{role}.";
@@ -115,8 +116,8 @@ internal sealed partial class HierarchyModel
     /// <summary>The plain name of the kind of a base.</summary>
     internal static string KindText(BaseKind kind) => kind switch
     {
-        BaseKind.Station => "station",
-        BaseKind.Planet => "planet",
-        _ => "other",
+        BaseKind.Station => "Station",
+        BaseKind.Planet => "Planet",
+        _ => "Other",
     };
 }

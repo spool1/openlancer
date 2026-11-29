@@ -277,12 +277,13 @@ internal sealed class ListField
                 result = picker.Draw("##picker", open, text, () => entries(list), none: true, ObjectKinds.OtherObject);
                 break;
             case ListColumnKind.Token when column.Tokens is { Count: > 0 } words:
-                if (ImGui.BeginCombo("##token", text.Length == 0 ? column.Name : text))
+                if (ImGui.BeginCombo("##token", text.Length == 0 ? column.Name : column.TokenText(text)))
                 {
                     EditorTheme.PushMenuColors();
                     foreach (var word in words)
                     {
-                        if (ImGui.Selectable(word, word.Equals(text, StringComparison.Ordinal)))
+                        // The dropdown shows the plain name of a word, and the cell keeps the word that the save writes.
+                        if (ImGui.Selectable($"{column.TokenText(word)}##{word}", word.Equals(text, StringComparison.Ordinal)))
                         {
                             result = word;
                         }

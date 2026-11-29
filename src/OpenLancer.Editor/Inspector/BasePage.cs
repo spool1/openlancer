@@ -29,8 +29,8 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
         "Nothing. The panel reads the base. Go to selects the item of a step.");
 
     internal static readonly HelpText BaseHelp = new("Base",
-        "A place where the player docks. A base has its entry in universe.ini, its base file with the rooms, its bar " +
-        "data, its market and the objects that dock with it.",
+        "A place where the player docks. A base has its entry in universe.ini, its base file with the rooms and its " +
+        "bar data. It also has its market and the objects that dock with it.",
         "The Name row writes the name text of the active mod. The Start room row writes the start_room line of the " +
         "base file.");
 
@@ -55,7 +55,8 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>The tooltip of the Kind row.</summary>
     internal const string KindTip = "The kind of the base from its start room. A station has the start room Deck. A " +
-                                    "planet has the start room Cityscape or Planetscape.";
+                                    "planet has the start room Cityscape or Planetscape. Other means another start " +
+                                    "room, for example Bar. base_set_rooms adds rooms only from a base of the same kind.";
 
     private readonly MarketSection market = new(window, grid);
     private readonly SectionExtras extras = new(window, grid);
@@ -307,27 +308,45 @@ internal sealed class BasePage(EditorWindow window, PropertyGrid grid)
         grid.Reference("Bar data", ObjectKinds.Base, mbase.Id.Key, null, mbase);
         foreach (var part in view.MBaseParts.Where(p => !session.Edits.IsCharacterSection(p)))
         {
-            var (label, name) = BarPart(session.Edits, part);
+            var (label, value, name) = BarPart(session.Edits, part, session.SectionName);
             grid.Help(BaseSectionPage.Help.GetValueOrDefault(part.Id.Type)?.WhatItIs ?? part.Id.Type);
-            grid.Reference(label, ObjectKinds.OfSection(part.Id.Type), name, null, part);
+            grid.Reference(label, ObjectKinds.OfSection(part.Id.Type), value, name, part);
         }
     }
 
-    /// <summary>The label of the row of a child section of the bar data, and the text of its field. The text is the room
-    /// of an <c>[MRoom]</c>, the faction of a <c>[BaseFaction]</c> or the offers of the <c>[MVendor]</c>.</summary>
-    internal static (string Label, string Name) BarPart(EditSession edits, SectionRef part)
+    /// <summary>
+    /// The label of the row of a child section of the bar data, the text of its field and the name after the text. The
+    /// text is the room of an <c>[MRoom]</c>, the faction of a <c>[BaseFaction]</c> with the name of the faction, or the
+    /// mission offers of the job board of the <c>[MVendor]</c>, for example "2 to 4 mission offers".
+    /// </summary>
+    /// <param name="nameOf">Gives the name of a section, for example of a faction, or null for no names.</param>
+    internal static (string Label, string Value, string? Name) BarPart(EditSession edits, SectionRef part,
+        Func<SectionRef, string>? nameOf = null)
     {
         var view = edits.Get(part);
-        string First(string key) => view?.Lines(key) is [{ Values.Count: > 0 } line, ..]
-            ? string.Join(", ", line.Values.Select(v => v.ToString()!.Trim()))
-            : "Not set";
-        return part.Id.Type.ToLowerInvariant() switch
+        List<string> Values(string key) => view?.Lines(key) is [{ Values.Count: > 0 } line, ..]
+            ? line.Values.Select(v => v.ToString()!.Trim()).ToList()
+            : [];
+        string First(string key) => Values(key) is [var first, ..] ? first : "Not set";
+        switch (part.Id.Type.ToLowerInvariant())
         {
-            "mroom" => ("Room characters", part.Id.Key ?? First("nickname")),
-            "basefaction" => ("Bar faction", First("faction")),
-            "mvendor" => ("Job board", First("num_offers")),
-            _ => (part.Id.Type, part.Id.Key ?? part.Id.Type),
-        };
+            case "mroom":
+                return ("Room characters", part.Id.Key ?? First("nickname"), null);
+            case "basefaction":
+                var faction = First("faction");
+                var section = edits.Lists.List("faction")?.Find(faction)?.Section;
+                var name = section != null && nameOf?.Invoke(section) is { Length: > 0 } text ? text : null;
+                return ("Bar faction", faction, name);
+            case "mvendor":
+                return ("Job board", Values("num_offers") switch
+                {
+                    [] => "Not set",
+                    [var least, var most, ..] when least != most => $"{least} to {most} mission offers",
+                    [var count, ..] => $"{count} mission offers",
+                }, null);
+            default:
+                return (part.Id.Type, part.Id.Key ?? part.Id.Type, null);
+        }
     }
 
     /// <summary>One row for each object that names the base, with a button that opens its system and selects

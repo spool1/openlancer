@@ -584,7 +584,9 @@ The agent tool `system_create` makes a new system (see "The universe tools" in `
 
 A rename of a system changes its nickname and value 0 of each `goto` that names it. It also changes the `system` line of each `[Base]` of the system and the mission lines that name it. The file keeps its path. OpenLancer renames only a system that the active mod adds. A save game in the system does not find it after the rename.
 
-A delete of a system removes its `[system]` and its file. Each object of another system whose `goto` names the system goes too, with its traffic zones and its gate lock lines. Each base whose `system` line names the system goes too, as "Delete and rename of a base" tells. OpenLancer deletes only a system that the active mod adds, and it always asks first. A base of the game or of a lower mod in the system stops the delete. The mission lines that name the system, its objects or its bases show "Missing". A save game in the system does not find it after the delete.
+A delete of a system removes its `[system]` and its file. Each object of another system whose `goto` names the system goes too, with its traffic zones and its gate lock lines. Each base whose `system` line names the system goes too, as "Delete and rename of a base" tells. A base of the game or of a lower mod in the system stops the delete.
+
+OpenLancer deletes only a system that the active mod adds, and it always asks first. The mission lines that name the system, its objects or its bases show "Missing". A save game in the system does not find it after the delete.
 
 The file stays when the active mod does not add it in its folder, or when another system uses it. The delete then removes only the `[system]`, and a warning tells why the file stays.
 
@@ -1152,7 +1154,9 @@ A blue label marks a value that the active mod sets. The tooltip of the label na
 
 Revert, in the menu of a row or in the item menu, puts back the lines of the lower layer: the base data with the mods that load before the active mod. The next save then writes no line for them. A section that the active mod adds has no lower lines, so it has no Revert. A key of a group of lines that belong together (see "Lines that belong together") reverts only with its whole section. When the active mod sets the `file` of a `[system]` of `universe.ini`, the Revert of the whole item is not available, because the revert would move the contents of the system to another file.
 
-"Markets" lists the market lines of a good, by base. Each row names the base by its name, with the nickname in brackets, for example "Harbor Rock (Ol01_05_Base)". A base without a name shows its nickname. Each value of a line has its own field: "Rank", "Reputation", "Minimum stock", "Maximum stock" and "Price multiplier". "Buys or sells" under them sets the transaction type: "Buys and sells", "Only buys" or "Only sells". An edit of a field changes only its value. The engine ignores a line without the price multiplier. So an edit of a shorter line also writes the values of a new line in the missing places.
+"Markets" lists the market lines of a good, by base. Each row names the base by its name, with the nickname in brackets, for example "Harbor Rock (Ol01_05_Base)". A base without a name shows its nickname.
+
+Each value of a line has its own field: "Rank", "Reputation", "Minimum stock", "Maximum stock" and "Price multiplier". "Buys or sells" under them sets the transaction type: "Buys and sells", "Only buys" or "Only sells". An edit of a field changes only its value. The engine ignores a line without the price multiplier. So an edit of a shorter line also writes the values of a new line in the missing places.
 
 The "Price multiplier" of a line of a ship package is read-only, because it does not change the price of the ship (see "Markets"). Its tooltip names the hull good of the ship. To set the price of the ship at a base, use the "Markets" section of the hull good. The Goods section of the ship page links the hull good. On a line of a hull good, only the "Price multiplier" has an effect, so the other fields and "Buys or sells" are read-only. "Add to base" gives a hull good the line `0, -1, 0, 0, 1, 1`: no stock, "Only buys" and the price multiplier 1.
 
@@ -1356,7 +1360,11 @@ A delete of a base removes these parts, by the rules of Unity:
 
 The `dock_with` and `base` lines of the dock objects go as safe fixes. The objects stay, as Unity keeps a GameObject when its asset goes. The mission lines that name the base stay and show "Missing". The delete always asks first, because a save game that ended at the base does not find the base after the delete.
 
-A rename of a base gives the new nickname to the `[Base]`, the `[BaseInfo]` and the `[MBase]`. It also changes the `base` lines of the `[BaseGood]` sections and the news items of the active mod, and the mission lines. It changes the `dock_with` and `base` lines of the objects in each layer. A patch changes the line of an object of a lower layer. The base file and the room copies move to the places of the new nickname, and the `[Base]` and each `[Room]` name the new places. The name keeps its text key. The rules of a new base nickname apply (see "Base names"). The rename asks first when it changes mission lines. A save game that ended at the base does not find the base after the rename.
+A rename of a base gives the new nickname to the `[Base]`, the `[BaseInfo]` and the `[MBase]`. It also changes the `base` lines of the `[BaseGood]` sections and the news items of the active mod, and the mission lines. It changes the `dock_with` and `base` lines of the objects in each layer. A patch changes the line of an object of a lower layer. The name keeps its text key.
+
+The base file and the room copies move to the places of the new nickname, and the `[Base]` and each `[Room]` name the new places. A file that another base uses stays in its place. For a base file that stays, the rename changes the nickname of its `[BaseInfo]` in place.
+
+The rules of a new base nickname apply (see "Base names"). The rename asks first when it changes mission lines. A save game that ended at the base does not find the base after the rename.
 
 A delete of a character of a base of the active mod removes its `[GF_NPC]` with its fixture lines and its crowd lines. These lines are parts of the character, so the delete does not ask.
 
@@ -1522,9 +1530,9 @@ When you select a base or a part of a base, the Scene outlines the objects whose
 A base row selects the `[Base]`, and the Inspector shows the base page. The page has these parts, from the top:
 
 - The completeness panel, with an info icon. It has seven steps, from the entry in `universe.ini` to the object where the player docks. Each missing step gives what is missing, the reason and "Go to".
-- "Base": the name, the system, the kind, the base file and the start room. A new name goes to the base and to the object that the games link to it. The games link them by the name id. The start room has a picker of the rooms of the base.
+- "Base": the name, the system, the kind, the base file and the start room. A new name goes to the base and to the object that the games link to it. The games link them by the name id. The start room has a picker of the rooms of the base. The kind is "Station" for the start room Deck and "Planet" for Cityscape or Planetscape. "Other" is a base with another start room, for example Bar.
 - "Rooms": a row for each room with its room file, "shared" or "own", its doors and its dealers. The button selects the `[Room]`.
-- "Characters": a row for each character with its role and its name. The button selects the `[GF_NPC]`. Under "Bar data" come the `[MBase]`, the job board, each bar faction with its crowd, and the fixed characters of each room. Each button selects the section.
+- "Characters": a row for each character with its role and its name. The button selects the `[GF_NPC]`. Under "Bar data" come the `[MBase]`, the job board, each bar faction with its crowd, and the fixed characters of each room. The job board shows its mission offers, for example "2 to 4 mission offers". A bar faction shows the name of its faction. Each button selects the section.
 - "Market": the market of the base, one row for each good (see "The market of a base").
 - "Dock objects": a row for each object that names the base. The button opens the system of the object and selects it.
 - "Advanced", closed: the other keys of the `[Base]`, for example the terrain lines of the room scenes.
@@ -1535,13 +1543,19 @@ The base page reads a base by its nickname, and the first `[Base]` with the nick
 
 #### The pages of the parts of a base
 
-A room row, a character row and the button of a row select the section of a part. The page of a section of a base file or of `mBases.ini` gives each key a plain label and a tooltip. Examples are "Left hand" for `lefthand` and "Look" for `base_appr`. A key that names data has a picker. Examples are the body parts, the costumes, the factions, the rooms and the characters of the base. The mission offers of a job board have a field "Least" and a field "Most". The keys that most bases do not need, for example `know` and `rumor` of a character, are in the closed section "Advanced". The row "Of the base" selects the base page.
+A room row, a character row and the button of a row select the section of a part. The row "Of the base" selects the base page. The page of a section of a base file or of `mBases.ini` gives each key a plain label and a tooltip. Examples are "Left hand" for `lefthand`, "Costume" for `base_appr` and "Crowd density" for `character_density`. The `weight` of a `[BaseFaction]` has the label "Weight".
 
-The fixtures of an `[MRoom]` are a list with the columns "Character", "Place", "Idle script" and "Role". The idle script has the picker of the cutscene files. The crowd of a `[BaseFaction]` is a list of characters. Each list has Add, Remove and reorder, and one change of a list is one entry of the edit history. A character outside the bar data of the base is an error of its cell, and so is an idle script that is not a cutscene file. A section that the active mod cannot change tells the reason at the top of its page.
+A key that names data has a picker. Examples are the body parts, the costumes, the factions, the rooms and the characters of the base. The mission offers of a job board have a field "Least" and a field "Most". The keys that most bases do not need, for example `know` and `rumor` of a character, are in the closed section "Advanced".
+
+The list "Fixed characters" of an `[MRoom]` shows its `fixture` lines. It has the columns "Character", "Place", "Idle script" and "Role". The idle script has the picker of the cutscene files. The role shows its plain name, for example "Ship dealer", and the save writes the word of the game, for example `ShipDealer`. "Place" is a text field for the point of the room scene. The crowd of a `[BaseFaction]` is the list "Crowd characters".
+
+Each list has Add, Remove and reorder, and one change of a list is one entry of the edit history. A character outside the bar data of the base is an error of its cell. An idle script that is not a cutscene file is an error too. A section that the active mod cannot change tells the reason at the top of its page.
 
 #### The market of a base
 
-The Market row of a base and the section "Market" of the base page show the market of one base. Each row is the line of a good that the games keep. It has the fields and "Buys or sells" of the "Markets" section of a good. Each row names the good by its name, with the nickname in brackets. The rows use the same market plans as the "Markets" section of a good, so the same rules apply. "Add good" opens the picker of the goods that the base does not buy or sell yet. The new line gets the values of a new line of the category of the good, as "Add to base" does.
+The Market row of a base and the section "Market" of the base page show the market of one base. Each row is the line of a good that the games keep. It has the fields and "Buys or sells" of the "Markets" section of a good. Each row names the good by its name, with the nickname in brackets. The rows use the same market plans as the "Markets" section of a good, so the same rules apply.
+
+"Add good" opens the picker of the goods that the base does not buy or sell yet. The new line gets the values of a new line of the category of the good, as "Add to base" does. A line of a hull good sets only the price of its ship.
 
 #### The Bases table of the Database
 
@@ -1854,7 +1868,7 @@ A save writes the change of a lower cutscene as a THN patch of the active mod, w
 
 A change of the active mod in the game data can delete or rename an item of a lower layer. The save gate then blocks the save when a cutscene names that item (see "The save gate"). An example is an `ol.rename` of a lower item in a patch that you write by hand.
 
-When you change the text of a key that holds a text id (see "Text: strings.json"), the editor writes the text into `strings.json` and sets the line to its placeholder. The text of no other section changes, with one exception. A base and each of its dock objects with the same name id keep one name text. So a new name of one of them goes to the others too (see "Delete and rename of a base"). The key of the line follows these rules:
+You can change the text of a key that holds a text id (see "Text: strings.json"). The editor then writes the text into `strings.json` and sets the line to its placeholder. The text of no other section changes, with one exception. A base and each of its dock objects with the same name id keep one name text. So a new name of one of them goes to the others too (see "Delete and rename of a base"). The key of the line follows these rules:
 
 - A line with a placeholder of the right kind keeps its key, when no other section uses that key.
 - Otherwise the editor makes a new key: the nickname in lowercase for `ids_name` and `strid_name`, and the nickname with a suffix for the other keys, for example `li_gun01.info` for `ids_info`. When another section uses that key, or `strings.json` has an unused text with it, the key gets the section type, for example `li_gun01.good`, and then a number, for example `li_gun01.good_2`.
@@ -2001,6 +2015,8 @@ When the zip holds `EXE\freelancer.ini`, the README gives each line that the mod
 
 `<mod id>-<version>-<target>-flmm.zip` holds `<mod id>.zip.flmod` and the README. The `.zip.flmod` file is a zip with `script.xml` and the files of the mod, for the Freelancer Mod Manager (FLMM). FLMM 1.31 unpacks only a file whose name ends in `.zip.flmod`. OpenLancer did not check an exported package with FLMM yet. Check it with FLMM before you publish it.
 
+OpenLancer ran one FLMM test, with a hand-made test package in FLMM 1.31 on vanilla 1.1. The test put a new `[Base]` before the first `[system]` of `universe.ini`, and a new game loaded. FLMM gave one id to the text of the `strid_name` of the base and of the `ids_name` of its object. Nobody tested FLMM on HD Edition 0.7.1. The rules below name this test "the FLMM test".
+
 - FLMM 1.31 reads one tag or one tag end on each line of `script.xml`. So each tag and each tag end is on its own line, and the content of an element is on the lines between them. Each attribute value is in quotes.
 - Each content line of an operation is an INI line as the game file has it. The script adds no indent.
 - A new section is an `append` operation at the end of the file. A new line is a `sectionappend` after the header line and the key line of its section. A changed value is a `sectionreplace`: the raw line of the game file and the new line. FLMM changes only the lines below the header of the section.
@@ -2008,15 +2024,14 @@ When the zip holds `EXE\freelancer.ini`, the README gives each line that the mod
 - A new `[BaseGood]` of new goods adds its lines to the `[BaseGood]` of the same base. The games keep the last line of a good at a base, and a line there comes before the line of the game. So a new `[BaseGood]` with a good that the game section of the base sells is an `append` at the end of the file. An example is a line that changes or removes a line of the game. A new `[Data]` line goes after the last line of its key.
 - The text of the mod becomes `<key> = 0 ;GENERATESTRRES("<text>")` and `<key> = 0 ;GENERATEXMLRES("<text>")`. FLMM makes its own text DLL and writes the id of the text in the line. The game reads the text after the semicolon as a comment. So the text must be the last value of its line, and a line can hold only one text. Else the export refuses the change.
 - A text with `"` or with a character outside ASCII refuses the change, because no known FLMM rule can hold such a text.
-- A text with a line end refuses the change too, because the FLMM test did not try one. An example is the name of a bar character, which has two or three lines. The refusal names the section of the text, for example the character.
+- A text with a line end refuses the change too, because OpenLancer did not test such a text in FLMM yet. An example is the name of a bar character, which has two or three lines. The refusal names the section of the text, for example the character.
 - The script writes `&`, `<` and `>` as `&amp;`, `&lt;` and `&gt;`, also in a content line. The FLMM test did not show if FLMM writes the characters or the escapes into the game file. So a text with these characters, for example each infocard, is not checked in FLMM yet.
 - A change that the operations cannot express puts the whole merged file into the package, with a warning. One example is a removed line or section. Others are a key line that does not directly follow its header, and an anchor that FLMM can find at more than one place. A whole file cannot hold the text of the mod, so such a change with text refuses the package.
 - A new whole INI file of the mod with mod text refuses the package, because FLMM reads its text macros only in script operations.
 - The route tables are whole files. The package copies them with no operation and no warning (see "Route tables").
 - A new `[Base]` of `universe.ini` goes directly before the first `[system]` (see "universe.ini"). An `append` puts a section at the end of the file, and FLMM changes only the lines below a header. So a new `[Base]` is a `filereplace`. Its `dest` holds the header line and the nickname line of the first `[system]`. Its `source` holds the `[Base]`, an empty line and the same two lines.
-- Two or more new bases go into the same `filereplace`. Its `source` holds each `[Base]` in the order of the merged file, with an empty line after each, and then the two lines of the `dest`. With one operation for each base, the `source` of an earlier operation is no longer one block of lines after a later operation. The FLMM test did not show how FLMM removes a `filereplace`, and the test had one new base.
+- Two or more new bases go into the same `filereplace`. Its `source` holds each `[Base]` in the order of the merged file, with an empty line after each. Then come the two lines of the `dest`. With one operation for each base, the `source` of an earlier operation is no longer one block of lines after a later operation. The FLMM test did not show how FLMM removes a `filereplace`, and the test had one new base.
 - The `dest` of a `filereplace` must occur once as text in the whole file, and the nickname line must directly follow the header. Else the package holds the whole merged file, or it refuses the change when the file holds the text of the mod.
-- A test with FLMM 1.31 put a new `[Base]` before the first `[system]` of vanilla 1.1, and a new game loaded. FLMM gave one id to the text of the `strid_name` of the base and of the `ids_name` of its object. HD Edition 0.7.1 was not tested with FLMM.
 - The base file and the room copies of a new base hold no text of the mod. So the package copies them as whole files (see "Bases").
 - Each refusal names the drop-in zip. The drop-in zip always carries the new content.
 - `oltool export --flmm-probe` writes the text of the mod as it is. The probe is for the FLMM check only. It writes only its package.

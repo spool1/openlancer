@@ -37,7 +37,7 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
             ["MVendor"] = new("Job board", "The number of mission offers on the job board of the base.",
                 "An [MVendor] section after the [MBase] of the base in mBases.ini."),
             ["BaseFaction"] = new("Bar faction",
-                "A faction whose characters show in the bar of the base, with its share and its crowd characters.",
+                "A faction whose characters show in the bar of the base, with its weight and its crowd characters.",
                 "A [BaseFaction] section after the [MBase] of the base in mBases.ini."),
             ["GF_NPC"] = new("Character",
                 "A character of the bar data: its name, its look, its faction and its voice.",
@@ -62,8 +62,9 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
                 Help: "The cutscene script that the character plays while it waits. It must be a cutscene file of the " +
                       "game data."),
             new ListColumn("Role", 3, ListColumnKind.Token, Tokens: BaseKeyRows.Roles,
-                Help: "What the character does: the bartender, the commodity trader (trader), the equipment dealer " +
-                      "(Equipment) or the ship dealer (ShipDealer)."),
+                TokenLabels: BaseKeyRows.Roles.Select(r => Hierarchy.HierarchyModel.RoleText(r)!).ToList(),
+                Help: "What the character does: the bartender, the commodity trader, the equipment dealer or the ship " +
+                      "dealer."),
         ])
     {
         Items = "fixed characters",

@@ -216,8 +216,8 @@ public sealed class DatabaseTableTests
         Assert.Empty(SteLint.Problems(DatabasePanel.NewBaseMark));
         var harbor = table.Rows[3];
         Assert.Equal(BasePlansDeleteTests.Entry, harbor.Item);
-        Assert.Equal(["Ol01_05_Base", "Harbor Rock", "Ol01", "station", "2", "2", "Active mod act"], harbor.Texts);
-        Assert.Equal(["Ol01_02_Base", "", "Ol01", "planet", "2", "1", "Base data"], table.Rows[1].Texts);
+        Assert.Equal(["Ol01_05_Base", "Harbor Rock", "Ol01", "Station", "2", "2", "Active mod act"], harbor.Texts);
+        Assert.Equal(["Ol01_02_Base", "", "Ol01", "Planet", "2", "1", "Base data"], table.Rows[1].Texts);
         Assert.Equal(2, harbor.Values[4]);
 
         session.Undo();

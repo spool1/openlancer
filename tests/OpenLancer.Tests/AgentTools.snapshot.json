@@ -1489,7 +1489,7 @@
                 },
                 "name": {
                   "type": "string",
-                  "description": "The text of the name of the character: the faction, the title and the person on three lines. An empty text when the character has no name."
+                  "description": "The text of the name of the character. A bartender or a dealer has three lines: the faction, the title and the person. A character of the crowd has two lines: the faction and the person. An empty text when the character has no name."
                 }
               },
               "required": [
@@ -26013,13 +26013,13 @@
                 "rank": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "The rank that the player needs to buy the good at the base. A new line has 0."
+                  "description": "The rank that the player needs to buy the good at the base. A new line has 0. It has no effect on a line in the buy-only form, so such a row gets a warning."
                 },
                 "reputation": {
                   "type": "number",
                   "minimum": -1,
                   "maximum": 1,
-                  "description": "The reputation with the faction of the base that the player needs to buy the good, from -1 to 1. A new line has -1."
+                  "description": "The reputation with the faction of the base that the player needs to buy the good, from -1 to 1. A new line has -1. It has no effect on a line in the buy-only form, so such a row gets a warning."
                 }
               },
               "additionalProperties": false,
@@ -26028,7 +26028,7 @@
               ]
             },
             "minItems": 1,
-            "description": "One row for each good that the base sells or buys. A row of a good that the base lists changes its line. A value that the row does not give keeps the value of the line. A buy_only row without stock values sets both stock values to 0. A new line gets the default values that the help of each member gives."
+            "description": "One row for each good that the base sells or buys. A row of a good that the base lists changes its line. A value that the row does not give keeps the value of the line. A buy_only row without stock values sets both stock values to 0. A buy_and_sell or sell_only row without stock values on a line in the buy-only form sets the stock values of a new line. A new line gets the default values that the help of each member gives."
           },
           "remove": {
             "type": "array",

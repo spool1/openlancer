@@ -96,7 +96,7 @@ internal static class BaseKeyRows
             Values: new(["Least", "Most"], 0, MaxOffers)),
 
         new("BaseFaction", "faction", "Faction", "A faction whose characters can show in the bar of the base."),
-        new("BaseFaction", "weight", "Share",
+        new("BaseFaction", "weight", "Weight",
             "How often characters of this faction show in the bar, compared with the other factions of the base."),
         new("BaseFaction", NpcKey, "Crowd characters",
             "The characters of this faction that can show in the bar. Each entry names a character of this bar data."),
@@ -107,16 +107,16 @@ internal static class BaseKeyRows
 
         new("GF_NPC", "nickname", "Nickname", "The nickname of the character. The fixtures and the crowd lines name it."),
         new("GF_NPC", "individual_name", "Name",
-            "The name text of the character. A text of a bar character has three lines: the faction, the title and " +
-            "the name of the person."),
+            "The name text of the character. A bartender or a dealer has three lines: the faction, the title and the " +
+            "name of the person. A character of the crowd has two lines: the faction and the name."),
         new("GF_NPC", "head", "Head", "The head of the character, from the body parts."),
         new("GF_NPC", "body", "Body", "The body of the character, from the body parts."),
         new("GF_NPC", "lefthand", "Left hand", "The left hand of the character, from the body parts."),
         new("GF_NPC", "righthand", "Right hand", "The right hand of the character, from the body parts."),
         new("GF_NPC", "accessory", "Accessory", "An accessory of the character, for example a hat, from the body parts."),
-        new("GF_NPC", "base_appr", "Look",
-            "A costume that gives the head, the body and the hands at once. A character with a look needs no head and " +
-            "no body."),
+        new("GF_NPC", "base_appr", "Costume",
+            "A costume that gives the head, the body and the hands at once. A character with a costume needs no head " +
+            "and no body."),
         new("GF_NPC", "affiliation", "Faction", "The faction of the character."),
         new("GF_NPC", "voice", "Voice", "The voice of the character in the bar."),
         new("GF_NPC", "room", "Room",
@@ -136,10 +136,11 @@ internal static class BaseKeyRows
         new("GF_NPC", "misn", "Mission offer", "A mission that the character offers, with its difficulty range.", true),
 
         new("MRoom", "nickname", "Room", "The room of the base that this part sets. It names a [Room] of the base file."),
-        new("MRoom", "character_density", "Crowd size", "The number of characters of the crowd that the room shows."),
+        new("MRoom", "character_density", "Crowd density",
+            "The number of characters of the crowd that the room shows."),
         new("MRoom", FixtureKey, "Fixed characters",
-            "The characters at fixed places in the room, for example the bartender and the dealers. Each entry has the " +
-            "character, the place, the idle script and the role."),
+            "The characters at fixed places in the room, for example the bartender and the dealers. Each entry is a " +
+            "fixture line with the character, the place, the idle script and the role."),
     ];
 
     /// <summary>The section types of a base file.</summary>

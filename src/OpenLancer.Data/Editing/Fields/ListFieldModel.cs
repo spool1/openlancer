@@ -53,10 +53,25 @@ public enum ListColumnKind
 /// <param name="Key">The key of the column set of a mixed-keys field, or null.</param>
 /// <param name="Rest">True when the column takes each value of the row from <see cref="Index"/> to the end, for example
 /// the more values of an order.</param>
+/// <param name="TokenLabels">The plain names of the words of a token column, in the order of <see cref="Tokens"/>, or
+/// null. The dropdown shows them, and the save writes the words.</param>
 public sealed record ListColumn(string Name, int Index, ListColumnKind Kind, string? List = null,
     IReadOnlyList<string>? Tokens = null, bool CaseSensitive = false, string? Help = null, double? Min = null,
-    double? Max = null, string? Key = null, bool Rest = false)
+    double? Max = null, string? Key = null, bool Rest = false, IReadOnlyList<string>? TokenLabels = null)
 {
+    /// <summary>The plain name of a word of a token column, or the word when the column has no name for it.</summary>
+    public string TokenText(string word)
+    {
+        if (Tokens == null || TokenLabels == null)
+            return word;
+        for (var i = 0; i < Tokens.Count && i < TokenLabels.Count; i++)
+        {
+            if (Tokens[i].Equals(word.Trim(), StringComparison.OrdinalIgnoreCase))
+                return TokenLabels[i];
+        }
+        return word;
+    }
+
     /// <summary>The number of values of a cell: 3 for a position, 4 for a rotation, else 1. A rest column has at least
     /// one value.</summary>
     public int Width => Kind switch

@@ -25,7 +25,7 @@ public sealed class BasePageTests
 
     /// <summary>The labels that are plain words and also the name of their key, without letter case.</summary>
     private static readonly string[] PlainKeyLabels = ["Nickname", "System", "Head", "Body", "Accessory", "Voice", "Room",
-        "Faction", "Rumor", "Bribe"];
+        "Faction", "Rumor", "Bribe", "Weight"];
 
     /// <summary>The schema of each section type of a base: the [Base] of universe.ini, the base file and
     /// mBases.ini.</summary>
@@ -67,7 +67,7 @@ public sealed class BasePageTests
 
         Assert.All(BaseKeyRows.All, r => Assert.Contains((r.Type, r.Key),
             keys.Select(k => (k.Type, k.Key.ToLowerInvariant()))));
-        Assert.Equal(["Nickname", "Name", "Head", "Body", "Left hand", "Right hand", "Accessory", "Look", "Faction", "Voice",
+        Assert.Equal(["Nickname", "Name", "Head", "Body", "Left hand", "Right hand", "Accessory", "Costume", "Faction", "Voice",
             "Room"], BaseKeyRows.Of("GF_NPC").Where(r => !r.Advanced).Select(r => r.Label));
         HelpText[] pages = [BasePage.CompletenessHelp, BasePage.BaseHelp, BasePage.RoomsHelp, BasePage.CharactersHelp,
             BasePage.MarketHelp, BasePage.DockHelp, .. BaseSectionPage.Help.Values];
@@ -78,6 +78,20 @@ public sealed class BasePageTests
             BasePage.KindTip, BaseOutline.NoDockInScene,
         ];
         Assert.All(texts, t => Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}"));
+    }
+
+    /// <summary>The Role column of the fixed characters shows the plain names that the Hierarchy shows, and it keeps the
+    /// role words of the game for the save. A word that the column does not know shows as it is.</summary>
+    [Fact]
+    public void TheRoleColumnShowsThePlainNamesOfTheRoles()
+    {
+        var role = BaseSectionPage.FixtureSpec.Columns.Single(c => c.Name == "Role");
+
+        Assert.Equal(["bartender", "trader", "Equipment", "ShipDealer"], role.Tokens);
+        Assert.Equal(["Bartender", "Commodity trader", "Equipment dealer", "Ship dealer"], role.Tokens!.Select(role.TokenText));
+        Assert.Equal("Ship dealer", role.TokenText("shipdealer"));
+        Assert.Equal("guard", role.TokenText("guard"));
+        Assert.Equal("guard", BaseSectionPage.FixtureSpec.Columns[0].TokenText("guard"));
     }
 
     /// <summary>
@@ -100,8 +114,10 @@ public sealed class BasePageTests
         Assert.All(harbor.Rooms.Select(r => r.Section).Prepend(harbor.Info!),
             p => Assert.Null(BaseSectionPage.ReadOnlyNote(session, p)));
         // The base page has a row for each part of the bar data that is no character.
-        Assert.Equal([("Job board", "2, 4"), ("Bar faction", "ol_grp"), ("Room characters", "Bar"), ("Room characters", "Deck")],
-            harbor.MBaseParts.Where(p => p.Id.Type != "GF_NPC").Select(p => BasePage.BarPart(session, p)));
+        Assert.Equal([("Job board", "2 to 4 mission offers", null), ("Bar faction", "ol_grp", "Name of ol_grp"),
+                ("Room characters", "Bar", null), ("Room characters", "Deck", null)],
+            harbor.MBaseParts.Where(p => p.Id.Type != "GF_NPC")
+                .Select(p => BasePage.BarPart(session, p, s => $"Name of {s.Id.Key}")));
         var faction = harbor.MBaseParts.Single(p => p.Id.Type == "BaseFaction");
         session.Execute(FieldCommands.SetLines(session, faction, "weight", ["50"]).Command!);
         Assert.Equal("50", Assert.Single(EditSessionTests.Values(session, faction, "weight")));
