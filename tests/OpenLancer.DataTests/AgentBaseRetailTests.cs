@@ -7,7 +7,11 @@ using LibreLancer;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
+using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
+using OpenLancer.Studio.Commands;
 using Xunit;
 
 namespace OpenLancer.DataTests;
@@ -211,6 +215,64 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
         Run(host, "undo", "{}");
         Assert.Equal(before, paths.Select(p => Dump(session, p)));
         Assert.All(files, f => Assert.True(session.HasFile(f)));
+    }
+
+    /// <summary>
+    /// base_set_characters on a new base from Li01_13_Base: two characters of the crowd of another faction, and that
+    /// faction as the faction that owns the base. The look and the faction come from a character of the crowd of
+    /// Li01_01_Base at run time. The two characters go before the rooms of the block and join one faction row. The base
+    /// has no error of the base checks, and the save gate passes. One undo of the agent gives back each file.
+    /// </summary>
+    [Fact]
+    public void BaseSetCharactersPutsTwoCharactersOfAnotherFactionInANewBase()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c5agentcharacters");
+        using var host = OpenToEdit(workspace);
+        var session = host.Session!;
+        Run(host, "base_create", """
+            { "nickname": "Li01_50_Base", "system": "Li01", "template": "Li01_13_Base", "name": "Harbor Rock",
+              "dock_object": { "position": [-20000, 0, -45000] } }
+            """);
+        var view = session.Base(New)!;
+        var owner = SceneSections.Last(session.Get(view.MBase!)!, "local_faction");
+        var other = session.Base("Li01_01_Base")!.Characters.First(c =>
+            c.Role == null && c.Affiliation != null && !string.Equals(c.Affiliation, owner, StringComparison.OrdinalIgnoreCase));
+        var faction = other.Affiliation!;
+        var room = view.Rooms.First(r => view.Characters.Any(c => c.Role == null &&
+            string.Equals(c.Room, r.Nickname, StringComparison.OrdinalIgnoreCase))).Nickname;
+        var look = ItemRefs.Canonical(session, other.Section).Replace(@"\", @"\\");
+        string[] paths =
+        [
+            session.UniversePath!, session.Bases.MBasesPath!, session.SystemPath("Li01")!,
+        ];
+        var before = paths.Select(p => Dump(session, p)).ToList();
+
+        var result = Run(host, "base_set_characters", $$"""
+            { "base": "Li01_50_Base", "local_faction": "{{faction}}", "add": [
+              { "role": "crowd", "room": "{{room}}", "look_from": "{{look}}", "name": "Ada Vance" },
+              { "role": "crowd", "room": "{{room}}", "look_from": "{{look}}", "name": "Lee Hart" } ] }
+            """);
+
+        var after = session.Base(New)!;
+        var added = after.Characters.Where(c => !view.Characters.Any(v => v.Nickname == c.Nickname)).ToList();
+        output.WriteLine($"{owner} to {faction}, {added.Count} characters in {room}, {Texts(result["adds"]).Length} adds, " +
+                         $"{Messages(result["new_problems"]).Length} new problems");
+        Assert.Equal(2, added.Count);
+        Assert.All(added, c => Assert.Equal((faction, faction, room), (c.Faction, c.Affiliation, c.Room)));
+        var parts = after.MBaseParts.ToList();
+        Assert.True(parts.IndexOf(added[^1].Section) <
+                    parts.FindIndex(p => p.Id.Type.Equals("MRoom", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(faction, SceneSections.Last(session.Get(after.MBase!)!, "local_faction"));
+        Assert.All(after.DockObjects, d => Assert.Equal(faction, SceneSections.Last(session.Get(d.Section)!, "reputation")));
+        var texts = new ItemTexts(session, host.NameText, host.InfoText);
+        Assert.Equal(["Ada Vance", "Lee Hart"],
+            added.Select(c => texts.TextOf(c.Section, "individual_name").Split('\n')[^1]));
+        Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
+
+        Run(host, "undo", "{}");
+
+        Assert.Equal(before, paths.Select(p => Dump(session, p)));
     }
 
     /// <summary>The nickname of the new base of the market tests.</summary>
