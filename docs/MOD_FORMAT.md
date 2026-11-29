@@ -421,7 +421,7 @@ These keys hold a text id. The retail data confirms the kind of text of each key
 | `ids_info`, `ids_info1`, `ids_info2`, `ids_info3` | `$ifc:` (an infocard) |
 | `ids_info` of a `[KeyCmd]` | `$str:` (a string) |
 
-`individual_name` is the name of a bar character in `mBases.ini` and of a mission NPC. The name of a bar character has three lines: the faction, the title and the name of the person. For example, the three lines are "Ol Guild", "Harbor Rock Bartender" and "Ada Vance".
+`individual_name` is the name of a bar character in `mBases.ini` and of a mission NPC. The name of a bar character has three lines: the faction, the title and the name of the person. For example, the three lines are "Ol Guild", "Harbor Rock Bartender" and "Ada Vance". `base_create` writes such a text for each copied bartender and dealer, and `base_set_characters` writes one for each new character.
 
 Freelancer also shows a string id in `ids_info` as an infocard with plain text, and some retail solars, objects and commodities use that. Librelancer shows only infocards, so use `$ifc:` for `ids_info`.
 
@@ -823,6 +823,7 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
 - A new `[Base]` goes directly before the first `[system]` of `universe.ini` (see "universe.ini"). The games link a base to its dock object only when they read the `[Base]` first.
 - A new `[MBase]` goes at the end of `mBases.ini`. Its first line is `nickname`, because the games read the first line as the nickname.
 - The children of a new `[MBase]` follow it in the order of the template: `[MVendor]`, each `[BaseFaction]`, each `[GF_NPC]` and then each `[MRoom]`. The retail games show no character for a fixture of an `[MRoom]` that names no `[GF_NPC]` before it.
+- A new character of `base_set_characters` goes before the `[MRoom]` sections of the block of its base. A new `[BaseFaction]` goes after the other faction rows of the block, and a new `[MRoom]` goes at the end of the block.
 - An `[MBase]` whose nickname names no base stops the read of the bar data of the bases after it.
 - A new `[NewsItem]` goes at the end of `news.ini`, because a news item has no key.
 
@@ -837,6 +838,11 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
 ### Edits of a base
 
 - `base_set_market` sets the goods and the prices of each base, also of a base of the game. See "Markets" and "The base tools" in `docs/MCP.md`.
+- `base_set_characters` adds, replaces and removes the bar characters and the dealers of a base that the active mod adds. It also sets the faction that owns the base and the reputation of each dock object. See "The base tools" in `docs/MCP.md`.
+  - A dealer takes the place of the character of the fixture of its role in its room. When the room has no such fixture, the dealer gets the place and the idle script of that role from another base with the same room file or the same scene.
+  - A character of the crowd gets a `room` line and an `npc` line in the `[BaseFaction]` of its faction. A room without an `[MRoom]` gets one with a crowd density, because the games show the crowd only in a room with a crowd density.
+  - Each new character gets its own name text with the faction, the title and the name of the person (see "Text: strings.json"). A character of the crowd has a title only when the character of `look_from` has one.
+  - The tool changes only the sections of the block of the base. A patch finds a child section of `mBases.ini` by its nickname, and two new bases of one mod can both have an `[MRoom]` Bar. The patch writes each new block whole, so each base keeps its own bar.
 - A delete and a rename change each part of a base in one entry of the edit history. See "Delete and rename of a base". OpenLancer deletes and renames only a base that the active mod adds.
 - A delete of a system that the active mod adds also deletes its bases (see "New systems"). A base of the game or of a lower mod in the system stops the delete.
 
