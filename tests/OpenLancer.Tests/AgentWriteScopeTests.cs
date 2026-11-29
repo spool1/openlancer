@@ -70,6 +70,8 @@ public sealed class AgentWriteScopeTests
         ("base_set_characters", """{ "base": REF, "local_faction": "li_n_grp" }"""),
         ("base_set_characters", """{ "base": "Li01_01_Base", "add": [ { "role": "crowd", "room": "Bar", "look_from": REF, "name": "x" } ] }"""),
         ("base_set_characters", """{ "base": "Li01_01_Base", "remove": [REF] }"""),
+        ("base_set_rooms", """{ "base": REF, "start_room": "Bar" }"""),
+        ("base_set_rooms", """{ "base": "Li01_01_Base", "add": [ { "room": "ShipDealer", "from": REF } ] }"""),
         ("mission_edit", """{ "commands": [ { "kind": "set_item_key", "item": REF, "key": "pos", "lines": [] } ] }"""),
         ("mission_add_trigger", """{ "script": REF, "condition": { "key": "Cnd_True" } }"""),
         ("mission_add_trigger", """{ "script": "msn:DATA\\MISSIONS\\x.ini", "condition": { "key": "Cnd_True" }, "started_by": [REF] }"""),

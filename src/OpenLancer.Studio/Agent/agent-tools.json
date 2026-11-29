@@ -638,6 +638,18 @@
         "local_faction": "The faction that owns the base. It also sets the reputation of each dock object. A base without bar data gets an [MBase]. Get the values from list_values with the list faction."
       }
     },
+    "base_set_rooms": {
+      "title": "Set the rooms of a base",
+      "description": "Adds rooms from other bases, removes rooms, and sets the start room of a base. It works only on a base that the active mod adds. The doors follow the rooms, so each door leads to a room of the base. A change of a door in a room file that the mod does not add makes a copy of the file in the mod. The tool makes one Undo step.",
+      "fields": {
+        "base": "The base: its nickname or its base: reference. The active mod must add the base. A new base of base_create in the same batch counts.",
+        "add": "One row for each new room. A new room keeps the room file of its base when no door must change. Else it gets a copy of the file in the mod. The start room gets a door to the new room. The dealers of the room come with it.",
+        "add.room": "The nickname of the room in the base of from, for example ShipDealer. Get the rooms from get_base or from openlancer://catalog/base-templates.",
+        "add.from": "The base that has the room: its nickname or its base: reference. It must be a base of the same kind, a station for a station and a planet for a planet. No room of the base can show the room as a virtual room, for example the ship dealer inside the deck.",
+        "remove": "The rooms of the base that go, with their bar data and the characters that stand only in them. The doors to these rooms go too. The start room goes only with a new start_room.",
+        "start_room": "The room where the player lands. It must be a room of the base after the change. Without it, the start room stays."
+      }
+    },
     "mission_edit": {
       "title": "Run mission commands",
       "description": "Runs mission commands as one Undo step, all or nothing. Each command sees the result of the commands before it. The tool refuses an edit that adds an error to a script. The result gives the inverse: give it to this tool to revert the edit after later edits. Read get_mission and describe_mission_name first. Set preview to true to see the result first.",
@@ -1743,6 +1755,7 @@
     "limit_legs": "One route can have at most {max} legs, and this route has {count}. Split the route.",
     "limit_market_goods": "One call can give at most {max} goods in goods and at most {max} goods in remove. Split the call.",
     "limit_base_characters": "One call can give at most {max} rows in add and at most {max} characters in remove. Split the call.",
+    "limit_base_rooms": "One call can give at most {max} rows in add and at most {max} rooms in remove. Split the call.",
     "character_none": "No character of mBases.ini has the nickname {name}. Get the characters of a base from get_base.",
     "route_key": "The tool writes the key {key} of each zone of the route. Remove the key from fields.",
     "route_key_argument": "The tool writes the key {key} of each zone of the route. Remove the key from fields, and use the argument {argument}.",

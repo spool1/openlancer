@@ -33,7 +33,7 @@ public sealed class BasePlansSetRoomsTests
 
     /// <summary>The texts of the game for the tests: the texts of the create tests, the ship dealer of Ol02_02_Base and
     /// the name of its faction.</summary>
-    private static readonly Dictionary<string, string> Names = new(BasePlansCreateTests.GameTexts)
+    internal static readonly Dictionary<string, string> Names = new(BasePlansCreateTests.GameTexts)
     {
         ["1105"] = "Red Hand\nTest Station Ship Dealer\nIvo Keel",
         ["3002"] = "Red Hand",
@@ -81,6 +81,14 @@ public sealed class BasePlansSetRoomsTests
     private static TestWorkspace Workspace()
     {
         var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        AddBases(ws);
+        return ws;
+    }
+
+    /// <summary>Writes the two more bases, their bar data and a name for each faction into the base folder of a
+    /// workspace of <see cref="BasePlansCreateTests.Workspace"/>.</summary>
+    internal static void AddBases(TestWorkspace ws)
+    {
         ws.WriteBase(BaseWorkspace.UniversePath, BaseWorkspace.Universe.Replace("[system]\nnickname = Ol01",
             MoreBases + "[system]\nnickname = Ol01", StringComparison.Ordinal));
         ws.WriteBase(@"DATA\initialworld.ini", """
@@ -187,11 +195,10 @@ public sealed class BasePlansSetRoomsTests
             [PlayerShipPlacement]
             name = X/Shipcentre/01
             """);
-        return ws;
     }
 
     /// <summary>A text source of the host that knows <see cref="Names"/>.</summary>
-    private static Func<SectionRef, string, string?> Texts(EditSession session) => (section, key) =>
+    internal static Func<SectionRef, string, string?> Texts(EditSession session) => (section, key) =>
         session.Get(section) is { } view && SceneSections.Last(view, key) is { } value &&
         Names.TryGetValue(value, out var text)
             ? text

@@ -156,9 +156,10 @@ internal sealed record BaseTemplateRow(string Base, string Name, string? System,
 internal sealed record BaseTemplatesView(IReadOnlyList<BaseTemplateRow> Templates);
 
 /// <summary>
-/// The tools of the bases (section E of the bases design). They make a new base from a template base, set the market
-/// and the characters of a base, read one base and list the bases. <c>base_create</c> and <c>base_set_characters</c>
-/// call the plans of the bases (see <see cref="BasePlans.Create"/> and <see cref="BasePlans.SetCharacters"/>), and
+/// The tools of the bases (section E of the bases design). They make a new base from a template base, set the market,
+/// the characters and the rooms of a base, read one base and list the bases. <c>base_create</c>,
+/// <c>base_set_characters</c> and <c>base_set_rooms</c> call the plans of the bases (see <see cref="BasePlans.Create"/>,
+/// <see cref="BasePlans.SetCharacters"/> and <see cref="BasePlans.SetRooms"/>), and
 /// <c>base_set_market</c> the market plan (see <see cref="MarketPlans.Set"/>). Each one runs in the shared edit call of
 /// <see cref="EditTools"/>, so each call is one Undo step. The read tools read the base view of W (see
 /// <see cref="BaseView"/>), so a new base shows before the save.
@@ -241,6 +242,24 @@ internal static class BaseTools
         [BasePlans.NoLook] = EditErrorKind.InvalidArgument,
         [BasePlans.NoName] = EditErrorKind.InvalidArgument,
         [BasePlans.RepeatedRole] = EditErrorKind.InvalidArgument,
+        [MarketPlans.NoChange] = EditErrorKind.Refused,
+    };
+
+    /// <summary>The error kind of each refusal of <see cref="BasePlans.SetRooms"/>, by the detail code of the refusal.
+    /// A room that a base does not have, or that the base has, is a value of the request, so it is
+    /// <c>invalid_value</c>. A room in two places of the request is <c>invalid_argument</c>. The tool finds the base and
+    /// the base of each row before the plan.</summary>
+    private static readonly Dictionary<string, EditErrorKind> RoomRefusals = new()
+    {
+        [MissionErrors.FieldValue] = EditErrorKind.InvalidValue,
+        [BasePlans.RoomUnknown] = EditErrorKind.InvalidValue,
+        [BasePlans.RoomExists] = EditErrorKind.InvalidValue,
+        [BasePlans.RepeatedRoom] = EditErrorKind.InvalidArgument,
+        [BasePlans.LowerBase] = EditErrorKind.Refused,
+        [BasePlans.KindMismatch] = EditErrorKind.Refused,
+        [BasePlans.VirtualRoomExists] = EditErrorKind.Refused,
+        [BasePlans.StartRoomGoes] = EditErrorKind.Refused,
+        [BasePlans.NoDoor] = EditErrorKind.Refused,
         [MarketPlans.NoChange] = EditErrorKind.Refused,
     };
 
@@ -347,6 +366,31 @@ internal static class BaseTools
         // The problems of the base checks name the [Base], so the checks of the call read it before and after.
         UniverseTools.Run(scope, plan,
             error => (CharacterRefusals.GetValueOrDefault(error.Detail ?? "", error.Kind), plan.RefusedPart),
+            [session.Base(nickname)!.Entry]);
+    });
+
+    /// <summary>
+    /// Changes the rooms of a base that the active mod adds (see <see cref="BasePlans.SetRooms"/>). The call can add
+    /// rooms of other bases of the same kind, remove rooms and set the start room. The doors follow the rooms. A change
+    /// of a door in a room file that the mod does not add makes a copy of the file in the mod. The call is one Undo step
+    /// "Set rooms of &lt;base&gt;". The problems of the base checks of the base come in <c>new_problems</c>.
+    /// </summary>
+    public static ToolStep SetRooms(ToolCall call) => EditTools.Apply(call, scope =>
+    {
+        var session = scope.Session;
+        var args = call.Args;
+        var rows = args.Rows("add") ?? [];
+        var remove = args.Texts("remove") ?? [];
+        EditTools.RequireItemLimit(call, rows.Count, "limit_base_rooms", "add");
+        EditTools.RequireItemLimit(call, remove.Count, "limit_base_rooms", "remove");
+        var nickname = EditTools.At("base", () => Nickname(session, args.Text("base")!, "base"));
+        var add = rows.Select((row, i) => new RoomRow(row.Text("room")!,
+            EditTools.At($"add[{i}].from", () => Nickname(session, row.Text("from")!, $"add[{i}].from")))).ToList();
+        var plan = BaseCommands.SetRooms(session,
+            new RoomSpec(nickname) { Add = add, Remove = remove, StartRoom = args.Text("start_room") }, call.Texts);
+        // The problems of the base checks name the [Base], so the checks of the call read it before and after.
+        UniverseTools.Run(scope, plan,
+            error => (RoomRefusals.GetValueOrDefault(error.Detail ?? "", error.Kind), plan.RefusedPart),
             [session.Base(nickname)!.Entry]);
     });
 

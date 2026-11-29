@@ -75,6 +75,18 @@ internal static class BaseCommands
             Text = (section, key) => texts.TextOf(section, key) is { Length: > 0 } text ? text : null,
         });
 
+    /// <summary>
+    /// Plans a change of the rooms of a base that the active mod adds: new rooms of other bases, removed rooms and the
+    /// start room. The doors follow the rooms. See <see cref="BasePlans.SetRooms"/>. The texts of the game give the
+    /// names of the dealers of a new room. The tool <c>base_set_rooms</c> calls it.
+    /// </summary>
+    /// <param name="texts">The texts of the items of the edit view.</param>
+    public static BasePlan SetRooms(EditSession session, RoomSpec spec, ItemTexts texts) =>
+        BasePlans.SetRooms(session, spec with
+        {
+            Text = (section, key) => texts.TextOf(section, key) is { Length: > 0 } text ? text : null,
+        });
+
     /// <summary>Why the editor cannot rename a base now, or null. The base can be a base that the active mod does not
     /// add, or a section that takes no edits. The rename field of a base row shows only when it is null.</summary>
     public static string? RenameUnavailable(EditSession session, SectionRef entry) => EditUnavailable(session, entry, "renames");

@@ -87,6 +87,13 @@ public static class AgentTools
         new TextParam("name", false, null, null, BaseTools.MaxName),
     ];
 
+    /// <summary>The members of a row of <c>add</c> of <c>base_set_rooms</c>.</summary>
+    private static readonly IReadOnlyList<ToolParam> RoomAddRow =
+    [
+        new TextParam("room", true, null, null),
+        new TextParam("from", true, null, null),
+    ];
+
     /// <summary>The tools in the order of <c>tools/list</c>.</summary>
     public static IReadOnlyList<StudioTool> All { get; } =
     [
@@ -366,6 +373,12 @@ public static class AgentTools
                 new TextListParam("remove", false),
                 Text("local_faction")),
             BaseTools.SetCharacters, ToolGroup.Scene),
+        Edit("base_set_rooms", ToolHints.Changing, EditTools.Input(false,
+                Text("base", true),
+                new RowsParam("add", false, RoomAddRow),
+                new TextListParam("remove", false),
+                Text("start_room")),
+            BaseTools.SetRooms, ToolGroup.Scene),
         Mission("mission_edit", ToolHints.Changing, MissionEditTools.EditInput, MissionEditTools.Edit),
         Mission("mission_add_trigger", ToolHints.Adding, MissionEditTools.AddTriggerInput, MissionEditTools.NewTrigger),
         Mission("mission_set_condition", ToolHints.Changing, MissionEditTools.SetConditionInput,

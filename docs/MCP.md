@@ -95,7 +95,7 @@ When another program uses the port, the server does not start. The status bar th
 | Time of a check or an image (s) | 60 | How long a check of a retail target or an image can take. An image of the game (`play_capture`) can take 60 s more for its `delay`. |
 | Size of a request (MB) | 4 | The largest request. The change applies at the next start of the server. |
 | Largest side of an image (pixels) | 2048 | The most pixels on each side of an image. A larger panel capture or image of the game becomes smaller. A `render_scene`, `render_cutscene` or `play_capture` call with a larger `width` or `height` gives the error `limit`. |
-| Items of one edit | 200 | The most items that one call of `delete_items`, `duplicate_items` or `prop_group_save` names. Also the most moves of one `scene_transform` call, the most events of one `cutscene_move_events` call and the most rows of `expect_events`. Also the most rows of `goods` and the most goods of `remove` of one `base_set_market` call. Also the most rows of `add` and the most characters of `remove` of one `base_set_characters` call. |
+| Items of one edit | 200 | The most items that one call of `delete_items`, `duplicate_items` or `prop_group_save` names. Also the most moves of one `scene_transform` call, the most events of one `cutscene_move_events` call and the most rows of `expect_events`. Also the most rows of `goods` and the most goods of `remove` of one `base_set_market` call. Also the most rows of `add` and the most characters of `remove` of one `base_set_characters` call. Also the most rows of `add` and the most rooms of `remove` of one `base_set_rooms` call. |
 | Sections of one edit | 2000 | The most sections that one edit call changes, adds or removes. Also the most keys of `fields` of cutscene items that one call sets, in all steps of `edit_batch`. A larger edit changes nothing and gives the error `limit`. |
 | Steps of one batch | 100 | The most steps of one `edit_batch` call, and the most commands of one `mission_edit` call. |
 | Legs of one route | 50 | The most legs of one `scene_place_patrol_route` call. Each leg is one zone. A retail route has at most 12 legs. |
@@ -175,7 +175,7 @@ Before the save, the Scene and the Hierarchy show the new station, and the Inspe
 The known limits of this version:
 
 - The FLMM package puts a new base before the first `[system]`, but it refuses each text with a line end. So it refuses the three-line name of each copied bartender and dealer, and each name of two or three lines that `base_set_characters` writes. It also refuses the infocard of a new station or planet, because the XML header of that infocard has quotes (see "The export"). The drop-in zip holds the new base. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
-- This version has no agent tool that changes the rooms of a base after `base_create`. `base_set_characters` changes the characters, and `base_set_market` changes the market (see "The base tools"). `set_fields` and `set_text` change single lines of the sections of a base. `rename_item` and `delete_items` take the whole base.
+- `base_set_rooms` adds a room only from a base of the same kind, and only with a door from the start room. It makes no door between two other rooms. `set_fields` and `set_text` change single lines of the sections of a base. `rename_item` and `delete_items` take the whole base.
 - The editor has no hand tools that make a base. The agent tools make it.
 
 ## The tools
@@ -470,9 +470,9 @@ In `edit_batch`, a step of these edit tools gives the result of its edit, withou
 
 ### The base tools
 
-These tools make a new base, set the market and the characters of a base and read the bases of the edit view. They work in both hosts. They are in the group Scene.
+These tools make a new base, set the market, the characters and the rooms of a base and read the bases of the edit view. They work in both hosts. They are in the group Scene.
 
-`base_create` is one Undo step, also when it changes `universe.ini`, `mBases.ini`, `news.ini`, the market files, a system file and the text of the mod. `base_set_market` is one Undo step, also when it changes more than one market file. `base_set_characters` is one Undo step, also when it changes `mBases.ini`, a system file and the text of the mod. Each one can be a step of `edit_batch`. A later step can name the new base.
+`base_create` is one Undo step, also when it changes `universe.ini`, `mBases.ini`, `news.ini`, the market files, a system file and the text of the mod. `base_set_market` is one Undo step, also when it changes more than one market file. `base_set_characters` is one Undo step, also when it changes `mBases.ini`, a system file and the text of the mod. `base_set_rooms` is one Undo step, also when it changes the base file, room files, `mBases.ini`, `universe.ini` and the text of the mod. Each one can be a step of `edit_batch`. A later step can name the new base.
 
 | Tool | What it does |
 |---|---|
@@ -481,6 +481,7 @@ These tools make a new base, set the market and the characters of a base and rea
 | `base_create` | Makes a new base of the active mod from a template base. See "Make a new base with an agent" for the parts that it makes. |
 | `base_set_market` | Sets the goods that a base sells and buys, and their prices. It works on each base, also a base of the game. |
 | `base_set_characters` | Adds, replaces and removes the bar characters and the dealers of a base that the active mod adds. It also sets the faction that owns the base. |
+| `base_set_rooms` | Adds rooms of other bases to a base that the active mod adds, removes rooms and sets the start room. The doors follow the rooms. |
 
 `list_bases` takes the filters `system`, `text`, `has_rooms`, `kind` and `active_mod_only`. `text` reads the nickname and the name. `has_rooms` keeps the bases that have each room of the list. `kind` is `station` for a base whose start room is Deck, `planet` for Cityscape or Planetscape, and `other`. `active_mod_only` keeps the bases that the active mod adds.
 
@@ -574,6 +575,33 @@ The result gives the new and the changed sections, the characters that go and th
 | `RepeatedRole` | `invalid_argument` | Two rows add a dealer of one role to one room. |
 | `ReferenceNotFound` | `not_found` | `base` names a base that the edit view does not have, or `look_from` names no character. |
 | `EditItems` | `limit` | More rows in `add`, or more characters in `remove`, than the limit "Items of one edit" (200 by default). |
+| `NoChange` | `refused` | The call changes nothing. |
+
+`base_set_rooms` takes `base` of a base that the active mod adds. It changes the rooms of the base file of the base, and the doors follow the rooms. Each door of the base then leads to a room of the base.
+
+- `add` gives one row for each new room: `room` and `from`. `from` names a base of the same kind that has the room, for example the ship dealer room of another station. No room of the base can show the room as a virtual room. Many stations show their dealers inside the deck, so such a station cannot get a ship dealer room.
+- The new room keeps the room file of `from` when no door must change. Else it gets a copy of the file in the folder of the mod. In the copy, a door to the start room of `from` leads to the start room of the base. A door to a room that the base does not have goes. A door that sets a virtual room that its room does not have goes too.
+- The start room of the base gets a door to the new room. The door is a copy of the door to the room in the start room of `from`. Without such a door, the door gets the usual name of a door to that room in the retail rooms, for example `IDS_HOTSPOT_SHIPDEALER_ROOM`. A room without either gives `refused`, because the player cannot walk to it.
+- The dealers of the room come with it, as `base_create` copies them. Each one is a new character before the `[MRoom]` sections of the block, with a name of three lines. The room gets a new `[MRoom]` at the end of the block. When a scene of the room shows a `$terrain_*` template, the base gets the `terrain_*` line of `from`.
+- `remove` gives the rooms that go. A room goes with its `[MRoom]` sections and with the characters that stand only in it. Their crowd lines go as fixes. Each door to the room goes. A room file of the active mod that only the removed rooms use goes too.
+- `start_room` sets the room where the player lands. It must be a room of the base after the change. The start room goes only with a new `start_room`.
+
+A room file changes in its place only when the active mod adds it in its folder for this base only. Else the room gets a copy of the file at `DATA\MODS\<mod id>\BASES\ROOMS\<base>_<room>.ini`, and the `[Room]` names the copy. The result lists each copy and each changed door in `fixes`. A mod in the OpenLancer repo gets no copy, because the content scan cannot tell a copy from a retail file.
+
+The result gives the new and the changed sections, the sections that go and the fixes. `new_problems` gives the new problems of the base checks. To replace a room, remove it in one step of `edit_batch`. Then add the room of the other base in the next step. The refusals are:
+
+| Detail | Error | Cause |
+|---|---|---|
+| `LowerBase` | `refused` | The base is a base of the game or of a lower mod. In this version, the tool changes the rooms only of a base that the active mod adds. |
+| `RoomUnknown` | `invalid_value` | A room of `remove` that the base does not have, or a `room` that `from` does not have. Also a `start_room` that is not a room of the base after the change. The `field` names the part, for example `add[1].room`. |
+| `RoomExists` | `invalid_value` | The base already has a room with the nickname of `room`. |
+| `RepeatedRoom` | `invalid_argument` | Two rows add one room, or a room is in `add` and in `remove`. |
+| `KindMismatch` | `refused` | `from` is a base of another kind, for example a planet base for a station. |
+| `VirtualRoomExists` | `refused` | A room of the base already shows the room as a virtual room, for example the ship dealer inside the deck. |
+| `StartRoomGoes` | `refused` | `remove` names the start room, and `start_room` gives no other room. |
+| `NoDoor` | `refused` | No door of the start room of `from` leads to the room, and the retail rooms have no usual door name for it. |
+| `ReferenceNotFound` | `not_found` | `base` or `from` names a base that the edit view does not have. |
+| `EditItems` | `limit` | More rows in `add`, or more rooms in `remove`, than the limit "Items of one edit" (200 by default). |
 | `NoChange` | `refused` | The call changes nothing. |
 
 The generic edit tools also work on bases:
