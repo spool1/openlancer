@@ -107,12 +107,13 @@ public sealed class AgentLinkedProblemsTests
     }
 
     /// <summary>
-    /// Case 4 of #97: set_text on the station of a new base gives the station its own name text. So no object with the
-    /// base line shows the name of the base. The result gives the warning of the base in <c>new_problems</c>, as
-    /// <c>get_base</c> gives it.
+    /// Case 4 of #97: an edit of the station of a new base that removes the name of the station gives the warning of
+    /// the base in <c>new_problems</c>, as <c>get_base</c> gives it. No object with the base line then shows the name
+    /// of the base. set_text on the station keeps one name key for the base and the station, so it gives no such
+    /// warning.
     /// </summary>
     [Fact]
-    public void SetTextOnTheStationOfANewBaseGivesTheNewWarningOfTheBase()
+    public void AnEditThatRemovesTheNameOfTheStationOfANewBaseGivesTheNewWarningOfTheBase()
     {
         using var ws = BasePlansCreateTests.Workspace(true);
         var host = new TestAgentHost(ws.Session("act"));
@@ -121,8 +122,10 @@ public sealed class AgentLinkedProblemsTests
               "dock_object": { "position": [5000, 0, -3000] } }
             """);
         const string warning = "No object with 'base = Ol01_05_Base' shows the name of the base.";
+        var renamed = Ok(host, "set_text", """{ "ref": "obj:ol01_station_1", "field": "ids_name", "text": "Harbor Rock Two" }""");
+        Assert.Empty(RefsOf(renamed["new_problems"], warning));
 
-        var result = Ok(host, "set_text", """{ "ref": "obj:ol01_station_1", "field": "ids_name", "text": "Harbor Rock Two" }""");
+        var result = Ok(host, "set_fields", """{ "ref": "obj:ol01_station_1", "fields": { "ids_name": null } }""");
 
         Assert.Equal(["base:Ol01_05_Base"], RefsOf(result["new_problems"], warning));
         var problems = Ok(host, "get_base", """{ "base": "Ol01_05_Base" }""")["problems"];
