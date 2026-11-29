@@ -79,7 +79,7 @@ internal static class MapLook
             nameof(look));
     }
 
-    /// <summary>True when the bits of a zone make it a hole on the nav map: a hole of a nebula, of a field or of
-    /// both.</summary>
+    /// <summary>True when the bits of a zone make it a hole of a nebula, of a field or of both. The nav map shows a hole
+    /// black.</summary>
     public static bool IsHole(int flags) => (flags & (NebulaHole | FieldHole)) != 0;
 }

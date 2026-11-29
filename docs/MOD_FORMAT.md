@@ -173,6 +173,10 @@ dynamic_loot_count = 2, 4
 
 The `[Exclusion Zones]` section lists the holes of the nebula or the field. Its lines belong together (see "Lines that belong together").
 
+A `[Nebula]` or an `[Asteroids]` section of a system file names a volume file. The editor knows the keys of each section of such a file. This is also true for a new file of the active mod that a new `[Nebula]` or `[Asteroids]` names before the save. So the Inspector rows and `set_fields` of an agent edit these sections, and the checks check them. A file that no section names stays read-only. The lines of the holes belong together, so the Inspector rows of `[Exclusion Zones]` stay read-only, and `set_fields` refuses them.
+
+The engine reads each hole of `[Exclusion Zones]` as a part of its own. So the checks check each hole on its own. Each hole can have its own `fog_far` line, and two `fog_far` lines in one hole give a warning. A line before the first `exclusion` or `exclude` line gives a warning, because the engine ignores it. The checks skip the keys that the retail games do not read: `fog_enabled` of `[Fog]`, the four `asteroid_loot_*` keys of `[LootableZone]` and `flag` of `[properties]`. Only a moving rock of `[DynamicAsteroids]` drops loot in retail, so the loot keys of the cube asteroids have no effect.
+
 ### What a patch section does
 
 - The patch's entries replace all target entries with the same names. For example, three `addon` lines replace all `addon` lines of the target. So list every line of a name that you change.
@@ -1135,7 +1139,7 @@ Rename gives the mod a new id and a new folder name. Before it changes a file, i
 
 ### Edits in the Inspector
 
-The Inspector edits ships, equipment, goods, the other sections of the item files and the market lines. It also edits the parts of the bases, and the objects, zones and lights of the open star system. The sections that set the fields of a system take edits too. The edits go into the active mod.
+The Inspector edits ships, equipment, goods, the other sections of the item files and the market lines. It also edits the parts of the bases, and the objects, zones and lights of the open star system. The sections that set the fields of a system take edits too. So do the sections of the nebula and asteroid field files that a system names (see "Nebula and asteroid field files"). The edits go into the active mod.
 
 A field shows each line of a key on its own text line, with the values separated by `, `. The editor reads the text as the merge reads a patch line. So a value gets the type that a save and a reload give it (see "Value types in binary files"). For example, in a binary file, `true` that replaces the text `TRUE` stays `TRUE`, and `200` that replaces a float is a float. An empty field removes the key.
 
@@ -1638,13 +1642,28 @@ The picker of `[GF_NPC] room` lists the rooms of the base file of the base. The 
 
 The base checks report a value outside these parts with a warning (see "The save gate"). Examples are a room line that names no room of the base, and a fixture that names no character before it in its `[MBase]`.
 
-The `file` key of a `[Nebula]` and of an `[Asteroids]` section uses the list of the nebula files or of the asteroid files. The list holds the INI files below `SOLAR\NEBULA` or `SOLAR\ASTEROIDS` whose sections all belong to a nebula file or to an asteroid file. So the texture files of these folders, for example `edge_shapes.ini`, are not in the list. The engine reads a file of any folder. So a value outside the list is valid when its file exists, and the picker shows it as "value (other folder)". A file that does not exist is an error: the game crashes when it loads the data.
+The `file` key of a `[Nebula]` and of an `[Asteroids]` section uses the list of the nebula files or of the asteroid files. The list holds the INI files below `SOLAR\NEBULA` or `SOLAR\ASTEROIDS` whose sections all belong to a nebula file or to an asteroid file. It also holds such files below the same two folders in the folder of each mod, for example `DATA\MODS\my_mod\SOLAR\NEBULA`. A new file of the active mod is in the list before its save. So the texture files of these folders, for example `edge_shapes.ini`, are not in the list. The engine reads a file of any folder. So a value outside the list is valid when its file exists, and the picker shows it as "value (other folder)". A file that does not exist is an error: the game crashes when it loads the data.
 
 A list of files reads each INI file of the active mod below `DATA/MODS/<mod id>/` (see "Whole files") with its unsaved edits. The file must fit the list: the extension, the folder and, for a list with a file class, the sections of the file. So the save does not change the list.
 
 The `zone` key uses the list of the zones of the system file. A zone that the system does not have is an error: the game drops the nebula or the field. A section without a `file` line is an error of a section that the active mod changes: the game drops the item.
 
-The Inspector page of a nebula or a field shows the zone and the file with its picker. It also shows the area of the zone, the holes and the sections of the file. The sections of a nebula or asteroid file are read-only in this version. The Scene shows another file when you open the system again after the save.
+The Inspector page of a nebula or a field shows the zone and the file with its picker. It also shows the area of the zone, the holes and the sections of the file. The rows of the sections of the file take edits (see "Nebula and asteroid field files"). In this version, the rows show the INI key names as their labels. The Scene shows another file when you open the system again after the save.
+
+The keys of the nebula and asteroid field files use these lists:
+
+| Key | List | A value of the active mod outside the list |
+|---|---|---|
+| `[TexturePanels] file` | The shape files: the INI files below `SOLAR`, and below `SOLAR` in the folder of each mod, with only `[Texture]` and `[Shape]` sections | Error: the game drops the nebula or the field. A file of another folder is valid when it exists. |
+| `[Exterior] shape`, `fill_shape`, `[Clouds] puff_shape`, `[Band] shape`, `[AsteroidBillboards] shape` | The texture shapes of the file. The `[TexturePanels] file` lines of the same file name the shape files. Each `shape_name` and `tex_shape` line of their `[Texture]` sections gives a shape. The detail of each shape is its texture. | Error: the game draws that part without a texture. A file without `[TexturePanels]` gets no check of these keys. |
+| `[Exclusion Zones] zone_shell` | The hole walls: the `.3db` and `.cmp` files below `SOLAR\NEBULA`, and below the same folder in the folder of each mod. The six walls of the retail nebulae come first. | Error: the game crashes when it draws the wall of the hole. A model of another folder is valid when it exists. |
+| `[Cube] asteroid` | The asteroids and the mines (`asteroid` and `asteroid_mine`) | Error: the game crashes when it draws the asteroids of the field. A delete of an asteroid that a cube line names is refused. |
+| `[DynamicAsteroids] asteroid` | The moving asteroids: the `[DynamicAsteroid]` sections of the files of `[Data] asteroids` | Error: the game adds none of these moving asteroids. |
+| `[LootableZone] dynamic_loot_commodity` | The commodities: the `[Commodity]` sections of the equipment files | Error: the game drops no loot of this line. |
+| `[LootableZone] dynamic_loot_container` | The loot crates: the `[LootCrate]` sections of the equipment files | Error: the game ignores the crate of this loot. |
+| `[ExclusionBand] shape`, `zone` | The texture shapes of the file, and the zones of the system files that name the file | Warning: OpenLancer Play does not read `[ExclusionBand]`, so unlisted values are allowed. |
+
+Each nebula or field file has its own list of shapes. The list changes when the `[TexturePanels]` lines of the file change. An agent gets the shapes of one file with `list_values`, the list `texture_shape` and the argument `file` (see [MCP.md](MCP.md)).
 
 The editor reads some files only for the lists, for example `solararch.ini` and `loadouts.ini`. Their sections are read-only in the Inspector, because this version has no pages for them.
 

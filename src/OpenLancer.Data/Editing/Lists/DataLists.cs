@@ -411,8 +411,8 @@ public sealed class DataLists
     /// The scope file of a rule for a line, or false when the scope names no known system. Null for a list without a
     /// scope. The scope <c>owner</c> gives the system files that name the file of the line, joined with
     /// <see cref="ScopeSeparator"/>, or false when no system file names it (milestone M3). The scope <c>panels</c>
-    /// gives the shape files that the file of the line names, in the same form, or false when it names none (see
-    /// <see cref="PanelScope"/>).
+    /// gives the shape files that the file of the line names, in the same form (see <see cref="PanelScope"/>). It is
+    /// false when the file names no shape file.
     /// </summary>
     internal bool ScopeOf(ListRule rule, string path, IReadOnlyList<ValueBase>? line, out string? scope)
     {
@@ -454,10 +454,11 @@ public sealed class DataLists
     private const string PanelsKey = "file";
 
     /// <summary>
-    /// The scope <c>panels</c> of a file: the install paths of the shape files that each <c>file</c> line of its
-    /// <c>[TexturePanels]</c> sections names, in file order, each once, joined with <see cref="ScopeSeparator"/>. The
-    /// engine reads each such line relative to the data folder, as it reads the file of a <c>[Nebula]</c>. Null when the
-    /// edit view has no such file, or when the file names no shape file.
+    /// The scope <c>panels</c> of a file: the install paths of the shape files of the file, joined with
+    /// <see cref="ScopeSeparator"/>. Each <c>file</c> line of its <c>[TexturePanels]</c> sections names a shape file.
+    /// The paths are in file order, each once. The engine reads each such line relative to the data folder, as it reads
+    /// the file of a <c>[Nebula]</c>. Null when the edit view has no such file, or when the file names no shape
+    /// file.
     /// </summary>
     /// <param name="path">The install path of the file in any form.</param>
     internal string? PanelScope(string path) =>
@@ -827,9 +828,9 @@ public sealed class DataLists
     private static string ModFolderOf(ListSource source, string mod) =>
         ThnReferences.PathOf($@"MODS\{mod}\{source.Folder}") ?? "";
 
-    /// <summary>True when an install path has an extension of a files list source and is below its folder, or below
-    /// the folder of the source in the folder of a mod. <see cref="FindFiles"/> finds the files of the edit view with
-    /// the same rule.</summary>
+    /// <summary>True when an install path has an extension of a files list source and is below its folder. With mod
+    /// folders, a path below the folder of the source in the folder of a mod is true too. <see cref="FindFiles"/> finds
+    /// the files of the edit view with the same rule.</summary>
     private static bool InSource(ListSource source, string path)
     {
         if (!source.Files!.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
@@ -1001,8 +1002,8 @@ public sealed class DataLists
         return true;
     }
 
-    /// <summary>The names that a section gives to a list: the first value of the last line of each name key, or the
-    /// value of each line of a key of a values list.</summary>
+    /// <summary>The names that a section gives to a list: the first value of the last line of each name key. A values
+    /// list gets the value of each line of its keys.</summary>
     internal static IEnumerable<string> Names(Section section, ListSource source) =>
         NamedLines(section, source).Select(n => n.Name);
 

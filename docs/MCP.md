@@ -194,7 +194,7 @@ These tools work in both hosts. They change nothing.
 | `list_bases`, `get_base` | The bases, and one base with its rooms, its characters, its market lines, its dock objects, its completeness and its problems. See "The base tools". |
 | `list_items`, `get_item` | The items of a system, and one item with its fields, their origins and their problems. A cutscene entity or event gives its fields by their THN paths. An object row of `list_items` and a connection row of `get_system` give the `solar_radius` of the archetype. |
 | `find_references` | Each line and each file that names an item, also in the mission scripts. |
-| `list_values` | The values that a field can take, from one data list. With `base`, the rooms or the characters of one base. |
+| `list_values` | The values that a field can take, from one data list. With `base`, the rooms or the characters of one base. With `file`, the texture shapes of one nebula or asteroid field file. |
 | `search_assets`, `list_prop_groups` | The assets of the Assets panel, and the prop groups of the mods. |
 | `list_missions`, `get_mission`, `get_trigger`, `describe_mission_name` | The mission scripts, one script, one trigger, and the plain name of a condition or an action. |
 | `mission_dry_run` | A dry run of one mission script, without a game world. The trigger rules of the game run step by step on the inputs that the agent gives. The result gives each step and the state after the last step. The section "The dry run" of `docs/MISSIONS.md` gives the rules. |
@@ -202,6 +202,10 @@ These tools work in both hosts. They change nothing.
 | `list_cutscenes`, `get_cutscene` | The cutscene scripts, and one script with its entities, its events and their fields, in pages. |
 | `get_raw_ini` | The INI text of a section or a file, with the problems of each line. |
 | `check` | The problems of the checks of the editor, in pages. |
+
+`list_values` gives the texture shapes of one nebula or asteroid field file with the argument `file`. An example is the list `texture_shape` with the file `DATA\SOLAR\NEBULA\Bw05_Crow_nebula.ini`. The shapes come from the shape files that the `[TexturePanels] file` lines of the file name. The detail of each row is the texture of the shape. The list `texture_shape` without `file` gives `invalid_argument`, and each other list refuses `file`. A file that the edit view does not have gives `not_found`.
+
+`get_item` and `set_fields` take the sections of a nebula or field file that a `[Nebula]` or an `[Asteroids]` section names, with a `sec:` reference. The lines of a hole of `[Exclusion Zones]` belong together, so `set_fields` refuses them. A file that no section names stays read-only.
 
 ### The tools of the editor
 
@@ -1193,7 +1197,7 @@ The server gives these resources. An agent program can read them before its firs
 | `openlancer://schema/objlist-directives` | The 23 orders of an order list, with their values. The `steps` of `mission_add_item` take them. |
 | `openlancer://catalog/prefabs` | The behavior prefabs with their fields: the built-in prefabs and the prefab assets of the mods. Also the templates of `scene_create_object`, the builders and the prop groups of the profile. Without a profile, it gives the built-in prefabs and the rule data only. |
 | `openlancer://catalog/base-templates` | The bases that `base_create` takes as a template: each base with a base file and rooms, except the intro bases. Each one has its kind, its start room and its rooms with their dealers, virtual rooms and places for ships for sale. It also has its terrain lines, its character count, its goods by category and the archetype of its dock object. Without a profile, the list is empty. |
-| `openlancer://catalog/lists` | The data lists with their ids and labels. `list_values` takes the ids. `one_system`, `one_script` and `one_base` tell which lists need the argument `system`, `script` or `base`. |
+| `openlancer://catalog/lists` | The data lists with their ids and labels. `list_values` takes the ids. `one_system`, `one_script`, `one_base` and `one_file` tell which lists need the argument `system`, `script`, `base` or `file`. |
 | `openlancer://catalog/thn-events` | The event types that `cutscene_add_event` adds, in the order of the Add event menu. Each one has the entity types of its first and its second target, if it needs the second target, and if it has a length. Also the entity types that `cutscene_add_entity` adds, and if each one takes a position. |
 | `openlancer://guide/rules` | The rules of the editor and what they mean for an agent. It also gives the rules of the jump connections, the trade lanes and the bases, and the steps of a system with life. |
 | `openlancer://guide/refs` | The forms of the item references. |

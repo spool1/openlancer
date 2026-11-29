@@ -42,7 +42,7 @@ internal static partial class SectionChecks
 {
     /// <summary>
     /// The checks of a section. The engine reads each run of a chunked section as a section of its own (see
-    /// <see cref="SectionRuns"/>), so the checks check each run on its own. For example, each hole of an
+    /// <see cref="SectionRuns"/>). So the checks check each run on its own. For example, each hole of an
     /// <c>[Exclusion Zones]</c> section can have its own <c>fog_far</c> line. A line before the first run gives a
     /// warning, because the engine ignores it.
     /// </summary>

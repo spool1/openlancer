@@ -76,11 +76,11 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
 
     /// <summary>
     /// The schema of a section type of a nebula or asteroid field file, or null for another file or an unknown type. A
-    /// file that a <c>[Nebula]</c> names gets the sections of the engine class <see cref="Nebula"/>, and a file that an
+    /// file that a <c>[Nebula]</c> names gets the sections of the engine class <see cref="Nebula"/>. A file that an
     /// <c>[Asteroids]</c> names gets the sections of <see cref="AsteroidField"/>. The map reads W of an open system
-    /// file, so a new <c>[Nebula]</c> that names a new file of the mod gives that file its schema before the save.
+    /// file. So a new <c>[Nebula]</c> that names a new file of the mod gives that file its schema before the save.
     /// </summary>
-    /// <remarks>Retail nebula files also have a <c>[Lightning]</c> section, which the engine does not read. It has no
+    /// <remarks>Retail reads a <c>[Lightning]</c> section of a nebula file, and the engine does not read it. It has no
     /// schema, so the checks do not report it.</remarks>
     public SectionSchema? SchemaOf(string path, string type) =>
         Contains(NebulaType, path) ? SchemaCatalog.Section(typeof(Nebula), type)

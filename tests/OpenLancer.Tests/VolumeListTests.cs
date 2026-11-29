@@ -4,6 +4,7 @@ using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Lists;
+using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Studio.Agent;
 using Xunit;
 using static OpenLancer.Tests.AgentCalls;
@@ -174,6 +175,34 @@ public sealed class VolumeListTests
         // The [TexturePanels] line of the nebula names a listed shape file.
         Assert.Empty(session.Lists.Problems(Section(session, "TexturePanels")));
     }
+
+    /// <summary>
+    /// get_item and set_fields take a section of a nebula file with its sec: reference. A shape outside the list of the
+    /// file gives its new problem. A key of a hole refuses, because the lines of a hole belong together.
+    /// </summary>
+    [Fact]
+    public void TheAgentToolsReadAndEditASectionOfANebulaFile()
+    {
+        using var ws = Create();
+        ws.WriteBase(CloudPath, Cloud + "\n[Exclusion Zones]\nexclusion = Zone_cloud\nfog_far = 500\n");
+        var session = ws.Session("act");
+        var host = new TestAgentHost(session);
+        var exterior = Json(ItemRefs.Canonical(session, Section(session, "Exterior")));
+        var holes = Json(ItemRefs.Canonical(session, Section(session, "Exclusion Zones")));
+
+        var item = Ok(host, "get_item", $$"""{ "ref": {{exterior}} }""");
+        var set = Ok(host, "set_fields", $$"""{ "ref": {{exterior}}, "fields": { "fill_shape": "no_shape" } }""");
+        var hole = Error(host, "set_fields", $$"""{ "ref": {{holes}}, "fields": { "fog_far": 900 } }""");
+
+        Assert.Equal("Exterior", (string?)item["section"]!["type"]);
+        Assert.Null(item["section"]!["read_only_reason"]);
+        Assert.Equal("applied", (string?)set["status"]);
+        var problem = Assert.Single(set["new_problems"]!.AsArray())!;
+        Assert.Contains("no texture shape has the name 'no_shape'", (string?)problem["message"]);
+        Assert.Equal(("refused", MissionErrors.FieldNotWritable), (hole.Code, hole.Detail));
+    }
+
+    private static string Json(string text) => System.Text.Json.JsonSerializer.Serialize(text);
 
     /// <summary>
     /// list_values gives the shapes of one nebula or field file with the argument file. The list texture_shape without

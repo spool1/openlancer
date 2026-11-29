@@ -439,7 +439,7 @@
       "consequence": "The game drops no loot of this line.", "evidence": "GameItemDb.cs:1890-1899" },
     { "role": "field_files", "section": "LootableZone", "key": "dynamic_loot_container", "list": "loot_crate",
       "closed": true, "effect": "degrade", "onDelete": "clear",
-      "consequence": "The game drops the loot of this line in no crate.", "evidence": "GameItemDb.cs:1890-1899" },
+      "consequence": "The game ignores the crate of this loot.", "evidence": "GameItemDb.cs:1890-1899" },
     { "role": "field_files", "section": "Cube", "key": "asteroid", "lists": ["asteroid", "asteroid_mine"],
       "closed": true, "effect": "crash", "onDelete": "refuse",
       "consequence": "The game crashes when it draws the asteroids of this field.",
