@@ -24,11 +24,12 @@ public sealed class BasePlansSetCharactersTests
     private const string New = BasePlansDeleteTests.New;
 
     /// <summary>The texts of the game for the tests. These are the texts of the create tests, a character of the crowd
-    /// with three lines, and the names of the two factions.</summary>
+    /// with three lines, and the names of the three factions.</summary>
     private static readonly Dictionary<string, string> Names = new(BasePlansCreateTests.GameTexts)
     {
         ["1102"] = "Old Guild\nDock Worker\nRay Moss",
         ["3002"] = "Red Hand",
+        ["3003"] = "Stone Union",
     };
 
     /// <summary>The station workspace of the create tests with the full system file and a name for each faction.</summary>
@@ -42,6 +43,9 @@ public sealed class BasePlansSetCharactersTests
             [Group]
             nickname = ol_pirates
             ids_name = 3002
+            [Group]
+            nickname = ol_miners
+            ids_name = 3003
             """);
         return ws;
     }
@@ -100,7 +104,8 @@ public sealed class BasePlansSetCharactersTests
 
     /// <summary>
     /// Two rows of the crowd of another faction go before the [MRoom] sections of the block. They share one new
-    /// [BaseFaction] of their faction with the weight 1, after the faction row of the base. A row with look_from copies
+    /// [BaseFaction] of their faction after the faction row of the base. The new row has the weight of that row, the
+    /// largest weight of the block, so the games show the new characters. A row with look_from copies
     /// the look and the voice of that character, but not its title. A row without look_from gets the hands of a
     /// character with the same head. Each name has two lines: the name of the faction and the name of the person.
     /// </summary>
@@ -130,7 +135,7 @@ public sealed class BasePlansSetCharactersTests
             Parts(session, New));
         var mbase = new SectionIdentity("MBase", New);
         var faction = new SectionRef(BaseWorkspace.MBasesPath, new SectionIdentity("BaseFaction", null, mbase, 1));
-        Assert.Equal(["faction = ol_pirates", "weight = 1", "npc = Ol01_05_Base_npc_2", "npc = Ol01_05_Base_npc_3"],
+        Assert.Equal(["faction = ol_pirates", "weight = 100", "npc = Ol01_05_Base_npc_2", "npc = Ol01_05_Base_npc_3"],
             Lines(session, faction));
         var copy = Part(session, "GF_NPC", "Ol01_05_Base_npc_2");
         var made = Part(session, "GF_NPC", "Ol01_05_Base_npc_3");
@@ -374,8 +379,9 @@ public sealed class BasePlansSetCharactersTests
     }
 
     /// <summary>A base without an [MBase] gets one with the nickname first and the faction that owns the base. Its new
-    /// children follow it in the retail order: the faction row, the character and a new [MRoom]. The new [MRoom] has the
-    /// crowd density of its characters.</summary>
+    /// children follow it in the retail order: the faction row, the character and a new [MRoom]. The faction row has the
+    /// weight 1, because the block has no other faction row. The new [MRoom] has the crowd density of its
+    /// characters.</summary>
     [Fact]
     public void ABaseWithoutBarDataGetsAnMBaseWithItsChildren()
     {
@@ -401,6 +407,60 @@ public sealed class BasePlansSetCharactersTests
         Assert.Equal(mbase, plan.Adds[0]);
         Assert.Equal(4, plan.Adds.Count);
         Assert.Equal("Cityscape", view.Characters.Single().Room);
+    }
+
+    /// <summary>A new faction row gets the largest weight of the faction rows of the block, as its line gives it. The
+    /// largest row need not be the first row.</summary>
+    [Fact]
+    public void ANewFactionRowGetsTheLargestWeightOfTheBlock()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+        var mbase = new SectionIdentity("MBase", New);
+        SectionRef Row(int ordinal) => new(BaseWorkspace.MBasesPath, new SectionIdentity("BaseFaction", null, mbase, ordinal));
+        CharacterRow Crowd(string faction, string name) =>
+            new(CharacterRole.Crowd, "Bar") { Faction = faction, Head = "ol_head", Body = "ol_body", Voice = "ol_voice", Name = name };
+        session.Execute(EditCommand.SetLinesFromText(Row(0), "weight", ["30"]));
+
+        Run(session, new CharacterSpec(New) { Add = [Crowd("ol_pirates", "Mo Rand")] });
+        Assert.Equal("weight = 30", Lines(session, Row(1))[1]);
+        session.Execute(EditCommand.SetLinesFromText(Row(1), "weight", ["70.5"]));
+        Run(session, new CharacterSpec(New) { Add = [Crowd("ol_miners", "Lee Hart")] });
+
+        Assert.Equal(["faction = ol_miners", "weight = 70.5", "npc = Ol01_05_Base_npc_3"], Lines(session, Row(2)));
+        Assert.Equal("Stone Union\nLee Hart", NameOf(session, Part(session, "GF_NPC", "Ol01_05_Base_npc_3")));
+    }
+
+    /// <summary>
+    /// The games show no crowd in a room whose [MRoom] has no crowd density. A row of the crowd for the deck, whose
+    /// [MRoom] has only the fixture of the trader, thus sets the density to the crowd of the deck. The bar keeps its
+    /// density.
+    /// </summary>
+    [Fact]
+    public void ACrowdRowGivesADensityToARoomWithoutOne()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+        var deck = Part(session, "MRoom", "Deck");
+        var bar = Lines(session, Part(session, "MRoom", "Bar"));
+
+        var plan = Run(session, new CharacterSpec(New)
+        {
+            Add =
+            [
+                new CharacterRow(CharacterRole.Crowd, "Deck") { Head = "ol_head", Body = "ol_body", Voice = "ol_voice", Name = "Mo Rand" },
+                new CharacterRow(CharacterRole.Crowd, "Bar") { Head = "ol_head", Body = "ol_body", Voice = "ol_voice", Name = "Lee Hart" },
+            ],
+        });
+
+        Assert.Equal(["nickname = Deck",
+                @"fixture = Ol01_05_Base_trader, Zs/NPC/Trader/01/A/Stand, scripts\vendors\ol_trader_fidget.thn, trader",
+                "character_density = 1"], Lines(session, deck));
+        Assert.Equal(bar, Lines(session, Part(session, "MRoom", "Bar")));
+        Assert.Equal([Part(session, "BaseFaction"), deck], plan.Changes);
+        Assert.DoesNotContain(BaseChecks.Problems(session, New), p => p.Severity == DiagnosticSeverity.Error);
     }
 
     public static IEnumerable<object?[]> Refusals()

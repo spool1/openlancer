@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing.Scene;
@@ -53,6 +54,17 @@ public static partial class BasePlans
 
         public bool Changed { get; set; }
 
+        /// <summary>The number of new characters of the crowd in the room of an <c>[MRoom]</c>.</summary>
+        public int Crowd { get; set; }
+
+        /// <summary>The <c>character_density</c> of an <c>[MRoom]</c>, or 0 when it has no number.</summary>
+        public int Density =>
+            View.Lines("character_density").LastOrDefault() is { Values.Count: > 0 } line &&
+            int.TryParse(line.Values[0].ToString().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture,
+                out var density)
+                ? density
+                : 0;
+
         /// <summary>The nickname of an <c>[MRoom]</c>, or the faction of a <c>[BaseFaction]</c>.</summary>
         public string Name => SceneSections.Last(View, Key == "fixture" ? "nickname" : "faction") ?? "";
 
@@ -90,8 +102,10 @@ public static partial class BasePlans
     /// goes when no other line names it. Without such a fixture, the row adds a fixture with the place and the idle
     /// script of the same role in another base. That base has the room file of the room, or a room file with the same
     /// scene. A character of the crowd gets a <c>room</c> line and an <c>npc</c> line in the <c>[BaseFaction]</c> of
-    /// its faction. A faction without a <c>[BaseFaction]</c> gets a new one with the weight 1. A room without an
-    /// <c>[MRoom]</c> gets a new one, with a crowd density of its characters of the crowd.</para>
+    /// its faction. A faction without a <c>[BaseFaction]</c> gets a new one with the largest weight of the faction rows
+    /// of the block (see <see cref="NewFactionWeight"/>). A room without an <c>[MRoom]</c> gets a new one, with a crowd
+    /// density of its characters of the crowd. An <c>[MRoom]</c> without a crowd density gets one in the same way,
+    /// because the games show no crowd in a room without it.</para>
     /// <para>The plan addresses the sections of the block of the base by their parent. Two new bases of one mod can both
     /// have an <c>[MRoom]</c> Bar, and a change of one base leaves the other one as it is.</para>
     /// <para>A removed character goes with its fixture lines and its <c>npc</c> lines as safe fixes. The texts of the
@@ -219,7 +233,9 @@ public static partial class BasePlans
                     newFactions[index].Npcs.Add(key);
                 else
                     newFactions.Add((faction, [key]));
-                if (!parts.Any(p => p.Key == "fixture" && Is(p.Name, room.Nickname)))
+                if (parts.FirstOrDefault(p => p.Key == "fixture" && Is(p.Name, room.Nickname)) is { } roomPart)
+                    roomPart.Crowd++;
+                else
                     NewRoomOf(newRooms, room.Nickname).Crowd++;
             }
             else
@@ -292,13 +308,22 @@ public static partial class BasePlans
                 return plan.Refuse(path, LockText(delete.Section, session.Get(delete.Section)), delete.Section);
         }
 
+        var gone = deletes.Select(d => d.Section).ToHashSet();
+        // The games fill a room with characters of the crowd only up to its crowd density. A room whose [MRoom]
+        // sections give no density gets the number of its characters of the crowd.
+        var densities = parts.Where(p => p.Crowd > 0 && !parts.Any(q => q.Key == "fixture" && Is(q.Name, p.Name) &&
+                                                                         q.Density > 0)).ToList();
         var commands = new List<EditCommand>();
         var changes = new List<SectionRef>();
-        foreach (var part in parts.Where(p => p.Changed))
+        foreach (var part in parts.Where(p => p.Changed || densities.Contains(p)))
         {
             if (part.View.ReadOnlyReason != null)
                 return plan.Refuse(path, LockText(part.Section, part.View), part.Section);
-            commands.Add(EditCommand.SetLines(part.Section, part.Key, part.Lines));
+            if (part.Changed)
+                commands.Add(EditCommand.SetLines(part.Section, part.Key, part.Lines));
+            if (densities.Contains(part))
+                commands.Add(EditCommand.SetLinesFromText(part.Section, "character_density",
+                    [(CrowdOf(view, part.Name, gone) + part.Crowd).ToString(CultureInfo.InvariantCulture)]));
             changes.Add(part.Section);
         }
         commands.AddRange(deletes.Select(d => EditCommand.DeleteSection(d.Section)));
@@ -322,7 +347,6 @@ public static partial class BasePlans
             changes.Add(mbaseRef);
         }
 
-        var gone = deletes.Select(d => d.Section).ToHashSet();
         var firstRoom = view.MBaseParts.FirstOrDefault(p => Is(p.Id.Type, "MRoom"));
         foreach (var (key, entries) in characters)
         {
@@ -340,9 +364,10 @@ public static partial class BasePlans
             beforeFactions = new SectionRef(path, new SectionIdentity("GF_NPC", characters[0].Key, mbaseId));
         var factionCount = view.MBaseParts.Count(p => Is(p.Id.Type, "BaseFaction"));
         var factionAdds = new List<SectionRef>();
+        var weight = NewFactionWeight(parts.Where(p => p.Key == "npc").Select(p => p.View));
         foreach (var (faction, npcs) in newFactions)
         {
-            if (ScenePlans.Entries([("faction", faction), ("weight", "1"), .. npcs.Select(n => ("npc", n))], binary,
+            if (ScenePlans.Entries([("faction", faction), ("weight", weight), .. npcs.Select(n => ("npc", n))], binary,
                     out var factionError) is not { } entries)
                 return plan.Refuse(path, factionError!);
             commands.Add(beforeFactions != null
@@ -352,11 +377,10 @@ public static partial class BasePlans
         }
         foreach (var room in newRooms)
         {
-            var crowd = view.Characters.Count(c => c.Role == null && Is(c.Room, room.Room) && !gone.Contains(c.Section)) +
-                        room.Crowd;
+            var crowd = CrowdOf(view, room.Room, gone) + room.Crowd;
             List<(string, string)> roomLines = [("nickname", room.Room)];
             if (crowd > 0)
-                roomLines.Add(("character_density", crowd.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                roomLines.Add(("character_density", crowd.ToString(CultureInfo.InvariantCulture)));
             if (ScenePlans.Entries(roomLines, binary, out var roomError) is not { } entries)
                 return plan.Refuse(path, roomError!);
             entries.AddRange(room.Fixtures.Select(f => new EntryView("fixture", f)));
@@ -517,6 +541,33 @@ public static partial class BasePlans
         session.WorkingSections(roomFile)?.FirstOrDefault(s => Is(s.Name, "Room_Info")) is { } info
             ? BaseTemplate.Last(info, "set_script")
             : null;
+
+    /// <summary>The number of the characters of the crowd of a base in a room, without the characters that go.</summary>
+    private static int CrowdOf(BaseView view, string room, HashSet<SectionRef> gone) =>
+        view.Characters.Count(c => c.Role == null && Is(c.Room, room) && !gone.Contains(c.Section));
+
+    /// <summary>
+    /// The weight of a new <c>[BaseFaction]</c> of a block, as text. It is the largest weight of the faction rows of the
+    /// block, as its line gives it, or 1 when no row has a weight above 0. For each character of the crowd, the games
+    /// pick a faction row by its weight, then a character of that row. So with weight 1 beside a row of weight 77, the
+    /// new characters almost never show. With the largest weight, the new faction shows as often as the faction of the
+    /// largest row.
+    /// </summary>
+    private static string NewFactionWeight(IEnumerable<SectionView> rows)
+    {
+        string? text = null;
+        var largest = 0f;
+        foreach (var row in rows)
+        {
+            if (row.Lines("weight").LastOrDefault() is { Values.Count: > 0 } line &&
+                line.Values[0].TryToSingle(out var weight) && float.IsFinite(weight) && weight > largest)
+            {
+                largest = weight;
+                text = line.Values[0].ToString().Trim();
+            }
+        }
+        return text ?? "1";
+    }
 
     /// <summary>The new <c>[MRoom]</c> of a room in a list, made when the list has none.</summary>
     private static NewRoom NewRoomOf(List<NewRoom> rooms, string room)

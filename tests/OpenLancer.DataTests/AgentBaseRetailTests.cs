@@ -11,7 +11,6 @@ using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Studio.Agent;
 using OpenLancer.Studio.Commands;
-using OpenLancer.Studio.Commands;
 using Xunit;
 
 namespace OpenLancer.DataTests;
@@ -235,8 +234,9 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
             """);
         var view = session.Base(New)!;
         var owner = SceneSections.Last(session.Get(view.MBase!)!, "local_faction");
+        var rows = FactionRows(session, view);
         var other = session.Base("Li01_01_Base")!.Characters.First(c =>
-            c.Role == null && c.Affiliation != null && !string.Equals(c.Affiliation, owner, StringComparison.OrdinalIgnoreCase));
+            c.Role == null && c.Affiliation != null && !rows.Any(r => Same(SceneSections.Last(r, "faction"), c.Affiliation)));
         var faction = other.Affiliation!;
         var room = view.Rooms.First(r => view.Characters.Any(c => c.Role == null &&
             string.Equals(c.Room, r.Nickname, StringComparison.OrdinalIgnoreCase))).Nickname;
@@ -255,14 +255,18 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
 
         var after = session.Base(New)!;
         var added = after.Characters.Where(c => !view.Characters.Any(v => v.Nickname == c.Nickname)).ToList();
+        var row = FactionRows(session, after).Single(r => Same(SceneSections.Last(r, "faction"), faction));
         output.WriteLine($"{owner} to {faction}, {added.Count} characters in {room}, {Texts(result["adds"]).Length} adds, " +
-                         $"{Messages(result["new_problems"]).Length} new problems");
+                         $"{Messages(result["new_problems"]).Length} new problems, weight {SceneSections.Last(row, "weight")} " +
+                         $"of the new faction row");
         Assert.Equal(2, added.Count);
         Assert.All(added, c => Assert.Equal((faction, faction, room), (c.Faction, c.Affiliation, c.Room)));
         var parts = after.MBaseParts.ToList();
         Assert.True(parts.IndexOf(added[^1].Section) <
                     parts.FindIndex(p => p.Id.Type.Equals("MRoom", StringComparison.OrdinalIgnoreCase)));
         Assert.Equal(faction, SceneSections.Last(session.Get(after.MBase!)!, "local_faction"));
+        // The new faction row gets the largest weight of the template rows, so its characters show in the games.
+        Assert.Equal(rows.Max(Weight), Weight(row));
         Assert.All(after.DockObjects, d => Assert.Equal(faction, SceneSections.Last(session.Get(d.Section)!, "reputation")));
         var texts = new ItemTexts(session, host.NameText, host.InfoText);
         Assert.Equal(["Ada Vance", "Lee Hart"],
@@ -305,6 +309,19 @@ public sealed class AgentBaseRetailTests(ITestOutputHelper output)
 
     private static bool Is(EditSession session, string good, string category) =>
         category.Equals(MarketPlans.Category(session, good), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The <c>[BaseFaction]</c> sections of the block of a base.</summary>
+    private static List<SectionView> FactionRows(EditSession session, BaseView view) =>
+        view.MBaseParts.Where(p => p.Id.Type.Equals("BaseFaction", StringComparison.OrdinalIgnoreCase))
+            .Select(p => session.Get(p)!).ToList();
+
+    /// <summary>The <c>weight</c> of a faction row, or 0.</summary>
+    private static float Weight(SectionView row) =>
+        row.Lines("weight").LastOrDefault() is { Values.Count: > 0 } line && line.Values[0].TryToSingle(out var weight)
+            ? weight
+            : 0;
+
+    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     private static string[] Texts(JsonNode? array) => array?.AsArray().Select(t => (string)t!).ToArray() ?? [];
 

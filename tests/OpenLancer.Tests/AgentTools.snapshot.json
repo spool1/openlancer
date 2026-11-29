@@ -26609,7 +26609,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 1024,
-                  "description": "The faction of the character. Without it, the faction that owns the base. A character of the crowd joins the bar faction row of its faction, or a new row with the weight 1. Get the values from list_values with the list faction."
+                  "description": "The faction of the character. Without it, the faction that owns the base. A character of the crowd joins the bar faction row of its faction. A faction without a row gets a new row with the largest weight of the base, so that the games show its characters. Get the values from list_values with the list faction."
                 },
                 "look_from": {
                   "type": "string",
