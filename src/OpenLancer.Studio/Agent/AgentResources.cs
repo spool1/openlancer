@@ -242,7 +242,7 @@ public static class AgentResources
             ["one_file"] = file,
             ["fixed_values"] = fixedValues,
         };
-        var rows = ListRules.Retail.Lists.Values.Select(list => Row(list.Id, list.Label, list.Source?.Sections ?? [],
+        var rows = ListRules.Retail.Lists.Values.Select(list => Row(list.Id, list.Label, list.Source?.SectionTypes ?? [],
                 list.Source is { Scoped: true, Role: null, Panels: false },
                 list.Source is { Scoped: true, Role: { } role } && ListRules.Retail.Roles.TryGetValue(role, out var scripts) &&
                 scripts.MissionFiles,

@@ -96,6 +96,23 @@ public sealed class VolumeSchemaRetailTests(ITestOutputHelper output)
         output.WriteLine($"{withPanels.Count} files with [TexturePanels]");
         Assert.NotEmpty(withPanels);
         Assert.All(withPanels, p => Assert.NotEmpty(session.Lists.PanelsList("texture_shape", p)!.Entries));
+
+        // Each [Shape] section of a shape file gives a shape, with the texture of the [Texture] before it as its detail.
+        // No retail volume file names a shape file with [Shape] sections, so the proof reads the shapes of each shape
+        // file on its own.
+        var shapeSections = 0;
+        foreach (var file in session.Lists.List("texture_panel_file")!.Entries.Select(e => @"DATA\" + e.Value))
+        {
+            var shapes = session.Lists.List("texture_shape", file)!;
+            foreach (var shape in session.Sections(file).Where(s => s.Id.Type.Equals("Shape", StringComparison.OrdinalIgnoreCase)))
+            {
+                shapeSections++;
+                var name = session.Get(shape)!.Lines("name")[^1].Values[0].ToString()!;
+                Assert.True(shapes.Find(name) is { Detail.Length: > 0 }, $"{file}: [Shape] {name}");
+            }
+        }
+        output.WriteLine($"{shapeSections} [Shape] sections in the shape files");
+        Assert.True(shapeSections > 0);
     }
 
     private void AssertTwoLights(string baseFolder, string modId)

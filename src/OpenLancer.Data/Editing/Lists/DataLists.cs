@@ -166,7 +166,7 @@ public sealed class DataLists
     private HashSet<string>? LowerValues(string list)
     {
         if (!rules.Lists.TryGetValue(list, out var definition) ||
-            definition.Source is not { Values: { } values, Scoped: false, Role: { } role } source)
+            definition.Source is not { Values: not null, Scoped: false, Role: { } role } source)
             return null;
         var paths = Files.Paths(role);
         var changed = session.ActiveChangedPathsWithOpen();
@@ -179,7 +179,7 @@ public sealed class DataLists
         {
             foreach (var section in session.LowerSections(path) ?? [])
             {
-                if (Is(section.Name, values.Section) && Matches(section, source.Where))
+                if (source.SectionTypes.Any(t => Is(section.Name, t)) && Matches(section, source.Where))
                     result.UnionWith(Names(section, source));
             }
         }
@@ -527,8 +527,7 @@ public sealed class DataLists
             if (modOf(path) is not { } mod || BaseSections(baseFiles, path) is not { } sections)
                 continue;
             var table = new FileTable(path, sections);
-            var types = source.Values is { } values ? [values.Section] : source.Sections;
-            foreach (var index in types.SelectMany(table.OfType))
+            foreach (var index in source.SectionTypes.SelectMany(table.OfType))
             {
                 var section = table.Working[index];
                 if (!Matches(section, source.Where))
@@ -653,8 +652,7 @@ public sealed class DataLists
             if (TableOf(path) is not { } table)
                 continue;
             available = true;
-            var types = source.Values is { } values ? [values.Section] : source.Sections;
-            foreach (var type in types)
+            foreach (var type in source.SectionTypes)
             {
                 foreach (var index in table.OfType(type))
                 {
@@ -894,7 +892,7 @@ public sealed class DataLists
         var (origin, mod, inW, unsaved) = session.EntryOrigin(table, index, keyName);
         var missing = definition.Requires.Where(k => !HasLine(section, k)).ToList();
         var entry = new ListEntry(name, inW ? new SectionRef(table.Path, id) : null, origin, mod,
-            Detail(section, definition, line))
+            Detail(table, index, definition, line))
         {
             Usable = missing.Count == 0,
             Problem = missing.Count == 0 ? null : $"The [{section.Name}] '{name}' has no '{missing[0]}' line.",
@@ -961,13 +959,23 @@ public sealed class DataLists
     /// <summary>
     /// The detail text of an entry: the first line of each detail key, as "key = values". The entry of a values list
     /// takes the last line of each detail key before its own line. For example, a shape of a <c>[Texture]</c> takes the
-    /// <c>texture_name</c> line before its <c>shape_name</c> line.
+    /// <c>texture_name</c> line before its <c>shape_name</c> line. A section of a values list that is not of the values
+    /// type takes the last line of each detail key of the last section of the values type before it. For example, a
+    /// <c>[Shape]</c> takes the texture of the <c>[Texture]</c> before it, as the game reads a shape file.
     /// </summary>
-    /// <param name="line">The line that gives the name of a values list, or null for a sections list.</param>
-    private static string Detail(Section section, ListDefinition definition, Entry? line)
+    /// <param name="line">The line that gives the name of a values list, or null for another section.</param>
+    private static string Detail(FileTable table, int index, ListDefinition definition, Entry? line)
     {
         var text = new StringBuilder();
-        var before = line == null ? null : section.TakeWhile(e => !ReferenceEquals(e, line)).ToList();
+        var section = table.Working[index];
+        IReadOnlyList<Entry>? before = null;
+        if (line != null)
+            before = section.TakeWhile(e => !ReferenceEquals(e, line)).ToList();
+        else if (definition.Source?.Values is { } values)
+        {
+            var owner = table.OfType(values.Section).LastOrDefault(i => i < index, -1);
+            before = owner < 0 ? [] : table.Working[owner].ToList();
+        }
         foreach (var key in definition.Detail)
         {
             var entry = before == null ? section.FirstOrDefault(e => Is(e.Name, key)) : before.LastOrDefault(e => Is(e.Name, key));
@@ -1002,16 +1010,16 @@ public sealed class DataLists
         return true;
     }
 
-    /// <summary>The names that a section gives to a list: the first value of the last line of each name key. A values
-    /// list gets the value of each line of its keys.</summary>
+    /// <summary>The names that a section gives to a list: the first value of the last line of each name key. A section
+    /// of the values type of a values list gives the value of each line of its keys.</summary>
     internal static IEnumerable<string> Names(Section section, ListSource source) =>
         NamedLines(section, source).Select(n => n.Name);
 
-    /// <summary>The names that a section gives to a list (see <see cref="Names"/>). Each name of a values list has its
-    /// line, in file order. A name of a sections list has no line.</summary>
+    /// <summary>The names that a section gives to a list (see <see cref="Names"/>). Each name of a section of the values
+    /// type has its line, in file order. A name of another section has no line.</summary>
     private static IEnumerable<(string Name, Entry? Line)> NamedLines(Section section, ListSource source)
     {
-        if (source.Values is { } values)
+        if (source.Values is { } values && Is(section.Name, values.Section))
         {
             foreach (var line in section.Where(e => values.Keys.Any(k => Is(e.Name, k))))
             {

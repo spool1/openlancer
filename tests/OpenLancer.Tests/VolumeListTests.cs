@@ -90,6 +90,66 @@ public sealed class VolumeListTests
         Assert.Contains("no texture shape has the name 'ring_lost'", error.Diagnostic.Message);
     }
 
+    private const string RockShapesPath = @"DATA\SOLAR\NEBULA\rock_shapes.ini";
+
+    /// <summary>A shape file with [Shape] sections. Each [Shape] takes the texture of the [Texture] before it, which
+    /// names it with a name line. The last [Texture] gives a shape with a shape_name line.</summary>
+    private const string RockShapes = """
+        [Texture]
+        file = solar\nebula\rock.txm
+        name = rock_sheet
+        [Shape]
+        x = 0
+        y = 0
+        w = 64
+        h = 64
+        name = rock_a
+        [Shape]
+        name = rock_b
+        x = 64
+        y = 0
+        w = 64
+        h = 64
+        [Texture]
+        file = solar\nebula\rock.txm
+        texture_name = rock_wide
+        shape_name = rock_c
+        """;
+
+    /// <summary>
+    /// The name line of each [Shape] of a shape file gives a shape, as the game reads the file. Its detail is the name
+    /// line of the [Texture] before it. So a line of the lower layer that names such a shape gives no warning, and a
+    /// line of the active mod that names one gives no error.
+    /// </summary>
+    [Fact]
+    public void TheShapeSectionsOfAShapeFileGiveShapes()
+    {
+        using var ws = NebulaFiles.Create();
+        ws.WriteBase(CloudPath, """
+            [TexturePanels]
+            file = solar\nebula\rock_shapes.ini
+            [Exterior]
+            shape = rock_a
+            [Clouds]
+            puff_shape = rock_c
+            """);
+        ws.WriteBase(RockShapesPath, RockShapes);
+        var session = ws.Session("act");
+        var shapes = session.Lists.PanelsList("texture_shape", CloudPath)!;
+
+        Assert.Equal(["rock_c", "rock_a", "rock_b"], shapes.Entries.Select(e => e.Value));
+        Assert.Equal(["texture_name = rock_wide", "name = rock_sheet", "name = rock_sheet"],
+            shapes.Entries.Select(e => e.Detail));
+        Assert.Empty(session.Lists.Problems(Section(session, "Exterior")));
+        Assert.Empty(session.Lists.Problems(Section(session, "Clouds")));
+
+        session.Execute(EditCommand.SetLinesFromText(Section(session, "Exterior"), "shape", ["rock_b"]));
+
+        Assert.Empty(session.Lists.Problems(Section(session, "Exterior")));
+        Assert.Single(session.Lists.ReferencesTo("texture_shape", "rock_b", RockShapesPath));
+        Assert.Empty(session.Lists.ReferencesTo("texture_shape", "rock_a", RockShapesPath));
+    }
+
     /// <summary>
     /// A change of the [TexturePanels] file line changes the list of the file and the reverse index at once. The index
     /// builds the references of the shape keys again, also of the sections that the edit did not change.
@@ -234,5 +294,8 @@ public sealed class VolumeListTests
         Assert.Equal(("invalid_argument", "BadArgument"), (withSystem.Code, withSystem.Detail));
         Assert.Equal(("not_found", ItemRefs.NotFound), (missing.Code, missing.Detail));
         Assert.Equal(["texture_shape"], catalog.Where(l => (bool)l!["one_file"]!).Select(l => (string)l!["id"]!));
+        // The shapes come from the lines of the [Texture] sections and from the [Shape] sections.
+        Assert.Equal(["Texture", "Shape"], catalog.Single(l => (string)l!["id"]! == "texture_shape")!["sections"]!.AsArray()
+            .Select(s => (string)s!));
     }
 }

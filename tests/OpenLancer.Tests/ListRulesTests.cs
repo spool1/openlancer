@@ -169,11 +169,14 @@ public sealed class ListRulesTests
                 }, list.Id);
                 continue;
             }
-            // The shapes come from the [Texture] sections of the shape files of the scope panels (milestone C6).
+            // The shapes come from the [Texture] and [Shape] sections of the shape files of the scope panels (milestone
+            // C6).
             if (source.Panels)
             {
                 Assert.Equal((null, "Texture"), (source.Role, source.Values?.Section));
-                Assert.All(source.Values!.Value.Keys.Concat(list.Detail), k => Assert.Contains(k, TextureKeys));
+                Assert.Equal(["Shape"], source.Sections);
+                Assert.All(source.Values!.Value.Keys.Concat(source.Keys!).Concat(list.Detail),
+                    k => Assert.Contains(k, TextureKeys));
                 continue;
             }
 
@@ -576,7 +579,12 @@ public sealed class ListRulesTests
         var shapes = Rules.Lists["texture_shape"].Source!;
         Assert.Equal((true, true, null, "Texture"), (shapes.Panels, shapes.Scoped, shapes.Role, shapes.Values!.Value.Section));
         Assert.Equal(["shape_name", "tex_shape"], shapes.Values.Value.Keys);
-        Assert.Equal(["texture_name"], Rules.Lists["texture_shape"].Detail);
+        // Each [Shape] section of a shape file also gives a shape: its name line. Its texture is the name or the
+        // texture_name line of the [Texture] before it.
+        Assert.Equal(["Shape"], shapes.Sections);
+        Assert.Equal(["name"], shapes.Keys!);
+        Assert.Equal(["Texture", "Shape"], shapes.SectionTypes);
+        Assert.Equal(["texture_name", "name"], Rules.Lists["texture_shape"].Detail);
         // A rule of a list of the scope panels needs the scope, and the scope needs such a list.
         var panels = """
             { "roles": { "field_files": { "fieldFiles": "Asteroids" } },

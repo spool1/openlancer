@@ -222,7 +222,9 @@ internal sealed record SceneTemplateDefinition(string Id, string Label, IReadOnl
 /// <param name="Role">The role of the files. A scoped list without a role reads the sections of a system file. A scoped
 /// list with a role reads the sections of one file of the role, for example one mission script (section 14.1 of the M6a
 /// design).</param>
-/// <param name="Sections">The section types whose sections give the entries.</param>
+/// <param name="Sections">The section types whose sections give the entries. A values list can also have such section
+/// types: each of their sections gives names as in a sections list. An example is the <c>[Shape]</c> sections of a
+/// shape file, next to the shape lines of its <c>[Texture]</c> sections.</param>
 /// <param name="Keys">The keys that give the names, or null for the key entry of the section type.</param>
 /// <param name="Where">Key values that a section must have, for example <c>type = FLOAT</c>.</param>
 /// <param name="Values">For a values list: the section type, the keys and the value index whose distinct values are
@@ -248,6 +250,10 @@ internal sealed record ListSource(string? Role, IReadOnlyList<string> Sections, 
 {
     /// <summary>The engine class of <see cref="FileClass"/>, or null.</summary>
     public Type? FileClassType => FileClass == null ? null : typeof(FLHash).Assembly.GetType(FileClass);
+
+    /// <summary>The section types whose sections give the entries: the section type of <see cref="Values"/>, then
+    /// <see cref="Sections"/>.</summary>
+    public IReadOnlyList<string> SectionTypes => Values is { } values ? [values.Section, .. Sections] : Sections;
 
     /// <summary>
     /// True for the scope <c>panels</c> (milestone C6): the entries come from the shape files that the
