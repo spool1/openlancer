@@ -31,7 +31,8 @@ internal sealed record BaseRemoval(string Nickname, IReadOnlyList<SectionRef> Se
 public static partial class BasePlans
 {
     /// <summary>The detail code of a base that the active mod does not add. In this version, the editor deletes and
-    /// renames only a base that the active mod adds, and changes the characters only of such a base.</summary>
+    /// renames only a base that the active mod adds, and changes the characters only of such a base (see
+    /// <see cref="SetCharacters"/>).</summary>
     public const string LowerBase = "LowerBase";
 
     /// <summary>
@@ -491,7 +492,7 @@ public static partial class BasePlans
                 if (!lines.TryGetValue(part, out var list))
                     lines[part] = list = [];
                 list.AddRange(found);
-                fixes.Add(new PlannedFix(part, key, $"mBases.ini: the '{key}' line of {nickname} in {part.Id}", Part: true));
+                fixes.Add(CharacterLineFix(part, key, nickname));
             }
         }
 

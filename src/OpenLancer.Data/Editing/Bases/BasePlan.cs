@@ -32,7 +32,8 @@ public sealed class BasePlan : EditPlan
     /// copies. A rename gives the old places of the files that it moves.</summary>
     public IReadOnlyList<string> RemovedFiles { get; internal set; } = [];
 
-    /// <summary>The new <c>[MBase]</c> of <c>mBases.ini</c>, or null when the template has none.</summary>
+    /// <summary>The new <c>[MBase]</c> of <c>mBases.ini</c>, or null when the template has none. A change of the
+    /// characters gives the <c>[MBase]</c> of the base.</summary>
     public SectionRef? MBase { get; internal set; }
 
     /// <summary>The new characters, in file order.</summary>

@@ -141,7 +141,7 @@ public static partial class BasePlans
     {
         if (BaseTemplate.Last(character.Section, "individual_name") == null)
             return null;
-        if (TextOf(session, spec, character.Ref, "individual_name") is not { } text)
+        if (TextOf(session, spec.Text, character.Ref, "individual_name") is not { } text)
         {
             warnings.Add(Diagnostic.Warning(character.Ref.Path,
                 $"The editor cannot read the name of the character {character.Nickname} of {template.Nickname}. So its " +
@@ -151,26 +151,46 @@ public static partial class BasePlans
             });
             return null;
         }
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var faction = BaseTemplate.Last(character.Section, "affiliation") is { } affiliation &&
-                      session.Lists.List("faction")?.Find(affiliation)?.Section is { } group
-            ? TextOf(session, spec, group, "ids_name")
-            : null;
+        var lines = NameLines(text);
+        var faction = FactionName(session, spec.Text, BaseTemplate.Last(character.Section, "affiliation"));
         faction ??= lines.Length >= 3 ? lines[0] : null;
-        var title = role != null && RoleWords.TryGetValue(role.ToLowerInvariant(), out var word)
-            ? $"{spec.Name.Trim()} {word}"
-            : spec.Name.Trim();
-        var person = lines.Length >= 3 ? lines[2] : lines[^1];
-        return string.Join('\n', new[] { faction, title, person }.Where(l => !string.IsNullOrWhiteSpace(l)));
+        return NameText(faction, Title(spec.Name.Trim(), role), Person(lines));
     }
+
+    /// <summary>The lines of a name text of a character.</summary>
+    private static string[] NameLines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+    /// <summary>The name of the person in the lines of a name text: the third line, else the last line.</summary>
+    private static string Person(string[] lines) => lines.Length >= 3 ? lines[2] : lines[^1];
+
+    /// <summary>The title of a character with a fixture: the name of the base and the word of the role, for example
+    /// "Harbor Rock Bartender". Without a word of the role, the name of the base.</summary>
+    /// <param name="role">The role of the fixture, in any letter case, or null.</param>
+    private static string Title(string baseName, string? role) =>
+        role != null && RoleWords.TryGetValue(role.ToLowerInvariant(), out var word)
+            ? $"{baseName} {word}".Trim()
+            : baseName;
+
+    /// <summary>The name of a faction: the text of the <c>ids_name</c> of its <c>[Group]</c>, or null.</summary>
+    private static string? FactionName(EditSession session, Func<SectionRef, string, string?>? host, string? faction) =>
+        faction != null && session.Lists.List("faction")?.Find(faction)?.Section is { } group
+            ? TextOf(session, host, group, "ids_name")
+            : null;
+
+    /// <summary>A name text of a bar character from its lines: the faction, the title and the name of the person. A
+    /// line that is null or empty stays out.</summary>
+    private static string NameText(string? faction, string? title, string person) =>
+        string.Join('\n', new[] { faction, title, person }.Where(l => !string.IsNullOrWhiteSpace(l)));
 
     /// <summary>
     /// The text of a text key of a section of W, or null. The text comes from the host (see
     /// <see cref="BaseSpec.Text"/>), else from a placeholder or an id of a text of a mod.
     /// </summary>
-    private static string? TextOf(EditSession session, BaseSpec spec, SectionRef section, string key)
+    /// <param name="host">Gives the texts that the host knows, or null.</param>
+    private static string? TextOf(EditSession session, Func<SectionRef, string, string?>? host, SectionRef section,
+        string key)
     {
-        if (spec.Text?.Invoke(section, key) is { Length: > 0 } text)
+        if (host?.Invoke(section, key) is { Length: > 0 } text)
             return text;
         if (session.Get(section) is not { } view || SceneSections.Last(view, key) is not { } value)
             return null;
