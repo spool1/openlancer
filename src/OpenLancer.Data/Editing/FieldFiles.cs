@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
+using LibreLancer.Data.Schema.Universe;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
 
@@ -26,8 +27,11 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
 {
     private const string FileKey = "file";
 
+    private const string NebulaType = "Nebula";
+    private const string AsteroidsType = "Asteroids";
+
     /// <summary>The section types of the system files that name a file.</summary>
-    private static readonly string[] Types = ["Nebula", "Asteroids"];
+    private static readonly string[] Types = [NebulaType, AsteroidsType];
 
     private readonly Dictionary<string, (object? State, List<(string Type, string Path)> Files)> perFile =
         new(VfsPath.Comparer);
@@ -69,6 +73,22 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
         Refresh();
         return VfsPath.Normalize(path) is { } normal ? result.Owners.GetValueOrDefault(normal) ?? [] : [];
     }
+
+    /// <summary>
+    /// The schema of a section type of a nebula or asteroid field file, or null for another file or an unknown type. A
+    /// file that a <c>[Nebula]</c> names gets the sections of the engine class <see cref="Nebula"/>, and a file that an
+    /// <c>[Asteroids]</c> names gets the sections of <see cref="AsteroidField"/>. The map reads W of an open system
+    /// file, so a new <c>[Nebula]</c> that names a new file of the mod gives that file its schema before the save.
+    /// </summary>
+    /// <remarks>Retail nebula files also have a <c>[Lightning]</c> section, which the engine does not read. It has no
+    /// schema, so the checks do not report it.</remarks>
+    public SectionSchema? SchemaOf(string path, string type) =>
+        Contains(NebulaType, path) ? SchemaCatalog.Section(typeof(Nebula), type)
+        : Contains(AsteroidsType, path) ? SchemaCatalog.Section(typeof(AsteroidField), type)
+        : null;
+
+    /// <summary>True when a <c>[Nebula]</c> or an <c>[Asteroids]</c> section names the file.</summary>
+    public bool IsVolumeFile(string path) => Contains(NebulaType, path) || Contains(AsteroidsType, path);
 
     private void Refresh()
     {

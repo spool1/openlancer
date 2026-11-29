@@ -40,6 +40,12 @@ namespace OpenLancer.Data.Editing;
 /// </remarks>
 internal static partial class SectionChecks
 {
+    /// <summary>
+    /// The checks of a section. The engine reads each run of a chunked section as a section of its own (see
+    /// <see cref="SectionRuns"/>), so the checks check each run on its own. For example, each hole of an
+    /// <c>[Exclusion Zones]</c> section can have its own <c>fog_far</c> line. A line before the first run gives a
+    /// warning, because the engine ignores it.
+    /// </summary>
     /// <param name="binary">True when the file of the section is binary (BINI).</param>
     public static List<Diagnostic> Check(SectionSchema schema, Section section, SectionRef target, bool binary)
     {
@@ -47,44 +53,81 @@ internal static partial class SectionChecks
         void Report(DiagnosticSeverity severity, string key, string message) =>
             problems.Add(new Diagnostic(severity, target.Path, $"{target.Id}: {message}") { Target = target, Key = key });
 
-        foreach (var lines in section.GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
+        var lines = SectionRuns.Lines(section);
+        if (schema.Delimiters.Count == 0)
         {
-            var key = schema.Key(lines.Key);
+            CheckLines(schema, lines, null, binary, Report);
+            return problems;
+        }
+        var runs = SectionRuns.Of(lines, schema.Delimiters);
+        var first = runs.Count > 0 ? runs[0].First : lines.Count;
+        for (var i = 0; i < first; i++)
+        {
+            Report(DiagnosticSeverity.Warning, lines[i].Name,
+                $"the '{lines[i].Name}' line comes before the first {Starts(schema)} line. The game ignores the line.");
+        }
+        foreach (var (start, count) in runs)
+        {
+            var run = lines.GetRange(start, count);
+            CheckLines(schema, run, LineText(run[0]), binary, Report);
+        }
+        return problems;
+    }
+
+    /// <summary>The keys that start a run, for a message, for example <c>'exclude' or 'exclusion'</c>.</summary>
+    private static string Starts(SectionSchema schema) => string.Join(" or ", schema.Delimiters.Select(d => $"'{d}'"));
+
+    /// <summary>The checks of the lines of a section, or of one run of a chunked section.</summary>
+    /// <param name="run">The text of the first line of the run, for example <c>exclusion = Zone_a</c>, or null for the
+    /// lines of a whole section.</param>
+    private static void CheckLines(SectionSchema schema, IReadOnlyList<Entry> lines, string? run, bool binary,
+        Action<DiagnosticSeverity, string, string> report)
+    {
+        var after = run == null ? "" : $" after '{run}'";
+        foreach (var named in lines.GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var key = schema.Key(named.Key);
             if (key == null)
             {
                 if (!schema.ReadsAllLines)
-                    Report(DiagnosticSeverity.Warning, lines.Key,
-                        $"the section type has no key '{lines.Key}'. The game ignores the line.");
+                    report(DiagnosticSeverity.Warning, named.Key,
+                        $"the section type has no key '{named.Key}'. The game ignores the line.");
                 continue;
             }
             // The retail game never reads the key, so its value has no effect (decision D513).
             if (!key.RetailReads)
                 continue;
-            var count = lines.Count();
+            var count = named.Count();
             if (!key.Multiline && count > 1)
-                Report(DiagnosticSeverity.Warning, key.Name,
-                    $"'{key.Name}' has {count} lines. The game reads only the last line.");
-            foreach (var line in lines)
+                report(DiagnosticSeverity.Warning, key.Name,
+                    $"'{key.Name}' has {count} lines{after}. The game reads only the last line.");
+            foreach (var line in named)
             {
                 if (Placeholder(key, line) is { } placeholder)
                 {
                     if (placeholder.Kind != key.TextKind)
-                        Report(DiagnosticSeverity.Warning, key.Name,
+                        report(DiagnosticSeverity.Warning, key.Name,
                             $"'{key.Name}' holds the id of {Describe(key.TextKind!.Value)}, but '{placeholder}' is " +
                             $"{Describe(placeholder.Kind)}. The game can show no text for it.");
                 }
                 else if (Problem(key, line, binary) is { } problem)
-                    Report(problem.Severity, key.Name, problem.Message);
+                    report(problem.Severity, key.Name, problem.Message);
             }
         }
         foreach (var key in schema.Keys.Where(k => k.Required))
         {
-            if (!section.Any(e => e.Name.Equals(key.Name, StringComparison.OrdinalIgnoreCase)))
-                Report(DiagnosticSeverity.Error, key.Name,
-                    $"the key '{key.Name}' is missing. The game drops this section.");
+            if (lines.Any(e => e.Name.Equals(key.Name, StringComparison.OrdinalIgnoreCase)))
+                continue;
+            report(DiagnosticSeverity.Error, key.Name, run == null
+                ? $"the key '{key.Name}' is missing. The game drops this section."
+                : $"the key '{key.Name}' is missing{after}. The game ignores the lines from '{run}' to the next " +
+                  $"{Starts(schema)} line.");
         }
-        return problems;
     }
+
+    /// <summary>The text of a line, for example <c>exclusion = Zone_a</c>.</summary>
+    private static string LineText(Entry line) =>
+        line.Count == 0 ? $"{line.Name} =" : $"{line.Name} = {string.Join(", ", line.Select(v => v.ToString()))}";
 
     /// <summary>
     /// A copy of a section that the generated parser reads with no log line, and with the values that the engine

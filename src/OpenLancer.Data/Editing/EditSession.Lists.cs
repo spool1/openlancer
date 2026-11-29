@@ -61,13 +61,14 @@ public sealed partial class EditSession
 
     /// <summary>
     /// True when the editor knows the schema of the file: an item file, <c>universe.ini</c>, a star system file, a base
-    /// file, a room file (decision D135 of the M8b design) or <c>mBases.ini</c>. The editor reads the other files only
-    /// for the lists, so the Inspector shows their sections read-only (decision D123).
+    /// file, a room file (decision D135 of the M8b design), <c>mBases.ini</c>, or a nebula or asteroid field file that
+    /// a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of W names. The editor reads the other files only for the
+    /// lists, so the Inspector shows their sections read-only (decision D123).
     /// </summary>
     public bool KnowsSchema(string path) =>
         Items.KindOf(path) != null ||
         UniversePath is { } universe && VfsPath.Comparer.Equals(VfsPath.Normalize(path), universe) ||
-        IsSystemFile(path) || IsBaseFile(path) || IsRoomFile(path) || IsMBasesFile(path);
+        IsSystemFile(path) || IsBaseFile(path) || IsRoomFile(path) || IsMBasesFile(path) || FieldFiles.IsVolumeFile(path);
 
     /// <summary>
     /// The layer that gives an entry of a list: the active mod when it adds the section, else the last lower mod that

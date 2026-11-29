@@ -22,8 +22,9 @@ namespace OpenLancer.Editor.Inspector;
 /// its list picker.</item>
 /// <item>Area: the transform, the shape and the size of the zone, bound to the section of the zone.</item>
 /// <item>Holes: the exclusion zones of the item, as the game data loaded them.</item>
-/// <item>File: the sections of the nebula or asteroid file. The editor does not know their schema yet, so their rows
-/// are read-only (decision D123). When a later milestone gives the file a schema, the same rows edit.</item>
+/// <item>File: the sections of the nebula or asteroid file. The editor knows their schema, so their rows take edits.
+/// The rows show the INI key names until the plain labels come. The lines of the holes belong together, so their rows
+/// stay read-only.</item>
 /// </list>
 /// The panel adds the loaded values and the raw INI blocks of the item section and of the zone section.
 /// </summary>

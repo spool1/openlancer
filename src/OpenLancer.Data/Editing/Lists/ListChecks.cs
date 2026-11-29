@@ -107,10 +107,7 @@ internal static class ListChecks
             var lines = section.Where(e => Is(e.Name, key)).ToList();
             var origin = session.Origin(target, key);
             var active = origin.Origin == ValueOrigin.ActiveMod;
-            // The engine reads each line of a multiline key, and only the last line with a value of another key.
-            var read = session.Schema(target, key) is { Multiline: false }
-                ? lines.Select((l, i) => (Line: l, Index: i)).Where(p => p.Line.Count > 0).TakeLast(1).ToList()
-                : lines.Select((l, i) => (Line: l, Index: i)).ToList();
+            var read = ReadLines(session, target, section, key, lines);
             foreach (var rule in keyRules.OrderBy(r => r.Index))
                 CheckRule(lists, target, section, key, lines.Count, read, rule, active, origin, changedSection, result, null);
         }
@@ -155,13 +152,50 @@ internal static class ListChecks
         {
             var key = keyRules.Key;
             var lines = section.Where(e => Is(e.Name, key)).ToList();
-            var read = session.Schema(target, key) is { Multiline: false }
-                ? lines.Select((l, i) => (Line: l, Index: i)).Where(p => p.Line.Count > 0).TakeLast(1).ToList()
-                : lines.Select((l, i) => (Line: l, Index: i)).ToList();
+            var read = ReadLines(session, target, section, key, lines);
             foreach (var rule in keyRules.OrderBy(r => r.Index))
                 CheckRule(lists, target, section, key, lines.Count, read, rule, true, origin, true, result, Planned);
         }
         return result;
+    }
+
+    /// <summary>
+    /// The lines of a key that the engine reads, with their positions among the lines of the key. The engine reads each
+    /// line of a multiline key, and only the last line with a value of another key. In a chunked section, it reads the
+    /// last line with a value of the key in each run, and no line before the first run (see <see cref="SectionRuns"/>).
+    /// So each <c>exclusion</c> line of an <c>[Exclusion Zones]</c> section names a zone.
+    /// </summary>
+    /// <param name="lines">The lines of the key in the section, in file order.</param>
+    private static List<(Entry Line, int Index)> ReadLines(EditSession session, SectionRef target, Section section,
+        string key, List<Entry> lines)
+    {
+        if (session.Schema(target, key) is not { Multiline: false })
+            return lines.Select((l, i) => (Line: l, Index: i)).ToList();
+        var delimiters = session.Delimiters(target);
+        if (delimiters.Count == 0)
+            return lines.Select((l, i) => (Line: l, Index: i)).Where(p => p.Line.Count > 0).TakeLast(1).ToList();
+        var lastOfRun = new List<(Entry Line, int Index)>();
+        var run = -1;
+        var runOfLast = -1;
+        var index = 0;
+        foreach (var entry in section)
+        {
+            if (SectionRuns.Starts(entry, delimiters))
+                run++;
+            if (!Is(entry.Name, key))
+                continue;
+            if (run >= 0 && entry.Count > 0)
+            {
+                // A later line of the same run takes the place of the line before it.
+                if (runOfLast == run)
+                    lastOfRun[^1] = (entry, index);
+                else
+                    lastOfRun.Add((entry, index));
+                runOfLast = run;
+            }
+            index++;
+        }
+        return lastOfRun;
     }
 
     /// <param name="count">The number of lines of the key.</param>

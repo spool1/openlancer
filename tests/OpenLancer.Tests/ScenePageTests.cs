@@ -181,21 +181,26 @@ public sealed class ScenePageTests
     }
 
     /// <summary>
-    /// The page shows each section of the nebula file. The editor does not know the schema of a nebula file yet. So its
-    /// rows are read-only (decision D123) until a later milestone gives the file a schema.
+    /// The page shows each section of the nebula file. A [Nebula] of the system names the file, so the editor knows the
+    /// schema of its sections, and their rows take edits. A file that no [Nebula] or [Asteroids] names keeps its rows
+    /// read-only (decision D123).
     /// </summary>
     [Fact]
-    public void TheFileRowsOfANebulaFileAreReadOnly()
+    public void TheFileRowsOfANebulaFileTakeEdits()
     {
         using var ws = SystemWorkspace.Create(SceneLi01);
         ws.WriteBase(@"DATA\SOLAR\NEBULA\cloud.ini", "[Fog]\nfog_enabled = 1\ncolor = 10, 7, 30\n[Exterior]\nbit_radius = 300\n");
+        ws.WriteBase(@"DATA\SOLAR\NEBULA\unused.ini", "[Fog]\ncolor = 1, 2, 3\n");
         var session = ws.Session("act");
 
         var sections = FieldPage.FileSections(session, @"solar\nebula\cloud.ini");
 
         Assert.Equal(["Fog", "Exterior"], sections.Select(s => s.Id.Type));
-        Assert.All(sections, s => Assert.Equal(FieldBinding.NoSchemaReason, Bind(session, s, "color").ReadOnlyReason));
+        Assert.All(sections, s => Assert.Null(Bind(session, s, "color").ReadOnlyReason));
+        Assert.Equal(typeof(LibreLancer.Color4), Bind(session, sections[0], "color").Key!.ClrType);
         Assert.Equal(["10, 7, 30"], Bind(session, sections[0], "color").Lines.Select(l => string.Join(", ", l.Values)));
+        var unused = FieldPage.FileSections(session, @"solar\nebula\unused.ini").Single();
+        Assert.Equal(FieldBinding.NoSchemaReason, Bind(session, unused, "color").ReadOnlyReason);
         Assert.Empty(FieldPage.FileSections(session, @"solar\nebula\nothing.ini"));
         Assert.Empty(FieldPage.FileSections(session, null));
     }

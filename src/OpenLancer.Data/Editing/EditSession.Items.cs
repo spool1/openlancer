@@ -41,13 +41,19 @@ public sealed partial class EditSession
     /// <summary>
     /// The keys that the engine reads in a section, in declaration order. The list is empty when the editor does not
     /// know the schema of the section. The editor knows the schema of the item files, of <c>universe.ini</c>, of the
-    /// star system files, of the base files, of the room files and of <c>mBases.ini</c>.
+    /// star system files, of the base files, of the room files, of <c>mBases.ini</c> and of the nebula and asteroid
+    /// field files.
     /// </summary>
     public IReadOnlyList<KeySchema> Schema(SectionRef target) => SchemaOf(target)?.Keys ?? [];
 
     /// <summary>What the engine reads from the lines of a name in a section, or null when the schema has no such
     /// key, or when the editor does not know the schema of the section.</summary>
     public KeySchema? Schema(SectionRef target, string name) => SchemaOf(target)?.Key(name);
+
+    /// <summary>The keys that start a run of a chunked section, for example the <c>exclusion</c> lines of an
+    /// <c>[Exclusion Zones]</c> section (see <see cref="SectionSchema.Delimiters"/>). Empty for another section, and when
+    /// the editor does not know the schema of the section.</summary>
+    internal IReadOnlyList<string> Delimiters(SectionRef target) => SchemaOf(target)?.Delimiters ?? [];
 
     /// <summary>
     /// The fast checks of a section: an unknown key, a missing required key, a key with one value given two times,
@@ -99,7 +105,8 @@ public sealed partial class EditSession
     private SectionSchema? SchemaOf(SectionRef target) =>
         Items.KindOf(target.Path) is { } kind
             ? SchemaCatalog.Section(ItemIndex.SchemaOf(kind), target.Id.Type)
-            : Systems.SchemaOf(target.Path, target.Id.Type) ?? Bases.SchemaOf(target.Path, target.Id.Type);
+            : Systems.SchemaOf(target.Path, target.Id.Type) ?? Bases.SchemaOf(target.Path, target.Id.Type) ??
+              FieldFiles.SchemaOf(target.Path, target.Id.Type);
 
     /// <summary>True when a value of a line of the section is a text placeholder. Most sections have no placeholder,
     /// so the check of rule S8 can skip them. This is important for the catch-up of a system in the scene, which

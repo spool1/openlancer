@@ -18,6 +18,13 @@ namespace OpenLancer.Data.Editing;
 /// handlers.</param>
 internal sealed record SectionSchema(Type Class, IReadOnlyList<KeySchema> Keys)
 {
+    /// <summary>
+    /// The keys that start a run of a chunked section, from the <c>[Section]</c> attribute of the engine, or none. The
+    /// engine reads each run as a section of its own (see <see cref="SectionRuns"/>). An example is the
+    /// <c>exclusion</c> and <c>exclude</c> lines of <c>[Exclusion Zones]</c>.
+    /// </summary>
+    public IReadOnlyList<string> Delimiters { get; init; } = [];
+
     private readonly Dictionary<string, KeySchema> byName =
         Keys.GroupBy(k => k.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(),
             StringComparer.OrdinalIgnoreCase);
@@ -85,10 +92,21 @@ internal static class SchemaCatalog
     {
         // Retail has no reader for the lane id of a zone. Each retail trade lane zone has a string in it.
         ("Zone", "lane_id"),
+        // The retail fog reader of a nebula file does not read this key. Each retail nebula file has the value 1.
+        ("Fog", "fog_enabled"),
+        // Only the moving rocks of a field drop loot in retail, so the loot keys of the cube asteroids have no effect.
+        ("LootableZone", "asteroid_loot_container"),
+        ("LootableZone", "asteroid_loot_commodity"),
+        ("LootableZone", "asteroid_loot_count"),
+        ("LootableZone", "asteroid_loot_difficulty"),
+        // The retail nebula and field readers do not read the [properties] section of a nebula or field file.
+        ("properties", "flag"),
     };
 
-    /// <summary>The schema of each section class and section name (in lowercase) that the catalog read.</summary>
-    private static readonly ConcurrentDictionary<(Type Class, string Section), SectionSchema> Classes = new();
+    /// <summary>The schema of each section class, section name (in lowercase) and delimiters (in lowercase, joined with
+    /// '|') that the catalog read.</summary>
+    private static readonly ConcurrentDictionary<(Type Class, string Section, string Delimiters), SectionSchema> Classes =
+        new();
 
     private static readonly Lazy<Dictionary<Type, Dictionary<string, SectionSchema>>> Inis = new(ReadInis);
 
@@ -105,7 +123,7 @@ internal static class SchemaCatalog
     /// of <c>universe.ini</c>. The engine reads such a file itself, and gives each section to the generated parser of
     /// its class. The key entry and the text kinds depend on the section name.
     /// </summary>
-    public static SectionSchema SectionClass(Type type, string sectionName) => Schema(type, sectionName);
+    public static SectionSchema SectionClass(Type type, string sectionName) => Schema(type, sectionName, []);
 
     /// <summary>The kind of text that a key of a section type holds the id of, or null when the key holds no text
     /// id.</summary>
@@ -133,7 +151,7 @@ internal static class SchemaCatalog
                     var type = attribute.Type ?? ItemType(field.FieldType);
                     // The parser uses the first field that names a section.
                     if (!sections.ContainsKey(attribute.Name))
-                        sections[attribute.Name] = Schema(type, attribute.Name);
+                        sections[attribute.Name] = Schema(type, attribute.Name, attribute.Delimiters ?? []);
                 }
             }
             result[ini] = sections;
@@ -142,9 +160,11 @@ internal static class SchemaCatalog
     }
 
     /// <summary>The schema of a section class. Each section name has its own key entry, so its own schema.</summary>
-    private static SectionSchema Schema(Type type, string sectionName) =>
+    /// <param name="delimiters">The keys that start a run of a chunked section, or none.</param>
+    private static SectionSchema Schema(Type type, string sectionName, IReadOnlyList<string> delimiters) =>
         // Two threads can build one schema at the same time, but both get the one that the cache keeps.
-        Classes.GetOrAdd((type, sectionName.ToLowerInvariant()), _ => Build(type, sectionName));
+        Classes.GetOrAdd((type, sectionName.ToLowerInvariant(), string.Join('|', delimiters).ToLowerInvariant()),
+            _ => Build(type, sectionName) with { Delimiters = delimiters.ToList() });
 
     private static SectionSchema Build(Type type, string sectionName)
     {
