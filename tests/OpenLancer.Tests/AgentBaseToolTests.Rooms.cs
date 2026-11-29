@@ -21,8 +21,8 @@ public sealed partial class AgentBaseToolTests
 {
     private static readonly string DeckCopy = ContentPaths.NewRoomFile("act", NewBase, "Deck");
 
-    /// <summary>The workspace of the base tools with the two more bases of the room tests, and a host that knows the
-    /// name of the ship dealer of Ol02_02_Base and of its faction.</summary>
+    /// <summary>The workspace of the base tools with the two more bases of the room tests. The host knows the name of
+    /// the ship dealer of Ol02_02_Base and of its faction.</summary>
     private static (TestWorkspace Ws, EditSession Session, TestAgentHost Host) RoomBases()
     {
         var (ws, session, host) = Bases(setup: BasePlansSetRoomsTests.AddBases);

@@ -24,8 +24,8 @@ public sealed record RoomSpec(string Base)
     public string? StartRoom { get; init; }
 
     /// <summary>
-    /// Gives the text of a text key of a section of W, for example the name of a dealer of the base of a new room, or
-    /// null. The host knows the texts of the game. Without it, the plan knows only the texts of the mods.
+    /// Gives the text of a text key of a section of W, or null. An example is the name of a dealer of a new room. The
+    /// host knows the texts of the game. Without it, the plan knows only the texts of the mods.
     /// </summary>
     public Func<SectionRef, string, string?>? Text { get; init; }
 }

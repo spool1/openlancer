@@ -15,8 +15,8 @@ public static partial class BasePlans
     /// rooms.</summary>
     public const string KindMismatch = "KindMismatch";
 
-    /// <summary>The detail code of a new room that a room of the base already shows as a virtual room, for example the
-    /// ship dealer inside the deck of a station.</summary>
+    /// <summary>The detail code of a new room that a room of the base already shows as a virtual room. An example is
+    /// the ship dealer inside the deck of a station.</summary>
     public const string VirtualRoomExists = "VirtualRoomExists";
 
     /// <summary>The detail code of a remove of the start room without a new start room.</summary>
@@ -28,15 +28,15 @@ public static partial class BasePlans
     /// <summary>The detail code of a room that two rows add, or that the request adds and removes.</summary>
     public const string RepeatedRoom = "RepeatedRoom";
 
-    /// <summary>The detail code of a new room without a door name: no door of the start room of its base leads to it,
+    /// <summary>The detail code of a new room without a door name. No door of the start room of its base leads to it,
     /// and the retail rooms have no usual door name for its nickname.</summary>
     public const string NoDoor = "NoDoor";
 
     /// <summary>
     /// The name of the door to a room in the retail room files, by the nickname of the room. A door is a hotspot with
     /// the behavior <c>ExitDoor</c>. The nav bar of the base screens shows a button only for a known name. Retail fact:
-    /// each door to such a room in the room files of the game has this name, except that a door to the deck of a
-    /// planet base can also have the name of a dealer room.
+    /// each door to such a room in the room files of the game has this name. The exceptions are doors to a deck or a
+    /// planetscape with the name of a dealer room and a virtual room.
     /// </summary>
     private static readonly Dictionary<string, string> DoorNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -57,8 +57,8 @@ public static partial class BasePlans
         ["ShipDealer"] = BaseDealer.ShipDealer,
     };
 
-    /// <summary>A new room of a plan of the rooms: the room of another base, and the door to it from the start room of
-    /// the base.</summary>
+    /// <summary>A new room of a plan of the rooms: the room of another base, and the door to it from the start
+    /// room.</summary>
     /// <param name="Index">The place of the row in the request, for the part of a refusal.</param>
     /// <param name="Room">The nickname of the room, as the base of the room spells it.</param>
     /// <param name="From">The base of the room.</param>
@@ -297,8 +297,8 @@ public static partial class BasePlans
             change.Words.AddRange(DoorSentences(doors, lost, [], []));
         }
 
-        // The room file of each new room: a door to the start room of its base leads to the start room of this base, and
-        // a door to a room that this base does not have goes.
+        // The room file of each new room. A door to the start room of its base leads to the start room of this base. A
+        // door to a room that this base does not have goes.
         IReadOnlyList<string> VirtualRoomsOf(string room) =>
             kept.FirstOrDefault(r => Is(r.Nickname, room))?.VirtualRooms ??
             added.FirstOrDefault(a => Is(a.Room, room))?.Source.VirtualRooms ?? [];
@@ -521,9 +521,9 @@ public static partial class BasePlans
     /// <summary>
     /// The changes of the bar data of a plan of the rooms (see <see cref="SetRooms"/>). The <c>[MRoom]</c> sections of the
     /// removed rooms go, with each character that stands only in those rooms and its <c>npc</c> lines. Each dealer of a
-    /// new room comes with the copy rule of <see cref="Create"/>: a new character before the <c>[MRoom]</c> sections of
-    /// the block, with a name text of three lines, and a new <c>[MRoom]</c> at the end of the block. A base without an
-    /// <c>[MBase]</c> gets one when a new room has dealers.
+    /// new room comes with the copy rule of <see cref="Create"/>. It is a new character before the <c>[MRoom]</c>
+    /// sections of the block, with a name text of three lines. The room gets a new <c>[MRoom]</c> at the end of the
+    /// block. A base without an <c>[MBase]</c> gets one when a new room has dealers.
     /// </summary>
     private static RoomBarPlan CharacterChanges(EditSession session, RoomSpec spec, BaseView view,
         IReadOnlyList<BaseRoomView> removed, IReadOnlyList<AddedRoom> added)
@@ -699,8 +699,8 @@ public static partial class BasePlans
         return rooms;
     }
 
-    /// <summary>The line that makes a character go with its room, for the cause of its delete: its <c>room</c> line, or
-    /// else the fixture that names it in a removed room.</summary>
+    /// <summary>The line that makes a character go with its room, for the cause of its delete. It is its <c>room</c>
+    /// line, or else the fixture that names it in a removed room.</summary>
     private static string CauseOf(EditSession session, SectionRef character, IReadOnlySet<string> gone) =>
         session.Get(character) is { } view && SceneSections.Last(view, "room") is { } room && gone.Contains(room)
             ? $"room = {room}"
@@ -764,9 +764,9 @@ public static partial class BasePlans
     }
 
     /// <summary>
-    /// The door to a room from the start room of a base, for the start room of another base: a copy of the first door
-    /// to the room in the start room of the base. Without such a door, a door with the usual retail name of a door to
-    /// the room. Null when the retail rooms have no usual name for it.
+    /// The door to a room for the start room of another base. It is a copy of the first door to the room in the start
+    /// room of the base. Without such a door, it is a door with the usual retail name of a door to the room. Null when
+    /// the retail rooms have no usual name for it.
     /// </summary>
     private static Section? DoorTo(EditSession session, BaseView from, string room)
     {

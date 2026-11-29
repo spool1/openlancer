@@ -304,8 +304,8 @@ public sealed class BasePlansSetRoomsTests
     }
 
     /// <summary>
-    /// The new room has a door to a room that the base does not have, so it gets a copy of its room file without that
-    /// door. The deck of the base is a copy of the active mod that only this base uses, so the door to the new room goes
+    /// The new room has a door to a room that the base does not have. So it gets a copy of its room file without that
+    /// door. The deck of the base is a copy of the active mod that only this base uses. So the door to the new room goes
     /// into that file in its place.
     /// </summary>
     [Fact]
