@@ -20,21 +20,31 @@ namespace OpenLancer.DataTests;
 /// The content checks of the retail targets on the retail data (section 9.5 of the M11 design). The checks read each INI
 /// file of the game as a file that a mod adds. So each finding is a finding of the game data itself. The game data has
 /// only the scripted cases that the class comment of <see cref="TargetChecks"/> names. These are a cutscene missile
-/// without its loot entries, and capital ships of the story missions without an engine. The tests only read the game
-/// folder.
+/// without its loot entries, and capital ships of the story missions without an engine. The volume rules also give
+/// the warnings of the base game that the volume checks of the editor give (see <c>VolumeChecksRetailTests</c>): the
+/// shared wall values of some nebulae, the loot of the Pittsburgh field and, in vanilla, three holes of the Crow nebula
+/// without an edge fraction. The tests only read the game folder.
 /// </summary>
 internal static class TargetCheckRetail
 {
     private const string Munition = "Munition '";
     private const string NpcShip = "NPC ship '";
 
-    /// <summary>Checks each INI file of a game as new data, and asserts the counts of the scripted cases.</summary>
-    public static void AssertOnlyScriptedCases(string root, int npcShips, ITestOutputHelper output)
-    {
-        var findings = TargetChecks.Run(new WholeGameView(root));
+    /// <summary>The starts of the messages of the volume rules on a volume file.</summary>
+    private static readonly string[] VolumeFiles = ["Nebula file '", "Asteroid field file '"];
 
-        foreach (var finding in findings)
+    /// <summary>Checks each INI file of a game as new data, and asserts the counts of the scripted cases and of the
+    /// volume warnings of the base game.</summary>
+    public static void AssertOnlyScriptedCases(string root, int npcShips, int volumeWarnings, ITestOutputHelper output)
+    {
+        var all = TargetChecks.Run(new WholeGameView(root));
+        var volumes = all.Where(f => VolumeFiles.Any(f.Message.StartsWith)).ToList();
+        var findings = all.Except(volumes).ToList();
+
+        foreach (var finding in all)
             output.WriteLine(finding.ToString());
+        Assert.Equal(volumeWarnings, volumes.Count);
+        Assert.All(volumes, f => Assert.Equal(DiagnosticSeverity.Warning, f.Severity));
         Assert.All(findings, f => Assert.True(f.Message.StartsWith(Munition) || f.Message.StartsWith(NpcShip), f.ToString()));
         // The cutscene missile and its launcher have no lootprops.ini entry.
         Assert.Equal(2, findings.Count(f => f.Message.StartsWith(Munition)));
@@ -93,8 +103,8 @@ public sealed class TargetCheckRetailTests(ITestOutputHelper output)
 
     [Fact]
     public void TheRetailDataGivesNoTargetFinding() =>
-        // Four capital ships of the story missions have no engine.
-        TargetCheckRetail.AssertOnlyScriptedCases(GameDataPaths.RequireBase(), 4, output);
+        // Four capital ships of the story missions have no engine. The volume rules give 13 warnings.
+        TargetCheckRetail.AssertOnlyScriptedCases(GameDataPaths.RequireBase(), 4, 13, output);
 
     [Fact]
     public void TheSampleAddsNoTargetFindingOnRetail() =>
@@ -110,7 +120,8 @@ public sealed class HdeTargetCheckRetailTests(ITestOutputHelper output)
     [Fact]
     public void TheHdDataGivesNoTargetFinding() =>
         // HD Edition 0.7.1 has eleven NPC ships without an engine: capital ships and a liner of the scripted scenes.
-        TargetCheckRetail.AssertOnlyScriptedCases(GameDataPaths.RequireHde(), 11, output);
+        // The volume rules give 10 warnings, because HD Edition gives the holes of the Crow nebula an edge fraction.
+        TargetCheckRetail.AssertOnlyScriptedCases(GameDataPaths.RequireHde(), 11, 10, output);
 
     [Fact]
     public void TheSampleAddsNoTargetFindingOnHd() =>

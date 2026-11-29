@@ -61,7 +61,7 @@ internal abstract class CheckView
 /// <item>a system without solar objects,</item>
 /// <item>a munition that needs ammo, when lootprops.ini has no entry for the ammo or for its gun,</item>
 /// <item>a mission trigger without a condition,</item>
-/// <item>an <c>[Asteroids]</c> section that names no zone of its system,</item>
+/// <item>an <c>[Asteroids]</c> or a <c>[Nebula]</c> section that names no zone of its system,</item>
 /// <item>an NPC loadout without an engine,</item>
 /// <item>an invalid boolean in <c>requires_ammo</c> or <c>force_gun_ori</c>.</item>
 /// </list>
@@ -154,10 +154,11 @@ public static partial class TargetChecks
             .Concat(NpcEngines(side, scope))
             .Concat(LibrelancerKeys(side, scope))
             .Concat(Booleans(side, scope))
-            .Concat(Bases(side, scope));
+            .Concat(Bases(side, scope))
+            .Concat(Volumes(side, scope));
 
-    /// <summary>The jump objects, the solar objects and the asteroid zones of each system that the mods can
-    /// change.</summary>
+    /// <summary>The jump objects, the solar objects and the zones of the asteroid fields and the nebulae of each system
+    /// that the mods can change.</summary>
     private static IEnumerable<Finding> Systems(Side side, Scope scope, bool jumpCount)
     {
         foreach (var nickname in scope.Systems)
@@ -182,15 +183,21 @@ public static partial class TargetChecks
             var ids = SectionIdentity.Identify(sections);
             for (var i = 0; i < sections.Count; i++)
             {
-                if (!Is(sections[i].Name, "Asteroids"))
+                // The retail server uses the zone of a field without a test, and so does the retail client with the zone
+                // of a nebula.
+                var nebula = Is(sections[i].Name, "Nebula");
+                if (!nebula && !Is(sections[i].Name, "Asteroids"))
                     continue;
                 var zone = ItemIndex.First(sections[i], "zone");
                 if (zone != null && zones.Contains(zone))
                     continue;
                 var what = zone == null ? "has no zone line" : $"names the zone '{zone}', and the system has no such zone";
-                yield return new($"asteroids|{key}|{zone?.ToLowerInvariant()}|{ids[i]}", Problem(true, path, ids[i], "zone",
-                    $"{label}: an [Asteroids] section {what}. The game crashes when it loads the system. Pick a zone of " +
-                    "the system."));
+                yield return new($"{sections[i].Name.ToLowerInvariant()}|{key}|{zone?.ToLowerInvariant()}|{ids[i]}",
+                    Problem(true, path, ids[i], "zone", nebula
+                        ? $"{label}: a [Nebula] section {what}. The game crashes when the player enters the system. " +
+                          "Pick a zone of the system."
+                        : $"{label}: an [Asteroids] section {what}. The game crashes when it loads the system. Pick a " +
+                          "zone of the system."));
             }
         }
     }

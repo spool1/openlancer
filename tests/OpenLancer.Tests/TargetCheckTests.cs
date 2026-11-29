@@ -29,6 +29,8 @@ public sealed class TargetCheckTests : IDisposable
     private const string NpcShipsPath = @"DATA\MISSIONS\npcships.ini";
     private const string MissionPath = @"DATA\MISSIONS\M01\m01.ini";
     private const string MissionShipsPath = @"DATA\MISSIONS\M01\npcships.ini";
+    private const string CloudPath = @"DATA\SOLAR\NEBULA\li01_cloud.ini";
+    private const string FieldPath = @"DATA\SOLAR\ASTEROIDS\li01_field.ini";
 
     private const string Loadouts = """
         [Loadout]
@@ -263,6 +265,69 @@ public sealed class TargetCheckTests : IDisposable
                      "zone. The game crashes when it loads the system. Pick a zone of the system.", problem.Message);
         Assert.Equal("zone", problem.Key);
         Assert.Empty(CheckFiles(new() { [Whole(SystemPath)] = System(9) + "\n[Object]\nnickname = li01_planet\n" }));
+    }
+
+    /// <summary>A nebula that names no zone of its system is an error, as an asteroid field is. The retail client
+    /// crashes when the player enters the system.</summary>
+    [Fact]
+    public void ANebulaWithoutAZoneOfItsSystemIsAnError()
+    {
+        var problem = Assert.Single(CheckFiles(new()
+        {
+            [Whole(SystemPath)] = System(9) + "\n[Nebula]\nfile = solar\\nebula\\li01_cloud.ini\nzone = zone_missing\n",
+            [Whole(CloudPath)] = "[Fog]\ndistance = 2000\n",
+        }));
+
+        Assert.Equal(DiagnosticSeverity.Error, problem.Severity);
+        Assert.Equal("System 'li01': a [Nebula] section names the zone 'zone_missing', and the system has no such zone. " +
+                     "The game crashes when the player enters the system. Pick a zone of the system.", problem.Message);
+        Assert.Equal("zone", problem.Key);
+    }
+
+    /// <summary>
+    /// The volume rules run on the merged files: the order of the sections, the fog switch, the shape of a nebula
+    /// zone and a box hole with moving asteroids give warnings. The rules that only the editor runs give no finding,
+    /// for example a nebula file without <c>[Fog]</c> or a cube size of 0.
+    /// </summary>
+    [Fact]
+    public void TheVolumeRulesWarnOnTheMergedFiles()
+    {
+        var problems = CheckFiles(new()
+        {
+            [Whole(SystemPath)] = System(9) +
+                "\n[Zone]\nnickname = zone_li01_cloud\npos = 0, 0, 0\nshape = BOX\nsize = 1000, 1000, 1000\n" +
+                "\n[Nebula]\nfile = solar\\nebula\\li01_cloud.ini\nzone = zone_li01_cloud\n",
+            [Whole(CloudPath)] = "[Exterior]\nfill_shape = puff\n[TexturePanels]\nfile = solar\\nebula\\shapes.ini\n" +
+                                 "[Fog]\nfog_enabled = 0\ndistance = 2000\n",
+            [Whole(FieldPath)] = "[Field]\ncube_size = 0\n[Exclusion Zones]\nexclusion = zone_li01_cloud\n" +
+                                 "exclude_dynamic_asteroids = 1\n",
+        });
+
+        string[] starts =
+        [
+            "Asteroid field file 'li01_field.ini': The hole 'zone_li01_cloud' is a box. The retail games remove moving",
+            "Nebula file 'li01_cloud.ini': [Exterior] comes before [TexturePanels].",
+            "Nebula file 'li01_cloud.ini': The retail games do not read fog_enabled",
+            "System 'li01': The zone 'zone_li01_cloud' of this nebula is a box.",
+        ];
+        Assert.Equal(starts.Length, problems.Count);
+        Assert.All(problems, p => Assert.Equal(DiagnosticSeverity.Warning, p.Severity));
+        Assert.All(starts, s => Assert.Single(problems, p => p.Message.StartsWith(s, StringComparison.Ordinal)));
+    }
+
+    /// <summary>A mod that changes only a volume file gets the warnings of the systems that name the file.</summary>
+    [Fact]
+    public void AChangedVolumeFileGivesTheWarningsOfItsSystem()
+    {
+        var problem = Assert.Single(CheckFiles(new()
+        {
+            [Whole(FieldPath)] = "[Field]\ncube_size = 400\n[LootableZone]\ndynamic_loot_difficulty = 4\n",
+        }));
+
+        Assert.Equal(DiagnosticSeverity.Warning, problem.Severity);
+        Assert.StartsWith("Asteroid field file 'li01_field.ini': This field has loot but no moving asteroids.",
+            problem.Message);
+        Assert.Equal(new SectionRef(FieldPath, new SectionIdentity("LootableZone", null)), problem.Target);
     }
 
     [Fact]
