@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using LibreLancer.Data.GameData.World;
+
+namespace OpenLancer.Data.Editing.Scene;
+
+/// <summary>
+/// The named looks of an area on the nav map, from the <c>property_flags</c> bits of its zone. The first set bit of
+/// the texture bits (rock to badlands) picks the texture of the area. Without a texture bit, the nebula bit shows the
+/// area in the <c>property_fog_color</c> of the zone. A zone with a hole bit shows black on the nav map.
+/// </summary>
+/// <remarks>The tools set a look by its name, so a modder needs no bit values. The crystal bit shows the ice texture in
+/// retail. The nav map shows an area only after the player visits it.</remarks>
+internal static class MapLook
+{
+    /// <summary>The look without a texture bit and without the nebula bit.</summary>
+    public const string None = "none";
+
+    /// <summary>The look of the nebula bit.</summary>
+    public const string Nebula = "nebula";
+
+    /// <summary>The bit of a hole of a nebula. Retail nebula holes have it.</summary>
+    public const int NebulaHole = (int)ZonePropFlags.Exclusion1;
+
+    /// <summary>The bit of a hole of an asteroid field. Retail field holes have it.</summary>
+    public const int FieldHole = (int)ZonePropFlags.Exclusion2;
+
+    /// <summary>The texture looks in the order of their bits. The first set bit wins.</summary>
+    private static readonly (string Name, ZonePropFlags Bit)[] Textures =
+    [
+        ("rock", ZonePropFlags.Rock),
+        ("debris", ZonePropFlags.Debris),
+        ("ice", ZonePropFlags.Ice),
+        ("lava", ZonePropFlags.Lava),
+        ("nomad", ZonePropFlags.Nomad),
+        ("crystal", ZonePropFlags.Crystal),
+        ("mines", ZonePropFlags.Mines),
+        ("badlands", ZonePropFlags.Badlands),
+    ];
+
+    /// <summary>The bits that choose a look: the texture bits and the nebula bit.</summary>
+    private static readonly int LookBits = Textures.Aggregate(0, (all, t) => all | (int)t.Bit) | (int)ZonePropFlags.Cloud;
+
+    /// <summary>The names of the looks: the texture looks in the order of their bits, then <see cref="Nebula"/> and
+    /// <see cref="None"/>.</summary>
+    public static IReadOnlyList<string> Names { get; } = [.. Textures.Select(t => t.Name), Nebula, None];
+
+    /// <summary>The look that the nav map shows for the bits of a zone. The hole bits do not change the look.</summary>
+    public static string Of(int flags)
+    {
+        foreach (var (name, bit) in Textures)
+        {
+            if ((flags & (int)bit) != 0)
+                return name;
+        }
+        return (flags & (int)ZonePropFlags.Cloud) != 0 ? Nebula : None;
+    }
+
+    /// <summary>
+    /// The bits of a zone with another look: the bit of the look takes the place of each texture bit and of the nebula
+    /// bit. The other bits stay, for example the hole bits, the danger bits and the density bits.
+    /// </summary>
+    /// <param name="look">A name of <see cref="Names"/>, without letter case.</param>
+    /// <exception cref="ArgumentException">The look is not a name of <see cref="Names"/>.</exception>
+    public static int With(int flags, string look)
+    {
+        var kept = flags & ~LookBits;
+        if (look.Equals(None, StringComparison.OrdinalIgnoreCase))
+            return kept;
+        if (look.Equals(Nebula, StringComparison.OrdinalIgnoreCase))
+            return kept | (int)ZonePropFlags.Cloud;
+        foreach (var (name, bit) in Textures)
+        {
+            if (name.Equals(look, StringComparison.OrdinalIgnoreCase))
+                return kept | (int)bit;
+        }
+        throw new ArgumentException($"The nav map has no look '{look}'. Use one of: {string.Join(", ", Names)}.",
+            nameof(look));
+    }
+
+    /// <summary>True when the bits of a zone make it a hole on the nav map: a hole of a nebula, of a field or of
+    /// both.</summary>
+    public static bool IsHole(int flags) => (flags & (NebulaHole | FieldHole)) != 0;
+}
