@@ -182,7 +182,7 @@ Open the Cutscenes tab of the editor to browse the retail cutscenes and the cuts
 
 OpenLancer has an agent server: an MCP (Model Context Protocol) server. An AI agent, for example Claude Code, uses it. The agent reads the game content of a profile, sees the views of the editor and edits the active mod. The goal is that agents make content with the same tools as a modder: systems and areas, NPC ships, loot wrecks, missions and cutscenes.
 
-The agent edits the items of the systems, the data, the mission scripts and the cutscenes of the active mod now. It makes new star systems and connects them with jump gates and jump holes. It makes new bases from a template base. It also runs a mission in a dry run, saves, exports and starts Play, also a play of a mission from a trigger.
+The agent edits the items of the systems, the data, the mission scripts and the cutscenes of the active mod now. It makes new star systems and connects them with jump gates and jump holes. It makes new bases from a template base, and it changes the market, the characters and the rooms of a base. It also deletes and renames a base that the active mod adds. The agent runs a mission in a dry run, saves, exports and starts Play, also a play of a mission from a trigger.
 
 **Connect an agent**
 
@@ -221,6 +221,6 @@ Without the editor, `oltool mcp serve <profile.json> --mod <id>` starts the same
 
 The server also gives the rules of the missions, the catalog of the prefabs and the event types of the cutscenes as resources. The catalog also gives the builders of the systems, the jump connections and the trade lanes. A catalog of the template bases gives the bases that `base_create` copies. A guide resource gives the rules of the jump connections, the trade lanes and the bases.
 
-The prompts `two_trigger_mission`, `short_cutscene` and `new_system` of the server give the steps of a mission with two triggers, of a short cutscene and of a new star system. The prompts `build_outpost` and `patrol_and_wreck` give the steps of an outpost with a market and of a patrol with a wreck. The guide of the workflows gives the same steps for an agent program that does not show prompts.
+The prompts `two_trigger_mission`, `short_cutscene` and `new_system` of the server give the steps of three tasks. These are a mission with two triggers, a short cutscene and a new star system. The prompts `build_outpost` and `patrol_and_wreck` give the steps of an outpost with a market and of a patrol with a wreck. The guide of the workflows gives the same steps for an agent program that does not show prompts.
 
 Examples of requests to an agent now: "Show me an image of New York from above." "Which triggers of Mission 4 spawn ships, and when?" "Run Mission 1 in a dry run up to the first checkpoint, and tell me which triggers wait." "Make a patrol route with three legs in New York, put a wreck with cargo at its end, and save the mod." "Add a pirate ambush with two triggers after the launch of Mission 2, and run it in a dry run." "Make a short cutscene with two cameras, a character and a cut, and show me two images of it." "Make a new system like California at map place 6, 8, connect it to California with a jump gate pair, and save the mod." "Make a new station in New York like the Rochester base, with its bar, its dealers and its market."

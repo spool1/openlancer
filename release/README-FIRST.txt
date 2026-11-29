@@ -116,7 +116,9 @@ WHAT WORKS IN THIS VERSION
   the result of its check. It also makes one more profile for a game.
 - Look at the star systems in a 3D Scene, with a Hierarchy and an
   Inspector.
-- Look at the star systems, ships, goods and equipment in the Database.
+- Look at the star systems, bases, ships, goods and equipment in the
+  Database. The Bases table lists each base with its system, its kind,
+  its rooms and its market.
 - Change values in the Inspector. Lists show the valid values. Color
   pickers and drags on the X, Y and Z labels help.
 - Move and rotate objects, and change the size of zones, with snap and
@@ -159,7 +161,17 @@ WHAT WORKS IN THIS VERSION
   trade_lane_create, trade_lane_insert_ring, trade_lane_repair and
   trade_lane_delete make and change trade lanes. Its tool base_create
   makes a new base from a template base, with its station, characters
-  and market.
+  and market. The tools base_set_market, base_set_characters and
+  base_set_rooms change the market, the characters and the rooms of a
+  base. The agent also deletes and renames a base of your mod. A delete
+  of a system of your mod also deletes its bases. The prompts
+  build_outpost and patrol_and_wreck give an agent the steps of an
+  outpost and of a patrol with a wreck.
+- The Hierarchy shows the bases of a system in a Bases group, with their
+  rooms, characters and market. The base page in the Inspector shows the
+  completeness of a base, its rooms, its characters, its market and the
+  objects where the player docks. You can change the market of one base
+  there.
 - A new system shows at once in the Database, in the Inspector and in
   the Universe panel. The Scene shows a card with a Save button. After
   the save, the Scene opens the new system.

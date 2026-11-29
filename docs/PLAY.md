@@ -104,6 +104,8 @@ The ship dealer gives the price of a ship from the market price of its hull good
 
 The server gives your dock request a free dock bay of the base, and the autopilot flies to that dock bay. For a dock bay on the far side of the station, the autopilot flies around the station first. When each dock bay is busy, the autopilot stops outside the dock path and waits. It flies in when a dock bay becomes free. A ship that launches from a dock bay flies out first, and its next order starts after that, as in the retail games.
 
+Known limits of the dock: OpenLancer Play gives the asked dock bay or the first free dock bay. The retail games give the nearest free dock bay. A dock bay stays reserved after you cancel a dock, until your ship docks or leaves the system. A new dock request of your ship gets the same dock bay again. A ship that got a dock bay has no time limit to come. The retail games give it 90 s.
+
 OpenLancer Play does not lock gates. In a new game of the retail game, the gate locks of `InitialWorld.ini` lock some jump gates and jump holes. In OpenLancer Play, each gate and hole is open.
 
 ## The status of the game
