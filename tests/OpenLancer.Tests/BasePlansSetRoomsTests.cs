@@ -635,6 +635,27 @@ public sealed class BasePlansSetRoomsTests
         Assert.Empty(DoorProblems(session));
     }
 
+    /// <summary>A new start room that no door of the base opens, and that has no usual door name, refuses. The player
+    /// could not walk back to it from the other rooms. Nothing changes.</summary>
+    [Fact]
+    public void AStartRoomWithoutAWayBackRefuses()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session, Station2);
+        var before = BasePlansDeleteTests.State(session, NewFile);
+
+        var plan = BasePlans.SetRooms(session, new RoomSpec(New) { StartRoom = "Deck2", Text = Texts(session) });
+
+        Assert.False(plan.CanRun);
+        Assert.Equal((BasePlans.NoDoor, "start_room",
+                "No door of the rooms of Ol01_05_Base leads to the start room Deck2, and the room has no usual door name. " +
+                "After the change, the player cannot walk back from the room Deck to the start room."),
+            (plan.Refusals[0].Rule, plan.RefusedPart, plan.Refusals[0].Message));
+        Assert.Empty(SteLint.Problems(plan.Refusals[0].Message));
+        Assert.Equal(before, BasePlansDeleteTests.State(session, NewFile));
+    }
+
     /// <summary>Two rows of one call cannot add a room and another room that shows it as a virtual room, in either
     /// order.</summary>
     [Theory]

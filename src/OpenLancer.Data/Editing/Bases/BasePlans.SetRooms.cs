@@ -157,17 +157,17 @@ public static partial class BasePlans
     /// can show it as a virtual room, and it cannot show another room of the base as a virtual room. Its room file stays
     /// shared with the other base when no door must change. Else the room gets a copy of the file. In the copy, a door to
     /// a room that this base does not have goes. A door to the start room of the other base leads to the start room of
-    /// this base instead, when the two start rooms are of one kind, for example a cityscape and a planetscape. A door
-    /// that sets a virtual room that its room does not have goes too.</para>
+    /// this base instead. This applies only when the two start rooms are of one kind, for example a cityscape and a
+    /// planetscape. A door that sets a virtual room that its room does not have goes too.</para>
     /// <para>The start room of the base gets a door to each new room. The door is a copy of the door to the room in the
     /// start room of the other base. Without such a door, the door has the usual retail name of a door to the room (see
     /// <see cref="DoorNames"/>). The dealers of the room come with the copy rule of <see cref="Create"/>. When a scene of
     /// the room shows a <c>$terrain_*</c> template, the base gets the <c>terrain_*</c> line of the other base.</para>
     /// <para>A remove or a new start room can cut the way to a room. So the start room gets a door to each room that it
     /// reached before the change and does not reach after it. A room that the player can enter gets a door to the start
-    /// room when it has no way back, and when it is new or had a way back before the change. Such a door is a copy of a
-    /// door of the rooms of the base, the old start room first. Without such a door, it has the usual door name. A new
-    /// start room that changes the kind of the base gives a warning.</para>
+    /// room when it has no way back. This applies to a new room and to a room that had a way back before the change.
+    /// Such a door is a copy of a door of the rooms of the base, the old start room first. Without such a door, it has
+    /// the usual door name. A new start room that changes the kind of the base gives a warning.</para>
     /// <para>A room file changes in its place only when the active mod adds it in its folder and no other base uses it.
     /// Else the plan makes a copy at <see cref="ContentPaths.NewRoomFile"/>, and the <c>[Room]</c> names the copy. A mod
     /// in the OpenLancer repo gets no copy (decision D70). A room file of the active mod that only the removed rooms
@@ -836,8 +836,8 @@ public static partial class BasePlans
     /// Adds the new doors of a plan of the rooms (see <see cref="SetRooms"/>), so the player can walk from the start room
     /// to each room and back. First the start room gets a door to each new room. Then it gets a door to each room that it
     /// reached before the change and does not reach after it. Last, a room that the player can enter gets a door to the
-    /// start room when it has no way back, and when it is new or had a way back before the change. A room that the
-    /// player could not enter or leave before the change stays so.
+    /// start room when it has no way back. This applies to a new room and to a room that had a way back before the
+    /// change. A room that the player could not enter or leave before the change stays so.
     /// </summary>
     /// <param name="keptFiles">The changes of the room files of the rooms that the base keeps.</param>
     /// <param name="final">The rooms of the base after the change, in order.</param>
@@ -857,8 +857,8 @@ public static partial class BasePlans
         IEnumerable<string> After(string room) =>
             finalSet.Contains(room) && ChangeOf(room) is { } change ? change.Targets().Where(finalSet.Contains) : [];
 
-        // A door to a room: the door to a new room (see DoorTo), else a copy of a door of the rooms of the base that does
-        // not set a virtual room, the old start room first, else the usual door.
+        // A door to a room. A new room has its door of DoorTo. Else the door is a copy of a door of the rooms of the base
+        // that sets no virtual room, the old start room first. Else it is the usual door.
         Section? DoorFor(string target)
         {
             if (added.FirstOrDefault(a => Is(a.Room, target)) is { } room)
