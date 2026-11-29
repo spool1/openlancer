@@ -115,6 +115,22 @@ public sealed class VolumeSchemaTests
         Assert.False(session.KnowsSchema(NewCloudPath));
     }
 
+    /// <summary>The engine does not read a [Lightning] section of a nebula file, which retail reads. It has no schema,
+    /// so no check reports it, also not the save gate after an edit of the file.</summary>
+    [Fact]
+    public void ALightningSectionIsNotReportedAsUnknown()
+    {
+        using var ws = Create(Cloud + "\n[Lightning]\nduration = 1\n");
+        var session = ws.Session("act");
+        var lightning = Section(session, CloudPath, "Lightning");
+
+        Assert.True(session.KnowsSchema(CloudPath));
+        Assert.Empty(session.Schema(lightning));
+        Assert.Empty(session.Check(lightning));
+        session.Execute(EditCommand.SetLinesFromText(Section(session, CloudPath, "Fog"), "distance", ["2000"]));
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Message.Contains("Lightning"));
+    }
+
     /// <summary>The keys that the retail games do not read are not checked: the fog switch of a nebula, the four loot
     /// keys of the cube asteroids and the flags of [properties].</summary>
     [Fact]
