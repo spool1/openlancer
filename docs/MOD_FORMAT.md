@@ -816,6 +816,7 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
 - The base file and the room copies are whole files of the mod in `files/`. They hold no text placeholders.
 - Each room of a new base uses the room file of the template. Many bases of the game also share a room file, for example one bar file. A change of a shared room file changes each base that uses it. `get_base` marks such a room as shared.
 - A room file gets a copy in the mod only when a door must change. A kept room with a door to a room that the base does not keep gets a copy without that door.
+- `base_set_rooms` changes a room file in its place only when the active mod adds the file in its folder for this base only. Else the room gets a copy of the file in `DATA\MODS\<mod id>\BASES\ROOMS\`, and its `[Room]` names the copy.
 - The `file` line of a `[Base]` is locked in the editor, because a change moves all rooms of the base.
 
 ### The order of the base sections
@@ -824,6 +825,7 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
 - A new `[MBase]` goes at the end of `mBases.ini`. Its first line is `nickname`, because the games read the first line as the nickname.
 - The children of a new `[MBase]` follow it in the order of the template: `[MVendor]`, each `[BaseFaction]`, each `[GF_NPC]` and then each `[MRoom]`. The retail games show no character for a fixture of an `[MRoom]` that names no `[GF_NPC]` before it.
 - A new character of `base_set_characters` goes before the `[MRoom]` sections of the block of its base. A new `[BaseFaction]` goes after the other faction rows of the block, and a new `[MRoom]` goes at the end of the block.
+- A new dealer of `base_set_rooms` goes before the `[MRoom]` sections of the block too. The `[MRoom]` of the new room goes at the end of the block, and a new `[Room]` goes at the end of the base file.
 - An `[MBase]` whose nickname names no base stops the read of the bar data of the bases after it.
 - A new `[NewsItem]` goes at the end of `news.ini`, because a news item has no key.
 
@@ -844,6 +846,12 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
   - A new `[BaseFaction]` gets the largest weight of the faction rows of the base, or 1 when the base has none. For each character of the crowd, the games pick a faction row by its weight, and then a character of that row. A new row with a low weight beside a row of weight 77 almost never shows its characters.
   - Each new dealer gets its own name text with the faction, the title and the name of the person (see "Text: strings.json"). A new character of the crowd gets the faction and the name of the person, as the bar crowd of the game has.
   - The tool changes only the sections of the block of the base. A patch finds a child section of `mBases.ini` by its nickname, and two new bases of one mod can both have an `[MRoom]` Bar. The patch writes each new block whole, so each base keeps its own bar.
+- `base_set_rooms` adds rooms of other bases to a base that the active mod adds, removes rooms and sets the start room. See "The base tools" in `docs/MCP.md`.
+  - A new room comes from a base of the same kind: a station for a station, and a planet for a planet. A room of the base cannot show it as a virtual room already. Many stations show their dealers inside the deck, and such a station cannot get a dealer room of the same dealer.
+  - The new room keeps the room file of its base when no door must change. Else it gets a copy. In the copy, a door to the start room of the other base leads to the start room of this base. A door to a room that this base does not have goes.
+  - The start room gets a door to the new room. The door is a copy of the door to the room in the start room of the other base. Else it gets the usual name of a door to that room in the retail rooms, for example `IDS_HOTSPOT_BAR` for a bar. The nav bar of the base screens shows a button only for a usual name.
+  - The dealers of the new room come with it, and each one gets its own name text. When a scene of the room shows a `$terrain_*` template, the base gets the `terrain_*` line of the other base.
+  - A removed room goes with its `[MRoom]` sections, the characters that stand only in it and each door to it. A room copy of the mod that no other room uses goes too. The start room goes only with a new start room.
 - A delete and a rename change each part of a base in one entry of the edit history. See "Delete and rename of a base". OpenLancer deletes and renames only a base that the active mod adds.
 - A delete of a system that the active mod adds also deletes its bases (see "New systems"). A base of the game or of a lower mod in the system stops the delete.
 
