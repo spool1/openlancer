@@ -204,9 +204,6 @@ WHAT DOES NOT WORK YET
   stop, ships have fewer AI behaviors, and some effects and cutscenes look
   different.
 - Play (F5) does not run the HD Edition plugins.
-- At a dock bay on the far side of a station, the Play (F5) autopilot
-  can fly into the hull. To test a base, type /base <nickname> in the
-  game.
 - OpenLancer does not support total conversions such as Discovery. The
   editor can open their data, with a warning.
 - The Create menu and Duplicate cannot make jump gates, jump holes and
