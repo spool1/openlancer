@@ -456,6 +456,9 @@ public static class MarketPlans
                 if (IsSkipped(row.Good, values))
                     return plan.Refuse("", SkippedText(baseNickname, row.Good, values), MissionErrors.FieldValue,
                         places.TryGetValue(row.Good, out var place) ? $"goods[{place}]" : "price_scale.factor");
+                if ((row.Rank != null || row.Reputation != null) && IsBuyOnly(values) &&
+                    !Is(category, BaseMarkets.Hull))
+                    plan.Warnings = [.. plan.Warnings, Diagnostic.Warning("", BuyOnlyRankText(baseNickname, row.Good))];
                 draft.SetGood(row.Good, values, file);
             }
             foreach (var good in remove.Select(g => g.Trim()))
@@ -502,7 +505,8 @@ public static class MarketPlans
     /// <summary>
     /// The values of a line after the good for a row: the values of the current line, else the values of a new line
     /// (see <see cref="DefaultValues"/>), with the values of the row. A buy-only row without stock values gets the
-    /// stock 0 and 0.
+    /// stock 0 and 0. A sale row without stock values on a line in the buy-only form gets the stock of a new line, so
+    /// the dealer has a stock to sell.
     /// </summary>
     private static List<string> Values(MarketRow row, IReadOnlyList<string>? current, string? category)
     {
@@ -510,6 +514,7 @@ public static class MarketPlans
         var values = current?.Skip(1).ToList() ?? [.. defaults];
         for (var place = values.Count; place < MarketLine.PriceIndex; place++)
             values.Add(defaults[place]);
+        var wasBuyOnly = IsBuyOnly(values);
         static string Whole(int value) => value.ToString(CultureInfo.InvariantCulture);
         if (row.Rank is { } rank)
             values[MarketLine.RankIndex - 1] = Whole(rank);
@@ -522,8 +527,14 @@ public static class MarketPlans
         if (row.Transaction is { } type)
         {
             values[MarketLine.TransactionIndex - 1] = Whole((int)type);
-            if (type == MarketTransaction.BuyOnly && row.MinStock == null && row.MaxStock == null)
+            var noStock = row.MinStock == null && row.MaxStock == null;
+            if (type == MarketTransaction.BuyOnly && noStock)
                 values[MarketLine.MinimumIndex - 1] = values[MarketLine.MaximumIndex - 1] = "0";
+            else if (type != MarketTransaction.BuyOnly && noStock && wasBuyOnly)
+            {
+                values[MarketLine.MinimumIndex - 1] = defaults[MarketLine.MinimumIndex - 1];
+                values[MarketLine.MaximumIndex - 1] = defaults[MarketLine.MaximumIndex - 1];
+            }
         }
         if (row.PriceMultiplier is { } price)
             values[MarketLine.PriceIndex - 1] = RetailText.Float(price);
@@ -548,6 +559,17 @@ public static class MarketPlans
         values[index] = value;
         draft.Set(line, values.Skip(1).ToList());
         return draft.Command(label);
+    }
+
+    /// <summary>True when the values of a line after the good have the buy-only form: the stock 0 and 0 and the
+    /// transaction type 1 (see <see cref="BaseMarkets.IsBuyOnly"/>).</summary>
+    private static bool IsBuyOnly(IReadOnlyList<string> values)
+    {
+        static bool Is(IReadOnlyList<string> values, int index, int value) =>
+            values.Count > index - 1 && float.TryParse(values[index - 1], NumberStyles.Float, CultureInfo.InvariantCulture,
+                out var number) && (int)number == value;
+        return Is(values, MarketLine.MinimumIndex, 0) && Is(values, MarketLine.MaximumIndex, 0) &&
+               Is(values, MarketLine.TransactionIndex, (int)MarketTransaction.BuyOnly);
     }
 
     /// <summary>The value texts of a line, the good first.</summary>
@@ -626,6 +648,11 @@ public static class MarketPlans
             ? $"The price of the ship at a base comes from the market line of its hull good {hull}. To set that price, " +
               $"add a line of {hull} at the base."
             : "The price of the ship at a base comes from the market line of its hull good.");
+
+    /// <summary>Why the rank and the reputation of a row have no effect on a line in the buy-only form.</summary>
+    private static string BuyOnlyRankText(string baseNickname, string good) =>
+        $"{baseNickname} only buys {good}, so the rank and the reputation of the row have no effect. To sell the good, " +
+        "set the transaction to buy_and_sell.";
 
     /// <summary>The hull good that the <c>hull</c> line of a ship package names, or null.</summary>
     private static string? HullGood(EditSession session, string package) =>

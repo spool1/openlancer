@@ -218,6 +218,39 @@ public sealed class MarketPlansSetTests
         Assert.All(BaseCompleteness.Of(session, BaseWorkspace.Station)!.Steps, s => Assert.Null(s.Fix));
     }
 
+    /// <summary>
+    /// A copy of the market of the planet gives the base the buy-only line of ol_ship2_package. A row that gives only
+    /// the rank keeps the buy-only form, and it warns that the rank has no effect there. A sale row without stock values
+    /// then gets the stock of a new line of a ship package, so the dealer sells one ship.
+    /// </summary>
+    [Fact]
+    public void ASaleRowOfACopiedBuyOnlyLineGetsTheStockOfANewLine()
+    {
+        using var ws = BaseSaveGateTests.ShipWorkspace(BuyOnlyShips);
+        var session = ws.Session("act");
+
+        var copy = Run(session, BaseWorkspace.Pirate, [new MarketRow("ol_ship2_package") { Rank = 0 }],
+            copyFrom: BaseWorkspace.Planet, replace: true);
+
+        Assert.Equal(["market_ships.ini: 0, -1, 0, 0, 1, 1, 1"], Lines(session, BaseWorkspace.Pirate, "ol_ship2_package"));
+        Assert.Equal("Ol02_01_Base only buys ol_ship2_package, so the rank and the reputation of the row have no effect. " +
+                     "To sell the good, set the transaction to buy_and_sell.", Assert.Single(copy.Warnings).Message);
+
+        var sale = Run(session, BaseWorkspace.Pirate,
+            [new MarketRow("ol_ship2_package") { Transaction = MarketTransaction.BuyAndSell }]);
+
+        Assert.Empty(sale.Warnings);
+        Assert.Equal(["market_ships.ini: 0, -1, 1, 1, 0, 1, 1"], Lines(session, BaseWorkspace.Pirate, "ol_ship2_package"));
+
+        // A sale row with stock values keeps them, and a row of a good with a sale line gets no warning.
+        var stock = Run(session, BaseWorkspace.Pirate,
+            [new MarketRow("ol_water") { Transaction = MarketTransaction.BuyOnly }]);
+        Assert.Empty(stock.Warnings);
+        Run(session, BaseWorkspace.Pirate,
+            [new MarketRow("ol_water") { Transaction = MarketTransaction.SellOnly, MinStock = 5, MaxStock = 7, Rank = 2 }]);
+        Assert.Equal(["market_misc.ini: 2, -1, 5, 7, 2, 1"], Lines(session, BaseWorkspace.Pirate, "ol_water"));
+    }
+
     public static TheoryData<IReadOnlyList<MarketRow>, IReadOnlyList<string>, string?, MarketPriceScale?, string, string?,
         string> BadRequests => new()
     {
