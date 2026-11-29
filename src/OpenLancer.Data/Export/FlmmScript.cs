@@ -490,8 +490,8 @@ internal sealed partial class FlmmScript
         if (content.Contains('"') && !probe)
             throw new FlmmTextException($"the text of '{placeholder}' has a quote, and FLMM has no known escape for it");
         if (content.Contains('\n') || content.Contains('\r'))
-            throw new FlmmTextException($"the text '{placeholder}' of {item} has more than one line. The FLMM test did " +
-                                        "not try a text with a line end, so the package cannot hold it yet");
+            throw new FlmmTextException($"the text '{placeholder}' of {item} has more than one line. OpenLancer did not " +
+                                        "test a text with a line end in FLMM yet, so the FLMM package cannot hold it");
         var macro = placeholder.Kind == StringKind.String ? "GENERATESTRRES" : "GENERATEXMLRES";
         return $"{line[..match.Index]}0 ;{macro}(\"{content}\")";
     }

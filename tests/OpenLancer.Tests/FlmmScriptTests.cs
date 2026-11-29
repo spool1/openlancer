@@ -263,8 +263,8 @@ public sealed partial class FlmmScriptTests
 
         var error = Assert.Single(script.Problems);
         Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the text '$str:n' of [Good] n has more than " +
-                     "one line. The FLMM test did not try a text with a line end, so the package cannot hold it yet. Use " +
-                     "the drop-in zip, or change the mod.", error.Message);
+                     "one line. OpenLancer did not test a text with a line end in FLMM yet, so the FLMM package cannot " +
+                     "hold it. Use the drop-in zip, or change the mod.", error.Message);
         Assert.Empty(SteLint.Problems(error.Message));
     }
 

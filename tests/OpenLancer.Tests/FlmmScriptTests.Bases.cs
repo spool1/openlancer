@@ -165,8 +165,9 @@ public sealed partial class FlmmScriptTests
         var error = Assert.Single(script.Problems);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal($"The FLMM package cannot hold this change in {Universe}: the text '$str:ol01_02_base' of " +
-                     "[Base] Ol01_01_Base, [Base] Ol01_02_Base has more than one line. The FLMM test did not try a text " +
-                     "with a line end, so the package cannot hold it yet. Use the drop-in zip, or change the mod.",
+                     "[Base] Ol01_01_Base, [Base] Ol01_02_Base has more than one line. OpenLancer did not test a text " +
+                     "with a line end in FLMM yet, so the FLMM package cannot hold it. Use the drop-in zip, or change the " +
+                     "mod.",
             error.Message);
         Assert.DoesNotContain("filereplace", script.Xml);
     }
@@ -262,8 +263,8 @@ public sealed partial class FlmmScriptTests
         var error = Assert.Single(script.Problems);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal($"The FLMM package cannot hold this change in {MBases}: the text '$str:bartender' of the character " +
-                     $"{character} has more than one line. The FLMM test did not try a text with a line end, so the " +
-                     "package cannot hold it yet. Use the drop-in zip, or change the mod.", error.Message);
+                     $"{character} has more than one line. OpenLancer did not test a text with a line end in FLMM yet, " +
+                     "so the FLMM package cannot hold it. Use the drop-in zip, or change the mod.", error.Message);
         Assert.Empty(SteLint.Problems(error.Message));
         Assert.DoesNotContain("Ada Vance", script.Xml);
     }
