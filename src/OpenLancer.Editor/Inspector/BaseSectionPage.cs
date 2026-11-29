@@ -43,7 +43,7 @@ internal sealed class BaseSectionPage(EditorWindow window, PropertyGrid grid)
                 "A character of the bar data: its name, its look, its faction and its voice.",
                 "A [GF_NPC] section after the [MBase] of the base in mBases.ini."),
             ["MRoom"] = new("Room characters",
-                "The characters of one room of the base: the size of the crowd and the characters at fixed places.",
+                "The characters of one room of the base: the crowd density and the fixed characters.",
                 "An [MRoom] section after the [MBase] of the base in mBases.ini."),
         };
 
