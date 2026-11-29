@@ -10,6 +10,7 @@ using LibreLancer.Data;
 using LibreLancer.Data.GameData.World;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
+using LibreLancer.Utf.Cmp;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Export;
@@ -188,10 +189,11 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     /// <summary>
     /// A whole nebula file of the mod in its own folder, <c>SOLAR\NEBULA</c> below
     /// <c>DATA\MODS\&lt;mod id&gt;</c>, with the sections of the Badlands nebula in W. A new <c>[Nebula]</c> of Li01
-    /// names the file. The test records the save gate, the nebula file list, the engine data of the play view and the
-    /// files of the target build of Play in the game. The target build files go into a folder of the workspace at
-    /// their install paths, as the install of a play copy writes them. The test makes no play copy with hard links to
-    /// the game data, because a delete of such a folder outside OpenLancer can change the attributes of the game files.
+    /// names the file. The test records the save gate, the nebula file list and the engine data of the play view. It
+    /// also records the files of the target build of Play in the game. The target build files go into a folder of the
+    /// workspace at their install paths, as the install of a play copy writes them. The test makes no play copy with
+    /// hard links to the game data. A delete of such a folder outside OpenLancer can change the attributes of the game
+    /// files.
     /// </summary>
     /// <remarks>Result: the save passes, because the closed rule of <c>[Nebula] file</c> accepts a file that exists in
     /// W. The list of the nebula files does not have the new file, because the list reads only
@@ -267,10 +269,10 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     /// <summary>
     /// The engine reads <c>bit_radius_random_variation</c> of <c>[Exterior]</c> and <c>max_velocity</c> and
     /// <c>max_angular_velocity</c> of <c>[DynamicAsteroids]</c> as integers. The test finds each line of these keys
-    /// with a fraction in the volume files of the retail game, and parses its file with the parser of the engine.
+    /// with a fraction in the volume files of the retail game. Then it parses the file with the parser of the engine.
     /// </summary>
     /// <remarks>Result on vanilla 1.1 and on HD Edition 0.7.1: the files have 59 lines of
-    /// <c>bit_radius_random_variation</c> with a fraction, 1 line of <c>max_velocity</c> and 2 lines of
+    /// <c>bit_radius_random_variation</c> with a fraction. They also have 1 such line of <c>max_velocity</c> and 2 of
     /// <c>max_angular_velocity</c>. Each value is below 1, so the engine reads each of them as 0. Step 2 of the phase
     /// changes the read of <c>bit_radius_random_variation</c>, and it changes this test with it.</remarks>
     [Fact]
@@ -283,20 +285,22 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         AssertFractions(GameDataPaths.RequireHde());
 
     /// <summary>
-    /// The largest count of cube places of a retail field near the player, with the culls of the fork renderer that
-    /// need no GPU (see <see cref="CubePlaces"/>). The count of each field is the largest count at its camera points
-    /// (see <see cref="CameraPoints"/>). The renderer keeps the cubes of a frame in an array of 4,000 cubes, and it
-    /// does not check the end of the array.
+    /// The largest count of cube places of a retail field near the player. The count uses the culls of the fork
+    /// renderer that need no GPU (see <see cref="CubePlaces"/>). The count of each field is the largest count at its
+    /// camera points (see <see cref="CameraPoints"/>). The renderer keeps the cubes of a frame in an array of 4,000
+    /// cubes. It does not check the end of the array.
     /// </summary>
-    /// <remarks>Result on vanilla 1.1: the largest count is 856, in the Iw03 Barrier ice field (cube size 400, fill
-    /// distance 2000). This is far below 4,000. Without the empty cubes, the field keeps 428 places.</remarks>
+    /// <remarks>Result on vanilla 1.1: the largest count is 1,064, in the St03b nomad field (cube size 400, fill
+    /// distance 2000, cube mesh radius 491). This is far below 4,000. Without the empty cubes, the field keeps 507
+    /// places. In 155 of the 201 fields, the cube mesh radius is larger than the half diagonal of the cube. The
+    /// largest cube mesh radius is 1.45 times the cube size. So a count with the half diagonal is too low.</remarks>
     [Fact]
     public void TheLargestRetailCubeCountOfVanillaIsBelowTheCubeArray()
     {
-        GameDataPaths.RequireBase();
-        var largest = AssertCubeCounts("vanilla 1.1", RetailGame.Instance.Data.Items);
+        var folder = GameDataPaths.RequireBase();
+        var largest = AssertCubeCounts("vanilla 1.1", RetailGame.Instance.Data.Items, FileSystem.FromPath(folder));
 
-        Assert.Equal((856, @"solar\asteroids\Iw03_Barrier_ice_asteroid_field.ini", 428, 0), largest);
+        Assert.Equal((1064, @"solar\asteroids\St03b_nomad_asteroids.ini", 507, 0, 155), largest);
         Assert.True(largest.Count < CubeArray);
     }
 
@@ -305,49 +309,53 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     /// <see cref="TheLargestRetailCubeCountOfVanillaIsBelowTheCubeArray"/>).
     /// </summary>
     /// <remarks>Result on HD Edition 0.7.1: HD Edition gives many fields a larger fill distance than vanilla. The
-    /// largest count is 5,400, in the St03b nomad field (cube size 400, fill distance 4000). Seven fields have more
-    /// than 4,000 places. The count is an upper bound: the view, the fog, the empty cubes and the holes remove most
-    /// places. The St03b field keeps 2,624 places without the empty cubes. So the count rule cannot use 4,000 as its
-    /// limit for retail data. The save check of the cube count and the bound checks of the renderer must take this
-    /// result into account.</remarks>
+    /// largest count is 5,904, in the St03b nomad field (cube size 400, fill distance 4000, cube mesh radius 491).
+    /// Seven fields have more than 4,000 places. At a camera point, the count is an upper bound of the cubes that the
+    /// renderer keeps there. The view, the fog, the empty cubes and the holes remove most places. The St03b field
+    /// keeps 2,864 places without the empty cubes. So the count rule cannot use 4,000 as its limit for retail data.
+    /// The save check of the cube count and the bound checks of the renderer must take this result into
+    /// account.</remarks>
     [Fact]
     public void TheLargestRetailCubeCountOfHdEditionPassesTheCubeArray()
     {
         var folder = GameDataPaths.RequireHde();
-        var largest = AssertCubeCounts("HD Edition 0.7.1",
-            EngineDataLoader.Load(FileSystem.FromPath(folder)).RequireComplete());
+        var vfs = FileSystem.FromPath(folder);
+        var largest = AssertCubeCounts("HD Edition 0.7.1", EngineDataLoader.Load(vfs).RequireComplete(), vfs);
 
-        Assert.Equal((5400, @"solar\asteroids\St03b_nomad_asteroids.ini", 2624, 7), largest);
+        Assert.Equal((5904, @"solar\asteroids\St03b_nomad_asteroids.ini", 2864, 7, 154), largest);
         Assert.True(largest.Count > CubeArray);
     }
 
-    /// <summary>The count keeps the cube places of the grid around the camera whose cube can touch the fill sphere,
-    /// and whose center is in the zone. The counts come from the grid by hand.</summary>
+    /// <summary>The count keeps a cube place of the grid around the camera when its cube can touch the fill sphere. Its
+    /// center must also be in the zone. A larger cube mesh radius keeps more places. The counts come from the grid by
+    /// hand.</summary>
     [Fact]
     public void TheCubeCountKeepsTheGridPlacesInTheFillSphereAndTheZone()
     {
-        // The grid around the origin has its centers at 50 + 100 n on each axis. A cube can touch the fill sphere when
-        // its center is nearer than 150 + 86.6 to the camera: the 8 places at (50, 50, 50), 24 with one value of 150
-        // and 24 with two.
-        Assert.Equal(56, CubePlaces(Sphere(100000), 100, 150, Vector3.Zero).Count);
+        // The grid around the origin has its centers at 50 + 100 n on each axis. With a radius of 86.6, a cube can
+        // touch the fill sphere when its center is nearer than 236.6 to the camera. The places are 8 at (50, 50, 50),
+        // 24 with one value of 150 and 24 with two.
+        var halfDiagonal = 50 * MathF.Sqrt(3);
+        Assert.Equal(56, CubePlaces(Sphere(100000), 100, 150, halfDiagonal, Vector3.Zero).Count);
+        // With a radius of 120, the limit is 270. The 8 places with three values of 150 also count. So do the 12 places
+        // with one value of 250, because the grid goes to 250 on the positive side. Each of these places is at 259.8.
+        Assert.Equal(76, CubePlaces(Sphere(100000), 100, 150, 120, Vector3.Zero).Count);
         // A zone with a radius of 100 holds only the 8 places nearest to the origin.
-        Assert.Equal(8, CubePlaces(Sphere(100), 100, 150, Vector3.Zero).Count);
+        Assert.Equal(8, CubePlaces(Sphere(100), 100, 150, halfDiagonal, Vector3.Zero).Count);
         Assert.Equal(7, CameraPoints(Sphere(1000)).Count());
         Assert.Contains(new Vector3(500, 0, 0), CameraPoints(Sphere(1000)));
     }
 
     /// <summary>
-    /// The cube places of a field around one camera point, with the culls of the fork renderer that need no GPU: the
-    /// cube grid around the camera (<see cref="AsteroidFieldShared.GetCloseCube"/>), the fill distance and the zone
-    /// (<see cref="Zone.ContainsPoint"/>). The renderer subtracts the radius of the cube mesh from the distance. That
-    /// radius needs the asteroid models, so the count uses a stated bound: the half diagonal of the cube. The count
-    /// leaves out the view, the fog, the empty cubes and the holes. So it is an upper bound of the cubes that the
-    /// renderer keeps.
+    /// The cube places of a field around one camera point, with the culls of the fork renderer that need no GPU. The
+    /// culls are the cube grid around the camera (<see cref="AsteroidFieldShared.GetCloseCube"/>), the fill distance
+    /// and the zone (<see cref="Zone.ContainsPoint"/>). The renderer subtracts the cube mesh radius from the distance
+    /// to a cube center (see <see cref="CubeMeshRadius"/>). The count leaves out the view, the fog, the empty cubes
+    /// and the holes. So at this camera point, it is an upper bound of the cubes that the renderer keeps.
     /// </summary>
     /// <returns>The centers of the cube places.</returns>
-    internal static List<Vector3> CubePlaces(Zone zone, int cubeSize, float fillDist, Vector3 camera)
+    internal static List<Vector3> CubePlaces(Zone zone, int cubeSize, float fillDist, float radius, Vector3 camera)
     {
-        var radius = cubeSize * MathF.Sqrt(3) / 2;
         var close = AsteroidFieldShared.GetCloseCube(camera, cubeSize);
         var amount = (int)Math.Floor(fillDist / cubeSize) + 1;
         var places = new List<Vector3>();
@@ -366,8 +374,8 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         return places;
     }
 
-    /// <summary>The camera points of a zone: its center, and the points halfway between the center and the edge of the
-    /// zone on each axis of the zone.</summary>
+    /// <summary>The camera points of a zone: its center, and six points on the axes of the zone. Each of these points
+    /// is halfway between the center and the edge of the zone.</summary>
     internal static IEnumerable<Vector3> CameraPoints(Zone zone)
     {
         yield return zone.Position;
@@ -387,34 +395,88 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Prints the largest cube counts of the fields of a game. Returns the largest count, its file, the count
-    /// of that field without the empty cubes, and the number of fields with more places than the cube array.</summary>
-    private (int Count, string File, int Filled, int Over) AssertCubeCounts(string game, GameItemDb items)
+    /// <summary>
+    /// The cube mesh radius of a field, as the cube mesh builder of the fork computes it. The builder puts each
+    /// <c>[Cube]</c> asteroid at its position times the cube size, with its rotation. The radius is the distance from
+    /// the cube center to the farthest vertex of the level 0 meshes of these asteroids. The helper reads the models
+    /// on the CPU, so it needs no GPU.
+    /// </summary>
+    /// <param name="models">The models that the helper read before, by path.</param>
+    internal static float CubeMeshRadius(AsteroidField field, FileSystem vfs, Dictionary<string, ModelFile> models)
+    {
+        var radius = 0f;
+        foreach (var asteroid in field.Cube!)
+        {
+            var path = asteroid.Archetype!.ModelFile!.ModelFile!;
+            if (!models.TryGetValue(path, out var model))
+            {
+                using var stream = vfs.Open(path);
+                models[path] = model = new ModelFile(path, stream);
+            }
+            var level = model.Levels[0]!;
+            var mesh = model.VMeshLibrary?.Meshes.GetValueOrDefault(level.MeshCrc) ??
+                       throw new InvalidDataException($"{path} does not hold the mesh of its level 0.");
+            var transform = new Transform3D(asteroid.Position * field.CubeSize, asteroid.Rotation).Matrix();
+            for (var i = level.StartMesh; i < level.StartMesh + level.MeshCount; i++)
+            {
+                var part = mesh.Meshes[i];
+                var first = level.StartVertex + part.StartVertex;
+                for (var j = part.TriangleStart; j < part.TriangleStart + part.NumRefVertices; j++)
+                {
+                    var vertex = Vector3.Transform(mesh.GetPosition(first + mesh.Indices[j]), transform);
+                    radius = MathF.Max(radius, vertex.Length());
+                }
+            }
+        }
+        return radius;
+    }
+
+    /// <summary>
+    /// Prints the largest cube counts of the fields of a game. The renderer draws no cubes in a field without
+    /// <c>[Cube]</c> asteroids, so the count leaves out such a field. The helper also checks that the cube mesh radius
+    /// of each field is not smaller than the distance of its farthest asteroid center.
+    /// </summary>
+    /// <returns>The largest count and its file, and the count of that field without the empty cubes. Also the number
+    /// of fields with more places than the cube array. Last, the number of fields with a cube mesh radius larger than
+    /// the half diagonal of the cube.</returns>
+    private (int Count, string File, int Filled, int Over, int BeyondHalfDiagonal) AssertCubeCounts(string game,
+        GameItemDb items, FileSystem vfs)
     {
         var fields = items.Systems
             .SelectMany(s => s.AsteroidFields.Select(f => (System: s.Nickname, Field: f)))
             .ToList();
-        var counts = fields
-            .Where(f => f.Field.Zone != null && f.Field.CubeSize > 0)
-            .Select(f => (f.System, f.Field, Places: CameraPoints(f.Field.Zone!)
-                .Select(p => CubePlaces(f.Field.Zone!, f.Field.CubeSize, f.Field.FillDist, p))
+        var withCubes = fields.Where(f => f.Field.Cube is { Count: > 0 }).ToList();
+        Assert.All(withCubes, f => Assert.True(f.Field.Zone != null && f.Field.CubeSize > 0, f.Field.SourceFile));
+        var models = new Dictionary<string, ModelFile>(StringComparer.OrdinalIgnoreCase);
+        var counts = withCubes
+            .Select(f => (f.System, f.Field, Radius: CubeMeshRadius(f.Field, vfs, models)))
+            .Select(f => (f.System, f.Field, f.Radius, Places: CameraPoints(f.Field.Zone!)
+                .Select(p => CubePlaces(f.Field.Zone!, f.Field.CubeSize, f.Field.FillDist, f.Radius, p))
                 .MaxBy(p => p.Count)!))
             .OrderByDescending(c => c.Places.Count)
             .ToList();
         var largest = counts[0];
         var filled = largest.Places.Count(c =>
             AsteroidFieldShared.CubeExists(c, largest.Field.EmptyCubeFrequency, out _));
-        output.WriteLine($"{game}: {fields.Count} fields. Largest cube count {largest.Places.Count} in " +
-                         $"{largest.System} {largest.Field.SourceFile} (zone {largest.Field.Zone!.Nickname}, " +
-                         $"cube_size {largest.Field.CubeSize}, fill_dist {largest.Field.FillDist}). Without the empty " +
-                         $"cubes: {filled}.");
+        var beyond = counts.Count(c => c.Radius > c.Field.CubeSize * MathF.Sqrt(3) / 2);
+        output.WriteLine($"{game}: {fields.Count} fields, {counts.Count} with cube asteroids. Largest cube count " +
+                         $"{largest.Places.Count} in {largest.System} {largest.Field.SourceFile} (zone " +
+                         $"{largest.Field.Zone!.Nickname}, cube_size {largest.Field.CubeSize}, fill_dist " +
+                         $"{largest.Field.FillDist}, cube mesh radius {largest.Radius:0.0}). Without the empty cubes: " +
+                         $"{filled}.");
         foreach (var next in counts.Skip(1).Take(5))
-            output.WriteLine($"  next: {next.Places.Count} in {next.System} {next.Field.SourceFile}");
+        {
+            output.WriteLine($"  next: {next.Places.Count} in {next.System} {next.Field.SourceFile} (cube mesh " +
+                             $"radius {next.Radius:0.0})");
+        }
         var over = counts.Count(c => c.Places.Count > CubeArray);
         output.WriteLine($"  fields with more than {CubeArray} places: {over}");
+        output.WriteLine($"  fields with a cube mesh radius larger than the half diagonal: {beyond}, largest ratio " +
+                         $"{counts.Max(c => c.Radius / c.Field.CubeSize):0.00} times the cube size");
 
-        Assert.Equal(fields.Count, counts.Count);
-        return (largest.Places.Count, largest.Field.SourceFile, filled, over);
+        Assert.All(counts, c => Assert.True(
+            c.Radius >= c.Field.Cube!.Max(a => a.Position.Length()) * c.Field.CubeSize, c.Field.SourceFile));
+        return (largest.Places.Count, largest.Field.SourceFile, filled, over, beyond);
     }
 
     private void AssertFractions(string root)

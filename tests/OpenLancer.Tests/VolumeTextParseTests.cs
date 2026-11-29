@@ -12,16 +12,16 @@ using SchemaNebula = LibreLancer.Data.Schema.Universe.Nebula;
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The spike of the volume files (content phase C6, step 1): the sections of a nebula or an asteroid field file in W go
-/// to text through the save text path, and the generated parser of the engine reads that text. The parser gets a
+/// The spike of the volume files (content phase C6, step 1). The save text path writes the sections of a nebula file or
+/// an asteroid field file in W to text. The generated parser of the engine then reads that text. The parser gets a
 /// stream and a path, and no file system, so it reads no other file. The data is invented.
 /// </summary>
 /// <remarks>
 /// <para>Results: the save text keeps each line of <c>[Exclusion Zones]</c> in order. The parser splits the section at
 /// each <c>exclusion</c> and <c>exclude</c> line, so each hole keeps its own lines. A changed fog color reads back. The
 /// working sections of a lower file give the same parse through the same text writer. So the scene builder of the
-/// volumes can parse W text, and it does not need the parser copy of a section, which keeps only the last line of a
-/// key.</para>
+/// volumes can parse W text. It does not need <see cref="SectionChecks.ParserCopy"/>, which keeps only the last line
+/// of a key that the engine reads once.</para>
 /// <para>The engine reads some keys as integers: <c>bit_radius_random_variation</c>, <c>near</c> and
 /// <c>distance</c> of <c>[Fog]</c>, and <c>max_velocity</c> and <c>max_angular_velocity</c> of
 /// <c>[DynamicAsteroids]</c>. A value with a fraction gives its integer part today: 0.2 gives 0, 1600.5 gives
@@ -131,8 +131,8 @@ public sealed class VolumeTextParseTests
         Assert.Equal("ol_spike_rock", Assert.Single(field.DynamicAsteroids).Asteroid);
     }
 
-    /// <summary>The working sections of a lower file go to text with the writer of a whole file, and give the same
-    /// parse as the save text of a new file.</summary>
+    /// <summary>The writer of a whole file writes the working sections of a lower file to text. The parse of that text
+    /// is the same as the parse of the save text of a new file.</summary>
     [Fact]
     public void TheWorkingSectionsOfALowerNebulaFileGiveTheSameParse()
     {
