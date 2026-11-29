@@ -546,6 +546,78 @@ public sealed class BasePlansSetRoomsTests
     }
 
     /// <summary>
+    /// The deck goes, the bar becomes the start room, and the ship dealer room of another station comes. The door of the
+    /// new room to the deck of the other station goes. It does not lead to the bar, because a bar and a deck are start
+    /// rooms of two kinds, and the door has the name of a deck. The door of the new room to the bar stays.
+    /// </summary>
+    [Fact]
+    public void ADoorToTheStartRoomOfTheOtherBaseGoesWhenTheStartRoomsAreOfTwoKinds()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Create(session);
+
+        var plan = Run(session, Add("ShipDealer", Station2) with { Remove = ["Deck"], StartRoom = "Bar" });
+
+        Assert.Equal(["Room_Info", "ForSaleShipPlacement", "IDS_HOTSPOT_BAR > Bar", "IDS_HOTSPOT_SHIPDEALER_ROOM > ShipDealer",
+                "IDS_HOTSPOT_SHIPDEALER > "],
+            Hotspots(session, ShipDealerCopy));
+        Assert.Equal(["Room_Info", "IDS_HOTSPOT_SHIPDEALER_ROOM > ShipDealer"],
+            Hotspots(session, ContentPaths.NewRoomFile("act", New, "Bar")));
+        Assert.Contains($"The room ShipDealer uses a copy of the room file of Ol02_02_Base at {ShipDealerCopy}. It has no " +
+                        "door to Deck, because the base has no such room.", plan.Fixes.Select(f => f.Text));
+        Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>
+    /// The cityscape of a planet base goes, and the planetscape of the template becomes the start room. Its door to the
+    /// cityscape goes and does not lead to the planetscape itself. The planetscape gets the door of the old cityscape to
+    /// the ship dealer room, and the ship dealer room gets a door back with the usual name.
+    /// </summary>
+    [Fact]
+    public void ADoorOfANewStartRoomNeverLeadsToItself()
+    {
+        using var ws = Workspace();
+        ws.WriteBase(BaseWorkspace.PlanetPath, """
+            [BaseInfo]
+            nickname = Ol01_02_Base
+            start_room = Cityscape
+            [Room]
+            nickname = Cityscape
+            file = Universe\Systems\Ol01\Bases\Rooms\ol01_02_cityscape.ini
+            [Room]
+            nickname = ShipDealer
+            file = Universe\Systems\Ol01\Bases\Rooms\ol01_02_shipdealer.ini
+            [Room]
+            nickname = Planetscape
+            file = Universe\Systems\Ol01\Bases\Rooms\ol01_02_planetscape.ini
+            """);
+        ws.WriteBase(@"DATA\UNIVERSE\SYSTEMS\OL01\BASES\ROOMS\ol01_02_planetscape.ini", """
+            [Room_Info]
+            set_script = Scripts\Bases\ol_city_set.thn
+            [Hotspot]
+            name = IDS_HOTSPOT_EXIT
+            behavior = ExitDoor
+            room_switch = Cityscape
+            """);
+        var session = ws.Session("act");
+        Create(session, BaseWorkspace.Planet, ["Cityscape", "ShipDealer"]);
+
+        var plan = Run(session, new RoomSpec(New)
+        {
+            Remove = ["Cityscape"], Add = [new("Planetscape", BaseWorkspace.Planet)], StartRoom = "Planetscape",
+        });
+
+        Assert.Equal(["Room_Info", "IDS_HOTSPOT_SHIPDEALER_ROOM > ShipDealer"],
+            Hotspots(session, ContentPaths.NewRoomFile("act", New, "Planetscape")));
+        Assert.Equal(["Room_Info", "ForSaleShipPlacement", "ForSaleShipPlacement", "IDS_HOTSPOT_SHIPDEALER > ",
+                "IDS_HOTSPOT_PLANETSCAPE > Planetscape"],
+            Hotspots(session, ContentPaths.NewRoomFile("act", New, "ShipDealer")));
+        Assert.Empty(plan.Warnings);
+        Assert.Empty(DoorProblems(session));
+    }
+
+    /// <summary>
     /// The start room goes, and a kept room becomes the start room. The rooms that only the old start room opened get a
     /// door from the new start room, as a copy of the door of the old start room. A room whose only door led to the old
     /// start room gets a door to the new start room. A room that no door opened before the change stays without a door to

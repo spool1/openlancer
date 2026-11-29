@@ -513,15 +513,14 @@ public static partial class BasePlans
         if (terrain.Count > view.Terrain.Count)
             changes.Add(view.Entry);
 
-        // A room file of the active mod goes when only the removed rooms use it. A new room that keeps the file uses it
-        // too.
+        // A room file of the active mod goes when only the removed rooms use it. A file that a new room keeps stays,
+        // because the base of that room uses it too.
         var removedFiles = new List<string>();
         foreach (var room in removedRooms.Where(r => r.Own && r.File != null))
         {
             var file = session.StoredPath(room.File!);
             if (removedFiles.Contains(file, VfsPath.Comparer) ||
                 kept.Any(k => k.File != null && VfsPath.Comparer.Equals(session.StoredPath(k.File), file)) ||
-                added.Any(a => !a.Change!.Changed && VfsPath.Comparer.Equals(a.Change.Path, file)) ||
                 FileStays(session, file, session.Bases.BasesOfRoomFile(file), only) != null)
                 continue;
             commands.Add(EditCommand.DeleteFile(file));
