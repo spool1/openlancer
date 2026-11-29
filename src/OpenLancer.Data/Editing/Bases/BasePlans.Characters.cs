@@ -104,7 +104,8 @@ public static partial class BasePlans
             var key = names[character.Nickname];
             var source = character.Section;
             // The new text is not in the text of the mod before the command runs, so the copy keeps its placeholder.
-            if (role != null && NameText(session, spec, template, character, role, warnings) is { } name &&
+            if (role != null && NameText(session, spec.Text, spec.Name.Trim(), template.Nickname, character.Ref,
+                    character.Section, character.Nickname, role, warnings) is { } name &&
                 texts.New(StringKind.String, name, new SectionIdentity("GF_NPC", key, mbaseId), "individual_name") is
                     { } text)
                 source = SectionEdits.WithLines(source, "individual_name", [[text]]);
@@ -130,31 +131,36 @@ public static partial class BasePlans
 
     /// <summary>
     /// The name text of a copied fixture character, with three lines. The first line is the name of the faction of its
-    /// <c>affiliation</c>. The second line is the title: the name of the new base and the word of the role. The third
-    /// line is the name of the person: the third line of the text of the template, else its last line. Without a name
-    /// of the faction, a text of the template with three lines gives the first line. Else the text has no faction line.
-    /// Null when the character has no <c>individual_name</c>, or when the plan cannot read its text. The character then
-    /// keeps the line of the template, and the second case gives a warning.
+    /// <c>affiliation</c>. The second line is the title: the name of the base of the copy and the word of the role. The
+    /// third line is the name of the person: the third line of the text of the character, else its last line. Without a
+    /// name of the faction, a text with three lines gives the first line. Else the text has no faction line. Null when
+    /// the character has no <c>individual_name</c>, or when the plan cannot read its text. The copy then keeps the line
+    /// of the character, and the second case gives a warning.
     /// </summary>
-    private static string? NameText(EditSession session, BaseSpec spec, BaseTemplate template,
-        TemplateCharacter character, string? role, List<Diagnostic> warnings)
+    /// <param name="host">Gives the texts that the host knows, or null.</param>
+    /// <param name="baseName">The name of the base of the copy.</param>
+    /// <param name="source">The nickname of the base of the character.</param>
+    /// <param name="character">The <c>[GF_NPC]</c> of the character in W.</param>
+    /// <param name="section">The section of the character, as W has it.</param>
+    private static string? NameText(EditSession session, Func<SectionRef, string, string?>? host, string baseName,
+        string source, SectionRef character, Section section, string nickname, string? role, List<Diagnostic> warnings)
     {
-        if (BaseTemplate.Last(character.Section, "individual_name") == null)
+        if (BaseTemplate.Last(section, "individual_name") == null)
             return null;
-        if (TextOf(session, spec.Text, character.Ref, "individual_name") is not { } text)
+        if (TextOf(session, host, character, "individual_name") is not { } text)
         {
-            warnings.Add(Diagnostic.Warning(character.Ref.Path,
-                $"The editor cannot read the name of the character {character.Nickname} of {template.Nickname}. So its " +
-                $"copy keeps that name text, and the game shows the title of {template.Nickname} for it.") with
+            warnings.Add(Diagnostic.Warning(character.Path,
+                $"The editor cannot read the name of the character {nickname} of {source}. So its copy keeps that name " +
+                $"text, and the game shows the title of {source} for it.") with
             {
-                Target = character.Ref,
+                Target = character,
             });
             return null;
         }
         var lines = NameLines(text);
-        var faction = FactionName(session, spec.Text, BaseTemplate.Last(character.Section, "affiliation"));
+        var faction = FactionName(session, host, BaseTemplate.Last(section, "affiliation"));
         faction ??= lines.Length >= 3 ? lines[0] : null;
-        return NameText(faction, Title(spec.Name.Trim(), role), Person(lines));
+        return NameText(faction, Title(baseName, role), Person(lines));
     }
 
     /// <summary>The lines of a name text of a character.</summary>
