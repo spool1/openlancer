@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
@@ -12,8 +13,9 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The FLMM script of a new base (section G.3 of the bases design). The tests check the insert of a new <c>[Base]</c>
-/// before the first <c>[system]</c> of <c>universe.ini</c>. They also check the whole files of a base and the refusal of
-/// a text with a line end. The FLMM test of a new base passed with FLMM 1.31 and vanilla 1.1. The data is invented.
+/// before the first <c>[system]</c> of <c>universe.ini</c>. They also check the whole files of a base, the names of
+/// three lines, the infocard of a station and the refusal of a text with a <c>)</c>. The FLMM test of a new base passed
+/// with FLMM 1.31 and vanilla 1.1. The data is invented.
 /// </summary>
 public sealed partial class FlmmScriptTests
 {
@@ -147,29 +149,39 @@ public sealed partial class FlmmScriptTests
         Assert.Equal(Ids(files.File(Universe)!.Merged!.Sections), Ids(Replaced(GameUniverse, script.Xml)));
     }
 
-    /// <summary>A name text with a line end in one of the new bases refuses the filereplace of the bases. The refusal
-    /// names each base of the operation and the drop-in zip.</summary>
+    /// <summary>A name text with a line end in one of the new bases gets <c>\n</c> in its macro. A name with a
+    /// <c>)</c> refuses the filereplace of the bases, and the refusal names each base of the operation and the drop-in
+    /// zip.</summary>
     [Fact]
-    public void ABaseNameWithALineEndRefusesTheFileReplaceAndNamesEachBase()
+    public void ABaseNameWithALineEndGetsABackslashNAndANameWithAParenthesisNamesEachBase()
     {
         using var game = new ExportGame();
         game.Game.Write(Universe, GameUniverse);
-        var mod = game.Mod("m", new()
+        var patch = NewBase("Ol01_01_Base") + "\n" + NewBase("Ol01_02_Base");
+        var lines = game.Mod("lines", new()
         {
             ["strings.json"] = """{ "strings": { "ol01_01_base": "Harbor Rock", "ol01_02_base": "Iron\nGate" } }""",
-            [@"patches\" + Universe] = NewBase("Ol01_01_Base") + "\n" + NewBase("Ol01_02_Base"),
+            [@"patches\" + Universe] = patch,
+        });
+        var parenthesis = game.Mod("parenthesis", new()
+        {
+            ["strings.json"] = """{ "strings": { "ol01_01_base": "Harbor Rock", "ol01_02_base": "Iron Gate (old)" } }""",
+            [@"patches\" + Universe] = patch,
         });
 
-        var script = Script(game, mod);
+        var named = Script(game, lines);
+        var refused = Script(game, parenthesis);
 
-        var error = Assert.Single(script.Problems);
+        Assert.Empty(named.Problems);
+        Assert.Contains("\r\nstrid_name = 0 ;GENERATESTRRES(\"Iron\\nGate\")\r\n", named.Xml);
+        Assert.Single(Regex.Matches(named.Xml, "method=\"filereplace\""));
+        var error = Assert.Single(refused.Problems);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal($"The FLMM package cannot hold this change in {Universe}: the text '$str:ol01_02_base' of " +
-                     "[Base] Ol01_01_Base, [Base] Ol01_02_Base has more than one line. OpenLancer did not test a text " +
-                     "with a line end in FLMM yet, so the FLMM package cannot hold it. Use the drop-in zip, or change the " +
-                     "mod.",
+                     "[Base] Ol01_01_Base, [Base] Ol01_02_Base has a ')'. FLMM finds the end of a macro at a ')', and no " +
+                     "test result shows if it takes the first one. Use the drop-in zip, or change the mod.",
             error.Message);
-        Assert.DoesNotContain("filereplace", script.Xml);
+        Assert.DoesNotContain("filereplace", refused.Xml);
     }
 
     /// <summary>
@@ -239,34 +251,61 @@ public sealed partial class FlmmScriptTests
     }
 
     /// <summary>
-    /// The FLMM test did not try a text with a line end, for example the three-line name of a bar character. So such a
-    /// text refuses its operation, both for a new character and for a changed name of a character of the game. The
-    /// refusal names the character and the drop-in zip.
+    /// The three-line name of a bar character gets <c>\n</c> for each line end, both for a new character and for a
+    /// changed name of a character of the game. A name with a <c>)</c> refuses its operation, and the refusal names the
+    /// character and the drop-in zip.
     /// </summary>
     [Theory]
     [InlineData("[MBase]\nol.new = true\nnickname = Ol01_01_Base\n\n[GF_NPC]\nnickname = ol01_01_bartender\n" +
                 "individual_name = $str:bartender\n", "ol01_01_bartender")]
     [InlineData("[GF_NPC]\nnickname = li01_01_bartender\nindividual_name = $str:bartender\n", "li01_01_bartender")]
-    public void ANameTextWithALineEndIsRefusedAndTheRefusalNamesTheCharacter(string patch, string character)
+    public void AThreeLineNameGetsABackslashNAndANameWithAParenthesisNamesTheCharacter(string patch, string character)
     {
         using var game = new ExportGame();
         game.Game.Write(MBases, "[MBase]\nnickname = Li01_01_Base\nlocal_faction = li_n_grp\n\n[GF_NPC]\n" +
                                 "nickname = li01_01_bartender\nindividual_name = 100\n");
+        Mod Bartender(string id, string name) => game.Mod(id, new()
+        {
+            ["strings.json"] = $$"""{ "strings": { "bartender": "{{name}}" } }""",
+            [@"patches\" + MBases] = patch,
+        });
+
+        var named = Script(game, Bartender("lines", "Ol Guild\\nHarbor Rock Bartender\\nAda Vance"));
+        var refused = Script(game, Bartender("parenthesis", "Ol Guild\\nHarbor Rock Bartender\\nAda Vance (retired)"));
+
+        Assert.Empty(named.Problems);
+        Assert.Contains("\r\nindividual_name = 0 ;GENERATESTRRES(\"Ol Guild\\nHarbor Rock Bartender\\nAda Vance\")\r\n",
+            named.Xml);
+        var error = Assert.Single(refused.Problems);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal($"The FLMM package cannot hold this change in {MBases}: the text '$str:bartender' of the character " +
+                     $"{character} has a ')'. FLMM finds the end of a macro at a ')', and no test result shows if it " +
+                     "takes the first one. Use the drop-in zip, or change the mod.", error.Message);
+        Assert.Empty(SteLint.Problems(error.Message));
+        Assert.DoesNotContain("Ada Vance", refused.Xml);
+    }
+
+    /// <summary>The infocard of a new station, as the editor writes it, has an XML header with quotes. The quotes stay
+    /// plain in its macro, so the operation of the station is not refused.</summary>
+    [Fact]
+    public void TheInfocardOfANewStationIsAPlainMacro()
+    {
+        using var game = new ExportGame();
+        const string system = @"DATA\universe\systems\Li01\li01.ini";
+        game.Game.Write(system, "[Object]\nnickname = Li01_01\nbase = Li01_01_Base\n");
+        var info = ItemEdits.ToInfocard("A rock & a harbor.\nOpen to all pilots.");
         var mod = game.Mod("m", new()
         {
-            ["strings.json"] = """{ "strings": { "bartender": "Ol Guild\nHarbor Rock Bartender\nAda Vance" } }""",
-            [@"patches\" + MBases] = patch,
+            ["strings.json"] = JsonSerializer.Serialize(new { infocards = new Dictionary<string, string> { ["info"] = info } }),
+            [@"patches\" + system] = "[Object]\nol.new = true\nnickname = Ol01_01\nids_info = $ifc:info\n",
         });
 
         var script = Script(game, mod);
 
-        var error = Assert.Single(script.Problems);
-        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        Assert.Equal($"The FLMM package cannot hold this change in {MBases}: the text '$str:bartender' of the character " +
-                     $"{character} has more than one line. OpenLancer did not test a text with a line end in FLMM yet, " +
-                     "so the FLMM package cannot hold it. Use the drop-in zip, or change the mod.", error.Message);
-        Assert.Empty(SteLint.Problems(error.Message));
-        Assert.DoesNotContain("Ada Vance", script.Xml);
+        Assert.Empty(script.Problems);
+        Assert.Contains($"\r\nids_info = 0 ;GENERATEXMLRES(\"{info}\")\r\n", script.Xml);
+        Assert.Contains("encoding=\"UTF-16\"?><RDL><PUSH/><TEXT>A rock &amp; a harbor.</TEXT>", script.Xml);
+        Assert.Empty(ScriptFormProblems(script.Xml));
     }
 
     /// <summary>The type and the key of each section, to compare the order of two files.</summary>

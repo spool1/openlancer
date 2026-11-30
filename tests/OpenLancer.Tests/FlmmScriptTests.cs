@@ -5,7 +5,6 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Xml;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data;
 using OpenLancer.Data.Export;
@@ -215,7 +214,8 @@ public sealed partial class FlmmScriptTests
 
         Assert.Empty(script.Problems);
         Assert.Contains(Op("sectionappend", ["[Good]", "nickname = g2"], null,
-            ["ids_info = 0 ;GENERATEXMLRES(\"&lt;RDL&gt;&lt;TEXT&gt;x&lt;/TEXT&gt;&lt;/RDL&gt;\")"]), script.Xml);
+            ["ids_info = 0 ;GENERATEXMLRES(\"<RDL><TEXT>x</TEXT></RDL>\")"]), script.Xml);
+        Assert.Empty(ScriptFormProblems(script.Xml));
     }
 
     /// <summary>The macro comes after a semicolon, so a comment after the text of a changed line goes away.</summary>
@@ -255,29 +255,89 @@ public sealed partial class FlmmScriptTests
         Assert.DoesNotContain("<data", script.Xml);
     }
 
-    [Fact]
-    public void ATextWithALineEndIsRefused()
+    /// <summary>The FLMM read-me tells that the macros take <c>\n</c>, a backslash and the letter n, as a line end. So
+    /// each line end of a text, LF or CR LF, becomes these two characters. The retail names of three lines use LF.</summary>
+    [Theory]
+    [InlineData("One\\nTwo\\nThree")]
+    [InlineData("One\\r\\nTwo\\r\\nThree")]
+    public void EachLineEndOfATextBecomesABackslashAndTheLetterN(string json)
     {
         using var game = new ExportGame();
 
         var script = Script(game, "[Good]\nol.new = true\nnickname = n\nids_name = $str:n\n",
-            """{ "strings": { "n": "One\nTwo" } }""");
+            $$"""{ "strings": { "n": "{{json}}" } }""");
 
-        var error = Assert.Single(script.Problems);
-        Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the text '$str:n' of [Good] n has more than " +
-                     "one line. OpenLancer did not test a text with a line end in FLMM yet, so the FLMM package cannot " +
-                     "hold it. Use the drop-in zip, or change the mod.", error.Message);
-        Assert.Empty(SteLint.Problems(error.Message));
+        Assert.Empty(script.Problems);
+        Assert.Contains("\r\nids_name = 0 ;GENERATESTRRES(\"One\\nTwo\\nThree\")\r\n", script.Xml);
+        Assert.Empty(ScriptFormProblems(script.Xml));
     }
 
-    [Fact]
-    public void AQuoteInTextIsRefusedWithoutTheProbe()
+    /// <summary>A carriage return without a line feed has no form in a macro, also in the probe. It would end the line
+    /// of the script.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACarriageReturnWithoutALineFeedIsRefused(bool probe)
     {
         using var game = new ExportGame();
         var mod = game.Mod("m", new()
         {
-            ["strings.json"] = """{ "infocards": { "info": "<?xml version=\"1.0\"?><RDL><TEXT>x</TEXT></RDL>" } }""",
-            [@"patches\" + GoodsPath] = "[Good]\nnickname = g2\nids_info = $ifc:info\n",
+            ["strings.json"] = """{ "strings": { "n": "One\rTwo" } }""",
+            [@"patches\" + GoodsPath] = "[Good]\nol.new = true\nnickname = n\nids_name = $str:n\n",
+        });
+
+        var script = Script(game, mod, probe);
+
+        var error = Assert.Single(script.Problems);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the text '$str:n' of [Good] n has a carriage " +
+                     "return without a line feed. FLMM has no form for it. Use the drop-in zip, or change the mod.",
+            error.Message);
+        Assert.Empty(SteLint.Problems(error.Message));
+        Assert.DoesNotContain("<data", script.Xml);
+    }
+
+    /// <summary>A sample mod of FLMM has an infocard with plain double quotes in its macro. So a quote in a string and
+    /// in an infocard stays as it is, without the probe.</summary>
+    [Fact]
+    public void AQuoteInAStringAndInAnInfocardStaysPlain()
+    {
+        using var game = new ExportGame();
+        var mod = game.Mod("m", new()
+        {
+            ["strings.json"] = """
+                { "strings": { "n": "The \"Fast\" One" },
+                  "infocards": { "info": "<?xml version=\"1.0\"?><RDL><TEXT>A \"leak\"</TEXT></RDL>" } }
+                """,
+            [@"patches\" + GoodsPath] = "[Good]\nnickname = g2\nids_name = $str:n\nids_info = $ifc:info\n",
+        });
+
+        var script = Script(game, mod);
+
+        Assert.Empty(script.Problems);
+        Assert.Contains("\r\nids_name = 0 ;GENERATESTRRES(\"The \"Fast\" One\")\r\n", script.Xml);
+        Assert.Contains("\r\nids_info = 0 ;GENERATEXMLRES(\"<?xml version=\"1.0\"?><RDL><TEXT>A \"leak\"</TEXT></RDL>\")" +
+                        "\r\n", script.Xml);
+        Assert.Empty(ScriptFormProblems(script.Xml));
+    }
+
+    /// <summary>
+    /// FLMM finds the end of a macro at a <c>)</c>, and no test result shows if it takes the first one. So a string or
+    /// an infocard with a <c>)</c> refuses its operation, and the refusal names the section and the drop-in zip. The
+    /// probe holds the text as it is, so that the FLMM check can test the rule.
+    /// </summary>
+    [Theory]
+    [InlineData("ids_name = $str:t", "$str:t", "GENERATESTRRES(\"Ada (retired)\")")]
+    [InlineData("ids_info = $ifc:t", "$ifc:t", "GENERATEXMLRES(\"<RDL><TEXT>Ada (retired)</TEXT></RDL>\")")]
+    public void AParenthesisInATextIsRefusedOutsideTheProbe(string line, string placeholder, string macro)
+    {
+        using var game = new ExportGame();
+        var mod = game.Mod("m", new()
+        {
+            ["strings.json"] = """
+                { "strings": { "t": "Ada (retired)" }, "infocards": { "t": "<RDL><TEXT>Ada (retired)</TEXT></RDL>" } }
+                """,
+            [@"patches\" + GoodsPath] = $"[Good]\nnickname = g2\n{line}\n",
         });
 
         var refused = Script(game, mod);
@@ -285,11 +345,62 @@ public sealed partial class FlmmScriptTests
 
         var error = Assert.Single(refused.Problems);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the text of '$ifc:info' has a quote, and " +
-                     "FLMM has no known escape for it. Use the drop-in zip, or change the mod.", error.Message);
+        Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the text '{placeholder}' of [Good] g2 has a " +
+                     "')'. FLMM finds the end of a macro at a ')', and no test result shows if it takes the first one. " +
+                     "Use the drop-in zip, or change the mod.", error.Message);
+        Assert.Empty(SteLint.Problems(error.Message));
+        Assert.DoesNotContain("<data", refused.Xml);
         Assert.Empty(probe.Problems);
-        Assert.Contains("\r\nids_info = 0 ;GENERATEXMLRES(\"&lt;?xml version=\"1.0\"?&gt;&lt;RDL&gt;&lt;TEXT&gt;x" +
-                        "&lt;/TEXT&gt;&lt;/RDL&gt;\")\r\n", probe.Xml);
+        Assert.Contains($"\r\n{line[..line.IndexOf('=')]}= 0 ;{macro}\r\n", probe.Xml);
+    }
+
+    /// <summary>FLMM makes a line end of a backslash and the letter n. So a text that holds these two characters refuses
+    /// its operation. The probe holds the text as it is, so that the FLMM check can test the rule.</summary>
+    [Fact]
+    public void ABackslashBeforeTheLetterNIsRefusedOutsideTheProbe()
+    {
+        using var game = new ExportGame();
+        var mod = game.Mod("m", new()
+        {
+            ["strings.json"] = """{ "strings": { "n": "C:\\new" } }""",
+            [@"patches\" + GoodsPath] = "[Good]\nnickname = g2\nids_name = $str:n\n",
+        });
+
+        var refused = Script(game, mod);
+        var probe = Script(game, mod, probe: true);
+
+        var error = Assert.Single(refused.Problems);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the text '$str:n' of [Good] g2 has a " +
+                     "backslash before the letter n. FLMM makes a line end of these two characters. Use the drop-in zip, " +
+                     "or change the mod.", error.Message);
+        Assert.Empty(SteLint.Problems(error.Message));
+        Assert.Empty(probe.Problems);
+        Assert.Contains("\r\nids_name = 0 ;GENERATESTRRES(\"C:\\new\")\r\n", probe.Xml);
+    }
+
+    /// <summary>The probe skips only the refusals of a <c>)</c> and of a backslash before the letter n. A text that is not
+    /// the last value of its line, and a character outside ASCII, refuse the probe too.</summary>
+    [Fact]
+    public void TheProbeKeepsTheOtherRefusals()
+    {
+        using var game = new ExportGame();
+        var backslash = (char)0x5C;
+
+        var line = Script(game, game.Mod("m", new()
+        {
+            ["strings.json"] = """{ "strings": { "n": "Name (a)" } }""",
+            [@"patches\" + GoodsPath] = "[Good]\nol.new = true\nnickname = n\nids_name = $str:n, 5\n",
+        }), probe: true);
+        var character = Script(game, game.Mod("m2", new()
+        {
+            ["strings.json"] = $$"""{ "strings": { "n": "Caf{{backslash}}u00e9 (a)" } }""",
+            [@"patches\" + GoodsPath] = "[Good]\nol.new = true\nnickname = n\nids_name = $str:n\n",
+        }), probe: true);
+
+        Assert.Contains("is not the last value of the line", Assert.Single(line.Problems).Message);
+        Assert.Equal($"The FLMM package cannot hold the character U+00E9 in {Goods}. Use the drop-in zip.",
+            Assert.Single(character.Problems).Message);
     }
 
     [Fact]
@@ -560,24 +671,72 @@ public sealed partial class FlmmScriptTests
         Assert.DoesNotContain("<data", script.Xml);
     }
 
+    /// <summary>
+    /// The sample mods of FLMM write <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> plain in a content line, and FLMM has no
+    /// XML entities. So the script writes each content line plain: a dest line of the game file, a string and an infocard.
+    /// An infocard keeps its own XML escapes, because the game reads the infocard as XML.
+    /// </summary>
     [Fact]
-    public void TheScriptIsValidXmlAndEscapesAnInfocard()
+    public void EachContentLineIsPlainText()
     {
         using var game = new ExportGame();
+        game.Game.Write(GoodsPath, "[Good]\nnickname = g2\nprice = 200 ; R&D <old> price\n");
         var mod = game.Mod("m", new()
         {
-            ["strings.json"] = """{ "infocards": { "info": "<RDL><TEXT>A &amp; B</TEXT></RDL>" } }""",
-            [@"patches\" + GoodsPath] = "[Good]\nnickname = g2\nids_info = $ifc:info\n",
+            ["strings.json"] = """
+                { "strings": { "n": "Smith & Sons <Ltd>" }, "infocards": { "info": "<RDL><TEXT>A &amp; B</TEXT></RDL>" } }
+                """,
+            [@"patches\" + GoodsPath] = "[Good]\nnickname = g2\nprice = 5\nids_name = $str:n\nids_info = $ifc:info\n",
         });
 
         var script = Script(game, mod);
 
         Assert.Empty(script.Problems);
-        var xml = new XmlDocument();
-        xml.LoadXml(script.Xml);
-        Assert.Equal("ids_info = 0 ;GENERATEXMLRES(\"<RDL><TEXT>A &amp; B</TEXT></RDL>\")",
-            xml.SelectSingleNode("/script/data/source")!.InnerText.Trim());
-        Assert.Equal("Mod m", xml.SelectSingleNode("/script/header/@name")!.Value);
+        Assert.Contains(Op("sectionreplace", ["[Good]", "nickname = g2"], "price = 200 ; R&D <old> price",
+            ["price = 5 ; R&D <old> price"]), script.Xml);
+        Assert.Contains(Op("sectionappend", ["[Good]", "nickname = g2"], null,
+        [
+            "ids_name = 0 ;GENERATESTRRES(\"Smith & Sons <Ltd>\")",
+            "ids_info = 0 ;GENERATEXMLRES(\"<RDL><TEXT>A &amp; B</TEXT></RDL>\")",
+        ]), script.Xml);
+        Assert.DoesNotContain("&lt;", script.Xml);
+        Assert.DoesNotContain("&gt;", script.Xml);
+        Assert.Empty(ScriptFormProblems(script.Xml));
+    }
+
+    /// <summary>FLMM reads a line that starts with <c>&lt;</c> as a tag. No INI line of the game starts with it, so such
+    /// a content line refuses its operation.</summary>
+    [Fact]
+    public void AContentLineThatStartsWithATagCharacterIsRefused()
+    {
+        using var game = new ExportGame();
+        game.Game.Write(GoodsPath, "[Good]\nnickname = g2\n  <odd = 1\n");
+
+        var script = Script(game, "[Good]\nnickname = g2\n<odd = 2\n");
+
+        var error = Assert.Single(script.Problems);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal($"The FLMM package cannot hold this change in {Goods}: the line '  <odd = 1' starts with '<'. FLMM " +
+                     "reads such a line as a tag of the script. Use the drop-in zip, or change the mod.", error.Message);
+        Assert.Empty(SteLint.Problems(error.Message));
+        Assert.DoesNotContain("<data", script.Xml);
+    }
+
+    /// <summary>
+    /// The header lines are plain text too. FLMM reads a line that starts with <c>&lt;</c> as a tag, so that one
+    /// character of such a line gets the escape <c>&amp;lt;</c>. The name is an attribute value, so it keeps the XML
+    /// escapes.
+    /// </summary>
+    [Fact]
+    public void TheHeaderLinesArePlainAndALeadingTagCharacterGetsItsEscape()
+    {
+        var xml = FlmmScript.HeaderXml(new FlmmHeader("A & \"B\"", "Ann & Bo <ab>", "x < y > z\n  <b>bold</b>\nend",
+            "https://example.org/?a=1&b=2"));
+
+        Assert.Equal("<header name=\"A &amp; &quot;B&quot;\">\r\n<scriptversion>\r\n1.31\r\n</scriptversion>\r\n" +
+                     "<author>\r\nAnn & Bo <ab>\r\n</author>\r\n<description>\r\nx < y > z\r\n  &lt;b>bold</b>\r\nend\r\n" +
+                     "</description>\r\n<modurl>\r\nhttps://example.org/?a=1&b=2\r\n</modurl>\r\n</header>\r\n", xml);
+        Assert.Empty(ScriptFormProblems(xml));
     }
 
     /// <summary>The script of an exported package with each kind of operation and a text macro has the line form of
@@ -609,12 +768,12 @@ public sealed partial class FlmmScriptTests
             Assert.Contains($" method=\"{method}\">\r\n", script);
         Assert.Contains("\r\n<author>\r\nAnn\r\n</author>\r\n", script);
         Assert.Contains("\r\nids_name = 0 ;GENERATESTRRES(\"Starrunner\")\r\n", script);
-        Assert.Contains("\r\nids_info = 0 ;GENERATEXMLRES(\"&lt;RDL&gt;&lt;TEXT&gt;x&lt;/TEXT&gt;&lt;/RDL&gt;\")\r\n", script);
+        Assert.Contains("\r\nids_info = 0 ;GENERATEXMLRES(\"<RDL><TEXT>x</TEXT></RDL>\")\r\n", script);
         Assert.DoesNotContain("\n ", script);
-        new XmlDocument().LoadXml(script);
     }
 
-    /// <summary>The form check of the test finds the two faults of the first FLMM test package.</summary>
+    /// <summary>The form check of the test finds the two faults of the first FLMM test package. A content line with a tag
+    /// after its start is not a fault, as in the infocard of a sample mod of FLMM.</summary>
     [Fact]
     public void TheFormCheckFindsTwoTagsOnOneLineAndAnAttributeWithoutQuotes()
     {
@@ -623,14 +782,16 @@ public sealed partial class FlmmScriptTests
         Assert.Equal(["line 2: an attribute value without quotes"],
             ScriptFormProblems("<script>\r\n<data file=\"a.ini\" numTimes=1>\r\n</data>\r\n</script>\r\n"));
         Assert.Equal(["line 1: text and a tag"], ScriptFormProblems("<script>x\r\n</script>\r\n"));
+        Assert.Equal(["line 2: text and a tag"], ScriptFormProblems("<source>\r\n  <odd = 1\r\n</source>\r\n"));
         Assert.Empty(ScriptFormProblems("<script>\r\n<data file=\"a.ini\" method=\"append\">\r\n<source>\r\n[Good]\r\n" +
-                                        "</source>\r\n</data>\r\n</script>\r\n"));
+                                        "ids_info = 0 ;GENERATEXMLRES(\"<RDL><TEXT>a & b</TEXT></RDL>\")\r\n</source>\r\n" +
+                                        "</data>\r\n</script>\r\n"));
     }
 
     /// <summary>
     /// The faults of the line form of a script that FLMM 1.31 reads: a line with more than one tag, a line with text and
-    /// a tag, and a tag with an attribute value without quotes. Each line that holds <c>&lt;</c> or <c>&gt;</c> must be
-    /// one whole tag or tag end.
+    /// a tag, and a tag with an attribute value without quotes. FLMM reads a line that starts with <c>&lt;</c> as a tag,
+    /// so each such line must be one whole tag or tag end. Each other line is content, also with <c>&lt;</c> in it.
     /// </summary>
     private static List<string> ScriptFormProblems(string xml)
     {
@@ -639,9 +800,9 @@ public sealed partial class FlmmScriptTests
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i];
-            var tags = line.Count(c => c == '<');
-            if (tags == 0 && !line.Contains('>'))
+            if (!line.TrimStart().StartsWith('<'))
                 continue;
+            var tags = line.Count(c => c == '<');
             var fault = tags > 1 ? "more than one tag"
                 : !line.StartsWith('<') || !line.EndsWith('>') ? "text and a tag"
                 : !TagLine().IsMatch(line) ? "an attribute value without quotes"

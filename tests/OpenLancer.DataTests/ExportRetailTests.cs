@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -64,8 +65,10 @@ public sealed class ExportRetailTests(ITestOutputHelper output)
         RetailChecks.AssertBaseIsUnchanged(baseFolder);
     }
 
+    /// <summary>The sample has a new infocard with an XML header with quotes, and a price change on the binary file
+    /// goods.ini. The FLMM package holds the infocard plain in its macro, and the probe is made too.</summary>
     [Fact]
-    public void TheSampleExportWritesTheDropInAndRefusesTheInfocardInTheFlmmPackage()
+    public void TheSampleExportWritesTheDropInAndTheFlmmPackageWithAPlainInfocard()
     {
         var baseFolder = GameDataPaths.RequireBase();
         var report = GameDetector.CheckRoot(baseFolder, cancel: TestContext.Current.CancellationToken);
@@ -89,8 +92,18 @@ public sealed class ExportRetailTests(ITestOutputHelper output)
                 output.WriteLine(problem.ToString());
             Assert.Equal(ModTargets.Vanilla, report.Target);
             Assert.NotNull(result.Packages.Single(p => p.FileName == "ol-sample-1.0.0-vanilla-1.1.zip").Path);
-            Assert.Null(result.Packages.Single(p => p.FileName == "ol-sample-1.0.0-vanilla-1.1-flmm.zip").Path);
-            Assert.Contains(result.Problems, p => p.Message.Contains("the text of '$ifc:starrunner_info' has a quote"));
+            var flmm = result.Packages.Single(p => p.FileName == "ol-sample-1.0.0-vanilla-1.1-flmm.zip").Path;
+            Assert.NotNull(flmm);
+            Assert.DoesNotContain(result.Problems, p => p.Severity == DiagnosticSeverity.Error);
+            using (var outer = ZipFile.OpenRead(flmm))
+            using (var flmod = new ZipArchive(outer.GetEntry("ol-sample.zip.flmod")!.Open()))
+            using (var reader = new StreamReader(flmod.GetEntry("script.xml")!.Open()))
+            {
+                var script = reader.ReadToEnd();
+                Assert.Contains("\r\nids_info = 0 ;GENERATEXMLRES(\"<?xml version=\"1.0\" encoding=\"UTF-16\"?><RDL><PUSH/>" +
+                                "<TEXT>The Starrunner ", script);
+                Assert.DoesNotContain("&lt;", script);
+            }
             Assert.True(probe.Succeeded, string.Join("\n", probe.Problems));
             Assert.True(File.Exists(Path.Combine(folder, "ol-sample-1.0.0-vanilla-1.1-flmm-probe.zip")));
             RetailChecks.AssertBaseIsUnchanged(baseFolder);

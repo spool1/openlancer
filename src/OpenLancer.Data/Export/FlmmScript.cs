@@ -19,9 +19,9 @@ namespace OpenLancer.Data.Export;
 /// files of the game, and the whole files that the package holds.
 /// </summary>
 /// <remarks>
-/// <para>No official schema of the script exists. The rules come from the FLMM tutorial, community posts, working
-/// scripts and a test of FLMM 1.31 with a hand-made package. The owner check of an exported package must confirm them.
-/// Until then, the package is a preview.</para>
+/// <para>No official schema of the script exists. The rules come from the FLMM tutorial and read-me, the sample mods of
+/// FLMM 1.31, community posts, working scripts and a test of FLMM 1.31 with a hand-made package. The owner check of an
+/// exported package must confirm them. Until then, the package is a preview.</para>
 /// <para>FLMM 1.31 reads one tag or one tag end on each line. So each tag and each tag end of the script is on its own
 /// line, and the content of an element is on the lines between them. The script adds no indent to a line. Each content
 /// line of an operation is an INI line as the game file has it. Each attribute value is in quotes.</para>
@@ -43,9 +43,14 @@ namespace OpenLancer.Data.Export;
 /// rule holds for the line of <c>dest</c> below the header of its section. The test did not show if a
 /// <c>filereplace</c> replaces the first match or each match. So its <c>dest</c> must occur once as text in the whole
 /// file.</para>
-/// <para>The script writes <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> with their XML escapes, also in a content line.
-/// The FLMM test did not show if FLMM writes the characters or the escapes into the game file. So a text with these
-/// characters, for example each infocard, is not checked in FLMM yet.</para>
+/// <para>Each content line is plain text, as in the sample mods of FLMM. So <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c> and
+/// <c>"</c> stay as they are. FLMM reads a line that starts with <c>&lt;</c> as a tag. An INI line cannot start with
+/// <c>&lt;</c>, so such a content line is a refusal. A header line that starts with <c>&lt;</c> gets the escape
+/// <c>&amp;lt;</c> for that character. Each attribute value keeps the XML escapes.</para>
+/// <para>A text macro holds a plain double quote, as an infocard of a sample mod of FLMM does. Each line end of a text
+/// becomes <c>\n</c>, a backslash and the letter n, as the FLMM read-me tells. FLMM makes a line end of a backslash and
+/// the letter n, so a text that holds them is a refusal. FLMM finds the end of a macro at a <c>)</c>, and no test result
+/// shows if it takes the first one. So a text with a <c>)</c> is a refusal too.</para>
 /// <para>FLMM converts a binary INI file to text before it edits it. So the anchors and the <c>dest</c> lines of such a
 /// file come from the text of <see cref="FlmmText"/>.</para>
 /// <para>A change that the operations cannot express puts the whole merged file into the package. A whole file
@@ -57,8 +62,6 @@ namespace OpenLancer.Data.Export;
 /// <c>dest</c> holds the header line and the key line of the first <c>[system]</c>. Its <c>source</c> holds each
 /// <c>[Base]</c> with an empty line after it, and then the same two lines. A test with FLMM 1.31 and vanilla 1.1 put
 /// one new <c>[Base]</c> there, and FLMM gave one id to one text on two lines. HD Edition 0.7.1 was not tested.</para>
-/// <para>The FLMM test did not try a text with a line end, for example the three-line name of a bar character. So
-/// such a text is a refusal.</para>
 /// </remarks>
 internal sealed partial class FlmmScript
 {
@@ -100,8 +103,9 @@ internal sealed partial class FlmmScript
     /// <summary>Makes the script of one mod.</summary>
     /// <param name="target">The files of a target build that keeps the text placeholders.</param>
     /// <param name="header">The fields of the header element.</param>
-    /// <param name="probe">True to write each mod text in its macro as it is, also with a quote. The FLMM check uses
-    /// such a package. It is never for players.</param>
+    /// <param name="probe">True to write a text with a <c>)</c> or with a backslash before the letter n in its macro
+    /// as it is. The script refuses such a text without the probe. The FLMM check uses the probe. It is never for
+    /// players.</param>
     public static FlmmScript Build(TargetFiles target, Mod mod, FlmmHeader header, bool probe)
     {
         var script = new FlmmScript(target, mod.Strings, probe);
@@ -432,8 +436,8 @@ internal sealed partial class FlmmScript
         problems.Add(Diagnostic.Error(path, $"The FLMM package cannot hold this change in {path}: {reason}. Use the " +
                                             "drop-in zip, or change the mod."));
 
-    /// <summary>Adds one operation. The source lines get the text macros of the mod text, and the operation is refused
-    /// when a macro cannot hold a text or when a line is not ASCII.</summary>
+    /// <summary>Adds one operation. The source lines get the text macros of the mod text. The operation is refused when
+    /// a macro cannot hold a text, when a line is not ASCII, or when a line starts with <c>&lt;</c>.</summary>
     private void Operation(string path, Op op)
     {
         List<string> source;
@@ -452,6 +456,11 @@ internal sealed partial class FlmmScript
             {
                 problems.Add(Diagnostic.Error(path, $"The FLMM package cannot hold the character U+{(int)c:X4} in " +
                                                     $"{path}. Use the drop-in zip."));
+                return;
+            }
+            if (line.AsSpan().TrimStart().StartsWith("<"))
+            {
+                Refuse(path, $"the line '{line}' starts with '<'. FLMM reads such a line as a tag of the script");
                 return;
             }
         }
@@ -473,7 +482,7 @@ internal sealed partial class FlmmScript
     /// <param name="line">The line.</param>
     /// <param name="item">The section of the line, as a refusal names it (see <see cref="ItemOf"/>).</param>
     /// <exception cref="FlmmTextException">The line has more than one placeholder, the placeholder is not its last
-    /// value, or the macro cannot hold the text.</exception>
+    /// value, or the macro cannot hold the text (see <see cref="MacroText"/>).</exception>
     private string Macro(string line, string item)
     {
         var matches = Placeholder().Matches(line);
@@ -492,13 +501,29 @@ internal sealed partial class FlmmScript
         var table = placeholder.Kind == StringKind.String ? strings.Strings : strings.Infocards;
         if (!table.TryGetValue(placeholder.Key, out var content))
             throw new FlmmTextException($"'{placeholder}' is not in strings.json");
-        if (content.Contains('"') && !probe)
-            throw new FlmmTextException($"the text of '{placeholder}' has a quote, and FLMM has no known escape for it");
-        if (content.Contains('\n') || content.Contains('\r'))
-            throw new FlmmTextException($"the text '{placeholder}' of {item} has more than one line. OpenLancer did not " +
-                                        "test a text with a line end in FLMM yet, so the FLMM package cannot hold it");
         var macro = placeholder.Kind == StringKind.String ? "GENERATESTRRES" : "GENERATEXMLRES";
-        return $"{line[..match.Index]}0 ;{macro}(\"{content}\")";
+        var text = MacroText(content, $"the text '{placeholder}' of {item}");
+        return $"{line[..match.Index]}0 ;{macro}(\"{text}\")";
+    }
+
+    /// <summary>The text of a macro: each line end (LF, or CR LF) becomes <c>\n</c>, a backslash and the letter n. A
+    /// plain double quote stays as it is.</summary>
+    /// <param name="content">The text.</param>
+    /// <param name="text">The text and its section, as a refusal names them.</param>
+    /// <exception cref="FlmmTextException">The text has a carriage return without a line feed. Without the probe, also
+    /// when it has a <c>)</c> or a backslash before the letter n.</exception>
+    private string MacroText(string content, string text)
+    {
+        var lines = content.Replace("\r\n", "\n");
+        if (lines.Contains('\r'))
+            throw new FlmmTextException($"{text} has a carriage return without a line feed. FLMM has no form for it");
+        if (!probe && lines.Contains(')'))
+            throw new FlmmTextException($"{text} has a ')'. FLMM finds the end of a macro at a ')', and no test result " +
+                                        "shows if it takes the first one");
+        if (!probe && lines.Contains(@"\n"))
+            throw new FlmmTextException($"{text} has a backslash before the letter n. FLMM makes a line end of these " +
+                                        "two characters");
+        return lines.Replace("\n", @"\n");
     }
 
     /// <summary>A text placeholder in a line. A key has letters, digits, '_', '-' and '.' only (see
@@ -530,24 +555,29 @@ internal sealed partial class FlmmScript
         Element(xml, "author", Lines(Ascii(header.Author)));
         Element(xml, "description", Lines(Ascii(header.Description)));
         if (header.ModUrl.Length > 0)
-            Element(xml, "modurl", [Ascii(header.ModUrl)]);
+            Element(xml, "modurl", Lines(Ascii(header.ModUrl)));
         Tag(xml, "</header>");
         return xml.ToString();
     }
 
-    /// <summary>The lines of a header text: no lines for an empty text.</summary>
-    private static IEnumerable<string> Lines(string text) => text.Length == 0 ? [] : text.Split('\n');
+    /// <summary>The lines of a header text: no lines for an empty text. FLMM reads a line that starts with <c>&lt;</c>
+    /// as a tag, so that character of such a line gets its escape <c>&amp;lt;</c>.</summary>
+    private static IEnumerable<string> Lines(string text) => text.Length == 0
+        ? []
+        : text.Split('\n').Select(line => line.AsSpan().TrimStart().StartsWith("<")
+            ? line[..line.IndexOf('<')] + "&lt;" + line[(line.IndexOf('<') + 1)..]
+            : line);
 
     /// <summary>Writes a tag or a tag end on its own line.</summary>
     private static void Tag(StringBuilder xml, string tag) => xml.Append(tag).Append(LineEnd);
 
-    /// <summary>Writes an element: its tag, each content line with the XML escapes, and its tag end, each on its own
-    /// line.</summary>
+    /// <summary>Writes an element: its tag, each content line as plain text, and its tag end, each on its own line. The
+    /// sample mods of FLMM write <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c> and <c>"</c> plain in a content line.</summary>
     private static void Element(StringBuilder xml, string name, IEnumerable<string> lines)
     {
         Tag(xml, $"<{name}>");
         foreach (var line in lines)
-            xml.Append(Escape(line)).Append(LineEnd);
+            xml.Append(line).Append(LineEnd);
         Tag(xml, $"</{name}>");
     }
 
@@ -558,11 +588,9 @@ internal sealed partial class FlmmScript
     /// form, and each other character outside ASCII becomes <c>?</c>.</summary>
     private static string Ascii(string text) => PageText.ToAscii(text);
 
-    /// <summary>Escapes the characters that XML text cannot hold: <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c>.</summary>
-    private static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
-
     /// <summary>Escapes the characters that an XML attribute in quotes cannot hold.</summary>
-    private static string EscapeAttribute(string text) => Escape(text).Replace("\"", "&quot;");
+    private static string EscapeAttribute(string text) =>
+        text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
 
     private static bool HasPlaceholder(IEnumerable<Section> sections) =>
         sections.SelectMany(s => s).SelectMany(e => e).Any(v => StringPlaceholder.TryParse(v, out _));

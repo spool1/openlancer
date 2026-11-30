@@ -26,7 +26,8 @@ public static class FlmmPackage
 
     /// <summary>Writes the package from a target build that keeps the text placeholders. A refusal of an operation, or
     /// a file with the bytes of a known game file, refuses the package.</summary>
-    /// <param name="probe">True for the probe of the FLMM check: the macros hold each text as it is.</param>
+    /// <param name="probe">True for the probe of the FLMM check: the macros hold a text with a <c>)</c> or with a
+    /// backslash before the letter n as it is.</param>
     public static Package Write(TargetFiles files, Mod mod, ExportTarget target, bool probe) =>
         Write(files, mod, target, probe, null);
 

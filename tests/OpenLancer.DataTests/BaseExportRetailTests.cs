@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using LibreLancer;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data;
@@ -100,12 +101,9 @@ public sealed class BaseExportRetailTests(ITestOutputHelper output)
         using (var zip = ZipFile.OpenRead(dropIn))
             AssertFiles("drop-in zip", files, universe, mbases, path => Entry(zip, path));
 
-        // The FLMM package refuses the three-line name of each fixture character, and nothing in universe.ini.
-        Assert.Null(result.Packages.Single(p => p.Form == PackageForm.Flmm).Path);
-        Assert.All(fixtures, f => Assert.Contains(result.Problems, p =>
-            p.Message.Contains($" of the character {f} has more than one line.", StringComparison.Ordinal)));
-        Assert.DoesNotContain(result.Problems, p => p.Severity == DiagnosticSeverity.Error &&
-                                                    p.Source.Equals(universe, StringComparison.OrdinalIgnoreCase));
+        // The FLMM package holds the names of three lines and the infocard of the station. No text of the base has a ')'.
+        Assert.NotNull(result.Packages.Single(p => p.Form == PackageForm.Flmm).Path);
+        Assert.DoesNotContain(result.Problems, p => p.Severity == DiagnosticSeverity.Error);
 
         // The script puts the new base before the first [system], and it copies the base file and the room copy.
         var placeholders = TargetBuild.Run(GameBase.Standard(root), [mod], ModExport.DllName(modId),
@@ -117,6 +115,13 @@ public sealed class BaseExportRetailTests(ITestOutputHelper output)
             StringComparer.OrdinalIgnoreCase);
         Assert.All(script.Files.Where(f => files.Contains(f.Path, StringComparer.OrdinalIgnoreCase)),
             f => Assert.Equal(placeholders.File(f.Path)!.Bytes, f.Bytes));
+        Assert.DoesNotContain(script.Problems, p => p.Severity == DiagnosticSeverity.Error);
+        var names = Regex.Matches(script.Xml, "\r\nindividual_name = 0 ;GENERATESTRRES\\(\"(.*)\"\\)\r\n")
+            .Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(fixtures.Count, names.Count);
+        Assert.All(names, n => Assert.Contains(@"\n", n));
+        Assert.Contains("\r\nids_info = 0 ;GENERATEXMLRES(\"<?xml version=\"1.0\" encoding=\"UTF-16\"?><RDL>", script.Xml);
+        output.WriteLine(string.Join("\n", names));
         var file = placeholders.File(universe)!;
         var gameText = IniDocument.TextEncoding.GetString(file.BaseDocument!.IsBinary
             ? FlmmText.Of(file.BaseDocument)

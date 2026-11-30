@@ -118,8 +118,8 @@ public sealed class PublishRetailTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(prepared.Problems, result.Problems);
         Assert.Equal(prepared.Packages.Select(p => (p.FileName, p.GameFiles)), result.Packages.Select(p => (p.FileName, p.GameFiles)));
         Assert.Equal(prepared.Content, result.Content);
-        // The FLMM package of the sample is refused: its infocard has a quote.
-        Assert.Equal([false, true, false], prepared.Packages.Select(p => p.Refused));
+        // No package of the sample is refused. The FLMM package holds its infocard with the quotes plain.
+        Assert.Equal([false, false, false], prepared.Packages.Select(p => p.Refused));
         Assert.All(result.Packages.Where(p => p.Path != null), p => Assert.Equal(DataDigest.HashFile(p.Path!), p.Sha256));
         Assert.Equal(result.Content, new ModFingerprint().Content(sample.Manifest, sample.Folder));
         RetailChecks.AssertBaseIsUnchanged(baseFolder);

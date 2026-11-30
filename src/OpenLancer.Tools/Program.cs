@@ -74,7 +74,9 @@ internal static class Program
                                             <profile folder>\..\exports\<mod id>\<version> by default.
                                             --checklist: print the checklist for testers, and write nothing.
                                             --flmm-probe: write only the probe of the FLMM check, which is not for
-                                            players. The export records the packages in the publish history of
+                                            players. The probe holds each text that the FLMM package refuses for a
+                                            ')' or for a backslash before the letter n. The export records the
+                                            packages in the publish history of
                                             <profile folder>\..\exports\<mod id>. An export of a version that the
                                             history has with other game files exits 1. --same-version: replace that
                                             version, when it does not have the mark "published". The replace needs

@@ -70,8 +70,7 @@ public sealed class HdePublishRetailTests(ITestOutputHelper output) : IDisposabl
         var texts = new PublishTexts(sample.Manifest with { Name = $"Starrunner {(char)0x2013} HD" },
             PublishSettings.Load(sample.Folder).Settings with { Authors = [$"Zo{(char)0xEB}"] });
 
-        // The probe holds the infocard with its quote, so the package is not refused.
-        var plan = FlmmPackage.Plan(files, sample, texts, ExportTarget.HdEdition, probe: true, null);
+        var plan = FlmmPackage.Plan(files, sample, texts, ExportTarget.HdEdition, probe: false, null);
 
         Assert.NotNull(plan.Make);
         var script = Script(plan.Make!());

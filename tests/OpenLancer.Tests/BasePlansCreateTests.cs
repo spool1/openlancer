@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
@@ -1003,8 +1004,8 @@ public sealed class BasePlansCreateTests
     /// <summary>
     /// The FLMM script of a saved base with a room copy (section G.3 of the bases design). The new <c>[Base]</c> is a
     /// filereplace before the first <c>[system]</c>, with the name macro. The base file and the room copy are whole files
-    /// of the package. Each copied fixture character has a name text of three lines. The FLMM test did not try such a
-    /// text, so each of these characters gets a refusal that names it.
+    /// of the package. Each copied fixture character has a name text of two or three lines. Its macro gets a backslash
+    /// and the letter n for each line end, so the script has no refusal.
     /// </summary>
     [Fact]
     public void TheFlmmScriptOfASavedBasePutsItBeforeTheFirstSystemAndCopiesItsFiles()
@@ -1030,12 +1031,11 @@ public sealed class BasePlansCreateTests
             script.Files.Select(f => f.Path).Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
         Assert.All(script.Files, f => Assert.Equal(files.File(f.Path)!.Bytes, f.Bytes));
         Assert.NotEmpty(fixtures);
-        var refusals = script.Problems.Where(p => p.Message.Contains("has more than one line"))
-            .Select(p => p.Message).ToList();
-        Assert.Equal(fixtures.Count, refusals.Count);
-        Assert.All(fixtures,
-            f => Assert.Contains(refusals, r => r.Contains($" of the character {f} has more than one line")));
-        Assert.All(refusals, r => Assert.EndsWith("Use the drop-in zip, or change the mod.", r));
+        Assert.Empty(script.Problems);
+        var names = Regex.Matches(script.Xml, "\r\nindividual_name = 0 ;GENERATESTRRES\\(\"(.*)\"\\)\r\n")
+            .Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(fixtures.Count, names.Count);
+        Assert.All(names, n => Assert.Contains(@"\n", n));
     }
 
     /// <summary>Checks the order of the new sections in the merged files.</summary>
