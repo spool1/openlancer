@@ -24,7 +24,8 @@ namespace OpenLancer.Editor.Inspector;
 /// <see cref="MarketPlans.NoEffectReason(EditSession, MarketLine, int)"/>). A line of a <c>[BaseGood]</c> that the
 /// active mod adds changes or goes. An edit of a line of a lower layer writes a later line of the active mod, and a row
 /// under the line shows that result in plain words (see <see cref="MarketPlans.Override"/>). "Add to base" makes one
-/// more base sell the good (see <see cref="MarketPlans"/>).
+/// more base sell the good. Its list leaves out each base that already buys or sells the good (see
+/// <see cref="BasesToAdd"/>).
 /// </summary>
 internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
 {
@@ -67,9 +68,17 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         "Adds a market line of a good to the base. The line goes into a [BaseGood] that the active mod adds. A line " +
         "of a hull good sets only the price of its ship.";
 
-    private readonly FilterList<string> bases = new();
+    /// <summary>The tooltip of the "Add to base" list of the Markets section of a good.</summary>
+    internal const string AddToBaseTip =
+        "Makes a base sell the good: a line in a [BaseGood] of the base that the active mod adds. The list does not " +
+        "show a base that already buys or sells the good. To change the line of such a base, use its row above.";
+
+    /// <summary>Why the "Add to base" list is not available when each base of the list buys or sells the good.</summary>
+    internal const string NoBaseToAddTip =
+        "Each base already buys or sells the good. To change the line of a base, use its row above.";
+
+    private readonly BaseChoices baseChoices = new();
     private readonly ValuePicker goodPicker = new();
-    private ListView? basesList;
     private string? pendingGood;
 
     /// <param name="good">The nickname of the good.</param>
@@ -88,7 +97,7 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         }
 
         Rows(session, BaseRows(session.Edits, session.SectionName, lines));
-        grid.Row("Add to base", () => AddToBase(session, good));
+        grid.Row("Add to base", () => AddToBase(session, good, lines));
         grid.EndSection();
     }
 
@@ -177,6 +186,20 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     {
         var sold = GoodLines(lines).Select(Good).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return goods?.Entries.Where(e => !sold.Contains(e.Value.Trim())).ToList() ?? [];
+    }
+
+    /// <summary>
+    /// The bases that "Add to base" of the Markets section of a good offers: each base of the list that does not buy or
+    /// sell the good (see <see cref="MarketPlans.BasesWithLine"/>). <see cref="MarketPlans.AddToBase"/> refuses the
+    /// other bases with the same rule. So a pick never fails. A base with only a line that the games skip stays in the
+    /// list.
+    /// </summary>
+    /// <param name="bases">The list of the bases, or null.</param>
+    /// <param name="lines">The market lines of the good over all market files, in load order.</param>
+    internal static IReadOnlyList<ListEntry> BasesToAdd(ListView? bases, IReadOnlyList<MarketLine> lines)
+    {
+        var withLine = MarketPlans.BasesWithLine(lines);
+        return bases?.Entries.Where(e => !withLine.Contains(e.Value.Trim())).ToList() ?? [];
     }
 
     /// <summary>
@@ -415,27 +438,26 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         }
     }
 
-    /// <summary>A list of the bases of the data list (milestone M21), so a base that the active mod adds and did not save
-    /// is in it. The chosen base gets a line that sells the good.</summary>
-    private void AddToBase(EditorSession session, string good)
+    /// <summary>
+    /// "Add to base" of the Markets section of a good: a list of the bases of the data list (milestone M21). So a base
+    /// that the active mod adds and did not save is in it. The list leaves out each base that already buys or sells the
+    /// good (see <see cref="BasesToAdd"/>). The chosen base gets a line that sells the good. When each base buys or
+    /// sells the good, the list is not available, and its tooltip tells why.
+    /// </summary>
+    /// <param name="lines">The market lines of the good over all market files, in load order.</param>
+    private void AddToBase(EditorSession session, string good, IReadOnlyList<MarketLine> lines)
     {
         var list = session.Edits.Lists.List("base");
-        if (!ReferenceEquals(list, basesList))
-        {
-            basesList = list;
-            bases.Entries = list == null
-                ? []
-                : FilterList<string>.Sorted(list.Entries.Select(b => new FilterEntry<string>(b.Value,
-                    b.Section != null && session.SectionName(b.Section) is { Length: > 0 } name ? name : b.Value, b.Value,
-                    EditorIcons.Building)));
-        }
+        baseChoices.Update(list, good, lines,
+            b => b.Section != null && session.SectionName(b.Section) is { Length: > 0 } name ? name : b.Value);
+        var none = list is { Entries.Count: > 0 } && baseChoices.Rows.Entries.Count == 0;
 
         ImGui.SetNextItemWidth(-1);
-        ImGui.BeginDisabled(!session.CanEdit || list == null);
+        ImGui.BeginDisabled(!session.CanEdit || list == null || none);
         EditorTheme.PushMenuColors();
         if (ImGui.BeginCombo("##add-base", "Choose a base...", ImGuiComboFlags.HeightLargest))
         {
-            if (bases.Draw(_ => false) is { } chosen)
+            if (baseChoices.Rows.Draw(_ => false) is { } chosen)
             {
                 ImGui.CloseCurrentPopup();
                 var values = MarketPlans.DefaultValues(MarketPlans.Category(session.Edits, good));
@@ -447,7 +469,42 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
 
         EditorTheme.PopMenuColors();
         ImGui.EndDisabled();
-        ImGui.SetItemTooltip(session.NoEditReason ??
-                             "Makes the base sell the good: a line in a [BaseGood] of the base that the active mod adds.");
+        ImGui.SetItemTooltip(session.NoEditReason ?? (none ? NoBaseToAddTip : AddToBaseTip));
+    }
+
+    /// <summary>
+    /// The rows of the "Add to base" list for one good (see <see cref="BasesToAdd"/>). The rows renew when the list of
+    /// the bases changes, when the good changes, and when the bases that buy or sell the good change. So the list
+    /// follows each new line and each removed line of the good, also after an undo or a redo.
+    /// </summary>
+    internal sealed class BaseChoices
+    {
+        private ListView? list;
+        private string? good;
+        private IReadOnlySet<string> withLine = new HashSet<string>();
+
+        /// <summary>The rows of the list, sorted by name.</summary>
+        public FilterList<string> Rows { get; } = new();
+
+        /// <summary>Renews the rows when the list, the good or the bases that buy or sell the good changed.</summary>
+        /// <param name="bases">The list of the bases, or null.</param>
+        /// <param name="good">The nickname of the good.</param>
+        /// <param name="lines">The market lines of the good over all market files, in load order.</param>
+        /// <param name="name">The name of a base in its row: its name, or its nickname when it has no name.</param>
+        /// <returns>True when the rows renewed.</returns>
+        public bool Update(ListView? bases, string good, IReadOnlyList<MarketLine> lines, Func<ListEntry, string> name)
+        {
+            var current = MarketPlans.BasesWithLine(lines);
+            if (this.good != null && ReferenceEquals(bases, list) &&
+                string.Equals(good, this.good, StringComparison.OrdinalIgnoreCase) && current.SetEquals(withLine))
+            {
+                return false;
+            }
+
+            (list, this.good, withLine) = (bases, good, current);
+            Rows.Entries = FilterList<string>.Sorted(BasesToAdd(bases, lines)
+                .Select(b => new FilterEntry<string>(b.Value, name(b), b.Value, EditorIcons.Building)));
+            return true;
+        }
     }
 }

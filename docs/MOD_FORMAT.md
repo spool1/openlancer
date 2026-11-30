@@ -1205,7 +1205,7 @@ When a hull line has a line of a lower layer, its remove button writes the price
 
 The row "Change" under a line that replaces a line of a lower layer shows the result in plain words. An example is "Removed: the base only buys it". Its tooltip names the line that the save writes. Revert next to it removes the line of the active mod, and the line of the lower layer counts again.
 
-"Add to base" adds a line to a `[BaseGood]` of that base that the active mod adds. Without one, a new `[BaseGood]` goes into the market file in which the base sells goods of the same category. Else it goes into the first market file of the base. The editor refuses a base that already sells the good in a market file.
+"Add to base" adds a line to a `[BaseGood]` of that base that the active mod adds. Without one, a new `[BaseGood]` goes into the market file in which the base sells goods of the same category. Else it goes into the first market file of the base. The list does not show a base that already buys or sells the good, because that base has a row in "Markets". A base with only a line that the games skip is in the list. When each base buys or sells the good, the list is not available.
 
 ### Edits in the Scene
 

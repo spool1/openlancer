@@ -357,6 +357,116 @@ public sealed class BasePageTests
             .Select(e => e.Value));
     }
 
+    /// <summary>
+    /// The base workspace with the new base Ol01_05_Base and a line of ol_gun at the planet that the games skip. The
+    /// market of the new base is a copy of the market of the station: ol_gun and ol_water.
+    /// </summary>
+    private static TestWorkspace SkippedLineWorkspace(out EditSession session)
+    {
+        var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        ws.Mod("act", new()
+        {
+            [@"patches\" + BaseWorkspace.MiscMarketPath] =
+                $"[BaseGood]\nol.new = true\nbase = {BaseWorkspace.Planet}\nmarketgood = ol_gun, 0, -1, 0, 0, 0, 1\n",
+        });
+        session = ws.Session("act");
+        BasePlansDeleteTests.CreateHarbor(session);
+        return ws;
+    }
+
+    /// <summary>The bases that "Add to base" of the Markets section of a good offers, sorted.</summary>
+    private static string[] BasesToAdd(EditSession session, string good) =>
+        [.. MarketSection.BasesToAdd(session.Lists.List("base"), session.MarketLines(good)).Select(e => e.Value).Order()];
+
+    /// <summary>
+    /// Issue #101: "Add to base" of the Markets section of a good offers only the bases that do not buy or sell the good.
+    /// The planet has only a line of ol_gun that the games skip, so it stays in the list. The new base of the active mod
+    /// is in the list before the save, but its market has ol_gun and ol_water. Each text of the list is STE.
+    /// </summary>
+    [Fact]
+    public void AddToBaseOffersOnlyTheBasesThatDoNotBuyOrSellTheGood()
+    {
+        using var ws = SkippedLineWorkspace(out var session);
+
+        Assert.Equal([BaseWorkspace.Planet], BasesToAdd(session, "ol_gun"));
+        Assert.Equal([BaseWorkspace.Planet, BaseWorkspace.Pirate], BasesToAdd(session, "ol_water"));
+        Assert.Equal(new[] { New, BaseWorkspace.Station, BaseWorkspace.Pirate }.Order(),
+            BasesToAdd(session, "ol_ship_package"));
+        Assert.Equal(session.Lists.List("base")!.Entries.Select(e => e.Value).Order(), BasesToAdd(session, "ol_ship_hull"));
+        Assert.Empty(MarketSection.BasesToAdd(null, session.MarketLines("ol_gun")));
+        Assert.All(new[] { MarketSection.AddToBaseTip, MarketSection.NoBaseToAddTip },
+            t => Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}"));
+    }
+
+    /// <summary>
+    /// The refusal of <see cref="MarketPlans.AddToBase"/> and the "Add to base" list use the same rule. The list offers
+    /// a base exactly when the add of the good at that base has no refusal. So a pick of the list never fails.
+    /// </summary>
+    [Fact]
+    public void TheRefusalOfAddToBaseAndTheListUseTheSameRule()
+    {
+        using var ws = SkippedLineWorkspace(out var session);
+        var bases = session.Lists.List("base")!;
+
+        foreach (var good in new[] { "ol_gun", "ol_water", "ol_ship_package", "ol_ship_hull" })
+        {
+            var offered = BasesToAdd(session, good);
+            var values = MarketPlans.DefaultValues(MarketPlans.Category(session, good));
+            foreach (var entry in bases.Entries)
+            {
+                var refusals = MarketCommands.AddToBase(session, good, entry.Value, values).Refusals;
+                Assert.True(offered.Contains(entry.Value) == (refusals.Count == 0),
+                    $"{good} at {entry.Value}: {string.Join(" ", refusals.Select(r => r.Message))}");
+                Assert.All(refusals, r => Assert.Equal($"The base {entry.Value} already buys or sells {good}.", r.Message));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The rows of the "Add to base" list renew when a base gets a new line of the good, and after an undo. They also
+    /// renew when the good or the list of the bases changes. Without such a change, they do not renew. When each base
+    /// buys or sells the good, the list has no rows.
+    /// </summary>
+    [Fact]
+    public void TheAddToBaseListFollowsTheMarketLinesOfTheGood()
+    {
+        using var ws = SkippedLineWorkspace(out var session);
+        var bases = session.Lists.List("base")!;
+        var choices = new MarketSection.BaseChoices();
+        string[] Rows() => [.. choices.Rows.Entries.Select(e => e.Item).Order()];
+        bool Update(string good) => choices.Update(session.Lists.List("base"), good, session.MarketLines(good), e => e.Value);
+
+        Assert.True(Update("ol_water"));
+        Assert.Equal([BaseWorkspace.Planet, BaseWorkspace.Pirate], Rows());
+        Assert.False(Update("ol_water"));
+
+        session.Execute(MarketPlans.AddToBase(session, "ol_water", BaseWorkspace.Pirate,
+            MarketPlans.DefaultValues("commodity")));
+        Assert.True(Update("ol_water"));
+        Assert.Equal([BaseWorkspace.Planet], Rows());
+        // A change of the values of a line keeps the bases that buy or sell the good, so the rows stay.
+        var line = session.MarketLines("ol_water").Single(l => l.Base == BaseWorkspace.Pirate);
+        session.Execute(MarketPlans.SetLine(session, line, "0, -1, 20, 20, 0, 1"));
+        Assert.False(Update("ol_water"));
+
+        session.Execute(MarketPlans.AddToBase(session, "ol_water", BaseWorkspace.Planet,
+            MarketPlans.DefaultValues("commodity")));
+        Assert.True(Update("ol_water"));
+        Assert.Empty(choices.Rows.Entries);
+
+        session.Undo();
+        Assert.True(Update("ol_water"));
+        Assert.Equal([BaseWorkspace.Planet], Rows());
+
+        Assert.True(Update("ol_gun"));
+        Assert.Equal([BaseWorkspace.Planet], Rows());
+        Assert.True(Update("ol_water"));
+        Assert.True(choices.Update(null, "ol_water", session.MarketLines("ol_water"), e => e.Value));
+        Assert.Empty(choices.Rows.Entries);
+        Assert.True(choices.Update(bases, "ol_water", session.MarketLines("ol_water"), e => e.Value));
+        Assert.Equal([BaseWorkspace.Planet], Rows());
+    }
+
     /// <summary>A selected base outlines its dock objects in the Scene (UI rule 6). So do its market and a part of its
     /// base file or of its bar data. Another selection outlines nothing.</summary>
     [Fact]
