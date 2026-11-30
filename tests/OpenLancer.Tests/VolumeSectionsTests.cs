@@ -101,6 +101,29 @@ public sealed class VolumeSectionsTests
             VolumeSections.Nebula.SelectMany(s => s.Keys).Select(k => k.Weights).OfType<string>().Order().ToArray());
     }
 
+    /// <summary>Some keys have no effect in OpenLancer Play. These are three keys of the outer cloud, each key of the hole
+    /// band and of the mining loot, and the flag of <c>[properties]</c>. Of them, the retail games do not read the loot keys of
+    /// the cube asteroids and the flag. So no game reads these five keys, and the Inspector puts them in a closed
+    /// section.</summary>
+    [Fact]
+    public void TheKeysWithoutAnEffectInPlayAreKnown()
+    {
+        var keys = VolumeSections.Nebula.Concat(VolumeSections.Field)
+            .SelectMany(s => s.Keys.Where(k => !k.PlayReads).Select(k => (s.Type, k.Name))).Distinct().ToList();
+
+        Assert.Equal(["Exterior", "properties", "ExclusionBand", "LootableZone"], keys.Select(k => k.Type).Distinct());
+        Assert.Equal(["plane_slices", "equator_bias", "opacity"], keys.Where(k => k.Type == "Exterior").Select(k => k.Name));
+        Assert.Equal(VolumeSections.Find(false, "ExclusionBand")!.Keys.Count, keys.Count(k => k.Type == "ExclusionBand"));
+        Assert.Equal(VolumeSections.Find(false, VolumeSections.LootType)!.Keys.Count,
+            keys.Count(k => k.Type == VolumeSections.LootType));
+        Assert.All(VolumeSections.Find(false, "Band")!.Keys, k => Assert.True(k.PlayReads, k.Name));
+        var noGame = keys.Where(k => SchemaCatalog.All.Any(s => s.Section.Equals(k.Type, StringComparison.OrdinalIgnoreCase) &&
+                                                               s.Schema.Key(k.Name) is { RetailReads: false }))
+            .Select(k => k.Name).Distinct().ToList();
+        Assert.Equal(["flag", "asteroid_loot_container", "asteroid_loot_commodity", "asteroid_loot_count",
+            "asteroid_loot_difficulty"], noGame);
+    }
+
     /// <summary>A nebula file needs <c>[Fog]</c>. A field file needs <c>[Field]</c> while it has cube asteroids or far
     /// asteroids. Each file needs <c>[TexturePanels]</c> while a section names a shape.</summary>
     [Fact]

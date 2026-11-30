@@ -70,7 +70,8 @@ internal static class VolumeSections
                 "more often."),
             new("fill_shape", "Fill shape", "The shape that fills the zone when the player sees it from outside.")
                 { NamesShape = true },
-            new("plane_slices", "Plane slices", "The number of planes of the outer cloud. OpenLancer Play does not use it."),
+            new("plane_slices", "Plane slices", "The number of planes of the outer cloud. OpenLancer Play does not use it.")
+                { PlayReads = false },
             new("bit_radius", "Outer puff radius", "The radius of an outer puff in meters.")
                 { PlayNeeds = true, NeededWith = "shape" },
             new("bit_radius_random_variation", "Outer puff size variation",
@@ -83,9 +84,10 @@ internal static class VolumeSections
             new("move_bit_percent", "Outer puff height change",
                 "How far an outer puff can move up or down, as a share of the height of the zone."),
             new("equator_bias", "Equator bias", "How much the outer puffs gather at the middle of the zone. OpenLancer " +
-                "Play does not use it."),
+                "Play does not use it.") { PlayReads = false },
             new("color", "Outer cloud color", "The color of the outer puffs, from 0 to 255 for red, green and blue."),
-            new("opacity", "Outer cloud opacity", "How solid the outer cloud is. OpenLancer Play does not use it."),
+            new("opacity", "Outer cloud opacity", "How solid the outer cloud is. OpenLancer Play does not use it.")
+                { PlayReads = false },
         ]),
         new("nebula_light", "NebulaLight", "Light inside", "The light inside the nebula.",
         [
@@ -223,7 +225,8 @@ internal static class VolumeSections
         ]),
         new("loot", LootType, "Mining loot",
             "What a moving asteroid drops when a shot of the player hits it. Without a zone line, the loot is for the " +
-            "whole field.",
+            "whole field. OpenLancer Play drops no loot.",
+        NoPlay(
         [
             new("zone", "Loot zone", "A zone of the system. The loot is for this part of the field."),
             Unread("asteroid_loot_container", "Cube asteroid crate"),
@@ -235,7 +238,7 @@ internal static class VolumeSections
             Unread("asteroid_loot_difficulty", "Cube asteroid loot difficulty"),
             new("dynamic_loot_difficulty", "Loot difficulty",
                 "The chance of a drop for each hit is 1 in this value, from 1 to 100."),
-        ]),
+        ])),
         Properties("asteroid field"),
         new("holes", "Exclusion Zones", "Holes",
             "The holes of the field. Each hole starts with an exclusion line that names a zone of the system.",
@@ -295,11 +298,12 @@ internal static class VolumeSections
         new("properties", "properties", "Properties",
             $"Flags of the {kind}. No game reads this section, and only other tools show it.",
         [
-            new("flag", "Property flag", "A flag such as rock_objects. No game reads it."),
+            new("flag", "Property flag", "A flag such as rock_objects. No game reads it.") { PlayReads = false },
         ]);
 
-    private static VolumeSection Band(string id, string type, string label, string tooltip) =>
-        new(id, type, label, tooltip,
+    private static VolumeSection Band(string id, string type, string label, string tooltip)
+    {
+        IReadOnlyList<VolumeKey> keys =
         [
             new("zone", "Band zone", "The zone that the band goes around."),
             new("render_parts", "Band parts", "The number of parts of the band.") { PlayNeeds = id == "band", RetailDefault = "1" },
@@ -313,7 +317,14 @@ internal static class VolumeSections
             new("ambient_intensity", "Ambient brightness", "How bright the band is in the ambient light."),
             new("cull_mode", "Cull mode", "Which side of the band the game draws."),
             new("vert_increase", "Vertex increase", "How many more points the band shape gets."),
-        ]) { TintedByField = id == "band" };
+        ];
+        // OpenLancer Play draws only the band of the field.
+        return new VolumeSection(id, type, label, tooltip, id == "band" ? keys : NoPlay(keys)) { TintedByField = id == "band" };
+    }
+
+    /// <summary>The keys with <see cref="VolumeKey.PlayReads"/> false.</summary>
+    private static IReadOnlyList<VolumeKey> NoPlay(IReadOnlyList<VolumeKey> keys) =>
+        keys.Select(k => k with { PlayReads = false }).ToList();
 
     private static VolumeKey Shapes(string name, string label, string tooltip, string weights) =>
         new(name, label, tooltip) { NamesShape = true, Weights = weights };
@@ -377,6 +388,13 @@ internal sealed record VolumeKey(string Name, string Label, string Tooltip)
 
     /// <summary>True when the lines of the key name shapes of the shape files.</summary>
     public bool NamesShape { get; init; }
+
+    /// <summary>
+    /// False when the value of the key has no effect in OpenLancer Play. Examples are the plane slices of the outer
+    /// cloud, the hole band and the mining loot. A key that OpenLancer Play does not use and the retail games do not read
+    /// (see <see cref="KeySchema.RetailReads"/>) has no effect in any game.
+    /// </summary>
+    public bool PlayReads { get; init; } = true;
 
     /// <summary>The key of the weights of the shapes of this key, or null. The retail games keep at most
     /// <see cref="VolumeSections.MaxShapes"/> shapes of such a key.</summary>

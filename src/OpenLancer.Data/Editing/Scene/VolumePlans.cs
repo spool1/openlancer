@@ -319,13 +319,29 @@ public static partial class VolumePlans
     /// file. The question does not name it.</param>
     internal static void AskWhenShared(EditSession session, EditPlan plan, string path, SectionRef? through = null)
     {
+        if (SharedText(session, path, through, u => ItemRefs.Canonical(session, u)) is not { } text)
+            return;
+        plan.NeedsConfirmation = true;
+        plan.Question = $"{text} Show this to the user and ask first.";
+    }
+
+    /// <summary>
+    /// The text of the question before a change of a nebula file or an asteroid field file that two or more items use.
+    /// Null for a file with one user or none. The text names the file and the other users, and says that the change
+    /// changes them too. The agent confirmation and the question of the Inspector use it (see
+    /// <see cref="AskWhenShared"/>).
+    /// </summary>
+    /// <param name="through">The item through which the change goes, or null. The text does not name it.</param>
+    /// <param name="name">Gives the name of a user in the text, for example its reference for an agent.</param>
+    internal static string? SharedText(EditSession session, string path, SectionRef? through,
+        Func<SectionRef, string> name)
+    {
         var users = session.FieldFiles.UsersOf(path);
         if (users.Count < 2)
-            return;
-        var others = users.Where(u => !u.Equals(through)).Select(u => ItemRefs.Canonical(session, u));
-        plan.NeedsConfirmation = true;
-        plan.Question = $"The file {VfsPath.Normalize(path) ?? path} is also the file of {SceneSections.Join(others)}. This " +
-                        "change changes them too. Show this to the user and ask first.";
+            return null;
+        var others = users.Where(u => !u.Equals(through)).Select(name);
+        return $"The file {VfsPath.Normalize(path) ?? path} is also the file of {SceneSections.Join(others)}. This change " +
+               "changes them too.";
     }
 
     /// <summary>Why a part of a request refuses a plan: the text, the detail code and the section that the text
