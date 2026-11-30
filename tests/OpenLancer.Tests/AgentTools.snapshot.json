@@ -8070,7 +8070,7 @@
     {
       "name": "set_fields",
       "title": "Set the fields of an item",
-      "description": "Sets fields of one item: a section by its INI keys, or a cutscene entity or event by its THN paths. The tool makes one Undo step. Use get_item or get_cutscene to see the keys and the values first. The goto line of a jump gate or a jump hole is locked. To change the pair, delete one end with delete_items, and its pair goes too. Then make a new pair with connection_create. The prev_ring and next_ring lines of a trade lane ring are locked too. Use trade_lane_insert_ring, trade_lane_repair or delete_items to change the links of a lane. The file line of a [Base] is locked, as the file line of a [system] is, because a change moves all rooms of the base. A value that a list check refuses applies, and the result gives the new problem. A mission item runs in strict mode, so an edit that adds an error to its script refuses.",
+      "description": "Sets fields of one item: a section by its INI keys, or a cutscene entity or event by its THN paths. The tool makes one Undo step. Use get_item or get_cutscene to see the keys and the values first. The goto line of a jump gate or a jump hole is locked. To change the pair, delete one end with delete_items, and its pair goes too. Then make a new pair with connection_create. The prev_ring and next_ring lines of a trade lane ring are locked too. Use trade_lane_insert_ring, trade_lane_repair or delete_items to change the links of a lane. The file line of a [Base] is locked, as the file line of a [system] is, because a change moves all rooms of the base. A value that a list check refuses applies, and the result gives the new problem. A mission item runs in strict mode, so an edit that adds an error to its script refuses. Two or more nebulae or asteroid fields can use one file. A change of such a file changes each of them, so the tool asks for confirm: true.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8110,6 +8110,11 @@
             "type": "boolean",
             "default": false,
             "description": "With preview: also give the patch text of each INI file and each cutscene that the edit changes."
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "Apply a change of a nebula file or an asteroid field file that other nebulae or fields also use. Without it, such a change gives needs_confirmation and changes nothing."
           }
         },
         "additionalProperties": false,
@@ -10443,7 +10448,7 @@
     {
       "name": "duplicate_items",
       "title": "Copy items",
-      "description": "Copies items of a system with their children, mission items and cutscene events. Each copy of an item of a system and each mission copy gets the next free nickname. The copies of cutscene events start at the end of the events. The tool makes one Undo step. The result gives the references of the copies.",
+      "description": "Copies items of a system with their children, mission items and cutscene events. Each copy of an item of a system and each mission copy gets the next free nickname. A copy of a nebula or an asteroid field uses the file of the original, and the result warns about it. The copies of cutscene events start at the end of the events. The tool makes one Undo step. The result gives the references of the copies.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10455,7 +10460,7 @@
               "maxLength": 1024
             },
             "minItems": 1,
-            "description": "The references of the items to copy, for example obj:my_station_1. The tool copies objects, zones and lights of a system. A jump gate, a jump hole, an airlock gate and a trade lane ring refuse, because a copy has no partner. Use connection_create for a pair, and trade_lane_create or trade_lane_insert_ring for a lane. A base refuses. Use base_create with the base as the template. It also copies triggers and other mission items: trg: and sec: references. It also copies cutscene events: thn: references with #event/. studio_status gives the most items of one call."
+            "description": "The references of the items to copy, for example obj:my_station_1. The tool copies objects, zones, lights, nebulae and asteroid fields of a system. A copy of a nebula: or field: reference also copies its zone, and the copy names the copy of the zone. A copy of a zone also copies each nebula and asteroid field of the zone. A jump gate, a jump hole, an airlock gate and a trade lane ring refuse, because a copy has no partner. Use connection_create for a pair, and trade_lane_create or trade_lane_insert_ring for a lane. A base refuses. Use base_create with the base as the template. It also copies triggers and other mission items: trg: and sec: references. It also copies cutscene events: thn: references with #event/. studio_status gives the most items of one call."
           },
           "offset": {
             "type": "array",
@@ -10464,7 +10469,7 @@
             },
             "minItems": 3,
             "maxItems": 3,
-            "description": "Move each copy and each copy of a child by this offset in meters: X, Y and Z. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. Without it, each copy is at the place of its item."
+            "description": "Move each copy and each copy of a child by this offset in meters: X, Y and Z. A copy of a nebula or an asteroid field moves with the copy of its zone. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. Without it, each copy is at the place of its item."
           },
           "time_offset": {
             "type": "number",

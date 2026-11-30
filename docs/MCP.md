@@ -207,6 +207,8 @@ These tools work in both hosts. They change nothing.
 
 `get_item` and `set_fields` take the sections of a nebula or field file that a `[Nebula]` or an `[Asteroids]` section names, with a `sec:` reference. The lines of a hole of `[Exclusion Zones]` belong together, so `set_fields` refuses them. A file that no section names stays read-only. The Scene shows such an edit only when the system opens again after the save and the reload of the game data.
 
+Two or more nebulae or asteroid fields can use one file, as Unity renderers share a material. A change of such a file changes each of them. So `set_fields` on a section of a shared file gives `needs_confirmation`, and the message names the file and each nebula or field that uses it. Show the message to the user and ask. When the user agrees, call `set_fields` again with `confirm: true`. A file with one user does not ask. The Inspector does not ask yet.
+
 ### The tools of the editor
 
 These tools work only in the editor host.
@@ -243,7 +245,7 @@ These tools change the data of the active mod. They work in both hosts. The olto
 | `set_text` | Sets the name, the infocard or another text of one item, or a text id of a mission line. The text goes into the `strings.json` of the active mod. It does not change cutscene items. Use `set_fields` for their texts. |
 | `rename_item` | Gives an item a new nickname, and changes each line that names it. A line that the active mod cannot change keeps the old nickname and shows "Missing". A data item, a system and a base must be items that the active mod adds. A rename of a ship or equipment also changes the templates of the cutscene COMPOUNDs that name it. A cutscene entity gets a new name, and the events of its script that name it change too. |
 | `delete_items` | Deletes items of a system with their children, mission items, and cutscene entities and events. Other lines that name them show "Missing". A cutscene entity goes with the events that name it. A trade lane ring goes, and its neighbors link to each other. A system that the active mod adds goes with its file and its bases. A base that the active mod adds goes with its files, its bar data, its market and its news. |
-| `duplicate_items` | Copies items of a system with their children, mission items and cutscene events. With `offset`, the copies of a system move by the offset. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. With `time_offset`, each copy of an event is at the time of its event plus the offset. |
+| `duplicate_items` | Copies items of a system with their children, mission items and cutscene events. A nebula or an asteroid field takes a copy of its zone, and the copy shares its file. With `offset`, the copies of a system move by the offset. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. With `time_offset`, each copy of an event is at the time of its event plus the offset. |
 | `undo` | Undoes the last edit of the agent. |
 | `redo` | Redoes the last edit that the agent undid. |
 | `edit_batch` | Runs edit steps as one Undo step, all or nothing. |
@@ -266,7 +268,7 @@ The mission lines that name the system or its bases show "Missing". A call can a
 
 A system of the game or of a lower mod gives `refused` with the detail `GameSystem`. A system with a base of the game or of a lower mod gives `refused` with the detail `LowerBase`.
 
-`duplicate_items` takes objects, zones and lights of a system. A jump gate, a jump hole, an airlock gate and a trade lane ring give `refused`, because a copy has no partner. Use `connection_create` for a pair, and `trade_lane_create` or `trade_lane_insert_ring` for a lane. A base gives `refused` with the detail `BaseCopy`. Use `base_create` with the base as the template.
+`duplicate_items` takes objects, zones, lights, nebulae and asteroid fields of a system. The zone of a nebula or a field holds its place, its shape and its size. So a copy of a `nebula:` or `field:` reference also copies its zone, and the new section names the zone copy. A copy of a zone also copies each nebula and field of the zone. With `offset`, the zone copy moves, and the nebula or the field moves with it. A copy uses the file of its original, and the result warns about it. A later change of the file changes both. A jump gate, a jump hole, an airlock gate and a trade lane ring give `refused`, because a copy has no partner. Use `connection_create` for a pair, and `trade_lane_create` or `trade_lane_insert_ring` for a lane. A base gives `refused` with the detail `BaseCopy`. Use `base_create` with the base as the template.
 
 `rename_item` takes an item of a system, and a ship, equipment or a good that the active mod adds. It also takes a system and a base that the active mod adds. The rename of a system changes the `goto` lines, the `[Base]` lines and the mission lines that name it, and its file keeps its path. The rename of a base moves its files (see "The base tools"). Another section, for example a loadout, gives `refused`. A rename of a trade lane ring also changes the link lines of its neighbors, as each rename changes the lines that name the item.
 

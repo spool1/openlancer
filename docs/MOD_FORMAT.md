@@ -175,6 +175,8 @@ The `[Exclusion Zones]` section lists the holes of the nebula or the field. Its 
 
 A `[Nebula]` or an `[Asteroids]` section of a system file names a nebula file or an asteroid field file. The editor knows the keys of each section of such a file. This is also true for a new file of the active mod that a new `[Nebula]` or `[Asteroids]` names before the save. So the Inspector rows and `set_fields` of an agent edit these sections, and the checks check them. A file that no section names stays read-only. The lines of the holes belong together, so the Inspector rows of `[Exclusion Zones]` stay read-only, and `set_fields` refuses them.
 
+Two or more nebulae or asteroid fields can use one file, as Unity renderers share a material. A change of such a file changes each of them. So `set_fields` of an agent asks first when two or more sections name the file. The Inspector does not ask yet. A copy of a nebula or a field in the Scene uses the file of its original (see "Duplicate").
+
 The retail games read the sections of a nebula file or an asteroid field file in their order. They look up a shape while they read its section, so `[TexturePanels]` must come before each section that names a shape. They tint the band and the billboards while they read them, so `[Field]` must come before `[Band]` and `[AsteroidBillboards]`. OpenLancer Play reads all sections first, so the order has no effect there. The volume checks give a warning for each section in the wrong place (see "The save gate"). The content checks of a retail target read the merged file. So they also find a section of a patch that comes after a lower section.
 
 The engine reads each hole of `[Exclusion Zones]` as a part of its own. So the checks check each hole on its own. Each hole can have its own `fog_far` line, and two `fog_far` lines in one hole give a warning. A line before the first `exclusion` or `exclude` line gives a warning, because the engine ignores it. The checks skip the keys that the retail games do not read: `fog_enabled` of `[Fog]`, the four `asteroid_loot_*` keys of `[LootableZone]` and `flag` of `[properties]`. Only a moving rock of `[DynamicAsteroids]` drops loot in retail, so the loot keys of the cube asteroids have no effect. A field with loot but without a `[DynamicAsteroids]` section with a listed asteroid and a count drops nothing, and the volume checks give a warning.
@@ -1323,8 +1325,11 @@ A nickname that ends with `_` and digits keeps its stem in the copy. The copy ta
 
 - A copy leaves out the `base` line, because a base has one object in space. The Console tells it.
 - A text placeholder of the active mod gets a copy of its text with a new key, as New from template does. A numeric text id stays.
-- This version cannot copy nebulae, asteroid fields or the zones that hold them.
 - This version cannot copy connection objects. A copy of a jump gate or a jump hole has no partner. A copy of a trade lane ring is not a part of the lane. A stray `prev_ring` or `next_ring` line on another object, for example a sun, does not stop the copy. The copy keeps the line, and the game ignores it.
+
+The zone of a nebula or an asteroid field is its Transform: it holds the place, the shape and the size. The key of the `[Nebula]` or `[Asteroids]` section is the zone, and a zone holds one nebula and one asteroid field at most. So a copy of a nebula or a field also copies its zone, and the new section names the zone copy. A copy of a zone also copies each nebula and field of the zone. The zone copy keeps each line of its zone, as the copy of a zone does.
+
+A copy of a nebula or a field uses the file of its original, as Unity renderers share a material. A later change of the file changes both, and the Console tells it. A nebula or a field whose zone is not in the system file does not copy, because the game drops it. The Scene shows a new or copied nebula or field when the system opens again after the save and the reload of the game data.
 
 #### Delete
 

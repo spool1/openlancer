@@ -8,6 +8,7 @@ using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Strings;
 
@@ -137,6 +138,9 @@ public static class FieldCommands
     /// <para>A key that the Inspector cannot change refuses (see <see cref="Lock"/>). Examples are the key line (use the
     /// rename), a key of a group of linked lines, the file of a system, the link of a jump connection and a read-only
     /// section.</para>
+    /// <para>A change of a section of a nebula file or an asteroid field file that two or more items use asks first
+    /// (see <see cref="VolumePlans.AskWhenShared"/>). The change also changes the other items. The Inspector does not ask
+    /// yet.</para>
     /// </remarks>
     /// <exception cref="EditException">A value has a form that the tool does not take
     /// (<see cref="EditErrorKind.InvalidArgument"/>). Or the section and its schema do not have the key
@@ -187,9 +191,13 @@ public static class FieldCommands
         }
 
         // One field keeps the label of its command, for example "Remove hold_size", as the Inspector gives it.
-        return fields.Count == 1 && plans.Count == 1
+        var result = fields.Count == 1 && plans.Count == 1
             ? plans[0]
             : new CommandPlan(EditCommand.Group(label, plans.Select(p => p.Command!).ToList()), [section]);
+        // A change of a nebula or field file that other items use changes them too, so the agent asks first.
+        if (plans.Count > 0)
+            VolumePlans.AskWhenShared(session, result, section.Path);
+        return result;
     }
 
     /// <summary>

@@ -4,6 +4,8 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
 using Xunit;
+using static OpenLancer.Tests.AgentEditToolTests;
+using static OpenLancer.Tests.AgentCalls;
 
 namespace OpenLancer.Tests;
 
@@ -185,5 +187,30 @@ public sealed class VolumePlansDuplicateTests
         Assert.Equal(["exclusion = Zone_Li02_mist_hole_02"], VolumePlanWorkspace.FileLines(session, file, "Exclusion Zones"));
         Assert.Equal(["zone = Zone_Li02_mist_hole_02", "dynamic_loot_count = 1, 2"],
             VolumePlanWorkspace.FileLines(session, file, "LootableZone"));
+    }
+
+    /// <summary>
+    /// duplicate_items with an offset moves the copy of the zone of a nebula. The copy of the nebula has no position,
+    /// but it moves with its zone, so the result gives no warning that it did not move. The result warns that the copy
+    /// shares the file. One call is one Undo step.
+    /// </summary>
+    [Fact]
+    public void DuplicateItemsWithAnOffsetMovesTheZoneOfANebula()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+        var host = new TestAgentHost(session);
+
+        var result = Ok(host, "duplicate_items", """{ "refs": ["nebula:Zone_Li02_mist"], "offset": [100, 0, 0] }""");
+
+        Assert.Equal(["zone:Zone_Li02_mist_1", "nebula:Zone_Li02_mist_1"], Texts(result["adds"]));
+        Assert.Equal("5100, 0, 0", Line(session, SceneWorkspace.Li02("zone", "Zone_Li02_mist_1"), "pos"));
+        var warning = Assert.Single(result["warnings"]!.AsArray())!;
+        Assert.Equal("nebula:Zone_Li02_mist_1", (string?)warning["ref"]);
+        Assert.Contains("uses the file", (string?)warning["message"]);
+        Assert.Equal(1, session.Revision);
+        session.Undo();
+        Assert.False(session.CanUndo);
+        Assert.Null(session.Get(SceneWorkspace.Li02("Nebula", "Zone_Li02_mist_1")));
     }
 }

@@ -175,7 +175,7 @@ public static class AgentTools
                 Limit),
             typeof(ConsoleView), CheckQueries.Console, ToolHosts.Editor),
         Item("set_fields", ToolHints.ChangingIdempotent,
-            EditTools.Input(false, Text("ref", true), new FieldsParam("fields", true), Text("expect_type"),
+            EditTools.Input(true, Text("ref", true), new FieldsParam("fields", true), Text("expect_type"),
                 new NumberParam("expect_time", false, double.NegativeInfinity)),
             ItemEditTools.SetFields),
         Item("set_text", ToolHints.Changing, EditTools.Input(false,

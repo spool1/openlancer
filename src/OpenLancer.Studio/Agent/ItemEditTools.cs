@@ -185,10 +185,13 @@ internal static partial class ItemEditTools
     });
 
     /// <summary>
-    /// Copies items. Items of a system get their copies with their children (decisions D241 and D259 to D262). The
-    /// copies are at the place of their items. With an offset, the same batch moves each copy and each copy of a child by
-    /// the offset (review finding R6 of MCP1-2). A copy without a position does not move, and the result warns about it.
-    /// So the result tells the agent each copy that is not at the offset. Mission items get the copies of the mission
+    /// Copies items. Items of a system get their copies with their children (decisions D241, D259 and D262). A nebula or
+    /// a field gets a copy of its zone, and a zone gets a copy of its nebulae and fields. Each copy of a nebula or a
+    /// field shares the file of its original, and the result warns about it. The copies are at the place of their
+    /// items. With an offset, the same batch moves each copy and each copy of a child by the offset (review finding R6
+    /// of MCP1-2). A copy without a position does not move, and the result warns about it. A nebula or a field moves
+    /// with its zone, so it gets no such warning. So the result tells the agent each copy that is not at the offset.
+    /// Mission items get the copies of the mission
     /// studio (see <see cref="DuplicateMissionItems"/>), and cutscene events get the copies of the Timeline (see
     /// <see cref="DuplicateCutsceneEvents"/>). The offset does not move these copies either, and the result warns about
     /// them too. A base refuses, because <c>base_create</c> makes a new base from a template base.
@@ -260,7 +263,8 @@ internal static partial class ItemEditTools
         : session.IsCharacterSection(section) ? DeletePlan.Character
         : DeletePlan.Items;
 
-    /// <summary>Copies items of a system, then moves the copies with a position by the offset.</summary>
+    /// <summary>Copies items of a system, then moves the copies with a position by the offset. A copy of a nebula or a
+    /// field has no position, but it moves with the copy of its zone, so the result does not warn about it.</summary>
     private static void DuplicateSceneItems(EditScope scope, IReadOnlyList<SectionRef> targets, Vector3? offset)
     {
         var session = scope.Session;
@@ -268,7 +272,8 @@ internal static partial class ItemEditTools
         scope.Run(plan, targets);
         if (offset == null)
             return;
-        var placed = plan.Adds.ToLookup(s => session.Get(s)?.Lines("pos").Count > 0);
+        var placed = plan.Adds.Where(s => SceneSections.KindOf(session, s) is not (SceneKind.Nebula or SceneKind.Asteroids))
+            .ToLookup(s => session.Get(s)?.Lines("pos").Count > 0);
         var moves = placed[true].Select(s => new TransformMove(s, new TransformChange(Position: offset))).ToList();
         if (moves.Count > 0)
             scope.Run(SceneCommands.Transform(session, moves, TransformMode.Relative), moves.Select(m => m.Item));
