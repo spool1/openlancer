@@ -328,16 +328,28 @@ public static class MarketPlans
     /// </summary>
     /// <param name="values">The values after the good (see <see cref="DefaultValues"/>).</param>
     /// <remarks>A line of the active mod that the games skip changes to the new line.</remarks>
-    /// <exception cref="InvalidOperationException">A market file already sells the good at the base, the edit view has
-    /// no market file, or the games skip the new line.</exception>
+    /// <exception cref="InvalidOperationException">The base already buys or sells the good (see
+    /// <see cref="BasesWithLine"/>), the edit view has no market file, or the games skip the new line.</exception>
     public static EditCommand AddToBase(EditSession session, string good, string baseNickname, string values)
     {
-        if (session.MarketLines(good).Any(l => Is(l.Base, baseNickname) && !BaseMarkets.IsSkipped(l.Values)))
-            throw new InvalidOperationException($"The base {baseNickname} already sells {good}.");
+        if (BasesWithLine(session.MarketLines(good)).Contains(baseNickname.Trim()))
+            throw new InvalidOperationException($"The base {baseNickname.Trim()} already buys or sells {good}.");
         var draft = new Draft(session, baseNickname);
         draft.SetGood(good, [.. Split(values)], null);
         return draft.Command($"Sell {good} at {baseNickname}");
     }
+
+    /// <summary>
+    /// The bases that buy or sell a good: each base with a market line of the good that the games do not skip (see
+    /// <see cref="BaseMarkets.IsSkipped"/>). Each such base has a row in the "Markets" section of the good.
+    /// <see cref="AddToBase"/> refuses these bases, and the "Add to base" list of that section leaves them out. Both use
+    /// this rule, so a pick of the list never fails. The nicknames compare without letter case.
+    /// </summary>
+    /// <param name="lines">The market lines of one good over all market files (see
+    /// <see cref="EditSession.MarketLines"/>).</param>
+    public static IReadOnlySet<string> BasesWithLine(IEnumerable<MarketLine> lines) =>
+        lines.Where(l => !BaseMarkets.IsSkipped(l.Values)).Select(l => l.Base.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Plans a market change of a base as one entry of the edit history "Set market of &lt;base&gt;" (section C.5 of

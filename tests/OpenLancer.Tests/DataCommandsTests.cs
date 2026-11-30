@@ -45,7 +45,7 @@ public sealed class MarketCommandsTests
         var session = ws.Session("act");
         var lower = session.MarketLines("gun1").Single(l => l.Base == "b1");
 
-        Assert.Equal("The base b1 already sells gun1.",
+        Assert.Equal("The base b1 already buys or sells gun1.",
             Assert.Single(MarketCommands.AddToBase(session, "gun1", "b1", "0, -1, 10, 10, 0, 1").Refusals).Message);
         // A lower line changes through a later line. Values that the line has already change nothing.
         var same = string.Join(", ", lower.Values.Skip(1).Select(OpenLancer.Data.Export.RetailText.Of));

@@ -110,15 +110,31 @@ public sealed class MarketPlansTests
         Assert.Contains("marketgood = gun1, 0, -1, 3, 3, 0, 1", patch);
     }
 
+    /// <summary>
+    /// "Add to base" refuses a base that buys or sells the good, also a base that only buys it. A base with only a line
+    /// that the games skip does not buy or sell the good, so the add changes that line. The refusal uses the rule of
+    /// <see cref="MarketPlans.BasesWithLine"/>.
+    /// </summary>
     [Fact]
-    public void ABaseThatSellsTheGoodIsRefused()
+    public void ABaseThatBuysOrSellsTheGoodIsRefused()
     {
         using var ws = TwoMarkets();
+        ws.Mod("act", new()
+        {
+            [@"patches\" + MarketPath] = "[BaseGood]\nol.new = true\nbase = b2\nmarketgood = gun1, 0, -1, 0, 0, 0, 1\n" +
+                                         "[BaseGood]\nol.new = true\nbase = b3\nmarketgood = gun1, 0, -1, 0, 0, 1, 1\n",
+        });
         var session = ws.Session("act");
 
-        var error = Assert.Throws<InvalidOperationException>(() => MarketPlans.AddToBase(session, "gun1", "B1", "0"));
+        var error = Assert.Throws<InvalidOperationException>(() => MarketPlans.AddToBase(session, "gun1", " B1 ", "0"));
+        var buyOnly = Assert.Throws<InvalidOperationException>(() => MarketPlans.AddToBase(session, "gun1", "b3", "0"));
 
-        Assert.Contains("already sells gun1", error.Message);
+        Assert.Equal("The base B1 already buys or sells gun1.", error.Message);
+        Assert.Equal("The base b3 already buys or sells gun1.", buyOnly.Message);
+        Assert.Empty(SteLint.Problems(buyOnly.Message));
+        Assert.Equal(["b1", "b3"], MarketPlans.BasesWithLine(session.MarketLines("gun1")).Order());
+        session.Execute(MarketPlans.AddToBase(session, "gun1", "b2", "0, -1, 3, 3, 0, 1"));
+        Assert.Equal(["b1", "b2", "b3"], MarketPlans.BasesWithLine(session.MarketLines("gun1")).Order());
     }
 
     [Fact]
