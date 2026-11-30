@@ -269,6 +269,35 @@ public sealed class VolumePlansCreateTests
     }
 
     /// <summary>
+    /// A new zone is not a hole, so it does not get the hole bits of the template zone. The nav map draws a zone with a
+    /// hole bit black. The other bits stay, and a map look replaces the look bit. A template zone with only a hole bit
+    /// gives a new zone without a <c>property_flags</c> line.
+    /// </summary>
+    [Theory]
+    [InlineData(131136, null, "property_flags = 64")]
+    [InlineData(196672, "debris", "property_flags = 128")]
+    [InlineData(65536, null, null)]
+    [InlineData(131072, "none", null)]
+    public void ANewZoneDoesNotGetTheHoleBitsOfTheTemplateZone(int templateFlags, string? look, string? expected)
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        ws.WriteBase(SceneWorkspace.Li02Path,
+            VolumePlanWorkspace.Li02Text.Replace("property_flags = 64", $"property_flags = {templateFlags}"));
+        var session = ws.Session("act");
+        Assert.Contains($"property_flags = {templateFlags}",
+            VolumePlanWorkspace.Lines(session, SceneWorkspace.Li02("zone", "Zone_Li02_stones")));
+
+        var plan = VolumePlans.Create(session, "Li01", VolumeKind.AsteroidField, VolumePlanWorkspace.StonesField,
+            VolumeFileMode.Share, null, new VolumeZone(Position: Vector3.Zero), look);
+        session.Execute(plan.Command!);
+
+        var flags = VolumePlanWorkspace.Lines(session, SceneWorkspace.Zone("Zone_Li01_field_1"))
+            .Where(l => l.StartsWith("property_flags")).ToList();
+        List<string> want = expected == null ? [] : [expected];
+        Assert.Equal(want, flags);
+    }
+
+    /// <summary>
     /// A new item in a zone of the system adds only its section. The zone gets the look and the name of the request.
     /// The zone shows in the changes. Without a look, a zone of the system keeps its bits.
     /// </summary>

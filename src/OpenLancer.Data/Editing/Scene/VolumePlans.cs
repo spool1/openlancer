@@ -75,6 +75,9 @@ public static partial class VolumePlans
     /// <summary>The key of a zone that holds its nav map look and its hole bits (see <see cref="MapLook"/>).</summary>
     internal const string FlagsKey = "property_flags";
 
+    /// <summary>The hole bits of <see cref="FlagsKey"/>: the bit of a nebula hole and the bit of a field hole.</summary>
+    private const int HoleBits = MapLook.NebulaHole | MapLook.FieldHole;
+
     /// <summary>
     /// Plans a new nebula or asteroid field in a system from a template, as one entry of the edit history. The entry is
     /// "Create nebula &lt;zone&gt;" or "Create asteroid field &lt;zone&gt;".
@@ -96,7 +99,8 @@ public static partial class VolumePlans
     /// </list>
     /// <para>The name and the infocard of the zone go into the text of the active mod. A map look replaces the look bits
     /// of the zone and keeps its other bits (see <see cref="MapLook.With"/>). Without a look, a new zone has the look of
-    /// the zone of the template, and a zone of the system keeps its look.</para>
+    /// the zone of the template, and a zone of the system keeps its look. A new zone is not a hole, so it does not get
+    /// the hole bits of the zone of the template. Without other bits, it gets no <c>property_flags</c> line.</para>
     /// </remarks>
     /// <param name="system">The nickname of the system.</param>
     /// <param name="template">The <c>[Nebula]</c> or <c>[Asteroids]</c> section of any system to copy the look
@@ -450,10 +454,19 @@ public static partial class VolumePlans
             if (SceneSections.Is(line.Name, FlagsKey))
             {
                 hasFlags = true;
+                // The new zone is not a hole, so it does not keep the hole bits. The nav map draws a hole black.
+                var flags = Flags(values);
+                var changed = flags & ~HoleBits;
                 if (mapLook != null)
                 {
-                    if (LookFlags(Flags(values), mapLook, out refusal) is not { } changed)
+                    if (LookFlags(changed, mapLook, out refusal) is not { } looked)
                         return null;
+                    changed = looked;
+                }
+                if (changed != flags)
+                {
+                    if (changed == 0)
+                        continue;
                     values = FlagsLine(changed, binary).Values;
                 }
             }
