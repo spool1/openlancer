@@ -174,27 +174,13 @@ public static partial class ScenePlans
         var nickname = type == SceneSections.LightType
             ? session.Nicknames.FirstFree(stem, 1, taken: n => session.Nicknames.LightTaken(path, n) != null)
             : session.Nicknames.FirstFree(stem, 1);
-        var lines = new List<(string Name, string Text)> { ("nickname", nickname), ("pos", PositionText(position)) };
-        switch (template)
-        {
-            case SceneTemplate.Zone:
-                lines.Add(("shape", shape.ToString()));
-                lines.Add(("size", shape switch
-                {
-                    LibreLancer.Data.Schema.Universe.ZoneShape.ELLIPSOID => "2000, 1000, 2000",
-                    LibreLancer.Data.Schema.Universe.ZoneShape.BOX => "2000, 2000, 2000",
-                    LibreLancer.Data.Schema.Universe.ZoneShape.CYLINDER => "1000, 2000",
-                    LibreLancer.Data.Schema.Universe.ZoneShape.RING => "2000, 1000, 200",
-                    _ => "1000",
-                }));
-                break;
-            case SceneTemplate.Light:
-                lines.Add(("color", "255, 255, 255"));
-                lines.Add(("range", "5000"));
-                lines.Add(("type", "POINT"));
-                lines.Add(("attenuation", "1, 0, 0.000001"));
-                break;
-        }
+        var lines = template == SceneTemplate.Zone
+            ? ZoneLines(nickname, position, shape, null, null)
+            :
+            [
+                ("nickname", nickname), ("pos", PositionText(position)), ("color", "255, 255, 255"), ("range", "5000"),
+                ("type", "POINT"), ("attenuation", "1, 0, 0.000001"),
+            ];
         if (Entries(lines, binary, out error) is not { } entries)
             return Refused(plan, Diagnostic.Error(path, error!));
         return Created(session, plan, path, type, nickname, entries);
@@ -212,6 +198,36 @@ public static partial class ScenePlans
         plan.Command = EditCommand.Group(plan.Label, [EditCommand.AddSection(path, type, entries)], session.Snapshot());
         return plan;
     }
+
+    /// <summary>
+    /// The zone builder: the first lines of a new zone. These are <c>nickname</c>, <c>pos</c> with whole numbers,
+    /// <c>rotate</c> when the caller gives a rotation, <c>shape</c> and <c>size</c>. Without a size, the zone gets the
+    /// default size of its shape. Create and the zone of a new nebula or asteroid field use it (see
+    /// <see cref="VolumePlans.Create"/>).
+    /// </summary>
+    /// <param name="size">The values of the size line in its order, or null for the default size of the shape.</param>
+    /// <param name="rotation">The rotation in degrees about X, Y and Z, or null for no <c>rotate</c> line.</param>
+    internal static List<(string Name, string Text)> ZoneLines(string nickname, Vector3 position,
+        LibreLancer.Data.Schema.Universe.ZoneShape shape, IReadOnlyList<float>? size, Vector3? rotation)
+    {
+        var lines = new List<(string Name, string Text)> { ("nickname", nickname), ("pos", PositionText(position)) };
+        if (rotation is { } angles)
+            lines.Add(("rotate", NumbersText([angles.X, angles.Y, angles.Z])));
+        lines.Add(("shape", shape.ToString()));
+        lines.Add(("size", size is { Count: > 0 } ? NumbersText(size) : shape switch
+        {
+            LibreLancer.Data.Schema.Universe.ZoneShape.ELLIPSOID => "2000, 1000, 2000",
+            LibreLancer.Data.Schema.Universe.ZoneShape.BOX => "2000, 2000, 2000",
+            LibreLancer.Data.Schema.Universe.ZoneShape.CYLINDER => "1000, 2000",
+            LibreLancer.Data.Schema.Universe.ZoneShape.RING => "2000, 1000, 200",
+            _ => "1000",
+        }));
+        return lines;
+    }
+
+    /// <summary>The text of a line of numbers, with at most three decimals, for example <c>2000, 1000.5, 0</c>.</summary>
+    internal static string NumbersText(IEnumerable<float> values) =>
+        string.Join(", ", values.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)));
 
     /// <summary>Why an archetype is not an archetype of a template: a connection type (decision D253), a type in no
     /// template (section 5.2 of the M23 design), or another template.</summary>
@@ -279,17 +295,25 @@ public static partial class ScenePlans
     }
 
     /// <summary>
-    /// Plans copies of items with the next free nicknames (decisions D241, D259, D260 and D262): each target with its
+    /// Plans copies of items with the next free nicknames (decisions D241, D259 and D262): each target with its
     /// <c>parent</c> children, and their children, at the same place. The copies go at the end of the file, the parent
     /// before its children, so the launch object of a base does not change. A copy leaves out the <c>base</c> line.
     /// </summary>
-    public static ScenePlan Duplicate(EditSession session, IReadOnlyList<SectionRef> targets)
+    /// <remarks>A nebula or an asteroid field has its zone as its Transform, and the key of its section is its zone. A
+    /// zone holds one nebula and one field at most. So a copy of a nebula or a field takes a copy of its zone, and the
+    /// new section names the zone copy. A copy of a zone takes a copy of each nebula and field of the zone (content
+    /// phase C6). With <see cref="VolumeFileMode.Share"/>, a copy uses the file of its original, as Unity shares a
+    /// material, and a warning tells it. With <see cref="VolumeFileMode.Copy"/>, a copy gets its own file (see
+    /// <see cref="VolumePlans.Copies"/>).</remarks>
+    /// <param name="volumeFiles">How a copy of a nebula or a field gets its file.</param>
+    public static ScenePlan Duplicate(EditSession session, IReadOnlyList<SectionRef> targets,
+        VolumeFileMode volumeFiles = VolumeFileMode.Share)
     {
         var plan = new ScenePlan(SceneAction.Duplicate, "Duplicate");
         var refusals = new List<Diagnostic>();
         var set = new List<SectionRef>();
         foreach (var target in targets)
-            Collect(session, target, set);
+            CollectCopy(session, target, set);
         foreach (var section in set)
         {
             if (session.Get(section) is not { } view || SceneSections.KindOf(session, section) is not { } kind)
@@ -300,8 +324,8 @@ public static partial class ScenePlans
             if (SceneSections.ConnectionKind(session, view) is { } connection)
                 refusals.Add(Diagnostic.Error(section.Path, SceneSections.ConnectionMessage("copy", section, connection))
                     with { Target = section });
-            else if (kind is SceneKind.Nebula or SceneKind.Asteroids || kind == SceneKind.Zone && HoldsVolume(session, section))
-                refusals.Add(Diagnostic.Error(section.Path, NoVolumeCopy(kind, section)) with { Target = section });
+            else if (IsVolume(kind) && ZoneOf(session, section) == null)
+                refusals.Add(Diagnostic.Error(section.Path, NoVolumeZone(kind, section)) with { Target = section });
             else if (session.OpenDocument(section.Path)?.ReadOnlyReason is { } reason)
                 refusals.Add(Diagnostic.Error(section.Path, $"{section.Id}: {reason}") with { Target = section });
         }
@@ -311,7 +335,7 @@ public static partial class ScenePlans
         // The new nickname of each copy, and the names that the plan takes.
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var names = new Dictionary<SectionRef, string>();
-        foreach (var section in set)
+        foreach (var section in set.Where(s => !IsVolume(SceneSections.KindOf(session, s))))
         {
             var old = section.Id.Key!;
             var name = SceneSections.KindOf(session, section) == SceneKind.Light
@@ -321,40 +345,78 @@ public static partial class ScenePlans
             reserved.Add(name);
             names[section] = name;
         }
+        // A nebula or a field has the nickname of its zone, and the set holds the zone.
+        foreach (var section in set.Where(s => IsVolume(SceneSections.KindOf(session, s))))
+            names[section] = names[ZoneOf(session, section)!];
 
         var warnings = new List<Diagnostic>();
         var commands = new List<EditCommand>();
         var adds = new List<SectionRef>();
         var problems = new List<string>();
         var texts = new SectionCopies(session, problems.Add);
+        var volumes = new VolumePlans.Copies(session, volumeFiles, texts, CopiedNames(set, names).Zones, reserved);
         foreach (var section in set)
         {
             var source = session.WorkingSection(section)!;
             var name = names[section];
             var binary = session.IsBinaryFile(section.Path);
             var copy = new SectionIdentity(source.Name, name);
+            var volume = IsVolume(SceneSections.KindOf(session, section));
+            // The key line of a nebula or a field is its zone.
+            var keyLine = volume ? "zone" : "nickname";
             var (objects, zones) = CopiedNames(set.Where(s => VfsPath.Comparer.Equals(s.Path, section.Path)), names);
-            var entries = CopyLines(source.Name, Lines(source), "nickname", "nickname", name, objects, zones,
+            var entries = CopyLines(source.Name, Lines(source), keyLine, keyLine, name, objects, zones,
                 keepOutside: true, (key, i, value) => texts.Copy(source.Name, key, i, value, copy),
                 // A base has one object in space (decision D259).
                 (_, _) => warnings.Add(Diagnostic.Warning(section.Path, $"{name}: the copy has no 'base' line. A base has " +
                                                                         $"one object in space, and {section.Id.Key} stays " +
                                                                         "that object.") with { Target = section }));
+            if (volume)
+                entries = volumes.Of(section, new SectionRef(section.Path, copy), entries);
             commands.Add(EditCommand.AddSection(section.Path, source.Name, entries));
             adds.Add(new SectionRef(section.Path, copy));
+            if (volume)
+                continue;
             if (PatchFormatter.KeyError(name, binary) is { } keyError)
                 problems.Add(keyError);
             warnings.AddRange(DanglingWarnings(session, name, section.Path));
         }
         if (problems.Count > 0)
             return Refused(plan, problems.Select(p => Diagnostic.Error(set[0].Path, p)).ToArray());
+        commands.AddRange(volumes.Commands);
         commands.AddRange(texts.Commands);
         plan.Label = $"Duplicate {targets[0].Id.Key}" + (set.Count > 1 ? $" and {set.Count - 1} more" : "");
-        plan.Adds = adds;
+        plan.Adds = [.. adds, .. volumes.Adds];
+        plan.NewFiles = volumes.NewFiles;
         plan.SelectAfter = adds[set.IndexOf(targets[0])];
-        plan.Warnings = warnings;
+        plan.Warnings = [.. warnings, .. volumes.Warnings];
         plan.Command = EditCommand.Group(plan.Label, commands, session.Snapshot());
         return plan;
+    }
+
+    /// <summary>
+    /// The set of a Duplicate: the set of <see cref="Collect"/> for each target, with the rule of the nebulae and the
+    /// fields. A nebula or a field goes after its zone, so the copy of the zone comes first. A zone takes each nebula
+    /// and field of the zone.
+    /// </summary>
+    private static void CollectCopy(EditSession session, SectionRef target, List<SectionRef> set)
+    {
+        if (IsVolume(SceneSections.KindOf(session, target)))
+        {
+            if (ZoneOf(session, target) is { } zone && !set.Contains(zone))
+                set.Add(zone);
+            if (!set.Contains(target))
+                set.Add(target);
+            return;
+        }
+        Collect(session, target, set);
+        if (SceneSections.KindOf(session, target) != SceneKind.Zone)
+            return;
+        foreach (var volume in VolumesOf(session, target))
+        {
+            if (!set.Contains(volume))
+                set.Add(volume);
+        }
     }
 
     /// <summary>
@@ -818,7 +880,7 @@ public static partial class ScenePlans
 
     /// <summary>
     /// Why an action cannot run on a section, from the checks that need no plan, or null: the section is not an item of a
-    /// system file, it is read-only, or it is a duplicate of a nebula or a field (decision D260). A connection object
+    /// system file, or it is read-only. A copy of a nebula or a field needs its zone. A connection object
     /// cannot get a duplicate (decision D253). An airlock gate cannot go. A delete of a jump gate or a jump hole deletes
     /// its pair, and a delete of a trade lane ring relinks its lane. The menus show the reason as the tooltip of a
     /// disabled item. A plan can still refuse for another reason.
@@ -851,8 +913,8 @@ public static partial class ScenePlans
             case SceneAction.Duplicate:
                 if (SceneSections.ConnectionKind(session, view) is { } copied)
                     return SceneSections.ConnectionMessage("copy", section, copied);
-                if (kind is SceneKind.Nebula or SceneKind.Asteroids || kind == SceneKind.Zone && HoldsVolume(session, section))
-                    return NoVolumeCopy(kind, section);
+                if (IsVolume(kind) && ZoneOf(session, section) == null)
+                    return NoVolumeZone(kind, section);
                 return session.OpenDocument(section.Path)?.ReadOnlyReason;
             default:
                 return NoDelete(session, section, view) ?? view.ReadOnlyReason;
@@ -869,12 +931,24 @@ public static partial class ScenePlans
 
     /// <summary>The section that a rename changes: the zone of a nebula or a field, else the section.</summary>
     private static SectionRef ItemOf(EditSession session, SectionRef target) =>
-        SceneSections.KindOf(session, target) is SceneKind.Nebula or SceneKind.Asteroids && target.Id.Key is { } zone &&
-        session.Sections(target.Path).FirstOrDefault(s => SceneSections.Is(s.Id.Type, SceneSections.ZoneType) &&
-                                                         string.Equals(s.Id.Key, zone, StringComparison.OrdinalIgnoreCase))
-            is { } section
-            ? section
-            : target;
+        IsVolume(SceneSections.KindOf(session, target)) && ZoneOf(session, target) is { } zone ? zone : target;
+
+    /// <summary>The zone of a nebula or a field: the zone of its system file whose nickname is the key of the section,
+    /// without letter case. Null without such a zone.</summary>
+    internal static SectionRef? ZoneOf(EditSession session, SectionRef volume) =>
+        volume.Id.Key is { } zone
+            ? session.Sections(volume.Path).FirstOrDefault(s => SceneSections.Is(s.Id.Type, SceneSections.ZoneType) &&
+                                                               string.Equals(s.Id.Key, zone, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+    /// <summary>The <c>[Nebula]</c> and <c>[Asteroids]</c> sections of the file of a zone that name the zone, in file
+    /// order.</summary>
+    internal static IEnumerable<SectionRef> VolumesOf(EditSession session, SectionRef zone) =>
+        session.Sections(zone.Path).Where(s => (SceneSections.Is(s.Id.Type, "Nebula") || SceneSections.Is(s.Id.Type, "Asteroids")) &&
+                                               string.Equals(s.Id.Key, zone.Id.Key, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>True for the kind of a nebula or an asteroid field.</summary>
+    private static bool IsVolume(SceneKind? kind) => kind is SceneKind.Nebula or SceneKind.Asteroids;
 
     /// <summary>Why a rename cannot run, or null (step 1 of section 12 of the M3 design).</summary>
     private static Diagnostic? Refusal(EditSession session, SectionRef item, string name)
@@ -913,7 +987,7 @@ public static partial class ScenePlans
     }
 
     /// <summary>The message of a nickname that another object or zone has (decisions D240 and D265).</summary>
-    private static string TakenMessage(EditSession session, string name, SceneName taken)
+    internal static string TakenMessage(EditSession session, string name, SceneName taken)
     {
         var what = taken.IsZone ? "zone" : "object";
         var system = session.SystemNicknameOf(taken.Section.Path) ?? SceneSections.FileName(taken.Section.Path);
@@ -1106,14 +1180,13 @@ public static partial class ScenePlans
         }
     }
 
-    /// <summary>Why Duplicate and Copy refuse a nebula, an asteroid field or a zone that holds one.</summary>
-    private static string NoVolumeCopy(SceneKind kind, SectionRef section) =>
-        $"{SceneSections.Label(kind, section)}: this version cannot copy nebulae, asteroid fields or the zones that hold them.";
+    /// <summary>Why Duplicate refuses a nebula or an asteroid field without its zone.</summary>
+    private static string NoVolumeZone(SceneKind kind, SectionRef section) =>
+        $"{SceneSections.Label(kind, section)}: the system file has no zone {section.Id.Key}. The game drops a nebula or " +
+        "an asteroid field without its zone, so the editor does not copy it. Add the zone first.";
 
     /// <summary>True when a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of the file names the zone.</summary>
-    internal static bool HoldsVolume(EditSession session, SectionRef zone) =>
-        session.Sections(zone.Path).Any(s => (SceneSections.Is(s.Id.Type, "Nebula") || SceneSections.Is(s.Id.Type, "Asteroids")) &&
-                                             string.Equals(s.Id.Key, zone.Id.Key, StringComparison.OrdinalIgnoreCase));
+    internal static bool HoldsVolume(EditSession session, SectionRef zone) => VolumesOf(session, zone).Any();
 
     /// <summary>The lines of a new section from their text, as the merge reads a patch line.</summary>
     internal static List<EntryView>? Entries(IEnumerable<(string Name, string Text)> lines, bool binary, out string? error)

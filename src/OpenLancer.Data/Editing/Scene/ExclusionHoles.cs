@@ -36,6 +36,13 @@ internal static class ExclusionHoles
                           lines[run.First][0].ToString().Trim().Equals(zone, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
+    /// <summary>Each hole of the lines of a section, in file order: the index of the first line among all lines, the
+    /// number of lines, and the zone of the hole, trimmed. A start line without a value gives an empty zone.</summary>
+    public static IReadOnlyList<(int First, int Count, string Zone)> All(IReadOnlyList<Entry> lines) =>
+        SectionRuns.Of(lines, Starts)
+            .Select(run => (run.First, run.Count, lines[run.First].Count > 0 ? lines[run.First][0].ToString().Trim() : ""))
+            .ToList();
+
     /// <summary>The runs of a section (see <see cref="Runs(IReadOnlyList{Entry}, string)"/>).</summary>
     public static IReadOnlyList<(int First, int Count)> Runs(Section section, string zone) =>
         Runs(SectionRuns.Lines(section), zone);

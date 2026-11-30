@@ -320,18 +320,15 @@ internal static partial class VolumeChecks
         {
             if (session.ActiveMod is not { } active)
                 return [];
-            var own = ContentPaths.OwnFolder(active.Id);
-            var folders = new[] { $@"{own}\SOLAR\NEBULA\", $@"{own}\SOLAR\ASTEROIDS\" };
             var paths = active.Files.Keys.Concat(session.ModFolderDocuments().Select(d => d.Path))
                 .Select(p => VfsPath.Normalize(p) ?? p)
-                .Where(p => p.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) &&
-                            folders.Any(f => p.StartsWith(f, StringComparison.OrdinalIgnoreCase)))
+                .Where(p => ContentPaths.InVolumeFolder(p, active.Id))
                 .Distinct(VfsPath.Comparer).Order(StringComparer.OrdinalIgnoreCase);
             var result = new List<Diagnostic>();
             foreach (var path in paths)
             {
                 if (session.FieldFiles.IsVolumeFile(path) || session.WorkingSections(path) is not { } sections ||
-                    sections.Any(s => Is(s.Name, "Texture") || Is(s.Name, "Shape")))
+                    VolumeSections.IsShapeFile(sections))
                     continue;
                 result.Add(new Diagnostic(DiagnosticSeverity.Warning, path,
                     $"No nebula or asteroid field uses the file {path}. The export still copies it. Name this file in the " +

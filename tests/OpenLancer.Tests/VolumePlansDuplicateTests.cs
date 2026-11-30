@@ -1,0 +1,189 @@
+using System.Linq;
+using OpenLancer.Data;
+using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Scene;
+using Xunit;
+
+namespace OpenLancer.Tests;
+
+/// <summary>
+/// Duplicate of a nebula, an asteroid field and the zone that holds them (content phase C6, step 5). The zone is the
+/// Transform of a nebula or a field, and the key of its section is the zone. So a copy of a nebula or a field takes a
+/// copy of its zone, and a copy of a zone takes a copy of each nebula and field of the zone. A copy shares the file of
+/// its original, as Unity shares a material, unless the plan copies the file.
+/// </summary>
+public sealed class VolumePlansDuplicateTests
+{
+    private static readonly SectionRef MistZone = SceneWorkspace.Li02("zone", "Zone_Li02_mist");
+
+    /// <summary>A copy of a nebula takes a copy of its zone, and the new [Nebula] names the zone copy and the file of
+    /// the original. The field of another zone does not go. A warning tells that the copy shares the file. The copy of
+    /// the nebula is selected after the run, and one Undo takes both copies back.</summary>
+    [Fact]
+    public void ANebulaCopyTakesItsZoneAndSharesItsFile()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+
+        var plan = ScenePlans.Duplicate(session, [VolumePlanWorkspace.MistNebula]);
+        session.Execute(plan.Command!);
+
+        var zone = SceneWorkspace.Li02("zone", "Zone_Li02_mist_1");
+        var nebula = SceneWorkspace.Li02("Nebula", "Zone_Li02_mist_1");
+        Assert.Equal([zone, nebula], plan.Adds);
+        Assert.Equal(nebula, plan.SelectAfter);
+        Assert.Empty(plan.NewFiles);
+        Assert.Equal([@"file = solar\nebula\Li02_mist.ini", "zone = Zone_Li02_mist_1"],
+            VolumePlanWorkspace.Lines(session, nebula));
+        Assert.Equal(VolumePlanWorkspace.Lines(session, MistZone).Skip(1),
+            VolumePlanWorkspace.Lines(session, zone).Skip(1));
+        var warning = Assert.Single(plan.Warnings);
+        Assert.Equal(@"The copy of the nebula of Zone_Li02_mist uses the file DATA\SOLAR\NEBULA\Li02_mist.ini of the " +
+                     "original. A change of the file changes both.", warning.Message);
+        Assert.Equal(nebula, warning.Target);
+        Assert.Equal("Duplicate Zone_Li02_mist and 1 more", plan.Label);
+        Assert.Null(session.Get(SceneWorkspace.Li02("Asteroids", "Zone_Li02_mist_1")));
+
+        session.Undo();
+        Assert.Null(session.Get(zone));
+        Assert.Null(session.Get(nebula));
+        Assert.False(session.CanUndo);
+    }
+
+    /// <summary>A copy of a zone that holds a nebula and a field takes a copy of both, and each warns about its shared
+    /// file. The menu item of Duplicate gives no reason for a nebula, a field or such a zone.</summary>
+    [Fact]
+    public void AZoneWithANebulaAndAFieldCopiesBoth()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+        var cloud = SceneWorkspace.Zone("Zone_cloud");
+
+        Assert.Null(ScenePlans.Unavailable(session, SceneAction.Duplicate, cloud));
+        Assert.Null(ScenePlans.Unavailable(session, SceneAction.Duplicate, VolumePlanWorkspace.CloudNebula));
+        Assert.Null(ScenePlans.Unavailable(session, SceneAction.Duplicate, VolumePlanWorkspace.CloudField));
+        var plan = ScenePlans.Duplicate(session, [cloud]);
+        session.Execute(plan.Command!);
+
+        Assert.Equal(
+        [
+            SceneWorkspace.Zone("Zone_cloud_1"), SceneWorkspace.Li01("Nebula", "Zone_cloud_1"),
+            SceneWorkspace.Li01("Asteroids", "Zone_cloud_1"),
+        ], plan.Adds);
+        Assert.Equal(SceneWorkspace.Zone("Zone_cloud_1"), plan.SelectAfter);
+        Assert.Equal(2, plan.Warnings.Count(w => w.Message.Contains("of the original. A change of the file changes both.")));
+        Assert.Equal([@"file = solar\asteroids\rocks.ini", "zone = Zone_cloud_1"],
+            VolumePlanWorkspace.Lines(session, SceneWorkspace.Li01("Asteroids", "Zone_cloud_1")));
+    }
+
+    /// <summary>A nebula whose zone is not in the system file has nothing to copy. The plan and the menu item give one
+    /// reason.</summary>
+    [Fact]
+    public void ANebulaWithoutItsZoneRefuses()
+    {
+        using var ws = VolumePlanWorkspace.Create(SceneWorkspace.Li01Text +
+                                                  "\n[Nebula]\nfile = solar\\nebula\\cloud.ini\nzone = Zone_gone\n");
+        var session = ws.Session("act");
+        var lost = SceneWorkspace.Li01("Nebula", "Zone_gone");
+
+        var plan = ScenePlans.Duplicate(session, [lost]);
+
+        const string reason = "the nebula of Zone_gone: the system file has no zone Zone_gone. The game drops a nebula or " +
+                              "an asteroid field without its zone, so the editor does not copy it. Add the zone first.";
+        Assert.Equal(reason, Assert.Single(plan.Refusals).Message);
+        Assert.Equal(reason, ScenePlans.Unavailable(session, SceneAction.Duplicate, lost));
+    }
+
+    /// <summary>
+    /// With a copy of the file, a plain hole zone gets a copy with the keys of a hole: its place, its shape, its size,
+    /// its edge fraction, its hole bits, its sort and its visit value. The hole line of the new file names the copy. A
+    /// hole zone of a trade lane gets no copy, its hole leaves the new file, and a warning names it. The original file
+    /// does not change.
+    /// </summary>
+    [Fact]
+    public void ACopyOfTheFileCopiesThePlainHoleZones()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+
+        var plan = ScenePlans.Duplicate(session, [VolumePlanWorkspace.MistNebula], VolumeFileMode.Copy);
+        session.Execute(plan.Command!);
+
+        const string file = @"DATA\MODS\act\SOLAR\NEBULA\li02_mist_1.ini";
+        var hole = SceneWorkspace.Li02("zone", "Zone_Li02_mist_hole_02");
+        var nebula = SceneWorkspace.Li02("Nebula", "Zone_Li02_mist_1");
+        Assert.Equal([file], plan.NewFiles);
+        Assert.Equal([SceneWorkspace.Li02("zone", "Zone_Li02_mist_1"), nebula, hole], plan.Adds);
+        Assert.Equal([@"file = MODS\act\SOLAR\NEBULA\li02_mist_1.ini", "zone = Zone_Li02_mist_1"],
+            VolumePlanWorkspace.Lines(session, nebula));
+        Assert.Equal(
+        [
+            "nickname = Zone_Li02_mist_hole_02", "pos = 5100, 0, 0", "shape = SPHERE", "size = 500",
+            "property_flags = 65536", "edge_fraction = 0.2", "visit = 128", "sort = 99.5",
+        ], VolumePlanWorkspace.Lines(session, hole));
+        Assert.Equal(["exclusion = Zone_Li02_mist_hole_02", "fog_far = 800"],
+            VolumePlanWorkspace.FileLines(session, file, "Exclusion Zones"));
+        Assert.Equal(["Fog", "Exclusion Zones", "Exterior"], VolumePlanWorkspace.Types(session, file));
+        Assert.Equal(4, VolumePlanWorkspace.FileLines(session, VolumePlanWorkspace.MistPath, "Exclusion Zones").Count);
+        var warning = Assert.Single(plan.Warnings);
+        Assert.Equal("The copy of the nebula of Zone_Li02_mist leaves out the holes Zone_Li02_lane, because their zones " +
+                     "also have another role: a trade lane, a nebula or an asteroid field, encounters or damage.",
+            warning.Message);
+
+        session.Undo();
+        Assert.Null(session.WorkingSections(file));
+        Assert.Null(session.Get(hole));
+        Assert.False(session.CanUndo);
+    }
+
+    /// <summary>A copy of a zone with a nebula and a field, with copies of their files: a hole zone that both files
+    /// name gets one copy, and both new files name it. The loot of the hole zone names the copy, and the loot of the
+    /// whole field stays.</summary>
+    [Fact]
+    public void AHoleZoneOfTwoFilesGetsOneCopy()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+
+        var plan = ScenePlans.Duplicate(session, [SceneWorkspace.Zone("Zone_cloud")], VolumeFileMode.Copy);
+        session.Execute(plan.Command!);
+
+        const string cloud = @"DATA\MODS\act\SOLAR\NEBULA\li01_cloud_1.ini";
+        const string rocks = @"DATA\MODS\act\SOLAR\ASTEROIDS\li01_rocks_1.ini";
+        Assert.Equal([cloud, rocks], plan.NewFiles);
+        Assert.Equal(
+        [
+            SceneWorkspace.Zone("Zone_cloud_1"), SceneWorkspace.Li01("Nebula", "Zone_cloud_1"),
+            SceneWorkspace.Li01("Asteroids", "Zone_cloud_1"), SceneWorkspace.Zone("Zone_hole_1"),
+            SceneWorkspace.Zone("Zone_ring_1"),
+        ], plan.Adds);
+        Assert.Equal(
+        [
+            "exclusion = Zone_hole_1", "fog_far = 100", @"zone_shell = solar\x.cmp", "exclusion = Zone_ring_1",
+            "fog_far = 200", "exclusion = Zone_hole_1", "max_alpha = 0.5",
+        ], VolumePlanWorkspace.FileLines(session, cloud, "Exclusion Zones"));
+        Assert.Equal(["exclusion = Zone_hole_1"], VolumePlanWorkspace.FileLines(session, rocks, "Exclusion Zones"));
+        var loot = session.WorkingSections(rocks)!.Where(s => s.Name == "LootableZone")
+            .Select(s => string.Join("; ", s.Select(e => $"{e.Name} = {OpenLancer.Studio.Commands.FieldEdit.FormatLine(e.ToArray())}")));
+        Assert.Equal(["zone = Zone_hole_1; dynamic_loot_count = 1, 2", "dynamic_loot_count = 3, 4"], loot);
+        Assert.Empty(plan.Warnings);
+    }
+
+    /// <summary>A copy of a field with a copy of its file: the loot of a hole zone names the copy of the hole
+    /// zone.</summary>
+    [Fact]
+    public void TheLootOfAHoleZoneNamesTheCopyOfTheHoleZone()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+
+        var plan = ScenePlans.Duplicate(session, [VolumePlanWorkspace.StonesField], VolumeFileMode.Copy);
+        session.Execute(plan.Command!);
+
+        const string file = @"DATA\MODS\act\SOLAR\ASTEROIDS\li02_stones_1.ini";
+        Assert.Equal(["exclusion = Zone_Li02_mist_hole_02"], VolumePlanWorkspace.FileLines(session, file, "Exclusion Zones"));
+        Assert.Equal(["zone = Zone_Li02_mist_hole_02", "dynamic_loot_count = 1, 2"],
+            VolumePlanWorkspace.FileLines(session, file, "LootableZone"));
+    }
+}

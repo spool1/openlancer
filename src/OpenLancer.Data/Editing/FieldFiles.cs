@@ -101,6 +101,13 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
     /// <summary>True when a <c>[Nebula]</c> or an <c>[Asteroids]</c> section names the file.</summary>
     public bool IsVolumeFile(string path) => Contains(NebulaType, path) || Contains(AsteroidsType, path);
 
+    /// <summary>
+    /// True when a path names a whole file of the active mod: a file below the folder of the active mod (see
+    /// <see cref="ContentPaths.IsOwnFile"/>). The editor edits such a file as a whole, so a change of it changes no
+    /// file of the base game or of a lower mod. False without an active mod.
+    /// </summary>
+    public bool IsOwnFile(string path) => session.ActiveMod is { } active && ContentPaths.IsOwnFile(path, active.Id);
+
     private void Refresh()
     {
         if (revision == session.CacheRevision)

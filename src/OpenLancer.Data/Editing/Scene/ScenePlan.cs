@@ -101,6 +101,10 @@ public sealed class ScenePlan : EditPlan
     /// design). A plan with such lines has no command, unless it leaves them out. Empty for the other actions.</summary>
     public IReadOnlyList<PlacementError> PlacementErrors { get; internal set; } = [];
 
+    /// <summary>The install paths of the new nebula and field files of a Duplicate with
+    /// <see cref="VolumeFileMode.Copy"/>, in order. Empty for the other plans.</summary>
+    public IReadOnlyList<string> NewFiles { get; internal set; } = [];
+
     /// <summary>The new <c>[Solar]</c> of a static prop archetype that the plan adds with its object (decision D279 of
     /// the M23 design), or null. The loaded game data does not have it, so the Scene shows the object after the save
     /// and the reload of the game data.</summary>

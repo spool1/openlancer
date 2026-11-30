@@ -701,16 +701,19 @@ public sealed class ScenePlansDuplicateTests
         Assert.Equal("Dock", session.Text(new StringPlaceholder(StringKind.String, "li01_dock_1")));
     }
 
+    /// <summary>A connection object refuses. A nebula takes a copy of its zone, and a zone takes a copy of its nebula and
+    /// its field (content phase C6). A zone and a light alone give one copy.</summary>
     [Fact]
-    public void ConnectionsVolumesAndTheirZonesAreRefused()
+    public void ConnectionsAreRefusedAndVolumesCopyWithTheirZones()
     {
         using var ws = Create();
         var session = ws.Session("act");
 
         Assert.Contains("cannot copy jump gates", ScenePlans.Duplicate(session, [Object("Li01_to_Li02")]).Refusals[0].Message);
-        const string noCopy = "this version cannot copy nebulae, asteroid fields or the zones that hold them";
-        Assert.Contains(noCopy, ScenePlans.Duplicate(session, [Li01("Nebula", "Zone_cloud")]).Refusals[0].Message);
-        Assert.Contains(noCopy, ScenePlans.Duplicate(session, [Zone("Zone_cloud")]).Refusals[0].Message);
+        Assert.Equal([Zone("Zone_cloud_1"), Li01("Nebula", "Zone_cloud_1")],
+            ScenePlans.Duplicate(session, [Li01("Nebula", "Zone_cloud")]).Adds);
+        Assert.Equal([Zone("Zone_cloud_1"), Li01("Nebula", "Zone_cloud_1"), Li01("Asteroids", "Zone_cloud_1")],
+            ScenePlans.Duplicate(session, [Zone("Zone_cloud")]).Adds);
         Assert.Equal(Zone("Zone_hole_1"), ScenePlans.Duplicate(session, [Zone("Zone_hole")]).Adds[0]);
         Assert.Equal(Li01("LightSource", "light1_1"), ScenePlans.Duplicate(session, [Li01("LightSource", "light1")]).Adds[0]);
     }

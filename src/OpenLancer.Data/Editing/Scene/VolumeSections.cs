@@ -254,6 +254,12 @@ internal static class VolumeSections
     /// <summary>The sections of a kind of volume file.</summary>
     public static IReadOnlyList<VolumeSection> Of(bool nebula) => nebula ? Nebula : Field;
 
+    /// <summary>True for a shape file of the texture panels: a file with a <c>[Texture]</c> or a <c>[Shape]</c>
+    /// section. Such a file can be in the folders of the nebula and field files, but no nebula or field names it as its
+    /// file.</summary>
+    public static bool IsShapeFile(IReadOnlyList<Section> sections) =>
+        sections.Any(s => Is(s.Name, "Texture") || Is(s.Name, "Shape"));
+
     /// <summary>The section of a type in a kind of volume file, without letter case, or null.</summary>
     public static VolumeSection? Find(bool nebula, string type) =>
         Of(nebula).FirstOrDefault(s => s.Type.Equals(type, StringComparison.OrdinalIgnoreCase));

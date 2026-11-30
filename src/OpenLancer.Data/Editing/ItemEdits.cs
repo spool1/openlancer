@@ -280,6 +280,17 @@ public static class ItemEdits
     /// <exception cref="ArgumentException">The name holds no text id, the edit view has no such section, the key
     /// of the text is not valid, or a key of <paramref name="also"/> holds the id of another kind of text.</exception>
     public static EditCommand SetText(EditSession session, SectionRef section, string name, string text,
+        IReadOnlyList<TextLine>? also = null) =>
+        EditCommand.Group($"Set {name} of {section.Id.Key}", TextCommands(session, section, name, text, also),
+            session.Snapshot());
+
+    /// <summary>
+    /// The commands of <see cref="SetText"/> without the group and its check of the state. A plan that sets more than
+    /// one text in one entry uses them, because the check of each group would see the change of the other text. The plan
+    /// gives the entry its own check of the state.
+    /// </summary>
+    /// <exception cref="ArgumentException">As for <see cref="SetText"/>.</exception>
+    internal static List<EditCommand> TextCommands(EditSession session, SectionRef section, string name, string text,
         IReadOnlyList<TextLine>? also = null)
     {
         var kind = SchemaCatalog.TextKind(section.Id.Type, name) ??
@@ -313,7 +324,7 @@ public static class ItemEdits
             if (TextValue(session.Get(target.Section), target.Key) != result)
                 commands.Add(EditCommand.SetLines(target.Section, target.Key, [[new StringValue(result)]]));
         }
-        return EditCommand.Group($"Set {name} of {section.Id.Key}", commands, session.Snapshot());
+        return commands;
     }
 
     /// <summary>

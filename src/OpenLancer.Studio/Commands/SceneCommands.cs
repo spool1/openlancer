@@ -78,7 +78,8 @@ public static class SceneCommands
         }
     }
 
-    /// <summary>Plans a copy of items with their children (decisions D241 and D259 to D262). See
+    /// <summary>Plans a copy of items with their children (decisions D241, D259 and D262). A nebula or a field
+    /// takes its zone, and a zone takes its nebulae and fields. The copies share their files. See
     /// <see cref="ScenePlans.Duplicate"/>.</summary>
     public static ScenePlan Duplicate(EditSession session, IReadOnlyList<SectionRef> targets) =>
         ScenePlans.Duplicate(session, targets);

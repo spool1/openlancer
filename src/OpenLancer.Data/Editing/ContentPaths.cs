@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
@@ -69,13 +70,26 @@ public static class ContentPaths
     {
         var folder = sectionType.ToUpperInvariant() switch
         {
-            "NEBULA" => "NEBULA",
-            "ASTEROIDS" => "ASTEROIDS",
+            "NEBULA" => VolumeFolders(modId)[0],
+            "ASTEROIDS" => VolumeFolders(modId)[1],
             _ => throw new ArgumentException($"A [{sectionType}] section names no nebula or asteroid field file.",
                 nameof(sectionType)),
         };
-        return $@"{OwnFolder(modId)}\SOLAR\{folder}\{name}.ini";
+        return $"{folder}{name}.ini";
     }
+
+    /// <summary>The two folders of the nebula files and the asteroid field files of a mod, as install paths with a
+    /// final backslash: <c>SOLAR\NEBULA\</c> and <c>SOLAR\ASTEROIDS\</c> in the folder of the mod.</summary>
+    internal static IReadOnlyList<string> VolumeFolders(string modId) =>
+        [$@"{OwnFolder(modId)}\SOLAR\NEBULA\", $@"{OwnFolder(modId)}\SOLAR\ASTEROIDS\"];
+
+    /// <summary>True when an install path names an INI file in one of the two folders of
+    /// <see cref="VolumeFolders"/>, in any letter case. A shape file of the texture panels can also be in these
+    /// folders.</summary>
+    /// <param name="path">An install path in any form.</param>
+    internal static bool InVolumeFolder(string path, string modId) =>
+        VfsPath.Normalize(path) is { } normal && normal.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) &&
+        VolumeFolders(modId).Any(f => normal.Length > f.Length && normal.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The voices file of a mod: <c>AUDIO\voices.ini</c> in the folder of the mod. The voice
     /// banks are not in it: the games read a bank only from <c>DATA\AUDIO</c>.</summary>
