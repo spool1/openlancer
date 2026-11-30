@@ -181,7 +181,7 @@ public sealed class SceneApplier
                           session.Get(p.Key) != null);
 
     /// <summary>True when a problem of <see cref="Problems"/> tells that the Scene shows its section after the save and
-    /// the game data reload: the loaded game data does not have a value that only W has, for example an unsaved
+    /// the game data reload. Then the loaded game data does not have a value that only W has, for example an unsaved
     /// archetype of the active mod. Each other problem tells why the Scene keeps the last valid state.</summary>
     public static bool ShowsAfterReload(Diagnostic problem) =>
         problem.Message.EndsWith(AfterReload, StringComparison.Ordinal);

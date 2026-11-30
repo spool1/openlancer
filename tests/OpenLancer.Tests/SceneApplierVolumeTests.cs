@@ -188,8 +188,8 @@ public sealed class SceneApplierVolumeTests
     }
 
     /// <summary>An undo of a restore of unsaved edits lists no section, so the run catches up. W of the file then has
-    /// the saved state again, and the catch-up builds the nebula again, because the applier built it from the restored
-    /// state.</summary>
+    /// the saved state again. The applier built the nebula from the restored state, so the catch-up builds it
+    /// again.</summary>
     [Fact]
     public void AnUndoOfARestoreShowsTheSavedStateOfTheFileAgain()
     {

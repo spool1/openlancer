@@ -410,11 +410,11 @@ internal sealed partial class PropertyGrid
     }
 
     /// <summary>
-    /// The scene problems of a row that show as warnings, and true when the row shows the note that the Scene shows the
-    /// value after the save and the game data reload. A value that only W has is in its list, so its problem gives the
-    /// note (review finding R15, see <see cref="Runtime.Scene.SceneApplier.ShowsAfterReload"/>). Each other problem
-    /// shows as a warning, also for a listed value. An example is a nebula whose file has an error in its
-    /// <c>[Fog]</c> section.
+    /// The scene problems of a row that show as warnings, and true when the row shows the W-only note. The note tells
+    /// that the Scene shows the value after the save and the game data reload. A value that only W has is in its list,
+    /// so its problem gives the note (review finding R15, see
+    /// <see cref="Runtime.Scene.SceneApplier.ShowsAfterReload"/>). Each other problem shows as a warning, also for a
+    /// listed value. An example is a nebula whose file has an error in its <c>[Fog]</c> section.
     /// </summary>
     /// <param name="problems">The scene problems of the key of the row.</param>
     /// <param name="listed">True when the value of the row is in the list of its key.</param>

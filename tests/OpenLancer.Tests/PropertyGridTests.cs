@@ -204,8 +204,8 @@ public sealed class PropertyGridTests
 
     /// <summary>
     /// The file row of a nebula shows why the Scene keeps the last valid state, for example an error in the
-    /// <c>[Fog]</c> section of the file. The file is in the list of its key, but the note that the Scene shows the
-    /// value after the save and the game data reload does not replace this problem.
+    /// <c>[Fog]</c> section of the file. The file is in the list of its key. The note that the Scene shows the value
+    /// after the save and the game data reload does not replace this problem.
     /// </summary>
     [Fact]
     public void TheFileRowOfANebulaShowsTheErrorOfItsFile()
