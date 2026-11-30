@@ -145,8 +145,7 @@ public sealed partial class AgentBaseToolTests
         var result = Ok(host, "set_text", """{ "ref": "base:Ol01_05_Base", "field": "name", "text": "Harbor Haven" }""");
 
         Assert.Equal(["obj:ol01_station_1"], result["warnings"]!.AsArray().Select(w => (string)w!["ref"]!));
-        Assert.Equal("obj:ol01_station_1 shows the same name and gets the new text too. The game links a base to its " +
-                     "object only when both have the same name id.", (string?)result["warnings"]![0]!["message"]);
+        Assert.Equal(BaseNameWarning("obj:ol01_station_1"), (string?)result["warnings"]![0]!["message"]);
         Assert.Empty(Messages(result["new_problems"]));
         AssertOneName(session, entry, NewStation, key);
         Assert.True(StringPlaceholder.TryParse(key, out var placeholder));
@@ -187,7 +186,145 @@ public sealed partial class AgentBaseToolTests
         Assert.DoesNotContain(problems, p => p.StartsWith(NameWarning, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// set_fields with a number in the ids_name of the station of a new base breaks the name link. The result gives the
+    /// warning of the base with its fix. set_text on the base with the field name then gives the station the key of the
+    /// base again. The result names the station in a warning and gives the fixed warning of the base.
+    /// </summary>
+    [Fact]
+    public void SetTextOnANewBaseLinksItsStationAgainAfterSetFieldsBrokeTheLink()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        Ok(host, "base_create", $$"""{ {{Harbor}} }""");
+        var entry = Entry(NewBase);
+        var key = EditSessionTests.Values(session, entry, "strid_name").Single();
+
+        var broken = Ok(host, "set_fields", """{ "ref": "obj:ol01_station_1", "fields": { "ids_name": 1999 } }""");
+
+        Assert.Equal([StationFix], Messages(broken["new_problems"]).Where(m => m.StartsWith(NameWarning, StringComparison.Ordinal)));
+        Assert.Contains(StationFix, DockStep(host).Problems);
+        Assert.Equal("missing", DockStep(host).State);
+
+        var mended = Ok(host, "set_text", """{ "ref": "base:Ol01_05_Base", "field": "name", "text": "Harbor Rock" }""");
+
+        Assert.Equal(["obj:ol01_station_1"], mended["warnings"]!.AsArray().Select(w => (string)w!["ref"]!));
+        Assert.Equal(BaseNameWarning("obj:ol01_station_1"), (string?)mended["warnings"]![0]!["message"]);
+        Assert.Contains(StationFix, Messages(mended["fixed_problems"]));
+        Assert.Empty(Messages(mended["new_problems"]));
+        AssertOneName(session, entry, NewStation, key);
+        Assert.Equal(NewStation, session.Base(NewBase)!.NamedObject);
+        Assert.Equal("done", DockStep(host).State);
+    }
+
+    /// <summary>The Name field of the Inspector (FieldCommands.SetText) links the station of a new base again after a
+    /// raw edit of its ids_name broke the link.</summary>
+    [Fact]
+    public void TheNameFieldOfANewBaseLinksItsStationAgainAfterARawEdit()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        Ok(host, "base_create", $$"""{ {{Harbor}} }""");
+        var entry = Entry(NewBase);
+        var key = EditSessionTests.Values(session, entry, "strid_name").Single();
+        session.Execute(EditCommand.SetLinesFromText(NewStation, "ids_name", ["1999"]));
+        Assert.Null(session.Base(NewBase)!.NamedObject);
+        Assert.Contains(BaseChecks.Problems(session, NewBase), p => p.Message == StationFix);
+
+        FakeCommandHost.Runner(session).Run(s => FieldCommands.SetText(s, entry, "strid_name", "Harbor Haven"));
+
+        AssertOneName(session, entry, NewStation, key);
+        Assert.True(StringPlaceholder.TryParse(key, out var placeholder));
+        Assert.Equal("Harbor Haven", session.Text(placeholder));
+        Assert.DoesNotContain(BaseChecks.Problems(session, NewBase),
+            p => p.Message.StartsWith(NameWarning, StringComparison.Ordinal));
+    }
+
+    /// <summary>While the station of a new base shows the name of the base, a second object with the base line and
+    /// another name keeps its name. Only the station gets the new name of the base.</summary>
+    [Fact]
+    public void AnObjectWithAnotherNameKeepsItsNameWhileTheStationShowsTheNameOfTheBase()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        Ok(host, "base_create", $$"""{ {{Harbor}} }""");
+        session.Execute(EditCommand.AddSection(BaseWorkspace.Ol01Path, "Object",
+        [
+            ListWorkspace.Line("nickname", "ol01_beacon_1"), ListWorkspace.Line("ids_name", "1003"),
+            ListWorkspace.Line("pos", "6000, 0, -3000"), ListWorkspace.Line("archetype", "ol_station"),
+            ListWorkspace.Line("base", NewBase),
+        ]));
+        var beacon = new SectionRef(BaseWorkspace.Ol01Path, new SectionIdentity("Object", "ol01_beacon_1"));
+        var entry = Entry(NewBase);
+        var key = EditSessionTests.Values(session, entry, "strid_name").Single();
+
+        var result = Ok(host, "set_text", """{ "ref": "base:Ol01_05_Base", "field": "name", "text": "Harbor Haven" }""");
+
+        Assert.Equal(["obj:ol01_station_1"], result["warnings"]!.AsArray().Select(w => (string)w!["ref"]!));
+        AssertOneName(session, entry, NewStation, key);
+        Assert.Equal(["1003"], EditSessionTests.Values(session, beacon, "ids_name"));
+    }
+
+    /// <summary>
+    /// An object of the base game with the base line of a new base does not get the name of the base. The warning of
+    /// the name then gives no fix, because a new name of the base does not link that object. A new object with the base
+    /// line in the system of the base gets the name, and the warning names only that object before the edit. A new
+    /// object of another system keeps its name.
+    /// </summary>
+    [Fact]
+    public void AnObjectOfALowerLayerDoesNotGetTheNameOfANewBase()
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        Ok(host, "base_create", """
+            { "nickname": "Ol01_05_Base", "system": "Ol01", "template": "Ol01_01_Base", "name": "Harbor Rock" }
+            """);
+        var planet = new SectionRef(BaseWorkspace.Ol01Path, new SectionIdentity("Object", "Ol01_03"));
+        Ok(host, "set_fields", """{ "ref": "obj:Ol01_03", "fields": { "base": "Ol01_05_Base" } }""");
+        string[] Warnings() => DockStep(host).Problems.Where(p => p.StartsWith(NameWarning, StringComparison.Ordinal)).ToArray();
+
+        Assert.Equal([NameWarning + " The trade lists of the game then skip Ol01_05_Base."], Warnings());
+        var lower = Ok(host, "set_text", """{ "ref": "base:Ol01_05_Base", "field": "name", "text": "Harbor Haven" }""");
+
+        Assert.Empty(Messages(lower["warnings"]));
+        Assert.Equal(["1003"], EditSessionTests.Values(session, planet, "ids_name"));
+        Assert.Null(session.Base(NewBase)!.NamedObject);
+
+        foreach (var (path, nickname) in new[] { (BaseWorkspace.Ol01Path, "ol01_beacon_1"), (BaseWorkspace.Ol02Path, "ol02_beacon_1") })
+        {
+            session.Execute(EditCommand.AddSection(path, "Object",
+            [
+                ListWorkspace.Line("nickname", nickname), ListWorkspace.Line("ids_name", "1004"),
+                ListWorkspace.Line("pos", "6000, 0, -3000"), ListWorkspace.Line("archetype", "ol_station"),
+                ListWorkspace.Line("base", NewBase),
+            ]));
+        }
+        var beacon = new SectionRef(BaseWorkspace.Ol01Path, new SectionIdentity("Object", "ol01_beacon_1"));
+        var away = new SectionRef(BaseWorkspace.Ol02Path, new SectionIdentity("Object", "ol02_beacon_1"));
+        // Only the object of the active mod in the system of the base gets the name.
+        Assert.Equal([StationFix.Replace("ol01_station_1", "ol01_beacon_1")], Warnings());
+
+        var mended = Ok(host, "set_text", """{ "ref": "base:Ol01_05_Base", "field": "name", "text": "Harbor Rock" }""");
+
+        Assert.Equal(["obj:ol01_beacon_1"], mended["warnings"]!.AsArray().Select(w => (string)w!["ref"]!));
+        var key = EditSessionTests.Values(session, Entry(NewBase), "strid_name").Single();
+        Assert.Equal([key], EditSessionTests.Values(session, beacon, "ids_name"));
+        Assert.Equal(["1004"], EditSessionTests.Values(session, away, "ids_name"));
+        Assert.Equal(["1003"], EditSessionTests.Values(session, planet, "ids_name"));
+        Assert.Equal(beacon, session.Base(NewBase)!.NamedObject);
+        Assert.Empty(Warnings());
+    }
+
+    /// <summary>The warning of the base checks about the name of the new base, with the fix for its station.</summary>
+    private const string StationFix = NameWarning + " The trade lists of the game then skip Ol01_05_Base. Change the " +
+                                      "text in the Name row of Ol01_05_Base. An agent uses set_text on base:Ol01_05_Base " +
+                                      "with the field name. Then ol01_station_1 gets the same name text.";
+
     private const string NameWarning = "No object with 'base = Ol01_05_Base' shows the name of the base.";
+
+    /// <summary>The warning of set_text about a section that keeps one name key with the base.</summary>
+    private static string BaseNameWarning(string reference) =>
+        $"{reference} gets the new text too. The game links a base to its object only when both have the same name id.";
 
     /// <summary>The state of the step "Dock object" of the new base in get_base, and the problems of the base.</summary>
     private static (string State, string[] Problems) DockStep(TestAgentHost host)

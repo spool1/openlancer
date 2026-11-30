@@ -101,7 +101,9 @@ public static class FieldCommands
     /// <remarks>The name of a base and the name of its dock objects keep one key. The games link a base to its object
     /// only when both have the same name id. So each line of <see cref="BasePlans.SharedName"/> always gets
     /// the new text too (section E.5 of the bases design). Each line keeps its own key: the <c>strid_name</c> of the
-    /// <c>[Base]</c> and the <c>ids_name</c> of each object.</remarks>
+    /// <c>[Base]</c> and the <c>ids_name</c> of each object. When no object shows the name of a base of the active mod,
+    /// a new name of the base also goes to each object of <see cref="BasePlans.UnlinkedObjects"/>. This links them
+    /// again.</remarks>
     /// <param name="text">The plain text.</param>
     /// <param name="also">Other sections that show the same text in the same key and get the new text too, for
     /// example the good of a gun (see <see cref="ItemEdits.SharedText"/>), or null.</param>

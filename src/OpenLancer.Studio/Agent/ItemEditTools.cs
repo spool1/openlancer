@@ -63,7 +63,9 @@ internal static partial class ItemEditTools
     /// </summary>
     /// <remarks>The name of a base and the name of its dock objects keep one key (see
     /// <see cref="Data.Editing.Bases.BasePlans.SharedName"/>). So these sections get the new text too, and the result
-    /// names each of them in a warning.</remarks>
+    /// names each of them in a warning. When no object shows the name of a base of the active mod, the objects of
+    /// <see cref="Data.Editing.Bases.BasePlans.UnlinkedObjects"/> get the new name of the base too, and the same
+    /// warning names them.</remarks>
     public static ToolStep SetText(ToolCall call) => EditTools.Apply(call, scope =>
     {
         var session = scope.Session;

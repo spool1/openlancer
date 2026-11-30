@@ -521,15 +521,24 @@ public static partial class BasePlans
     /// are the <c>strid_name</c> of the base and the <c>ids_name</c> of its other dock objects with the value. A new
     /// text of the section goes to these lines too, so the key stays one key.
     /// </summary>
+    /// <remarks>The <c>strid_name</c> of a base with a broken name link also gives the <c>ids_name</c> lines of
+    /// <see cref="UnlinkedObjects"/>. So a new name of the base links these objects again.</remarks>
     /// <param name="key">The text key of the section, for example <c>strid_name</c>.</param>
     internal static IReadOnlyList<TextLine> SharedName(EditSession session, SectionRef section, string key)
     {
-        if (session.Get(section) is not { } view || SceneSections.Last(view, key) is not { } value)
+        if (session.Get(section) is not { } view)
             return [];
+        var value = SceneSections.Last(view, key);
+        var result = new List<TextLine>();
         IEnumerable<BaseView> bases;
         if (session.IsBaseSection(section) && SceneSections.Is(key, "strid_name"))
-            bases = section.Id.Key is { } nickname && session.Base(nickname) is { } own ? [own] : [];
-        else if (SceneSections.Is(section.Id.Type, "Object") && SceneSections.Is(key, "ids_name") &&
+        {
+            if (section.Id.Key is not { } nickname || session.Base(nickname) is not { } own)
+                return [];
+            result.AddRange(UnlinkedObjects(session, own).Select(o => new TextLine(o, "ids_name")));
+            bases = [own];
+        }
+        else if (value != null && SceneSections.Is(section.Id.Type, "Object") && SceneSections.Is(key, "ids_name") &&
                  session.IsSystemFile(section.Path))
             bases = view.Lines("base").Concat(view.Lines("dock_with"))
                 .Where(l => l.Values.Count > 0)
@@ -540,7 +549,8 @@ public static partial class BasePlans
                 .Where(b => b.Name is { } name && SceneSections.Is(name, value));
         else
             return [];
-        var result = new List<TextLine>();
+        if (value == null)
+            return result;
         foreach (var baseView in bases)
         {
             if (baseView.Name is not { } name || !SceneSections.Is(name, value))
@@ -555,6 +565,23 @@ public static partial class BasePlans
         }
         return result;
     }
+
+    /// <summary>
+    /// The objects that get the name text of a base again when its name link is broken. The link is broken when the
+    /// active mod adds the base and no object with its <c>base</c> line shows its name (no
+    /// <see cref="BaseView.NamedObject"/>). The base checks then warn that the trade lists of the game skip the base.
+    /// The objects have a <c>base</c> line of the base, are in the file of its system, and the active mod adds them.
+    /// </summary>
+    /// <remarks>The list is empty while an object shows the name of the base. So an object with another name on purpose
+    /// keeps its name. An object of a lower layer keeps its name too, and so does an object that takes no edits.</remarks>
+    internal static IReadOnlyList<SectionRef> UnlinkedObjects(EditSession session, BaseView view) =>
+        view.Origin != ValueOrigin.ActiveMod || view.NamedObject != null
+            ? []
+            : view.DockObjects
+                .Where(d => d.HasBaseLine && BaseView.InSystem(session, d.Section, view.System) &&
+                            session.Get(d.Section) is { IsNew: true, ReadOnlyReason: null })
+                .Select(d => d.Section)
+                .ToList();
 
     /// <summary>Why the editor cannot delete or rename a base, with the detail code, or null. The editor changes only a
     /// base that the active mod adds, in a section that takes edits.</summary>

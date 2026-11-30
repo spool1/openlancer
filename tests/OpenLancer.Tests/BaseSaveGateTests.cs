@@ -393,7 +393,7 @@ public sealed partial class BaseSaveGateTests
     }
 
     /// <summary>An object with the base line of a new base, but without its name text, gives the warning of the trade
-    /// lists. The same name text removes it.</summary>
+    /// lists. The warning gives the fix that links the object again. The same name text removes it.</summary>
     [Fact]
     public void TheObjectOfANewBaseMustShowItsName()
     {
@@ -407,8 +407,8 @@ public sealed partial class BaseSaveGateTests
         ]));
 
         var warning = One(session, "No object with 'base = Ol01_03_Base'");
-        Assert.Equal("No object with 'base = Ol01_03_Base' shows the name of the base. The trade lists of the game then skip " +
-                     "Ol01_03_Base.", warning.Message);
+        Assert.Equal(NameWarning + " Change the text in the Name row of Ol01_03_Base. An agent uses set_text on " +
+                     "base:Ol01_03_Base with the field name. Then Ol01_03 gets the same name text.", warning.Message);
         Assert.Equal("strid_name", warning.Key);
         Assert.DoesNotContain(Problems(session), p => p.Message.StartsWith("No object docks", StringComparison.Ordinal));
 
@@ -416,6 +416,39 @@ public sealed partial class BaseSaveGateTests
             "ids_name", ["1004"]));
         Assert.DoesNotContain(Problems(session), p => p.Key == "strid_name");
     }
+
+    /// <summary>
+    /// The fix of the warning of the name names each object of the active mod with the base line in the system of the
+    /// base. An object of the base game with the base line gets no new name, so the warning without a new object gives
+    /// no fix.
+    /// </summary>
+    [Fact]
+    public void TheFixOfTheNameNamesOnlyTheObjectsOfTheActiveMod()
+    {
+        using var ws = BaseWorkspace.Create();
+        var session = WithNewStation(ws);
+        session.Execute(EditCommand.SetLinesFromText(BaseWorkspace.Section(session, BaseWorkspace.Ol01Path, "Object", "Ol01_02"),
+            "base", [New]));
+
+        Assert.Equal(NameWarning, One(session, "No object with 'base = Ol01_03_Base'").Message);
+
+        foreach (var (nickname, x) in new[] { ("Ol01_03", "-10000"), ("Ol01_04", "-20000") })
+        {
+            session.Execute(EditCommand.AddSection(BaseWorkspace.Ol01Path, "Object",
+            [
+                ListWorkspace.Line("nickname", nickname), ListWorkspace.Line("ids_name", "1999"),
+                ListWorkspace.Line("pos", $"{x}, 0, 0"), ListWorkspace.Line("archetype", "ol_station"),
+                ListWorkspace.Line("base", New),
+            ]));
+        }
+
+        Assert.EndsWith(" Then Ol01_03 and Ol01_04 get the same name text.",
+            One(session, "No object with 'base = Ol01_03_Base'").Message);
+    }
+
+    /// <summary>The warning of the name of the new base, without its fix.</summary>
+    private const string NameWarning = "No object with 'base = Ol01_03_Base' shows the name of the base. The trade lists " +
+                                       "of the game then skip Ol01_03_Base.";
 
     /// <summary>The object of a base of the base game has the base line but another name text. The check of the name
     /// reads only a base of the active mod, so it gives no warning.</summary>

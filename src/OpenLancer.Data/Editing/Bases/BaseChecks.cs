@@ -460,13 +460,31 @@ internal static class BaseChecks
                 else if (view.Origin == ValueOrigin.ActiveMod && view.NamedObject == null)
                     Add(false, view.Entry, "strid_name",
                         $"No object with 'base = {Name}' shows the name of the base. The trade lists of the game then " +
-                        $"skip {Name}.");
+                        $"skip {Name}." + NameFix(BasePlans.UnlinkedObjects(session, view)));
             }
             foreach (var dock in view.DockObjects.Where(d => d.DocksWith))
             {
                 if (session.Get(dock.Section) is { } dockView && DockProblem(session, dock.Section, dockView) is { } problem)
                     problems.Add(new BaseProblem(problem, step));
             }
+        }
+
+        /// <summary>
+        /// The fix of a broken name link, with a space before it, or an empty text when no object gets the name again
+        /// (see <see cref="BasePlans.UnlinkedObjects"/>). The Inspector commits only a changed text, so the fix asks for
+        /// a change of the name.
+        /// </summary>
+        /// <param name="objects">The objects that get the name text of the base again.</param>
+        private string NameFix(IReadOnlyList<SectionRef> objects)
+        {
+            if (objects.Count == 0)
+                return "";
+            var names = objects.Select(o => o.Id.Key ?? "").ToList();
+            var who = names.Count == 1
+                ? $"{names[0]} gets"
+                : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} get";
+            return $" Change the text in the Name row of {Name}. An agent uses set_text on base:{Name} with the field " +
+                   $"name. Then {who} the same name text.";
         }
 
         /// <summary>True when the active mod causes a problem of a key of a section. The active mod sets or removes the
