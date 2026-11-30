@@ -36,8 +36,9 @@ public enum SceneEffect
     /// <summary>The model of the object loads again. This effect waits until no edit is open.</summary>
     Reinit = 128,
 
-    /// <summary>The renderer builds the asteroid fields and the nebulae again. This effect applies only to the zone
-    /// of a field or a nebula, and it waits until no edit is open.</summary>
+    /// <summary>The renderer builds the asteroid fields and the nebulae again. For the zone of a field or a nebula,
+    /// the zone changes at once. For the section of a nebula or a field, the item builds again from W first (see
+    /// <see cref="VolumeBuilder"/>). This effect waits until no edit is open.</summary>
     Volume = 256,
 
     /// <summary>The starsphere models load again. This effect waits until no edit is open.</summary>
@@ -258,11 +259,11 @@ public static class SceneFields
             "GameItemDb.cs:1420. The editor scene runs no encounters."),
 
         // [Nebula] and [Asteroids]: the universe parse reads the file (ZoneReference.cs:9-19), and InitSystems finds the
-        // zone (GameItemDb.cs:1686-1728). The scene builds no nebula or field from W.
+        // zone (GameItemDb.cs:1686-1728). The scene builds each nebula and field from W (VolumeBuilder).
         Locked(SceneSection.Nebula, "zone", "The key of the section (SectionKeys.cs). GameItemDb.cs:1714."),
-        Row(SceneSection.Nebula, "file", SceneEffect.None, FileEvidence),
+        Row(SceneSection.Nebula, "file", SceneEffect.Volume, FileEvidence),
         Locked(SceneSection.Asteroids, "zone", "The key of the section (SectionKeys.cs). GameItemDb.cs:1773."),
-        Row(SceneSection.Asteroids, "file", SceneEffect.None, FileEvidence),
+        Row(SceneSection.Asteroids, "file", SceneEffect.Volume, FileEvidence),
 
         // The [system] section of universe.ini (GameItemDb.cs:1393-1416).
         Locked(SceneSection.UniverseSystem, "nickname", "GameItemDb.cs:1404. The editor does not rename a system."),
@@ -281,8 +282,9 @@ public static class SceneFields
     ];
 
     private const string FileEvidence =
-        "Schema/Universe/Nebula.cs:38-45 and AsteroidField.cs:39-46 read the file when the universe loads. The Scene " +
-        "shows another file when the system opens again after the save.";
+        "Schema/Universe/Nebula.cs:38-45 and AsteroidField.cs:39-46 read the file when the universe loads. " +
+        "VolumeBuilder builds the item from the file in W, so the Scene shows another file at once. A change of a " +
+        "section of the file builds each user of the file again too.";
 
     private const string EncounterEvidence =
         "GameItemDb.cs:1637. A linked group (SectionKeys.cs:74), so the Inspector cannot edit one of its keys.";

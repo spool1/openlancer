@@ -128,11 +128,12 @@ public sealed class SceneFieldsTests
         Rows(SceneSection.UniverseSystem, data | label, false, "strid_name");
         Rows(SceneSection.UniverseSystem, data, false, "navmapscale");
         Rows(SceneSection.UniverseSystem, none, false, "ids_info", "pos", "msg_id_prefix", "visit", "name");
-        // Section 12 of the M22 design: the [Nebula] and [Asteroids] items.
+        // Section 12 of the M22 design: the [Nebula] and [Asteroids] items. Since content phase C7, the file builds the
+        // item again from W.
         Rows(SceneSection.Nebula, none, true, "zone");
-        Rows(SceneSection.Nebula, none, false, "file");
+        Rows(SceneSection.Nebula, SceneEffect.Volume, false, "file");
         Rows(SceneSection.Asteroids, none, true, "zone");
-        Rows(SceneSection.Asteroids, none, false, "file");
+        Rows(SceneSection.Asteroids, SceneEffect.Volume, false, "file");
 
         Assert.Equal(expected.Order(StringComparer.Ordinal),
             SceneFields.Rows.Select(r => Describe(r.Section, r.Key, r.Effect, r.Locked)).Order(StringComparer.Ordinal));
@@ -146,10 +147,12 @@ public sealed class SceneFieldsTests
     public void TheLookupIgnoresLetterCaseAndEachDeferredEffectComesWithAnEffectThatRunsAtOnce()
     {
         Assert.Equal(SceneEffect.Transform, SceneFields.Effect(SceneSection.Object, "POS"));
-        // Each deferred effect comes with an effect that runs at once, so the scene item holds the new values first.
+        // Each deferred effect of an object or a zone comes with an effect that runs at once, so the scene item holds
+        // the new values first. The file of a nebula or a field builds the whole item again, so that build waits too.
         Assert.All(SceneFields.Rows.Where(r => (r.Effect & SceneEffect.Reinit) != 0),
             r => Assert.True((r.Effect & SceneEffect.Data) != 0, r.Key));
-        Assert.All(SceneFields.Rows.Where(r => (r.Effect & SceneEffect.Volume) != 0),
+        Assert.All(SceneFields.Rows.Where(r => (r.Effect & SceneEffect.Volume) != 0 &&
+                                               r.Section is not (SceneSection.Nebula or SceneSection.Asteroids)),
             r => Assert.True((r.Effect & SceneEffect.Transform) != 0, r.Key));
         Assert.Equal(SceneEffect.Starsphere, SceneFields.All(SceneSection.Background));
         Assert.Equal(SceneEffect.None, SceneFields.All(SceneSection.Music));
@@ -171,8 +174,8 @@ public sealed class SceneFieldsTests
 
     /// <summary>
     /// The rows of a nebula and a field (section 12 of the M22 design): the zone is the key of the section, so it is
-    /// locked. The file has no effect on the open scene, because the engine reads the file when the universe loads. The
-    /// coverage test above needs exactly these two rows for each section.
+    /// locked. Since content phase C7, a change of the file builds the item again from W, and the renderer builds the
+    /// volumes again (Volume). The coverage test above needs exactly these two rows for each section.
     /// </summary>
     [Fact]
     public void NebulaAndAsteroidsRows()
@@ -181,9 +184,10 @@ public sealed class SceneFieldsTests
         {
             var rows = SceneFields.Rows.Where(r => r.Section == section).OrderBy(r => r.Key).ToList();
             Assert.Equal(["file", "zone"], rows.Select(r => r.Key));
-            Assert.Equal([(SceneEffect.None, false), (SceneEffect.None, true)], rows.Select(r => (r.Effect, r.Locked)));
-            Assert.Equal(SceneEffect.None, SceneFields.All(section));
-            Assert.Contains("opens again", rows[0].Evidence);
+            Assert.Equal([(SceneEffect.Volume, false), (SceneEffect.None, true)], rows.Select(r => (r.Effect, r.Locked)));
+            Assert.Equal(SceneEffect.Volume, SceneFields.All(section));
+            Assert.Contains("at once", rows[0].Evidence);
+            Assert.DoesNotContain("opens again", rows[0].Evidence);
         }
     }
 

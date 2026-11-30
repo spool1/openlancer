@@ -21,7 +21,7 @@ namespace OpenLancer.Editor.Inspector;
 /// <item>The item section: the zone (a key entry, so read-only, with a button that selects the zone) and the file with
 /// its list picker.</item>
 /// <item>Area: the transform, the shape and the size of the zone, bound to the section of the zone.</item>
-/// <item>Holes: the exclusion zones of the item, as the game data loaded them.</item>
+/// <item>Holes: the exclusion zones of the item, as the Scene shows them.</item>
 /// <item>File: the sections of the nebula or asteroid file. The editor knows their schema, so their rows take edits.
 /// The rows show the INI key names until the plain labels come. The lines of the holes belong together, so their rows
 /// stay read-only.</item>
@@ -30,7 +30,7 @@ namespace OpenLancer.Editor.Inspector;
 /// </summary>
 internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
 {
-    private const string FileNote = "The Scene shows another file when you open the system again after the save.";
+    private const string FileNote = "The Scene shows another file at once, before the save.";
 
     private readonly SectionExtras extras = new(window, grid);
     private readonly UsedBySection usedBy = new(window, grid);
@@ -192,7 +192,7 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
         grid.EndSection();
     }
 
-    /// <summary>The exclusion zones of the item, as the game data loaded them, with the values of their lines.</summary>
+    /// <summary>The exclusion zones of the item, as the Scene shows them, with the values of their lines.</summary>
     private void Holes(object item)
     {
         var holes = item switch

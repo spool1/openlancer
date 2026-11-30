@@ -24,8 +24,8 @@ public interface ISceneHost
     /// again (its zone version).</summary>
     void ZonesMoved();
 
-    /// <summary>The zone of an asteroid field or a nebula changed. The renderer builds the fields and the nebulae again,
-    /// then lets each model find its nebula again.</summary>
+    /// <summary>An asteroid field or a nebula, its zone, or the list of them changed. The renderer builds the fields and
+    /// the nebulae again, then lets each model find its nebula again.</summary>
     void VolumesChanged(StarSystem system);
 
     /// <summary>The starsphere models of the system changed. The renderer loads them again.</summary>

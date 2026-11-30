@@ -34,6 +34,8 @@
     <Compile Include="..\OpenLancer.Tests\AgentTestKit.cs" Link="AgentTestKit.cs" />
     <!-- The retail export tests of the bases apply the filereplace operations of an FLMM script as the unit tests do. -->
     <Compile Include="..\OpenLancer.Tests\FlmmFileReplace.cs" Link="FlmmFileReplace.cs" />
+    <!-- The retail tests of the scene volumes compare each built volume with the compare of the unit tests. -->
+    <Compile Include="..\OpenLancer.Tests\VolumeAssert.cs" Link="VolumeAssert.cs" />
   </ItemGroup>
 
   <ItemGroup>

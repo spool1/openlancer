@@ -124,6 +124,8 @@ internal sealed class RetailGame
 {
     private static readonly Lazy<RetailGame> Loaded = new(() => new RetailGame(GameDataPaths.RequireBase()));
 
+    private static readonly Lazy<RetailGame> LoadedHdEdition = new(() => new RetailGame(GameDataPaths.RequireHde()));
+
     static RetailGame() => AppHandler.ConsoleInit(silent: true);
 
     private RetailGame(string baseFolder)
@@ -137,6 +139,10 @@ internal sealed class RetailGame
     /// <summary>The data. Call <see cref="GameDataPaths.RequireBase"/> first, so that a test without the data
     /// skips.</summary>
     public static RetailGame Instance => Loaded.Value;
+
+    /// <summary>The data of HD Edition 0.7.1. Call <see cref="GameDataPaths.RequireHde"/> first, so that a test without
+    /// the copy skips.</summary>
+    public static RetailGame HdEdition => LoadedHdEdition.Value;
 
     public ServerResourceManager Resources { get; }
 

@@ -35,6 +35,13 @@ namespace OpenLancer.Runtime.Scene;
 /// item of each section that W does not have, and builds the item of each new section, at the place that the file
 /// order gives. So a create, a delete, an undo and a redo change only their items, and a rename loads no model again.
 /// The applier keeps each removed nebula and field, so the undo of its delete puts back the same item.</para>
+/// <para>The applier builds each nebula and asteroid field from W with <see cref="VolumeBuilder"/> (content phase C7).
+/// A change of its section, of a section of its file, or of a zone that a line of its file names builds it again. A
+/// change of a shared file builds each user of the file in the system again, once. The builds wait until no edit is
+/// open and no reload runs, as the effects that load models do. They run after the zones of the run, so a new hole zone
+/// and its hole lines in one step show the hole. A build copies its values into the scene item, so the selection, the
+/// Hierarchy and the agent marks keep the item. Then the renderer builds the fields and the nebulae again, once for
+/// each run.</para>
 /// <para>W keeps the text placeholder of a text of the active mod, for example <c>ids_name = $str:li01_depot</c>. An
 /// unsaved text has no id, and the id of a saved text depends on all texts of the mod. So a built item never gives the
 /// scene an id for a placeholder: each text id field whose W line holds a placeholder keeps the value of the scene item.
@@ -86,6 +93,14 @@ public sealed class SceneApplier
     /// for their sections, so an undo of a delete gets the same item back (milestone M3).</summary>
     private readonly List<(SceneSection Kind, object Item, IReadOnlyList<EntryView> Lines)> kept = [];
 
+    /// <summary>The nicknames of the zones that the run added, removed or renamed. A hole line or a loot line of a file
+    /// can name such a zone.</summary>
+    private readonly HashSet<string> zoneNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The sections of the nebulae and fields that the next build builds from W (see
+    /// <see cref="BuildVolumes"/>).</summary>
+    private readonly HashSet<SectionRef> volumeQueue = [];
+
     private bool catchUpNoted;
     private bool structureNoted;
     private bool textNoted;
@@ -127,7 +142,8 @@ public sealed class SceneApplier
 
     /// <summary>True when the applier has changes or effects that it did not apply yet.</summary>
     public bool HasPending =>
-        catchUpNoted || structureNoted || textNoted || renames.Count > 0 || noted.Count > 0 || deferred.Count > 0;
+        catchUpNoted || structureNoted || textNoted || renames.Count > 0 || noted.Count > 0 || deferred.Count > 0 ||
+        volumeQueue.Count > 0;
 
     /// <summary>
     /// The section of W that a scene item shows. An object, a zone, a light, a nebula or an asteroid field of the system
@@ -161,7 +177,7 @@ public sealed class SceneApplier
 
     /// <summary>The end of the message of a section that the scene shows only after the reload of the game
     /// data.</summary>
-    private const string AfterReload = "after the save and the game data reload.";
+    internal const string AfterReload = "after the save and the game data reload.";
 
     /// <summary>
     /// Builds each section of the system in W with the engine code, compares the item with the scene item, and applies
@@ -169,10 +185,16 @@ public sealed class SceneApplier
     /// and after a structural change of the system. The deferred effects run when they can. The first <see cref="Run"/> of a new applier does this too.
     /// Call it after the world loads the system, so that the first frame shows W.
     /// </summary>
-    /// <returns>The number of sections whose scene item differed from W.</returns>
+    /// <remarks>A nebula or a field builds from W only when W can give it other values than the loaded data: its file
+    /// line names another file, its file has an unsaved edit, or a zone of the item is not a zone of the scene now. So a
+    /// catch-up without edits builds no volume.</remarks>
+    /// <returns>The number of sections whose scene item differed from W. A nebula or a field that builds again
+    /// counts.</returns>
     public int CatchUp()
     {
         var differences = CatchUpSections();
+        QueueVolumes();
+        differences += BuildVolumes();
         Finish();
         return differences;
     }
@@ -181,11 +203,18 @@ public sealed class SceneApplier
     public void Note(EditChange change)
     {
         var sections = change.Sections.Where(s => KindOf(s) != null).ToList();
+        // A section of another file can be a section of a nebula file or an asteroid field file. The run builds each
+        // user of such a file in the system again.
+        if (SystemPath != null)
+        {
+            foreach (var path in change.Sections.Where(s => KindOf(s) == null).Select(s => s.Path).Distinct(VfsPath.Comparer))
+                volumeQueue.UnionWith(session.VolumeUsers(path).Where(u => VfsPath.Comparer.Equals(u.Path, SystemPath)));
+        }
         // A restore of unsaved edits, and its undo and redo, list no section, so the run catches up the whole system. A
         // structural change of a section of the system adds, deletes or renames an item, so the structure step changes
         // the items (milestone M3). A structural change of another file, for example a new item from a template, changes
-        // nothing that the scene shows, because the applier keeps the game data that the system came from. A change that
-        // lists only the text or cutscenes changes no section.
+        // no other item that the scene shows, because the applier keeps the game data that the system came from. A
+        // change that lists only the text or cutscenes changes no section.
         var listsOtherChanges = change.Text || change.Cutscenes.Count > 0;
         if (change.Sections.Count == 0 && (change.Structural || !listsOtherChanges))
             catchUpNoted = true;
@@ -213,6 +242,9 @@ public sealed class SceneApplier
         if (textNoted)
             indexChanges |= SceneEffect.Label;
         textNoted = false;
+        // The volumes build after the zones of the run, so a hole line finds a new zone.
+        QueueVolumes();
+        BuildVolumes();
         Finish();
     }
 
@@ -232,9 +264,8 @@ public sealed class SceneApplier
         kind is not (SceneSection.Object or SceneSection.Zone or SceneSection.LightSource or SceneSection.Nebula or
             SceneSection.Asteroids);
 
-    /// <summary>True for the section of a nebula or a field. The scene does not build these items from W, because no
-    /// key of their sections has an effect (see <see cref="SceneFields"/>). The applier only maps them to their
-    /// items.</summary>
+    /// <summary>True for the section of a nebula or a field. The applier builds these items from W with
+    /// <see cref="VolumeBuilder"/>, after the other items of a run (see <see cref="BuildVolumes"/>).</summary>
     private static bool IsVolumeKind(SceneSection kind) => kind is SceneSection.Nebula or SceneSection.Asteroids;
 
     /// <summary>The sections of the system file and the <c>[system]</c> of the system, in file order.</summary>
@@ -322,6 +353,9 @@ public sealed class SceneApplier
                     case Zone zone:
                         if (system.ZoneDict.TryGetValue(zone.Nickname, out var mapped) && ReferenceEquals(mapped, zone))
                             system.ZoneDict.Remove(zone.Nickname);
+                        // A line of a volume file can name the zone with its old or its new nickname.
+                        zoneNames.Add(zone.Nickname);
+                        zoneNames.Add(name);
                         zone.Nickname = name;
                         system.ZoneDict[name] = zone;
                         break;
@@ -349,7 +383,8 @@ public sealed class SceneApplier
     /// whose section W does not have now, and builds the item of each section of W without an item. A new item goes into
     /// the list of the system at the index that the file order gives, so the ordinals of the map stay right. A new object
     /// gets its world object, and a new zone a new zone lookup. A new nebula or field gets the removed item back when its
-    /// lines equal the lines of that item. Then the step finds the section of each item again.
+    /// lines equal the lines of that item. Another new nebula or field builds from W after the zones of the run (see
+    /// <see cref="BuildVolumes"/>). Then the step finds the section of each item again.
     /// </summary>
     /// <remarks>A new object loads its model, so it waits while an edit is open or the game data loads again. An object
     /// that the engine does not build, for example with an archetype that the loaded game data does not have, gets the
@@ -377,9 +412,9 @@ public sealed class SceneApplier
             changed = lightsChanged = true;
         }
         changed |= Sync(Of(SceneSection.Nebula), system.Nebulae, n => n.Zone?.Nickname,
-            n => RemoveVolume(SceneSection.Nebula, n, n.Zone), (section, at) => AddVolume(SceneSection.Nebula, section, at));
+            n => RemoveVolume(SceneSection.Nebula, n), (section, at) => AddVolume(SceneSection.Nebula, section, at));
         changed |= Sync(Of(SceneSection.Asteroids), system.AsteroidFields, f => f.Zone?.Nickname,
-            f => RemoveVolume(SceneSection.Asteroids, f, f.Zone), (section, at) => AddVolume(SceneSection.Asteroids, section, at));
+            f => RemoveVolume(SceneSection.Asteroids, f), (section, at) => AddVolume(SceneSection.Asteroids, section, at));
         if (zonesChanged)
         {
             // The zone lookup of the world keeps a tree of the zones of the list.
@@ -522,6 +557,7 @@ public sealed class SceneApplier
         system.Zones.Insert(at, zone);
         // The engine keeps the last zone of a nickname (GameItemDb.cs:1680).
         system.ZoneDict[zone.Nickname] = zone;
+        zoneNames.Add(zone.Nickname);
         Shown(section, view, lines);
         return true;
     }
@@ -529,6 +565,7 @@ public sealed class SceneApplier
     private void RemoveZone(Zone zone)
     {
         Keep(SceneSection.Zone, zone);
+        zoneNames.Add(zone.Nickname);
         system.Zones.Remove(zone);
         if (system.ZoneDict.TryGetValue(zone.Nickname, out var mapped) && ReferenceEquals(mapped, zone))
         {
@@ -596,7 +633,7 @@ public sealed class SceneApplier
 
     /// <summary>Removes a nebula or a field, and keeps it with the W lines that the scene showed for its section, so the
     /// undo of its delete puts back the same item. A field also loses its world object.</summary>
-    private void RemoveVolume(SceneSection kind, object item, Zone? zone)
+    private void RemoveVolume(SceneSection kind, object item)
     {
         Keep(kind, item);
         if (item is Nebula nebula)
@@ -604,22 +641,18 @@ public sealed class SceneApplier
         else if (item is AsteroidField field)
         {
             system.AsteroidFields.Remove(field);
-            if (world.Objects.FirstOrDefault(o => o.TryGetComponent<AsteroidFieldComponent>(out var c) &&
-                                                  ReferenceEquals(c.Field, field)) is { } fieldObject)
-            {
-                world.RemoveObject(fieldObject);
-                fieldObject.Unregister(world);
-            }
+            RemoveFieldObject(field);
         }
-        // A nebula and a field can share their zone.
-        if (zone != null && !system.Nebulae.Any(n => ReferenceEquals(n.Zone, zone)) &&
-            !system.AsteroidFields.Any(f => ReferenceEquals(f.Zone, zone)))
-            volumeZones.Remove(zone);
+        SyncVolumeZones();
         Defer(system, SceneEffect.Volume);
     }
 
-    /// <summary>Puts back a removed nebula or field whose lines equal the lines of a new section. Another new section
-    /// gets a problem: the editor cannot build a new field without a fork change (review finding R3).</summary>
+    /// <summary>
+    /// Puts back a removed nebula or field whose lines equal the lines of a new section, so the undo of a delete gives
+    /// the same item. The item builds again when W can give it other values (see <see cref="MayDiffer"/>). Another new
+    /// section builds from W after the zones of the run (see <see cref="BuildVolumes"/>), so the structure step adds no
+    /// item for it.
+    /// </summary>
     private bool AddVolume(SceneSection kind, SectionRef section, int at)
     {
         if (session.Get(section) is not { } view)
@@ -628,7 +661,7 @@ public sealed class SceneApplier
         var zone = section.Id.Key is { } name ? system.ZoneDict.GetValueOrDefault(name) : null;
         if (keptAt < 0 || zone == null)
         {
-            SetProblem(section, Step.Build, Problem(section, $"The Scene shows this item {AfterReload}", null));
+            volumeQueue.Add(section);
             return false;
         }
         var item = kept[keptAt].Item;
@@ -642,15 +675,176 @@ public sealed class SceneApplier
         {
             field.Zone = zone;
             system.AsteroidFields.Insert(at, field);
-            var fieldObject = new GameObject();
-            fieldObject.AddComponent(new AsteroidFieldComponent(field, resources, fieldObject));
-            world.AddObject(fieldObject);
-            fieldObject.Register(world);
+            AddFieldObject(field);
         }
         volumeZones.Add(zone);
         applied[section] = view.Entries;
+        if (MayDiffer(view, item))
+            volumeQueue.Add(section);
         Defer(system, SceneEffect.Volume);
         return true;
+    }
+
+    /// <summary>Adds the world object of a field. Its component makes the asteroids that a ship can hit and the
+    /// mines.</summary>
+    private void AddFieldObject(AsteroidField field)
+    {
+        var fieldObject = new GameObject();
+        fieldObject.AddComponent(new AsteroidFieldComponent(field, resources, fieldObject));
+        world.AddObject(fieldObject);
+        fieldObject.Register(world);
+    }
+
+    private void RemoveFieldObject(AsteroidField field)
+    {
+        if (world.Objects.FirstOrDefault(o => o.TryGetComponent<AsteroidFieldComponent>(out var c) &&
+                                              ReferenceEquals(c.Field, field)) is not { } fieldObject)
+            return;
+        world.RemoveObject(fieldObject);
+        fieldObject.Unregister(world);
+    }
+
+    /// <summary>Makes the zones of the fields and the nebulae the zones of <see cref="volumeZones"/>. A nebula and a
+    /// field can share their zone.</summary>
+    private void SyncVolumeZones()
+    {
+        volumeZones.Clear();
+        volumeZones.UnionWith(system.AsteroidFields.Select(f => f.Zone).Concat(system.Nebulae.Select(n => n.Zone))
+            .OfType<Zone>());
+    }
+
+    /// <summary>
+    /// Adds to the queue of the next build each nebula and field of the system that a change of the zones of the run can
+    /// change: each volume whose item holds a zone that the scene does not have now, and each volume whose file names a
+    /// zone that the run added, removed or renamed. A volume without an item tries again at each change of the zones.
+    /// </summary>
+    private void QueueVolumes()
+    {
+        if (zoneNames.Count == 0)
+            return;
+        foreach (var section in Sections())
+        {
+            if (KindOf(section) is not { } kind || !IsVolumeKind(kind) || volumeQueue.Contains(section))
+                continue;
+            if (!itemOf.TryGetValue(section, out var item) || HoldsOtherZone(item) || NamesZone(section))
+                volumeQueue.Add(section);
+        }
+        zoneNames.Clear();
+    }
+
+    /// <summary>True when the file of a volume names one of <see cref="zoneNames"/>. The text search can find a longer
+    /// nickname too. Then the volume builds again with the same values.</summary>
+    private bool NamesZone(SectionRef section) =>
+        session.Get(section) is { } view && SceneLines.LastText(view, "file") is { } file &&
+        session.DataPath(file) is { } path && session.VolumeFileText(path) is { } text &&
+        zoneNames.Any(name => text.Contains(name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>True when the item of a volume holds a zone that is not the zone of its nickname in the scene now, for
+    /// example a hole zone that a delete removed.</summary>
+    private bool HoldsOtherZone(object item)
+    {
+        bool Other(Zone? zone) =>
+            zone != null && !(system.ZoneDict.TryGetValue(zone.Nickname, out var same) && ReferenceEquals(same, zone));
+        return item switch
+        {
+            Nebula nebula => Other(nebula.Zone) || (nebula.ExclusionZones ?? []).Any(e => Other(e.Zone)),
+            AsteroidField field => Other(field.Zone) || field.ExclusionZones.Any(e => Other(e.Zone)) ||
+                                   field.LootZones.Any(l => Other(l.Zone)) || Other(field.FieldLoot?.Zone),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// True when W can give a volume other values than its scene item has: its file line names another file, its file
+    /// has an unsaved edit (see <see cref="EditSession.HasUnsavedEdits"/>), or the item holds a zone that the scene does
+    /// not have now. Else the item has the values of the saved data that the system loaded from, which W has too.
+    /// </summary>
+    private bool MayDiffer(SectionView view, object item)
+    {
+        var source = item is Nebula nebula ? nebula.SourceFile : ((AsteroidField)item).SourceFile;
+        if (SceneLines.LastText(view, "file") is not { } file ||
+            !file.Equals(source?.Trim(), StringComparison.OrdinalIgnoreCase))
+            return true;
+        return session.DataPath(file) is { } path && session.HasUnsavedEdits(path) || HoldsOtherZone(item);
+    }
+
+    /// <summary>
+    /// Builds each nebula and field of the queue from W (see <see cref="VolumeBuilder"/>), when no edit is open and the
+    /// models can load. A built volume copies its values into its scene item, and a field gets a new world object. A
+    /// new volume goes into the list of the system at the index that the file order gives. A volume that does not build
+    /// keeps its last state, and <see cref="Problems"/> tells why. Then the index reads the items again, and the
+    /// renderer builds the fields and the nebulae again once.
+    /// </summary>
+    /// <returns>The number of volumes whose scene item the build changed or added.</returns>
+    private int BuildVolumes()
+    {
+        if (volumeQueue.Count == 0 || host.EditOpen || !host.CanLoadModels)
+            return 0;
+        var queue = volumeQueue.ToList();
+        volumeQueue.Clear();
+        var built = 0;
+        foreach (var section in queue)
+        {
+            if (KindOf(section) is not { } kind || !IsVolumeKind(kind) || session.Get(section) is not { } view)
+                continue;
+            var result = VolumeBuilder.Build(session, items, system, section);
+            if (result.Item == null)
+            {
+                SetProblem(section, Step.Build, Problem(section, result.Problem!, result.Key));
+                continue;
+            }
+            ClearProblem(section, Step.Build);
+            applied[section] = view.Entries;
+            if (itemOf.TryGetValue(section, out var item))
+                CopyVolume(result.Item, item);
+            else
+                InsertVolume(kind, section, result.Item);
+            built++;
+        }
+        if (built == 0)
+            return 0;
+        SyncVolumeZones();
+        Map();
+        indexChanges |= IndexEffects;
+        Defer(system, SceneEffect.Volume);
+        return built;
+    }
+
+    /// <summary>Copies the values of a built volume into its scene item. The world object of a field reads the asteroids
+    /// and the zone when it starts, so a new world object replaces it.</summary>
+    private void CopyVolume(object built, object item)
+    {
+        switch (item)
+        {
+            case Nebula nebula:
+                VolumeBuilder.CopyNebula((Nebula)built, nebula);
+                break;
+            case AsteroidField field:
+                VolumeBuilder.CopyField((AsteroidField)built, field);
+                RemoveFieldObject(field);
+                AddFieldObject(field);
+                break;
+        }
+    }
+
+    /// <summary>Adds a new volume to the list of the system. The k-th item of a kind is the k-th section of the kind
+    /// with an item, because the engine keeps the file order (see <see cref="Map"/>).</summary>
+    private void InsertVolume(SceneSection kind, SectionRef section, object built)
+    {
+        var at = Sections().TakeWhile(s => !s.Equals(section)).Count(s => KindOf(s) == kind && itemOf.ContainsKey(s));
+        switch (built)
+        {
+            case Nebula nebula:
+                system.Nebulae.Insert(Math.Min(at, system.Nebulae.Count), nebula);
+                break;
+            case AsteroidField field:
+                system.AsteroidFields.Insert(Math.Min(at, system.AsteroidFields.Count), field);
+                AddFieldObject(field);
+                break;
+        }
+        // The next insert of the build counts this item.
+        itemOf[section] = built;
+        sectionOf[built] = section;
     }
 
     /// <summary>The catch-up of <see cref="CatchUp"/>, without the effects that apply once.</summary>
@@ -670,8 +864,12 @@ public sealed class SceneApplier
                 continue;
             if (IsVolumeKind(kind))
             {
-                // No key of these sections changes the scene, so the scene shows the lines of W.
-                applied[section] = view.Entries;
+                // The structure step queued each volume without an item. A volume of the loaded data builds again only
+                // when W can give it other values.
+                if (itemOf.TryGetValue(section, out var volume) && !MayDiffer(view, volume))
+                    applied[section] = view.Entries;
+                else
+                    volumeQueue.Add(section);
                 continue;
             }
             if (IsSystemKind(kind))
@@ -767,12 +965,19 @@ public sealed class SceneApplier
             problems.Remove(section);
             return;
         }
-        // A new nebula or field that the structure step could not put back keeps its problem.
-        if (IsVolumeKind(kind) && !itemOf.ContainsKey(section))
-            return;
         var effects = applied.TryGetValue(section, out var before)
             ? SceneLines.ChangedKeys(before, view.Entries).Aggregate(SceneEffect.None, (all, key) => all | SceneFields.Effect(kind, key))
             : SceneFields.All(kind);
+        if (IsVolumeKind(kind))
+        {
+            // A nebula or a field builds again from W after the zones of the run (see BuildVolumes). A volume without an
+            // item or with a problem tries again, also when W went back to the lines that the scene shows.
+            if (effects != SceneEffect.None || !itemOf.ContainsKey(section) || problems.ContainsKey(section))
+                volumeQueue.Add(section);
+            else
+                applied[section] = view.Entries;
+            return;
+        }
         if (effects != SceneEffect.None &&
             !(IsSystemKind(kind) ? ApplySystem(effects) : ApplyItem(section, kind, view, effects)))
             return;

@@ -23,6 +23,11 @@ internal static class SceneLines
         return null;
     }
 
+    /// <summary>The trimmed text of the first value of the last line of a key, or null when the section has no such
+    /// line or the value has no text.</summary>
+    public static string? LastText(SectionView view, string key) =>
+        Last(view, key) is [var value, ..] && value.ToString()?.Trim() is { Length: > 0 } text ? text : null;
+
     /// <summary>True when two lines hold the same values: the same objects, or values of the same type with the same
     /// text.</summary>
     public static bool Same(IReadOnlyList<ValueBase> a, IReadOnlyList<ValueBase> b) =>
