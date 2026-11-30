@@ -79,7 +79,7 @@ public static class ContentPaths
     }
 
     /// <summary>The two folders of the nebula files and the asteroid field files of a mod, as install paths with a
-    /// final backslash: <c>SOLAR\NEBULA\</c> and <c>SOLAR\ASTEROIDS\</c> in the folder of the mod.</summary>
+    /// final backslash. They are <c>SOLAR\NEBULA\</c> and <c>SOLAR\ASTEROIDS\</c> in the folder of the mod.</summary>
     internal static IReadOnlyList<string> VolumeFolders(string modId) =>
         [$@"{OwnFolder(modId)}\SOLAR\NEBULA\", $@"{OwnFolder(modId)}\SOLAR\ASTEROIDS\"];
 

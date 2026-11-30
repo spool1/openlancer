@@ -115,9 +115,9 @@ public static partial class VolumePlans
         }
     }
 
-    /// <summary>The stem of a new file name from the name of its source file: lowercase, without the system and its
-    /// <c>_</c> at the start, and without <c>_</c> and a number at the end. A source file name without other letters
-    /// gives the word of the kind.</summary>
+    /// <summary>The stem of a new file name from the name of its source file, in lowercase. The stem has no system and
+    /// <c>_</c> at its start, and no <c>_</c> and number at its end. A source file name without other letters gives
+    /// the word of the kind.</summary>
     private static string FileStem(string sourcePath, string system, string type)
     {
         var name = SceneSections.FileName(sourcePath);
@@ -149,11 +149,11 @@ public static partial class VolumePlans
     /// </summary>
     /// <remarks>
     /// <para>In a file copy, a hole of a zone that the Duplicate copies names its copy. A plain hole zone of the system
-    /// gets a copy with the same place as its original, so the offset of the Duplicate moves it too. Only the keys of a
-    /// hole go into such a copy. Each hole zone gets one copy, also when two files name it. A hole zone with another role
-    /// does not get a copy, and its hole leaves the new file: a trade lane, a nebula or a field, encounters or damage. A
-    /// hole of another system that uses the file leaves the new file too. A warning names the holes that the copy leaves
-    /// out.</para>
+    /// gets a copy at the place of its original. So the offset of the Duplicate moves it too. Only the keys of a hole go
+    /// into such a copy. Each hole zone gets one copy, also when two files name it. A hole zone with another role does
+    /// not get a copy, and its hole leaves the new file. The other roles are a trade lane, a nebula or a field,
+    /// encounters and damage. A hole of another system that uses the file leaves the new file too. A warning names the
+    /// holes that the copy leaves out.</para>
     /// <para>A loot zone of the copy names the copy of a copied zone, else it keeps a zone of the system.</para>
     /// </remarks>
     /// <param name="zones">The new names of the zones of the Duplicate, by their old names.</param>
@@ -175,8 +175,8 @@ public static partial class VolumePlans
 
         public List<Diagnostic> Warnings { get; } = [];
 
-        /// <summary>The lines of the copy of a nebula or a field: the lines of <paramref name="entries"/>, with the
-        /// <c>file</c> line of its new file in the mode <see cref="VolumeFileMode.Copy"/>.</summary>
+        /// <summary>The lines of the copy of a nebula or a field. These are the lines of <paramref name="entries"/>. In
+        /// the mode <see cref="VolumeFileMode.Copy"/>, the <c>file</c> line names the new file.</summary>
         /// <param name="original">The section of the original.</param>
         /// <param name="copy">The section of the copy.</param>
         /// <param name="entries">The lines of the copy that the copy builder of the Scene gives.</param>
@@ -223,9 +223,9 @@ public static partial class VolumePlans
             NewFiles.Add(newPath);
             if (otherRole.Count > 0)
                 Warnings.Add(Diagnostic.Warning(original.Path, $"The copy of {Label(original)} leaves out the holes " +
-                                                               $"{SceneSections.Join(otherRole)}, because their zones also " +
-                                                               "have another role: a trade lane, a nebula or an asteroid " +
-                                                               "field, encounters or damage.") with { Target = copy });
+                                                               $"{SceneSections.Join(otherRole)}. Their zones also have " +
+                                                               "another role: a trade lane, a nebula or an asteroid field, " +
+                                                               "encounters or damage.") with { Target = copy });
             Warnings.AddRange(OtherSystemWarnings(session, copy, others, leftHoles.Except(otherRole).ToList(), leftLoot));
             var value = new StringValue(ContentPaths.DataValue(newPath)!);
             return entries.Select(e => SceneSections.Is(e.Name, "file") ? new EntryView(e.Name, [value]) : e).ToList();

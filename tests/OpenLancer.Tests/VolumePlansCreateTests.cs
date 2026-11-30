@@ -135,8 +135,9 @@ internal static class VolumePlanWorkspace
 }
 
 /// <summary>
-/// <see cref="VolumePlans.Create"/> (content phase C6, step 5): a new nebula or asteroid field from a template, with a
-/// new zone or a zone of the system, and a copy of the file or the file of the template. One Undo takes it all back.
+/// <see cref="VolumePlans.Create"/> (content phase C6, step 5): a new nebula or asteroid field from a template. It has
+/// a new zone or a zone of the system, and a copy of the file or the file of the template. One Undo takes it all
+/// back.
 /// </summary>
 public sealed class VolumePlansCreateTests
 {
@@ -144,8 +145,8 @@ public sealed class VolumePlansCreateTests
 
     /// <summary>
     /// A copy makes a new zone with the keys of the template zone except the place, the texts, the encounters and the
-    /// factions. It makes a new file with the sections of the template file, an empty [Exclusion Zones], and the
-    /// [Nebula] at the end of the system file. A warning names the holes that the copy leaves out. One Undo takes the
+    /// factions. It makes a new file with the sections of the template file and an empty [Exclusion Zones]. The
+    /// [Nebula] goes at the end of the system file. A warning names the holes that the copy leaves out. One Undo takes the
     /// zone, the file and the section back.
     /// </summary>
     [Fact]
@@ -408,8 +409,8 @@ public sealed class VolumePlansCreateTests
             (noZone.Refusals[0].Rule, noZone.Refusals[0].Message));
     }
 
-    /// <summary>The next new file of the same template takes the next number, and a template of the same system loses
-    /// the name of its system in the stem.</summary>
+    /// <summary>The next new file of the same template takes the next number. A template of the same system loses the
+    /// name of its system in the stem.</summary>
     [Fact]
     public void ANewFileNameTakesTheNextNumber()
     {

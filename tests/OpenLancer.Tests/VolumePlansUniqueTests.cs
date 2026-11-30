@@ -11,7 +11,7 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// <see cref="VolumePlans.MakeUnique"/> (content phase C6, step 5): one nebula or field gets its own file in the active
-/// mod, as the Unity step "make the material unique". The other users keep the old file. One Undo takes it back.
+/// mod. This is the Unity step "make the material unique". The other users keep the old file. One Undo takes it back.
 /// </summary>
 public sealed class VolumePlansUniqueTests
 {

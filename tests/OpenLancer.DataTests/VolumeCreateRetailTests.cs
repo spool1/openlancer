@@ -37,8 +37,8 @@ public sealed class VolumeCreateRetailTests(ITestOutputHelper output)
 
     static VolumeCreateRetailTests() => AppHandler.ConsoleInit(silent: true);
 
-    /// <summary>A copy of each nebula file and each asteroid field file of vanilla 1.1 has the sections of its file,
-    /// without the holes and the loot of the hole zones.</summary>
+    /// <summary>A copy of each nebula file and each asteroid field file of vanilla 1.1 has the sections of its file. The
+    /// copy has no holes and no loot of the hole zones.</summary>
     /// <remarks>Result: vanilla 1.1 has 57 nebula files and 151 field files. Their copies leave out 635 holes and 18
     /// loot sections of a zone. HD Edition 0.7.1 has 57 and 150 files, and the copies leave out 637 holes and 19 loot
     /// sections.</remarks>
@@ -115,7 +115,7 @@ public sealed class VolumeCreateRetailTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Makes a new nebula or field in Li01 with a copy of each volume file of a game, and compares the new file with
+    /// Makes a new nebula or field in Li01 with a copy of each volume file of a game. Then it compares the new file with
     /// its source. The expected text is the source without the holes and without the loot sections of a zone. The
     /// engine parser reads the new file without holes. One Undo takes each new item back.
     /// </summary>

@@ -14,8 +14,8 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The confirmation of a change of a shared nebula or field file (content phase C6, step 5, owner decision O31). A
-/// change of a file that two or more items use also changes the other items, as a change of a Unity material changes
-/// each renderer. So the plan asks first, and an agent gives <c>confirm: true</c>. A file with one user does not ask.
+/// change of a file that two or more items use also changes the other items. A change of a Unity material changes each
+/// renderer in the same way. So the plan asks first, and an agent gives <c>confirm: true</c>. A file with one user does not ask.
 /// </summary>
 public sealed class VolumeSharedFileTests
 {

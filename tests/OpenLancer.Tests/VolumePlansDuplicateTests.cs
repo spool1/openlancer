@@ -12,8 +12,8 @@ namespace OpenLancer.Tests;
 /// <summary>
 /// Duplicate of a nebula, an asteroid field and the zone that holds them (content phase C6, step 5). The zone is the
 /// Transform of a nebula or a field, and the key of its section is the zone. So a copy of a nebula or a field takes a
-/// copy of its zone, and a copy of a zone takes a copy of each nebula and field of the zone. A copy shares the file of
-/// its original, as Unity shares a material, unless the plan copies the file.
+/// copy of its zone. A copy of a zone takes a copy of each nebula and field of the zone. A copy shares the file of its
+/// original, as Unity shares a material, unless the plan copies the file.
 /// </summary>
 public sealed class VolumePlansDuplicateTests
 {
@@ -98,8 +98,8 @@ public sealed class VolumePlansDuplicateTests
     }
 
     /// <summary>
-    /// With a copy of the file, a plain hole zone gets a copy with the keys of a hole: its place, its shape, its size,
-    /// its edge fraction, its hole bits, its sort and its visit value. The hole line of the new file names the copy. A
+    /// With a copy of the file, a plain hole zone gets a copy with the keys of a hole. These are its place, its shape,
+    /// its size, its edge fraction, its hole bits, its sort and its visit value. The hole line of the new file names the copy. A
     /// hole zone of a trade lane gets no copy, its hole leaves the new file, and a warning names it. The original file
     /// does not change.
     /// </summary>
@@ -129,8 +129,8 @@ public sealed class VolumePlansDuplicateTests
         Assert.Equal(["Fog", "Exclusion Zones", "Exterior"], VolumePlanWorkspace.Types(session, file));
         Assert.Equal(4, VolumePlanWorkspace.FileLines(session, VolumePlanWorkspace.MistPath, "Exclusion Zones").Count);
         var warning = Assert.Single(plan.Warnings);
-        Assert.Equal("The copy of the nebula of Zone_Li02_mist leaves out the holes Zone_Li02_lane, because their zones " +
-                     "also have another role: a trade lane, a nebula or an asteroid field, encounters or damage.",
+        Assert.Equal("The copy of the nebula of Zone_Li02_mist leaves out the holes Zone_Li02_lane. Their zones also have " +
+                     "another role: a trade lane, a nebula or an asteroid field, encounters or damage.",
             warning.Message);
 
         session.Undo();
@@ -139,8 +139,8 @@ public sealed class VolumePlansDuplicateTests
         Assert.False(session.CanUndo);
     }
 
-    /// <summary>A copy of a zone with a nebula and a field, with copies of their files: a hole zone that both files
-    /// name gets one copy, and both new files name it. The loot of the hole zone names the copy, and the loot of the
+    /// <summary>A copy of a zone with a nebula and a field, with copies of their files. A hole zone that both files name
+    /// gets one copy, and both new files name it. The loot of the hole zone names the copy, and the loot of the
     /// whole field stays.</summary>
     [Fact]
     public void AHoleZoneOfTwoFilesGetsOneCopy()

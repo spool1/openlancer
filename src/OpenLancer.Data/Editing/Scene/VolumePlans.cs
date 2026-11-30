@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing.Bases;
@@ -12,10 +13,11 @@ using UniverseSchema = LibreLancer.Data.Schema.Universe;
 namespace OpenLancer.Data.Editing.Scene;
 
 /// <summary>
-/// The plans of the nebulae and the asteroid fields (content phase C6): a new item from a template, its own file, and
-/// the delete of a file that no item uses. Each plan gives one command, which runs as one entry of the edit history,
-/// also when it changes several files and the text of the mod. Duplicate in the Scene copies nebulae and fields with
-/// their zones (see <see cref="ScenePlans.Duplicate"/>), and it uses the file copy of this class.
+/// The plans of the nebulae and the asteroid fields (content phase C6). They make a new item from a template, give an
+/// item its own file, and delete a file that no item uses. Each plan gives one command. The command runs as one entry
+/// of the edit history, also when it changes several files and the text of the mod. Duplicate in the Scene copies
+/// nebulae and fields with their zones (see <see cref="ScenePlans.Duplicate"/>), and it uses the file copy of this
+/// class.
 /// </summary>
 /// <remarks>
 /// <para>A nebula or an asteroid field is a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file. Its zone
@@ -60,9 +62,10 @@ public static partial class VolumePlans
     /// <summary>The detail code of a delete of a file that is not a nebula or field file of the active mod.</summary>
     public const string NotOwnFile = "NotOwnFile";
 
-    /// <summary>The keys of the zone of the template that a new zone does not copy: the place, the shape and the size,
-    /// the texts, and the keys of the encounters, the factions, the trade lanes and the paths. So the new zone gets the
-    /// nav map look, the map color, the music, the space dust and the damage of the template.</summary>
+    /// <summary>The keys of the zone of the template that a new zone does not copy. These are the place, the shape, the
+    /// size and the texts. The keys of the encounters, the factions, the trade lanes and the paths do not go either. So
+    /// the new zone gets the nav map look, the map color, the music, the space dust and the damage of the
+    /// template.</summary>
     private static readonly HashSet<string> ZoneKeysNotCopied = new(StringComparer.OrdinalIgnoreCase)
     {
         "nickname", "pos", "rotate", "shape", "size", "ids_name", "ids_info", "encounter", "faction", "faction_weight",
@@ -73,8 +76,8 @@ public static partial class VolumePlans
     internal const string FlagsKey = "property_flags";
 
     /// <summary>
-    /// Plans a new nebula or asteroid field in a system from a template, as one entry of the edit history "Create nebula
-    /// &lt;zone&gt;" or "Create asteroid field &lt;zone&gt;".
+    /// Plans a new nebula or asteroid field in a system from a template, as one entry of the edit history. The entry is
+    /// "Create nebula &lt;zone&gt;" or "Create asteroid field &lt;zone&gt;".
     /// </summary>
     /// <remarks>
     /// <para>The entry adds, in this order:</para>
@@ -212,10 +215,10 @@ public static partial class VolumePlans
     /// other users keep the old file. Without other users, the plan still makes the file: a mod can then stop patching a
     /// retail file. The entry is "Give &lt;item&gt; its own file".
     /// </summary>
-    /// <remarks>The copy keeps each hole and each loot zone whose zone the system of the item has. A hole or a loot zone
-    /// that names a zone of another system that uses the file goes, with a warning that names the zones and the system.
-    /// A hole of a zone that no system has stays, so the checks still show it. A file of the active mod that only this
-    /// item uses gives no change.</remarks>
+    /// <remarks>The copy keeps each hole and each loot zone whose zone the system of the item has. Another system can use
+    /// the file too. A hole or a loot zone that names a zone of that system goes, and a warning names the zones and the
+    /// system. A hole of a zone that no system has stays, so the checks still show it. A file of the active mod that
+    /// only this item uses gives no change.</remarks>
     /// <param name="volume">The <c>[Nebula]</c> or <c>[Asteroids]</c> section.</param>
     /// <param name="fileName">The name of the new file without <c>.ini</c>, or null for the next free name.</param>
     public static VolumePlan MakeUnique(EditSession session, SectionRef volume, string? fileName = null)
@@ -272,13 +275,13 @@ public static partial class VolumePlans
     }
 
     /// <summary>
-    /// Plans the delete of a nebula file or an asteroid field file of the active mod that no item uses, as one entry of
-    /// the edit history. Unity keeps a material asset when its last user goes, so a file stays until this delete. One
-    /// Undo gives the file back, and the save removes it.
+    /// Plans the delete of a nebula file or an asteroid field file of the active mod that no item uses. The delete is
+    /// one entry of the edit history. Unity keeps a material asset when its last user goes, so a file stays until this
+    /// delete. One Undo gives the file back, and the save removes it.
     /// </summary>
     /// <remarks>The plan refuses a file that a <c>[Nebula]</c> or an <c>[Asteroids]</c> section names. It also refuses
-    /// a file outside the folders of the nebula and field files of the active mod (see
-    /// <see cref="ContentPaths.VolumeFolders"/>), and a shape file of the texture panels.</remarks>
+    /// a shape file of the texture panels. The file must be in a folder of the nebula and field files of the active mod
+    /// (see <see cref="ContentPaths.VolumeFolders"/>).</remarks>
     /// <param name="path">The install path of the file.</param>
     public static VolumePlan DeleteFile(EditSession session, string path)
     {
@@ -302,9 +305,10 @@ public static partial class VolumePlans
     }
 
     /// <summary>
-    /// Makes a plan that changes a nebula file or an asteroid field file ask first when the file has two or more users
-    /// (owner decision O31), as Unity warns when a change of an asset changes other objects. The question names the file
-    /// and the other users. An agent then needs <c>confirm: true</c>. A file with one user or none does not ask.
+    /// Makes a plan that changes a nebula file or an asteroid field file ask first, when two or more items use the
+    /// file. This is owner decision O31. Unity warns in the same way when a change of an asset changes other objects.
+    /// The question names the file and the other users. An agent then needs <c>confirm: true</c>. A file with one user
+    /// or none does not ask.
     /// </summary>
     /// <param name="path">The install path of the file that the plan changes.</param>
     /// <param name="through">The item through which the plan changes the file, or null for a change of a section of the
@@ -326,8 +330,8 @@ public static partial class VolumePlans
 
     /// <summary>
     /// The commands that a new item makes in a zone of its system: the map look and the texts of the request. Null with
-    /// the refusal when the zone cannot hold the item: the system has no such zone, the zone holds an item of the kind,
-    /// or the shape of the zone does not fit the kind.
+    /// the refusal when the zone cannot hold the item. Then the system has no such zone, or the zone holds an item of
+    /// the kind. Or the shape of the zone does not fit the kind.
     /// </summary>
     private static List<EditCommand>? ExistingZone(EditSession session, string path, string system, SectionRef existing,
         bool nebula, VolumeZone zone, string? mapLook, out Refusal? refusal)
@@ -366,7 +370,7 @@ public static partial class VolumePlans
             if (LookFlags(flags, mapLook, out refusal) is not { } changed)
                 return null;
             if (changed != flags)
-                commands.Add(EditCommand.SetLinesFromText(existing, FlagsKey, [changed.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
+                commands.Add(EditCommand.SetLinesFromText(existing, FlagsKey, [changed.ToString(CultureInfo.InvariantCulture)]));
         }
         try
         {
@@ -384,8 +388,8 @@ public static partial class VolumePlans
 
     /// <summary>
     /// The identity and the lines of a new zone for a new item, from the zone of the template and the request. Null with
-    /// the refusal when the request gives no position, the template has no zone, the shape does not fit the kind, the
-    /// size does not fit the shape, or the nickname is not valid.
+    /// the refusal when the request gives no position, or when the template has no zone. A wrong shape for the kind, a
+    /// wrong size for the shape and a nickname that is not valid also give a refusal.
     /// </summary>
     private static (SectionIdentity Id, List<EntryView> Entries)? NewZone(EditSession session, string path, string system,
         SectionRef template, SectionView templateView, bool nebula, VolumeZone zone, string? mapLook, bool binary,
@@ -531,7 +535,7 @@ public static partial class VolumePlans
 
     /// <summary>A <c>property_flags</c> line with the values that a patch line with the bits gives.</summary>
     private static EntryView FlagsLine(int flags, bool binary) =>
-        ScenePlans.Entries([(FlagsKey, flags.ToString(System.Globalization.CultureInfo.InvariantCulture))], binary, out _)![0];
+        ScenePlans.Entries([(FlagsKey, flags.ToString(CultureInfo.InvariantCulture))], binary, out _)![0];
 
     /// <summary>The bits of the first value of a <c>property_flags</c> line, or 0.</summary>
     private static int Flags(IReadOnlyList<ValueBase>? values) =>
@@ -604,8 +608,8 @@ public static partial class VolumePlans
             .Select(s => s.Id.Key!).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The warnings of a copy of a file that leaves out holes and loot zones of other systems: one for the holes and
-    /// one for the loot zones of each other system that uses the file and has the zones.
+    /// The warnings of a copy of a file that leaves out holes and loot zones of other systems. Each other system that
+    /// uses the file and has some of the zones gets one warning for its holes and one for its loot zones.
     /// </summary>
     private static List<Diagnostic> OtherSystemWarnings(EditSession session, SectionRef volume,
         IReadOnlyList<(string Path, HashSet<string> Zones)> others, IReadOnlyList<string> leftHoles,
