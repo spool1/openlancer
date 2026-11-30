@@ -490,10 +490,11 @@ internal sealed class InspectorPanel : IDisposable
     private (string Key, IReadOnlyList<SectionRef> Sections) RawSections(object item, SectionRef? sceneSection) => item switch
     {
         SystemObject or Zone or LightSource => (item.GetType().Name, sceneSection == null ? [] : [sceneSection]),
-        // The section of the item, then the section of its zone (section 10.1 of the M22 design).
+        // The section of the item and the section of its zone (section 10.1 of the M22 design). Then the sections of its
+        // file (section F of the fields design).
         Nebula or AsteroidField => (item.GetType().Name,
             new[] { sceneSection, SceneItems.ZoneOf(item) is { } zone ? window.SectionOf(zone) : null }
-                .OfType<SectionRef>().ToList()),
+                .OfType<SectionRef>().Concat(fieldPage.FileSectionsOf(item, sceneSection)).ToList()),
         StarSystem system => (nameof(StarSystem), starSystemPage.RawSections(system)),
         Ship ship => (nameof(Ship), shipPage.RawSections(ship)),
         Equipment equipment => (nameof(Equipment), equipmentPage.RawSections(equipment)),

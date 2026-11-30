@@ -100,7 +100,7 @@ internal sealed partial class PropertyGrid
         // A tile of the Assets panel drops on the field, as Unity drops an asset on an object field (decision D281 of the
         // M23 design). The drop sets the value as a pick does.
         window.AssetDrag.Field(rule.Lists, list?.Label ?? "value",
-            dropped => window.Commands.Run(session => FieldCommands.SetLines(session, field.Section, field.Name, [dropped])));
+            dropped => Run(field, session => FieldCommands.SetLines(session, field.Section, field.Name, [dropped])));
         ListPopup("##list", clicked, field, list, value, !rule.Required, _ => picked, other);
     }
 
@@ -366,7 +366,8 @@ internal sealed partial class PropertyGrid
             ObjectKinds.OfList(list.Kind), usedBy ?? UsedBy(list), fieldEdits.IsOpenFor, (popup, events, selected) =>
             {
                 picked = selected;
-                RouteEvents(popup, field.FieldKey, events, () => LineGesture.Open(window.Commands, field), text);
+                RouteEvents(popup, field.FieldKey, events,
+                    Begin(field, field.Text, () => LineGesture.Open(window.Commands, field)), text);
             });
     }
 
@@ -422,7 +423,7 @@ internal sealed partial class PropertyGrid
             ImGui.SameLine();
             if (ImGui.SmallButton("None"))
             {
-                window.Commands.Run(edits => FieldCommands.RemoveKey(edits, field.Section, field.Name));
+                Run(field, edits => FieldCommands.RemoveKey(edits, field.Section, field.Name));
             }
 
             ImGui.SetItemTooltip("Removes the line. The engine then uses its default.");
@@ -433,7 +434,7 @@ internal sealed partial class PropertyGrid
             ImGui.SameLine();
             if (ImGui.SmallButton("Revert"))
             {
-                window.Commands.Run(edits => FieldCommands.RevertKey(edits, field.Section, field.Name));
+                Run(field, edits => FieldCommands.RevertKey(edits, field.Section, field.Name));
             }
 
             ImGui.SetItemTooltip("Puts back the value of the base data and the mods that load before the active mod.");

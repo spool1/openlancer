@@ -311,3 +311,82 @@ internal sealed class CommitGesture(FieldKey key, string startText, Func<string,
 
     public override void Dispose() => ended = true;
 }
+
+/// <summary>
+/// The edit of a field that asks first, for example the first edit of a file that other items use (see
+/// <see cref="Inspector.SharedFileQuestion"/>). The edit changes nothing while the field is active. When the field ends
+/// with a text that differs from its start text, the edit asks its question. A yes runs the edit of the field with the
+/// last text, as one entry of the history. A cancel changes nothing.
+/// </summary>
+/// <param name="startText">The text of the field at the start, as the edit that a yes runs gives it. The widget makes
+/// the text of each change from it.</param>
+/// <param name="run">Opens the edit that a yes runs, for example a <see cref="LineGesture"/>. It can throw
+/// <see cref="InvalidOperationException"/>, for example when the session takes no edits.</param>
+/// <param name="ask">Asks the question, and runs its argument after a yes.</param>
+/// <param name="warn">Gets the message when the edit after the yes keeps nothing.</param>
+internal sealed class AskFirstGesture(FieldKey key, string startText, Func<FieldGesture> run, Action<Action> ask,
+    Action<string> warn) : FieldGesture(key, startText)
+{
+    /// <summary>Why an edit that ends without a question keeps nothing, for example when the window closes.</summary>
+    internal const string NoQuestion = "The editor cannot ask the question now, so the edit keeps nothing.";
+
+    private string text = startText;
+    private bool ended;
+
+    public override void Change(string text) => this.text = text;
+
+    public override string? End(bool keep, bool interactive)
+    {
+        if (ended)
+        {
+            return null;
+        }
+
+        ended = true;
+        if (!keep || string.Equals(text, StartText, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (!interactive)
+        {
+            return NoQuestion;
+        }
+
+        var last = text;
+        ask(() => Run(last));
+        return null;
+    }
+
+    public override void Dispose() => ended = true;
+
+    /// <summary>Runs the edit of the field with a text, after the yes.</summary>
+    private void Run(string last)
+    {
+        FieldGesture edit;
+        try
+        {
+            edit = run();
+        }
+        catch (InvalidOperationException e)
+        {
+            warn($"'{Key.Name}' did not change: {e.Message}");
+            return;
+        }
+
+        try
+        {
+            edit.Change(last);
+        }
+        catch
+        {
+            edit.Dispose();
+            throw;
+        }
+
+        if (edit.End(keep: true, interactive: true) is { } error)
+        {
+            warn($"'{Key.Name}' did not change: {error}");
+        }
+    }
+}

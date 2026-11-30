@@ -68,8 +68,9 @@ internal sealed partial class PropertyGrid
         var reason = field.Lines is [{ Values: var values }]
             ? FieldDrag.NumbersOf(values, count, out numbers)
             : "The key needs exactly one line.";
+        FieldGesture Live() => NumberLineGesture.Open(window.Commands, field, count);
         return DragLabel(field.FieldKey, kind, labels[index].Text, reason == null ? numbers : null, reason, index,
-            () => NumberLineGesture.Open(window.Commands, field, count), size);
+            reason == null ? Begin(field, FieldDrag.Text(numbers!), Live) : Live, size);
     }
 
     /// <summary>
@@ -139,8 +140,12 @@ internal sealed partial class PropertyGrid
         var (color, reason) = field.Lines is [{ Values: var values }]
             ? ColorForms.ToPicker(values, form)
             : (null, "The key needs exactly one line.");
-        ColorSwatch(field.FieldKey, form, color, reason,
-            () => NumberLineGesture.Open(window.Commands, field, ColorChannels));
+        FieldGesture Live() => NumberLineGesture.Open(window.Commands, field, ColorChannels);
+        // The picker starts from the numbers of the line, as the live edit does.
+        var begin = field.Lines is [{ Values: var line }] && FieldDrag.NumbersOf(line, ColorChannels, out var numbers) == null
+            ? Begin(field, FieldDrag.Text(numbers), Live)
+            : Live;
+        ColorSwatch(field.FieldKey, form, color, reason, begin);
         ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
         TextField(field, 1, hint);
     }

@@ -174,7 +174,7 @@ internal sealed class SectionExtras(EditorWindow window, PropertyGrid grid)
                 size);
             var active = ImGui.IsItemActive();
             grid.CommitField(new FieldKey(section, RawKey, FieldKey.AllLines), changed, text, edited,
-                (end, _) => Commit(session, section, text, end));
+                (end, interactive) => Commit(session, section, text, end, interactive));
             ImGui.SetItemTooltip("Edit the lines, then click outside. One edit is one entry of the history. Esc puts " +
                                  "back the text.");
             if (active && !string.Equals(edited, text, StringComparison.Ordinal))
@@ -203,9 +203,11 @@ internal sealed class SectionExtras(EditorWindow window, PropertyGrid grid)
 
     /// <summary>
     /// Runs a raw edit at the end of the field. An edit with a problem keeps nothing (decision D114): the Console line
-    /// holds the problem and the whole draft text, so the user can copy it back.
+    /// holds the problem and the whole draft text, so the user can copy it back. The first edit of a section of a file
+    /// that other items use asks first, as the rows do (see <see cref="SharedFileQuestion"/>).
     /// </summary>
-    private string? Commit(EditorSession session, SectionRef section, string start, string end)
+    /// <param name="interactive">False when the editor cannot ask a question, for example when the window closes.</param>
+    private string? Commit(EditorSession session, SectionRef section, string start, string end, bool interactive)
     {
         var plan = RawSectionEdit.Plan(session.Edits, section, start, end);
         if (plan.Problems.Count > 0)
@@ -213,21 +215,22 @@ internal sealed class SectionExtras(EditorWindow window, PropertyGrid grid)
             return Missions.MissionWorkspace.RawRefusal(plan.Problems.Select(p => p.ToString()), end);
         }
 
-        foreach (var note in plan.Notes)
+        return grid.RunConfirmed(section, interactive, () =>
         {
-            window.Log.Add(ConsoleSeverity.Info, MissionChecks.Source, note);
-        }
+            foreach (var note in plan.Notes)
+            {
+                window.Log.Add(ConsoleSeverity.Info, MissionChecks.Source, note);
+            }
 
-        if (plan.Mission != null)
-        {
-            window.Commands.Apply(plan.Mission);
-        }
-        else if (plan.Edit != null)
-        {
-            window.Commands.Run(plan.Edit);
-        }
-
-        return null;
+            if (plan.Mission != null)
+            {
+                window.Commands.Apply(plan.Mission);
+            }
+            else if (plan.Edit != null)
+            {
+                window.Commands.Run(plan.Edit);
+            }
+        });
     }
 
     /// <summary>The text of a section, built once for each version of the edit view.</summary>

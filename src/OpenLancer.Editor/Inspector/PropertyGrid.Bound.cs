@@ -9,6 +9,7 @@ using LibreLancer.ImUI;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.Strings;
 using OpenLancer.Editor.Editing;
@@ -38,6 +39,8 @@ namespace OpenLancer.Editor.Inspector;
 /// <para>Each bound row has marks: a blue bar and a blue label when the active mod sets the value, a warning glyph
 /// when a later mod changes it, and a lock when the row is read-only. The tooltip of the label tells which layer sets
 /// the value. The menu of the label has Revert and Copy INI line.</para>
+/// <para>The first edit of a key of a file that other items use asks first, once in each selection (see
+/// <see cref="SharedFileQuestion"/>). Such an edit changes nothing until the field ends and the user answers.</para>
 /// </remarks>
 internal sealed partial class PropertyGrid
 {
@@ -47,6 +50,10 @@ internal sealed partial class PropertyGrid
     private readonly Dictionary<SectionRef, BoundSection?> boundSections = [];
     private readonly FieldEditRouter fieldEdits =
         new(message => window.Log.Add(Logs.ConsoleSeverity.Warning, EditController.Source, message));
+
+    // The question before the first edit of a file that other items use, in one selection.
+    private readonly SharedFileQuestion sharedFiles = new(() => window.Selection, item => window.SectionOf(item),
+        (title, message, choices, cancel) => window.Choice.Show(title, message, choices, cancel));
 
     private static readonly HashSet<string> NoKeys = [];
 
@@ -586,7 +593,7 @@ internal sealed partial class PropertyGrid
                     if (ImGui.Selectable(choice ? texts.Set : texts.Clear, choice == set) && choice != set)
                     {
                         var line = WithBit(bits, bit, choice);
-                        window.Commands.Run(session => FieldCommands.SetLines(session, field.Section, field.Name, [line]));
+                        Run(field, session => FieldCommands.SetLines(session, field.Section, field.Name, [line]));
                     }
                 }
 
@@ -612,7 +619,7 @@ internal sealed partial class PropertyGrid
             : unset == "true";
         if (ImGui.Checkbox("##value", ref value))
         {
-            window.Commands.Run(session => FieldCommands.SetLines(session, field.Section, field.Name,
+            Run(field, session => FieldCommands.SetLines(session, field.Section, field.Name,
                 [value ? "true" : "false"]));
         }
 
@@ -654,7 +661,7 @@ internal sealed partial class PropertyGrid
             }
 
             CommitField(field.FieldKey, changed, text, edited, EditController.TextKeyCommit(window.Session!.Edits,
-                field, make => window.Commands.Run(make),
+                field, make => RunConfirmed(field.Section, true, () => window.Commands.Run(make)),
                 (title, message, choices) => window.Choice.Show(title, message, choices)));
             ImGui.SetItemTooltip("The text of the active mod. A new text gets a key in the strings.json of the mod.");
         }
@@ -703,7 +710,52 @@ internal sealed partial class PropertyGrid
     /// of a bound key (see <see cref="LineGesture"/>).</summary>
     /// <param name="text">Gives the text of the key after a change, from the text at the start of the edit.</param>
     private void Route(FieldBinding field, bool changed, Func<string, string> text) =>
-        Route(field.FieldKey, changed, () => LineGesture.Open(window.Commands, field), text);
+        Route(field.FieldKey, changed, Begin(field, field.Text, () => LineGesture.Open(window.Commands, field)), text);
+
+    /// <summary>
+    /// Starts the edit of a field of a bound key. The key can be in a file that other items use (see
+    /// <see cref="SharedFileQuestion"/>). When the user did not agree to change that file in this selection, the edit
+    /// holds its text and asks when the field ends. Else it is the live edit, which shows each change at once.
+    /// </summary>
+    /// <param name="startText">The text of the field at the start, as the live edit gives it.</param>
+    /// <param name="live">Opens the live edit.</param>
+    private Func<FieldGesture> Begin(FieldBinding field, string startText, Func<FieldGesture> live) => () =>
+        window.Session is { } session && sharedFiles.QuestionOf(session.Edits, field.Section) is { } question
+            ? new AskFirstGesture(field.FieldKey, startText, live,
+                apply => sharedFiles.Show(field.Section, question, apply), Warn)
+            : live();
+
+    /// <summary>Runs an edit of a bound key at once, or after the question of a shared file (see
+    /// <see cref="RunConfirmed"/>).</summary>
+    private void Run(FieldBinding field, Func<EditSession, EditPlan> make) =>
+        RunConfirmed(field.Section, true, () => window.Commands.Run(make));
+
+    /// <summary>
+    /// Runs an edit of a section at once, or after the question when the section is in a file that other items use
+    /// (see <see cref="SharedFileQuestion"/>). The raw INI block of a section uses it too.
+    /// </summary>
+    /// <param name="interactive">False when the editor cannot ask a question, for example when the window closes. Then
+    /// an edit that must ask keeps nothing.</param>
+    /// <param name="apply">Runs the edit.</param>
+    /// <returns>Why the edit keeps nothing, or null when it ran or asked.</returns>
+    public string? RunConfirmed(SectionRef section, bool interactive, Action apply)
+    {
+        if (window.Session is not { } session || sharedFiles.QuestionOf(session.Edits, section) is not { } question)
+        {
+            apply();
+            return null;
+        }
+
+        if (!interactive)
+        {
+            return AskFirstGesture.NoQuestion;
+        }
+
+        sharedFiles.Show(section, question, apply);
+        return null;
+    }
+
+    private void Warn(string message) => window.Log.Add(Logs.ConsoleSeverity.Warning, EditController.Source, message);
 
     private void Route(FieldKey key, bool changed, Func<FieldGesture> begin, Func<string, string> text)
     {
@@ -797,7 +849,7 @@ internal sealed partial class PropertyGrid
                 locked ?? (field.CanRevert ? null : MenuItems.NoRevert),
                 "Puts back the value of the base data and the mods that load before the active mod."))
         {
-            window.Commands.Run(session => FieldCommands.RevertKey(session, field.Section, field.Name));
+            Run(field, session => FieldCommands.RevertKey(session, field.Section, field.Name));
         }
 
         if (MenuItems.Item(EditorIcons.Copy, "Copy INI line",
