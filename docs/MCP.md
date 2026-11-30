@@ -631,8 +631,8 @@ The generic edit tools also work on bases:
 - `set_text` on `base:<nickname>` changes the name of the base and of each dock object with the same text key. The games link a base to its object only when both have the same name id, so the key stays one key. The result names each other section in a warning. `set_text` on such a dock object keeps the key of the base too.
   - To change the name of a new base, call `set_text` on `base:<nickname>` with the field `name`.
   - A number in the `ids_name` of the dock object (`set_fields`) or a raw edit breaks the link. No object with `base = <nickname>` then shows the name of the base. The base checks warn that the trade lists of the game skip the base.
-  - To mend the link, call `set_text` on `base:<nickname>` with the field `name`. Each object with `base = <nickname>` that the active mod adds in the system of the base then gets the name key of the base. The result names each of them in a warning, and the warning of the base goes to `fixed_problems`.
-  - An object of the game or of a lower mod keeps its name. While an object shows the name of the base, the other objects keep their names too.
+  - To link the objects again, call `set_text` on `base:<nickname>` with the field `name`. Each object with `base = <nickname>` in the system of the base then gets the name key of the base. This applies only when the active mod adds or sets the `ids_name` of the object. An example is the planet that `base_create` gives the name of the base. The result names each of them in a warning, and the warning of the base goes to `fixed_problems`.
+  - An object with the name of the game or of a lower mod keeps its name. While an object shows the name of the base, the other objects keep their names too.
 - `duplicate_items` refuses a base with the detail `BaseCopy`. Use `base_create` with the base as the template.
 
 A delete and a rename warn about save games. A save game that ended at the base does not find the base after the edit. The refusals of a delete and a rename are:
