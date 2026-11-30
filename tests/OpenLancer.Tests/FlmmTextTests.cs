@@ -53,8 +53,8 @@ public sealed class FlmmTextTests
                      "nickname = g3\r\nprice = 5\r\n", text);
     }
 
-    /// <summary>A line without a value is the key alone, with no <c> = </c>. The program text of FLMM has a format of
-    /// the key alone with a line end, next to the format of a key with <c> = </c>.</summary>
+    /// <summary>A line without a value is the key alone, with no <c> = </c>. The sample mods and the FLMM test have no
+    /// such line, so nobody tested this form. The warning of each binary file asks for an FLMM check.</summary>
     [Fact]
     public void ALineWithoutAValueIsTheKeyAlone()
     {

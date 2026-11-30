@@ -54039,7 +54039,7 @@
               ]
             },
             "uniqueItems": true,
-            "description": "The package forms of a retail target: drop_in for a zip for Nexus, flmm for an FLMM package. Without it, the export makes both. When one form refuses, the other form still exports. A mod with a new system exports as a drop-in zip. The FLMM form also refuses a text with a \u0027)\u0027. Give formats: [drop_in] to make only the zip."
+            "description": "The package forms of a retail target: drop_in for a zip for Nexus, flmm for an FLMM package. Without it, the export makes both. When one form refuses, the other form still exports. A mod with a new system exports as a drop-in zip. The FLMM form also refuses a text with a \u0027)\u0027 or with a backslash before the letter n. Give formats: [drop_in] to make only the zip."
           },
           "replace_version": {
             "type": "boolean",
