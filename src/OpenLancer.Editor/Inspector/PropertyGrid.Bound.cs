@@ -382,8 +382,8 @@ internal sealed partial class PropertyGrid
     /// <summary>
     /// The problems below a row of their key: the problems of the data lists with their fixes (see
     /// <see cref="ListRowProblems"/>), or else the problems of the scene, for example the model of an archetype that
-    /// does not load (see <see cref="Runtime.Scene.SceneApplier.Problems"/>). A value that only W has is in its list,
-    /// so its scene problem gives the note that the Scene shows it after the save (review finding R15).
+    /// does not load (see <see cref="Runtime.Scene.SceneApplier.Problems"/>). The row shows the note or the warnings
+    /// that <see cref="SceneRowProblems"/> gives.
     /// </summary>
     /// <param name="reason">Why the row cannot change the key, or null. A read-only row shows no fix.</param>
     private void RowProblems(FieldBinding field, string? reason)
@@ -395,15 +395,34 @@ internal sealed partial class PropertyGrid
 
         var scene = window.Scene.Problems(field.Section)
             .Where(p => field.Name.Equals(p.Key, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (scene.Count > 0 && HasListedValue(field))
+        var (note, warnings) = SceneRowProblems(scene, scene.Count > 0 && HasListedValue(field));
+        if (note)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, EditorTheme.TextDim);
             ImGui.TextWrapped($"{EditorIcons.InfoCircle} {WOnlyNote}");
             ImGui.PopStyleColor();
-            return;
         }
 
-        scene.ForEach(ProblemText);
+        foreach (var warning in warnings)
+        {
+            ProblemText(warning);
+        }
+    }
+
+    /// <summary>
+    /// The scene problems of a row that show as warnings, and true when the row shows the note that the Scene shows the
+    /// value after the save and the game data reload. A value that only W has is in its list, so its problem gives the
+    /// note (review finding R15, see <see cref="Runtime.Scene.SceneApplier.ShowsAfterReload"/>). Each other problem
+    /// shows as a warning, also for a listed value. An example is a nebula whose file has an error in its
+    /// <c>[Fog]</c> section.
+    /// </summary>
+    /// <param name="problems">The scene problems of the key of the row.</param>
+    /// <param name="listed">True when the value of the row is in the list of its key.</param>
+    internal static (bool Note, IReadOnlyList<Diagnostic> Warnings) SceneRowProblems(IReadOnlyList<Diagnostic> problems,
+        bool listed)
+    {
+        var waits = listed ? problems.Where(Runtime.Scene.SceneApplier.ShowsAfterReload).ToList() : [];
+        return (waits.Count > 0, problems.Except(waits).ToList());
     }
 
     /// <summary>The tooltip of a base-game problem of a section (decision D512 of the console filter design).</summary>

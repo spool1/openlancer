@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using LibreLancer;
 using LibreLancer.Data.GameData.World;
+using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Editor.Editing;
 using OpenLancer.Editor.Inspector;
@@ -199,6 +200,52 @@ public sealed class PropertyGridTests
         Assert.Same(gesture.Binding, router.StartOf(now));
         router.End(keep: true);
         Assert.Null(router.StartOf(now));
+    }
+
+    /// <summary>
+    /// The file row of a nebula shows why the Scene keeps the last valid state, for example an error in the
+    /// <c>[Fog]</c> section of the file. The file is in the list of its key, but the note that the Scene shows the
+    /// value after the save and the game data reload does not replace this problem.
+    /// </summary>
+    [Fact]
+    public void TheFileRowOfANebulaShowsTheErrorOfItsFile()
+    {
+        using var ws = VolumeSceneWorkspace.Create();
+        var session = ws.Session("act");
+        using var scene = new VolumeScene(ws, session);
+        scene.Applier.CatchUp();
+        var nebula = VolumeSceneWorkspace.CloudNebula;
+        var fog = new SectionRef(VolumeSceneWorkspace.CloudPath, new SectionIdentity("Fog", null));
+        session.Execute(EditCommand.SetLinesFromText(fog, "color", ["abc"]));
+        scene.Applier.Run();
+        var problems = scene.Applier.Problems(nebula).Where(p => p.Key == "file").ToList();
+        var rule = session.Lists.Rules(nebula, "file").Single(r => r.Index == 0);
+        var line = session.Get(nebula)!.Lines("file")[^1];
+        Assert.NotNull(session.Lists.List(rule, nebula, line.Values)?.Find(line.Values[0].ToString()!));
+
+        var (note, warnings) = PropertyGrid.SceneRowProblems(problems, listed: true);
+
+        Assert.False(note);
+        Assert.Contains("'color' of [Fog]", Assert.Single(warnings).Message);
+    }
+
+    /// <summary>A value that only W has is in its list, so its problem gives the note in place of a warning. A value
+    /// outside its list keeps the warning.</summary>
+    [Theory]
+    [InlineData(true, true, 0)]
+    [InlineData(false, false, 1)]
+    public void AProblemOfAValueThatOnlyWHasGivesTheNote(bool listed, bool note, int warnings)
+    {
+        var problem = new Diagnostic(DiagnosticSeverity.Warning, ListWorkspace.Li01Path,
+            "[Object] ol_depot: The Scene shows this object after the save and the game data reload.")
+        {
+            Key = "archetype",
+        };
+        Assert.True(SceneApplier.ShowsAfterReload(problem));
+
+        var result = PropertyGrid.SceneRowProblems([problem], listed);
+
+        Assert.Equal((note, warnings), (result.Note, result.Warnings.Count));
     }
 
     private static string Axis(System.Numerics.Vector4 color) =>
