@@ -112,7 +112,8 @@ public static class VolumeBuilder
         }
         if (item == null)
             return VolumeBuild.Fail($"The engine cannot build this {word} from the file {file}.", "file");
-        // The renderer loads the wall model of a hole by its file, so a wall without a file would stop it.
+        // The renderer loads the wall model of a hole by its file, so a wall model that does not exist would stop the
+        // renderer.
         if (item is Nebula { ExclusionZones: { } holes } &&
             holes.FirstOrDefault(h => h.Shell != null && h.Shell.ModelFile == null) is { } wall)
             return VolumeBuild.Fail($"The Scene cannot show this nebula, because the wall model {wall.ShellPath} of the " +
