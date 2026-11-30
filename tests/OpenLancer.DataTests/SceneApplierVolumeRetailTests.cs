@@ -18,8 +18,8 @@ namespace OpenLancer.DataTests;
 /// Retail proof of the live scene of the nebulae and the asteroid fields (content phase C7, step 2), in vanilla 1.1
 /// and in HD Edition 0.7.1. Each volume of the retail data builds from W to the item that the load of the data gave.
 /// In a headless Li01 scene, a new nebula, a change of its file, a delete and their undo show in the scene, with one
-/// rebuild of the renderer for each run. A duplicate of a field with a copy of its file shows at once. The tests only
-/// read the game data, and they hold no retail text.
+/// rebuild of the renderer for each run. A change of the file of a nebula of the game data shows too. A duplicate of a
+/// field with a copy of its file shows at once. The tests only read the game data, and they hold no retail text.
 /// </summary>
 public sealed class SceneApplierVolumeRetailTests(ITestOutputHelper output)
 {
@@ -66,6 +66,22 @@ public sealed class SceneApplierVolumeRetailTests(ITestOutputHelper output)
     [Fact]
     public void ANewNebulaOfHdEditionShowsWithItsChangesAndItsUndo() =>
         AssertNewNebula(GameDataPaths.RequireHde(), RetailGame.HdEdition);
+
+    /// <summary>A change of the fog color of the Badlands nebula of Li01 patches its file of the game data. The Scene
+    /// shows the change at once in the same item, with one rebuild of the renderer. The undo gives the loaded color
+    /// back.</summary>
+    [Fact]
+    public void AChangeOfAVanillaNebulaFileShowsWithItsUndo()
+    {
+        var baseFolder = GameDataPaths.RequireBase();
+        AssertNebulaFileChange(baseFolder, RetailGame.Instance);
+        RetailChecks.AssertBaseIsUnchanged(baseFolder);
+    }
+
+    /// <summary>The same for HD Edition 0.7.1.</summary>
+    [Fact]
+    public void AChangeOfAnHdEditionNebulaFileShowsWithItsUndo() =>
+        AssertNebulaFileChange(GameDataPaths.RequireHde(), RetailGame.HdEdition);
 
     /// <summary>A duplicate of a Li01 field with a copy of its file shows at once, with its own world object and the
     /// cube asteroids of the original.</summary>
@@ -213,6 +229,34 @@ public sealed class SceneApplierVolumeRetailTests(ITestOutputHelper output)
         Assert.DoesNotContain(added, scene.System.Nebulae);
         Assert.Null(scene.Applier.SectionOf(added));
         Assert.Equal(6, scene.Host.VolumeLoads);
+        Assert.False(scene.Applier.HasPending);
+    }
+
+    private static void AssertNebulaFileChange(string folder, RetailGame game)
+    {
+        using var workspace = new RetailWorkspace(folder, "c7filechange");
+        var session = workspace.Open();
+        using var scene = new HeadlessScene(session, Li01, game.Data, game.Resources);
+        Assert.Equal(0, scene.Applier.CatchUp());
+        var badlands = scene.System.Nebulae.Single(n => n.Zone!.Nickname == BadlandsNebula);
+        var section = scene.SectionOf(badlands);
+        var loaded = badlands.FogColor;
+        Assert.NotEqual(200 / 255f, loaded.R);
+        var fog = session.Sections(session.DataPath(badlands.SourceFile!)!).Single(s => Is(s.Id.Type, "Fog"));
+
+        session.Execute(EditCommand.SetLinesFromText(fog, "color", ["200, 40, 10"]));
+        scene.Applier.Run();
+
+        Assert.Same(badlands, scene.System.Nebulae.Single(n => n.Zone!.Nickname == BadlandsNebula));
+        Assert.Equal((200 / 255f, 40 / 255f, 10 / 255f),
+            (badlands.FogColor.R, badlands.FogColor.G, badlands.FogColor.B));
+        Assert.Empty(scene.Applier.Problems(section));
+        Assert.Equal(1, scene.Host.VolumeLoads);
+
+        session.Undo();
+        scene.Applier.Run();
+        Assert.Equal(loaded, badlands.FogColor);
+        Assert.Equal(2, scene.Host.VolumeLoads);
         Assert.False(scene.Applier.HasPending);
     }
 
