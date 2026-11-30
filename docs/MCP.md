@@ -168,14 +168,14 @@ OpenLancer Play (F5) showed these results in a test. Nobody checked them in the 
 - A copy of each news item of the template, with the new base.
 - A copy of the market lines of the template from each market file, also `market_misc.ini`.
 - The station, or a planet with a docking ring, with the lines of the dock object of the template.
-- One name text for the base and its dock object. The games link a base to its object only when the two have the same name id.
+- One name text for the base and its dock object. The games link a base to its object only when the two have the same name id. To change the name later, call `set_text` on `base:<nickname>` with the field `name` (see "The base tools").
 
 Before the save, the Scene and the Hierarchy show the new station, and the Inspector shows its lines. The Bases group of the Hierarchy, the base page of the Inspector and the Bases table of the Database show the new base too. "Bases in the editor" in [MOD_FORMAT.md](MOD_FORMAT.md) tells more. Play at base gives the base only after the save and the reload of the game data. The agent can make a system and a base in it in one `edit_batch`, so one undo takes them back.
 
 The known limits of this version:
 
 - The FLMM package puts a new base before the first `[system]`. It writes each line end of a text as `\n`. So it holds the three-line name of each copied bartender and dealer, and the infocard of a new station or planet. It refuses a text with a `)` (see "The export"). The drop-in zip holds each text. Give `export_mod` the argument `"formats": ["drop_in"]` to make only the zip.
-- `base_set_rooms` adds a room only from a base of the same kind, and only with a door from the start room. It makes other doors only to keep a way from the start room to each room and back. `set_fields` and `set_text` change single lines of the sections of a base. `rename_item` and `delete_items` take the whole base.
+- `base_set_rooms` adds a room only from a base of the same kind, and only with a door from the start room. It makes other doors only to keep a way from the start room to each room and back. `set_fields` and `set_text` change single lines of the sections of a base. The one exception is a new name of a base, which also goes to its dock objects. `rename_item` and `delete_items` take the whole base.
 - The editor has no hand tools that make a base. The agent tools make it.
 
 ## The tools
@@ -629,6 +629,10 @@ The generic edit tools also work on bases:
   - A file that another base uses stays, and the `[BaseInfo]` of a base file that stays gets the new nickname in place. The text key of the name stays. The rename needs `confirm: true` when it changes mission lines. The result gives the old and the new `base:` reference.
 - `set_fields` takes `base:<nickname>` for the lines of the `[Base]`, and the `sec:` references of the parts of a base. The `file` line of a `[Base]` gives `refused`, as the `file` line of a `[system]` does, because a change moves all rooms of the base.
 - `set_text` on `base:<nickname>` changes the name of the base and of each dock object with the same text key. The games link a base to its object only when both have the same name id, so the key stays one key. The result names each other section in a warning. `set_text` on such a dock object keeps the key of the base too.
+  - To change the name of a new base, call `set_text` on `base:<nickname>` with the field `name`.
+  - A number in the `ids_name` of the dock object (`set_fields`) or a raw edit breaks the link. No object with `base = <nickname>` then shows the name of the base. The base checks warn that the trade lists of the game skip the base.
+  - To mend the link, call `set_text` on `base:<nickname>` with the field `name`. Each object with `base = <nickname>` that the active mod adds in the system of the base then gets the name key of the base. The result names each of them in a warning, and the warning of the base goes to `fixed_problems`.
+  - An object of the game or of a lower mod keeps its name. While an object shows the name of the base, the other objects keep their names too.
 - `duplicate_items` refuses a base with the detail `BaseCopy`. Use `base_create` with the base as the template.
 
 A delete and a rename warn about save games. A save game that ended at the base does not find the base after the edit. The refusals of a delete and a rename are:

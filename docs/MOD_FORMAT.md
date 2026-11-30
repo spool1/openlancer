@@ -870,6 +870,7 @@ file = MODS\my-mod\BASES\ol01_01_base.ini
 ### Base names
 
 - A base and its dock object use one text key for their names. The `[Base]` has it in `strid_name`, and the object in `ids_name`. The games link a base to its object, and show the base in the trade lists, only when both have the same name id. A new text of one of them goes to the other too.
+- A raw edit of the `ids_name` of the object can break the link of a base that the active mod adds. No object with `base = <base>` then shows the name of the base, and the save gate warns. A new text in the Name row of the base mends the link. Each object with `base = <base>` that the active mod adds in the system of the base then gets the text key of the base. An object of the game or of a lower mod keeps its name. While an object shows the name of the base, the other objects keep their names too.
 - A base nickname has 1 to 31 letters, digits or `_`, and starts with a letter. A mission condition holds at most 31 characters of a base nickname.
 - The retail games find the `[MBase]` of a base only when the nickname has at most 63 characters. The save gate warns about a longer nickname, and the content checks of a retail target give an error.
 - The id of a base is the FLHash of its nickname. The games drop a second base with the same id.
@@ -1407,7 +1408,7 @@ The rules of a new base nickname apply (see "Base names"). The rename asks first
 
 A delete of a character of a base of the active mod removes its `[GF_NPC]` with its fixture lines and its crowd lines. These lines are parts of the character, so the delete does not ask.
 
-The name of a base and the name of its dock object keep one text key. The games link a base to its object only when both have the same name id. A new text of one of them goes to the other too. The file line of a `[Base]` is locked, as the file of a `[system]` is, because a change moves all rooms of the base. A copy of a base needs the agent tool `base_create` with the base as the template.
+The name of a base and the name of its dock object keep one text key. The games link a base to its object only when both have the same name id. A new text of one of them goes to the other too. When an edit breaks the link, a new name of the base links the objects of the active mod again (see "Base names"). The file line of a `[Base]` is locked, as the file of a `[system]` is, because a change moves all rooms of the base. A copy of a base needs the agent tool `base_create` with the base as the template.
 
 #### Components
 
@@ -1782,7 +1783,7 @@ The base checks also give warnings, which do not block the save. The Inspector s
 - A fixture of an `[MRoom]` that names no `[GF_NPC]` before it in its `[MBase]`. The retail games show no character at this place.
 - An `npc` line of a `[BaseFaction]` that names no character of its `[MBase]`. The game ignores the line.
 - A `room` line of a character, or an `[MRoom]`, that names no room of the base. The game ignores the line.
-- A base that no object docks with, and a base without an object with `base = <base>` in its system. An object that docks with a base of another system. A base of the active mod also warns when no object with its base line shows the name of the base. The trade lists of the game then skip the base.
+- A base that no object docks with, and a base without an object with `base = <base>` in its system. An object that docks with a base of another system. A base of the active mod also warns when no object with its base line shows the name of the base. The trade lists of the game then skip the base. The warning tells how to link the object again (see "Base names").
 - A base that sells more ships than the room of its ship dealer shows. The game shows only the first ships.
 - A base that sells goods without the dealer of their category. The player cannot buy them.
 - A dealer whose category the market does not sell. The dealer shows an empty list.
