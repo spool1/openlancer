@@ -7,7 +7,8 @@ namespace OpenLancer.Data.Export;
 /// <summary>
 /// The text that FLMM writes when it converts a binary INI file to text before it edits the file. Each line is
 /// <c>key = v1, v2</c>. An integer writes its digits. A float writes six decimals, as the C format <c>%f</c> writes them,
-/// for example <c>16.299999</c> for the float of 16.3. A string writes its text.
+/// for example <c>16.299999</c> for the float of 16.3. A string writes its text. A line without a value is the key alone,
+/// as the program text of FLMM has a format of the key alone with a line end.
 /// </summary>
 /// <remarks>Each <c>dest</c> line of the FLMM sample mods on a binary file of the game has this form. So the anchors and the
 /// <c>dest</c> lines of an FLMM script on a binary file come from this text. The FLMM check of the owner confirms

@@ -739,6 +739,19 @@ public sealed partial class FlmmScriptTests
         Assert.Empty(ScriptFormProblems(xml));
     }
 
+    /// <summary>The page link is a header line too. So a link that starts with <c>&lt;</c>, also after spaces, gets the
+    /// escape of that character.</summary>
+    [Theory]
+    [InlineData("<x>", "&lt;x>")]
+    [InlineData("  <x>", "  &lt;x>")]
+    public void APageLinkThatStartsWithATagCharacterGetsItsEscape(string link, string line)
+    {
+        var xml = FlmmScript.HeaderXml(new FlmmHeader("A", "Ann", "D", link));
+
+        Assert.Contains("<modurl>\r\n" + line + "\r\n</modurl>\r\n", xml);
+        Assert.Empty(ScriptFormProblems(xml));
+    }
+
     /// <summary>The script of an exported package with each kind of operation and a text macro has the line form of
     /// FLMM 1.31: one tag or tag end on each line, and each attribute value in quotes.</summary>
     [Fact]

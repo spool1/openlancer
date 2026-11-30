@@ -52,4 +52,20 @@ public sealed class FlmmTextTests
         Assert.Equal("[Good]\r\nnickname = g2\r\nprice = 91.500000\r\nhit_pts = 4, 0.300000\r\n\r\n[Good]\r\n" +
                      "nickname = g3\r\nprice = 5\r\n", text);
     }
+
+    /// <summary>A line without a value is the key alone, with no <c> = </c>. The program text of FLMM has a format of
+    /// the key alone with a line end, next to the format of a key with <c> = </c>.</summary>
+    [Fact]
+    public void ALineWithoutAValueIsTheKeyAlone()
+    {
+        using var bytes = new MemoryStream();
+        IniWriter.WriteBini(bytes, IniFile.ParseFile("navbar.ini", new MemoryStream(Encoding.ASCII.GetBytes(
+            "[NavBar]\nhardpoint\nnickname = n1\n"))).ToArray());
+        var document = IniDocument.Parse("navbar.ini", bytes.ToArray());
+
+        var text = IniDocument.TextEncoding.GetString(FlmmText.Of(document));
+
+        Assert.True(document.IsBinary);
+        Assert.Equal("[NavBar]\r\nhardpoint\r\nnickname = n1\r\n", text);
+    }
 }
