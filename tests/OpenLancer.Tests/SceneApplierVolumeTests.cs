@@ -334,7 +334,7 @@ public sealed class SceneApplierVolumeTests
     }
 
     /// <summary>A new hole zone and its hole lines in one step show the hole: the zones of a run apply before the
-    /// volumes build. An undo takes both away.</summary>
+    /// volumes build. So the engine never logs the new zone as missing. An undo takes both away.</summary>
     [Fact]
     public void ANewZoneAndItsHoleLinesInOneStepShowTheHole()
     {
@@ -362,8 +362,14 @@ public sealed class SceneApplierVolumeTests
                 new("fog_far", [new Int32Value(700)]),
             ]),
         ]));
-        scene.Applier.Run();
+        IReadOnlyList<string> log;
+        using (var capture = EngineLogCapture.Start())
+        {
+            scene.Applier.Run();
+            log = capture.Stop();
+        }
 
+        Assert.DoesNotContain(log, l => l.Contains("Zone_Ol01_hole_d", StringComparison.OrdinalIgnoreCase));
         var hole = cloud.ExclusionZones!.Last();
         Assert.Equal(4, cloud.ExclusionZones!.Count);
         Assert.Same(scene.System.ZoneDict["Zone_Ol01_hole_d"], hole.Zone);
@@ -376,6 +382,47 @@ public sealed class SceneApplierVolumeTests
         Assert.Equal(["Zone_Ol01_hole_a", "Zone_Ol01_hole_b", "Zone_Ol01_hole_c"],
             cloud.ExclusionZones!.Select(e => e.Zone!.Nickname));
         Assert.DoesNotContain(scene.System.Zones, z => z.Nickname == "Zone_Ol01_hole_d");
+    }
+
+    /// <summary>A hole line can name a zone that the system does not have yet. The engine then drops the hole. A later
+    /// new zone with that nickname builds the nebula again without an edit of its file, so the hole shows.</summary>
+    [Fact]
+    public void ANewZoneShowsTheHoleThatALineOfTheFileNamesAlready()
+    {
+        using var ws = VolumeSceneWorkspace.Create();
+        var session = ws.Session("act");
+        using var scene = new VolumeScene(ws, session);
+        scene.Applier.CatchUp();
+        var cloud = scene.Cloud;
+        var holes = session.Get(CloudHoles)!.Entries.Select(e => new EntryView(e.Name, e.Values)).ToList();
+        session.Execute(EditCommand.Group("Hole lines",
+        [
+            EditCommand.DeleteSection(CloudHoles),
+            EditCommand.AddSection(VolumeSceneWorkspace.CloudPath, "Exclusion Zones",
+                [.. holes, new("exclusion", [new StringValue("Zone_Ol01_hole_d")])]),
+        ]));
+        IReadOnlyList<string> log;
+        using (var capture = EngineLogCapture.Start())
+        {
+            scene.Applier.Run();
+            log = capture.Stop();
+        }
+        Assert.Contains(log, l => l.Contains("Zone_Ol01_hole_d", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(3, cloud.ExclusionZones!.Count);
+        Assert.Equal(1, scene.Host.VolumeLoads);
+
+        session.Execute(EditCommand.AddSection(ListWorkspace.Li01Path, "zone",
+        [
+            new("nickname", [new StringValue("Zone_Ol01_hole_d")]),
+            new("pos", [new Int32Value(0), new Int32Value(0), new Int32Value(-1000)]),
+            new("shape", [new StringValue("SPHERE")]),
+            new("size", [new Int32Value(600)]),
+        ]));
+        scene.Applier.Run();
+
+        Assert.Equal(4, cloud.ExclusionZones!.Count);
+        Assert.Same(scene.System.ZoneDict["Zone_Ol01_hole_d"], cloud.ExclusionZones![3].Zone);
+        Assert.Equal(2, scene.Host.VolumeLoads);
     }
 
     /// <summary>A delete of a hole zone takes the hole out of the volumes that name it. Its undo gives the same zone
