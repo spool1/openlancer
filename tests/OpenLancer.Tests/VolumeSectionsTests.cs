@@ -77,7 +77,7 @@ public sealed class VolumeSectionsTests
 
     /// <summary>The keys that OpenLancer Play needs follow the engine builders: a band, the far asteroids, the puffs
     /// and the lightning of the clouds, and the outer puffs. A key with a condition names a key of its own
-    /// section.</summary>
+    /// section. Only the fog switch has a value that OpenLancer Play needs.</summary>
     [Fact]
     public void TheKeysThatPlayNeedsNameKeysOfTheirSection()
     {
@@ -89,6 +89,12 @@ public sealed class VolumeSectionsTests
         Assert.All(needed.Where(n => n.Key.NeededWith != null),
             n => Assert.NotNull(n.Section.Key(n.Key.NeededWith!)));
         Assert.Equal(4, VolumeSections.Find(false, "Band")!.Key("fade")!.Values);
+        // The far asteroids need their keys only with a count: without it, the engine draws none.
+        Assert.All(VolumeSections.Find(false, "AsteroidBillboards")!.Keys.Where(k => k.PlayNeeds),
+            k => Assert.Equal("count", k.NeededWith));
+        // Only the fog switch needs a value that the retail games do not read.
+        Assert.Equal([(VolumeSections.FogType, VolumeSections.FogSwitch, "1")], VolumeSections.Nebula.Concat(VolumeSections.Field)
+            .SelectMany(s => s.Keys.Where(k => k.PlayValue != null).Select(k => (s.Type, k.Name, k.PlayValue!))).ToArray());
         Assert.False(VolumeSections.Find(false, "ExclusionBand")!.Key("fade")!.PlayNeeds);
         Assert.Equal(VolumeSections.MaxShapes, 8);
         Assert.Equal(["puff_weights", "shape_weights"],

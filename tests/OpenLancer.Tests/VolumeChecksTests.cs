@@ -379,7 +379,8 @@ public sealed class VolumeChecksTests
 
     /// <summary>The cube count comes from the counter of the session. A count above the largest retail count gives
     /// the warning to test the field. A count of cubes with asteroids above the array of the renderer gives the
-    /// sentence of OpenLancer Play. A session without a counter gives no warning.</summary>
+    /// sentence of OpenLancer Play and the keys that lower the count. A session without a counter gives no
+    /// warning.</summary>
     [Fact]
     public void TheCubeCountGivesAWarningAboveTheRetailCountOrTheRendererArray()
     {
@@ -391,17 +392,23 @@ public sealed class VolumeChecksTests
         session.CubeCounter = counter;
         var both = Assert.Single(VolumeChecks.Check(session, VolumeWorkspace.Asteroids, onlyActiveMod: false));
         Assert.Equal($"This field fills up to {VolumeChecks.RetailMaxCubePlaces + 1} cubes near the player. No retail " +
-                     $"field of the two games fills more than {VolumeChecks.RetailMaxCubePlaces}. Test the field in the " +
-                     "retail games. Up to 4001 of these cubes hold asteroids, and OpenLancer Play draws at most 4000 " +
-                     "cubes near the player.", both.Message);
+                     $"field of the two games fills more than {VolumeChecks.RetailMaxCubePlaces}. Up to 4001 of these " +
+                     "cubes hold asteroids, and OpenLancer Play draws at most 4000 cubes near the player. Use a larger " +
+                     "cube size, a smaller fill distance or a larger empty cube share.", both.Message);
         Assert.Equal(("file", DiagnosticSeverity.Warning), (both.Key, both.Severity));
         var field = Assert.Single(counter.Fields);
         Assert.Equal((400, 1000, 0f), (field.CubeSize, field.FillDist, field.EmptyCubeFrequency));
         Assert.Equal(@"DATA\SOLAR\ASTEROIDS\rock_a.3db", Assert.Single(field.Asteroids).ModelPath, ignoreCase: true);
 
+        session.CubeCounter = new FakeCounter(new FieldCubeCount(VolumeChecks.RetailMaxCubePlaces + 1, 4000));
+        Assert.Equal($"This field fills up to {VolumeChecks.RetailMaxCubePlaces + 1} cubes near the player. No retail " +
+                     $"field of the two games fills more than {VolumeChecks.RetailMaxCubePlaces}. Test the field in the " +
+                     "retail games.",
+            Assert.Single(VolumeChecks.Check(session, VolumeWorkspace.Asteroids, onlyActiveMod: false)).Message);
         session.CubeCounter = new FakeCounter(new FieldCubeCount(4500, 4100));
         Assert.Equal("This field fills up to 4500 cubes near the player. Up to 4100 of these cubes hold asteroids, and " +
-                     "OpenLancer Play draws at most 4000 cubes near the player.",
+                     "OpenLancer Play draws at most 4000 cubes near the player. Use a larger cube size, a smaller fill " +
+                     "distance or a larger empty cube share.",
             Assert.Single(VolumeChecks.Check(session, VolumeWorkspace.Asteroids, onlyActiveMod: false)).Message);
         session.CubeCounter = new FakeCounter(new FieldCubeCount(VolumeChecks.RetailMaxCubePlaces, 4000));
         Assert.Empty(VolumeChecks.Check(session, VolumeWorkspace.Asteroids, onlyActiveMod: false));
@@ -425,12 +432,43 @@ public sealed class VolumeChecksTests
         Assert.Empty(Problems(CloudWith("max_bits = 6", "max_bits = 132")));
     }
 
-    /// <summary>A <c>fog_enabled</c> line with 0 gives a warning.</summary>
+    /// <summary>
+    /// A <c>[Fog]</c> without a <c>fog_enabled</c> line, or with a value that is 0 as an integer, gives a warning. The
+    /// engine then shows no fog, and the retail games show it. The engine reads the last <c>[Fog]</c>, and each value
+    /// other than 0 shows the fog. The data gives the value that a new <c>[Fog]</c> gets.
+    /// </summary>
     [Fact]
-    public void FogEnabledZeroGivesAWarning()
+    public void AFogWithoutFogEnabledOrWithZeroGivesAWarning()
     {
-        var warning = One(Problems(CloudWith("fog_enabled = 1", "fog_enabled = 0")), "The retail games do not read fog_enabled");
-        Assert.Equal((VolumeWorkspace.File(VolumeWorkspace.CloudPath, "Fog"), "fog_enabled"), (warning.Target, warning.Key));
+        var fog = VolumeWorkspace.File(VolumeWorkspace.CloudPath, "Fog");
+        var missing = One(Problems(CloudWith("fog_enabled = 1\n", "")), "[Fog] has no fog_enabled line");
+        Assert.Equal("[Fog] has no fog_enabled line, so OpenLancer Play shows no fog. The retail games do not read " +
+                     "fog_enabled and always show the fog. Add fog_enabled = 1.", missing.Message);
+        Assert.Equal((DiagnosticSeverity.Warning, fog, "fog_enabled"), (missing.Severity, missing.Target, missing.Key));
+
+        var zero = One(Problems(CloudWith("fog_enabled = 1", "fog_enabled = 0")), "The retail games do not read fog_enabled");
+        Assert.Equal("With fog_enabled = 0, OpenLancer Play shows no fog. The retail games do not read fog_enabled and " +
+                     "always show the fog. Set fog_enabled = 1. To thin the fog, set a larger fog distance.", zero.Message);
+        Assert.Equal((fog, "fog_enabled"), (zero.Target, zero.Key));
+        One(Problems(CloudWith("fog_enabled = 1", "fog_enabled = 0.5")), "With fog_enabled = 0.5, OpenLancer Play shows no fog.");
+
+        Assert.Empty(Problems(CloudWith("fog_enabled = 1", "fog_enabled = 2")));
+        Assert.Empty(Problems(CloudWith("fog_enabled = 1", "fog_enabled = 0") + "\n[Fog]\nfog_enabled = 1\n"));
+        Assert.Equal("1", VolumeSections.Find(true, "Fog")!.Key("fog_enabled")!.PlayValue);
+    }
+
+    /// <summary>The far asteroids need a start distance, a fade share and a size range only with a count line. Without
+    /// a count, the engine draws no far asteroids and keeps the field.</summary>
+    [Fact]
+    public void FarAsteroidsNeedTheirKeysOnlyWithACount()
+    {
+        var noCount = RocksWith("count = 100\nstart_dist = 600\nfade_dist_percent = 0.3\n", "").Replace("size = 20, 40\n", "");
+        Assert.Empty(Problems(rocks: noCount));
+
+        var warning = One(Problems(rocks: RocksWith("start_dist = 600\n", "")), "[AsteroidBillboards] has no 'start_dist'.");
+        Assert.Contains("OpenLancer Play drops this asteroid field.", warning.Message);
+        Assert.Equal((VolumeWorkspace.File(VolumeWorkspace.RocksPath, "AsteroidBillboards"), "start_dist"),
+            (warning.Target, warning.Key));
     }
 
     /// <summary>A volume file of the active mod that no section names gives a warning of the save. A shape file in the

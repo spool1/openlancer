@@ -1789,7 +1789,7 @@ The volume checks also give warnings, which do not block the save. The Inspector
 
 - A section that names a shape comes before `[TexturePanels]`. The retail games find no shape for it, so they draw nothing for it.
 - `[Field]` comes after `[Band]` or `[AsteroidBillboards]`. The retail games do not tint the band or the billboards with the colors of the field.
-- A key that OpenLancer Play needs is missing, for example `height` of `[Band]` or `max_bits` of an `[Exterior]` with shapes. OpenLancer Play drops the nebula or the field. The message gives the value of the retail games when it is known.
+- A key that OpenLancer Play needs is missing, for example `height` of `[Band]` or `max_bits` of an `[Exterior]` with shapes. OpenLancer Play drops the nebula or the field. The message gives the value of the retail games when it is known. OpenLancer Play needs the keys of `[AsteroidBillboards]` only with a `count` line. Without it, OpenLancer Play draws no far asteroids.
 - A nebula file has no `[Fog]`. OpenLancer Play drops the nebula. The retail games use a fog distance of 10000.
 - A section has more than 8 `shape` or `puff_shape` lines. The retail games use the first 8.
 - A section has fewer weights than shapes, or no weights line. A shape without a weight gets the weight 0. Without a weights line, the retail games give each shape the weight 1, and OpenLancer Play gives each shape the weight 0.
@@ -1799,10 +1799,10 @@ The volume checks also give warnings, which do not block the save. The Inspector
 - The zone of a nebula is a box, a cylinder or a ring. No retail nebula has such a zone, and OpenLancer Play draws no cloud outside it.
 - The zone of a field with a band or billboards is a box, a cylinder or a ring. OpenLancer Play draws no band, and it draws the billboards in the wrong place.
 - The `size` line of the zone of a volume or of a hole has fewer values than the shape uses. The retail games read 0 for each missing value.
-- A field fills more cubes near the player than any retail field (5904), or more cubes with asteroids than OpenLancer Play draws (4000). The count needs the models of the cube asteroids, so the editor and the agent server count with the engine.
+- A field fills more cubes near the player than any retail field (5904), or more cubes with asteroids than OpenLancer Play draws (4000). The count needs the models of the cube asteroids, so the editor and the agent server count with the engine. A larger cube size, a smaller fill distance or a larger empty cube share lowers the count.
 - `[AsteroidBillboards]` has a `count` above 1000. No retail field has more.
 - The nebulae of one system draw more than 396 outer puffs. OpenLancer Play can leave out the outer puffs of a nebula.
-- `[Fog]` has `fog_enabled = 0`. The retail games do not read the key and show the fog. OpenLancer Play shows no fog.
+- `[Fog]` has no `fog_enabled` line, or `fog_enabled = 0`. OpenLancer Play then shows no fog. The retail games do not read the key and always show the fog. Use `fog_enabled = 1`.
 - A hole that is not a sphere or an ellipsoid has `exclude_dynamic_asteroids`. The retail games remove moving asteroids only in a sphere or an ellipsoid hole.
 - A field has loot but no `[DynamicAsteroids]` section with a listed asteroid and a count. Only the moving asteroids drop loot, so the retail games drop nothing.
 
@@ -2215,7 +2215,7 @@ Librelancer loads some data that the retail game does not accept or does not rea
 | A base nickname with more than 63 characters | Error | It ignores the bar data of the base. |
 | A base with the nickname or the FLHash of another base | Error | It drops one of the two bases. The check reads the bases of the game of each target. So a base of the mod can collide with a base of one target game only. |
 | A fixture of an `[MRoom]` that names no `[GF_NPC]` before it in its `[MBase]` | Error | It shows no character at this place. |
-| A volume rule of a nebula or an asteroid field: the order of the sections, the shapes and their weights, the holes and their walls, the shape of the zone, the billboards, `fog_enabled` and the loot | Warning | See the volume warnings in "The save gate". The checks read each system that the mods change, and each system that names a nebula file or a field file that the mods change. |
+| A volume rule of a nebula or an asteroid field: the order of the sections, the shapes and their weights, the holes and their walls, the shape of the zone, the billboards, `fog_enabled = 0` and the loot | Warning | See the volume warnings in "The save gate". The checks read each system that the mods change, and each system that names a nebula file or a field file that the mods change. |
 
 A mod without a retail target gets warnings for the door, the first line, the long nickname and the fixture. The base checks give them (see "The save gate").
 

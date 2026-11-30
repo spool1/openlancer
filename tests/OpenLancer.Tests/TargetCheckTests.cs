@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Mods;
@@ -307,12 +308,58 @@ public sealed class TargetCheckTests : IDisposable
         [
             "Asteroid field file 'li01_field.ini': The hole 'zone_li01_cloud' is a box. The retail games remove moving",
             "Nebula file 'li01_cloud.ini': [Exterior] comes before [TexturePanels].",
-            "Nebula file 'li01_cloud.ini': The retail games do not read fog_enabled",
+            "Nebula file 'li01_cloud.ini': With fog_enabled = 0, OpenLancer Play shows no fog.",
             "System 'li01': The zone 'zone_li01_cloud' of this nebula is a box.",
         ];
         Assert.Equal(starts.Length, problems.Count);
         Assert.All(problems, p => Assert.Equal(DiagnosticSeverity.Warning, p.Severity));
         Assert.All(starts, s => Assert.Single(problems, p => p.Message.StartsWith(s, StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// A mod that removes a hole of a base nebula file before another hole gets no warning of the hole after it. The
+    /// line of the second hole changes, but its problem is a problem of the base game. A mod that changes only the fog
+    /// gets none either. A nebula file of a mod without a fog switch gets no warning, because only OpenLancer Play
+    /// reads the switch.
+    /// </summary>
+    [Fact]
+    public void AnEarlierHoleThatAModRemovesGivesNoWarningOfTheBaseGame()
+    {
+        static string Holes(string edge) => System(9) +
+            "\n[Zone]\nnickname = zone_li01_cloud\npos = 0, 0, 0\nshape = SPHERE\nsize = 10000\n" +
+            $"\n[Zone]\nnickname = zone_hole1\npos = 1000, 0, 0\nshape = SPHERE\nsize = 500\n{edge}" +
+            "\n[Zone]\nnickname = zone_hole2\npos = -1000, 0, 0\nshape = SPHERE\nsize = 500\n" +
+            "\n[Nebula]\nfile = solar\\nebula\\li01_cloud.ini\nzone = zone_li01_cloud\n";
+        game.Game.Write(SystemPath, Holes("edge_fraction = 0.2\n"));
+        const string fog = "[Fog]\nfog_enabled = 1\ndistance = 2000\n";
+        game.Game.Write(CloudPath, fog + "[Exclusion Zones]\nexclusion = zone_hole1\nfog_far = 100\n" +
+                                   "exclusion = zone_hole2\nfog_far = 200\n");
+
+        Assert.Empty(CheckFiles(new()
+        {
+            [Whole(CloudPath)] = fog + "[Exclusion Zones]\nexclusion = zone_hole2\nfog_far = 200\n",
+        }));
+        Assert.Empty(CheckFiles(new() { [Patch(CloudPath)] = "[Fog]\ndistance = 2400\n" }));
+        Assert.Empty(CheckFiles(new() { [Whole(CloudPath)] = "[Fog]\ndistance = 2000\n" }));
+        // The rule still runs: a mod that removes the edge fraction of the first hole gets its warning.
+        var added = Assert.Single(CheckFiles(new() { [Whole(SystemPath)] = Holes("") }));
+        Assert.StartsWith("Nebula file 'li01_cloud.ini': The hole 'zone_hole1' has no edge fraction.", added.Message,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>The checks of a retail target run exactly the volume rules that the plan gives them. The other rules
+    /// are about OpenLancer Play or need the editor, so only the save checks run them.</summary>
+    [Fact]
+    public void TheTargetChecksRunTheVolumeRulesOfThePlan()
+    {
+        VolumeRule[] rules =
+        [
+            VolumeRule.ShapesBeforePanels, VolumeRule.FieldAfterTinted, VolumeRule.TooManyShapes, VolumeRule.Weights,
+            VolumeRule.HoleNotSphere, VolumeRule.HoleDepth, VolumeRule.HoleEdge, VolumeRule.SharedWall,
+            VolumeRule.NebulaShape, VolumeRule.FieldShape, VolumeRule.Billboards, VolumeRule.FogOff,
+            VolumeRule.MovingRocksHole, VolumeRule.LootWithoutRocks,
+        ];
+        Assert.Equal(rules.Order(), VolumeChecks.TargetRules.Order());
     }
 
     /// <summary>A mod that changes only a volume file gets the warnings of the systems that name the file.</summary>

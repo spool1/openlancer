@@ -32,6 +32,10 @@ internal static class VolumeSections
     /// <summary>The section of the fog of a nebula.</summary>
     public const string FogType = "Fog";
 
+    /// <summary>The key of <c>[Fog]</c> that only OpenLancer Play reads. It shows the fog only with a value other than
+    /// 0.</summary>
+    public const string FogSwitch = "fog_enabled";
+
     /// <summary>The section of the far asteroids of a field.</summary>
     public const string BillboardsType = "AsteroidBillboards";
 
@@ -50,9 +54,9 @@ internal static class VolumeSections
         Panels("A nebula"),
         new("fog", FogType, "Fog", "The fog inside the nebula. OpenLancer Play drops a nebula without this section.",
         [
-            new("fog_enabled", "Fog on",
-                "Only OpenLancer Play reads this key. The value 0 turns the fog off there. The retail games always show " +
-                "the fog."),
+            new(FogSwitch, "Fog on",
+                "Only OpenLancer Play reads this key. Without this line, or with the value 0, OpenLancer Play shows no " +
+                "fog. The retail games always show the fog. Use the value 1.") { PlayValue = "1" },
             new("near", "Fog start", "The distance in meters at which the fog starts."),
             new("distance", "Fog distance", "The distance in meters at which the fog hides everything."),
             new("color", "Fog color", "The color of the fog, from 0 to 255 for red, green and blue."),
@@ -193,16 +197,18 @@ internal static class VolumeSections
         new("asteroid_billboards", BillboardsType, "Far asteroids",
             "Flat pictures of asteroids far from the player. They need [Field] with a fill distance of 1 or more.",
         [
-            new("count", "Far asteroid count", "The number of far asteroids around the player."),
+            new("count", "Far asteroid count",
+                "The number of far asteroids around the player. Without this line, OpenLancer Play draws no far " +
+                "asteroids."),
             new("start_dist", "Start distance", "The distance in meters from the player at which far asteroids start.")
-                { PlayNeeds = true },
+                { PlayNeeds = true, NeededWith = "count" },
             new("fade_dist_percent", "Fade share", "The share of the distance in which a far asteroid fades in.")
-                { PlayNeeds = true, RetailDefault = "0.3" },
+                { PlayNeeds = true, NeededWith = "count", RetailDefault = "0.3" },
             new("shape", "Far asteroid shape", "The shape of the far asteroids.") { NamesShape = true },
             new("color_shift", "Color shift", "Three multipliers for the red, green and blue of the far asteroids."),
             new("ambient_intensity", "Ambient brightness", "How bright the far asteroids are in the ambient light."),
             new("size", "Size range", "The smallest and the largest size of a far asteroid in meters.")
-                { PlayNeeds = true, Values = 2 },
+                { PlayNeeds = true, NeededWith = "count", Values = 2 },
         ]) { TintedByField = true },
         new("dynamic_asteroids", MovingType, "Moving asteroids",
             "Small asteroids that move near the player. Only they drop mining loot in the retail games.",
@@ -344,8 +350,15 @@ internal sealed record VolumeSection(string Id, string Type, string Label, strin
 /// <param name="Tooltip">What the key does.</param>
 internal sealed record VolumeKey(string Name, string Label, string Tooltip)
 {
-    /// <summary>True when OpenLancer Play drops the volume without this key (see <see cref="NeededWith"/>).</summary>
+    /// <summary>True when OpenLancer Play drops the volume without this key (see <see cref="NeededWith"/>). A new
+    /// section gets each such key, and each key with a <see cref="PlayValue"/>.</summary>
     public bool PlayNeeds { get; init; }
+
+    /// <summary>
+    /// The value that OpenLancer Play needs on the line of a key that the retail games do not read, or null. With this
+    /// value, OpenLancer Play shows what the retail games show. A new section gets the line with this value.
+    /// </summary>
+    public string? PlayValue { get; init; }
 
     /// <summary>The key whose line makes <see cref="PlayNeeds"/> apply, or null when it always applies.</summary>
     public string? NeededWith { get; init; }

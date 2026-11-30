@@ -186,9 +186,10 @@ internal static partial class VolumeChecks
                 findings.Add(cubes);
 
             HashSet<string>? lowerKeys = null;
-            var seen = new HashSet<string>();
+            var seen = new HashSet<(string, int)>();
             var result = new List<Diagnostic>();
-            foreach (var finding in findings.Where(f => seen.Add(f.CompareKey)))
+            // Two holes of one zone give the same problem on two lines, and each line keeps its mark.
+            foreach (var finding in findings.Where(f => seen.Add((f.CompareKey, f.EntryIndex))))
             {
                 var error = finding.Error && !(lowerKeys ??= LowerKeys(system, index, file)).Contains(finding.CompareKey);
                 result.Add(Diagnostic(finding, error));
@@ -294,13 +295,13 @@ internal static partial class VolumeChecks
             var most = counter.MaxDrawnCubes;
             if (count.Places <= RetailMaxCubePlaces && count.Filled <= most)
                 return null;
-            var text = count.Places > RetailMaxCubePlaces
-                ? $"This field fills up to {count.Places} cubes near the player. No retail field of the two games fills " +
-                  $"more than {RetailMaxCubePlaces}. Test the field in the retail games."
-                : $"This field fills up to {count.Places} cubes near the player.";
-            if (count.Filled > most)
-                text += $" Up to {count.Filled} of these cubes hold asteroids, and OpenLancer Play draws at most {most} " +
-                        "cubes near the player.";
+            var text = $"This field fills up to {count.Places} cubes near the player.";
+            if (count.Places > RetailMaxCubePlaces)
+                text += $" No retail field of the two games fills more than {RetailMaxCubePlaces}.";
+            text += count.Filled > most
+                ? $" Up to {count.Filled} of these cubes hold asteroids, and OpenLancer Play draws at most {most} cubes " +
+                  "near the player. Use a larger cube size, a smaller fill distance or a larger empty cube share."
+                : " Test the field in the retail games.";
             return new VolumeFinding(VolumeRule.CubeCount, false, system.Path, system.Ids[index], "file", -1, text);
         }
 

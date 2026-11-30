@@ -64,7 +64,8 @@ internal enum VolumeRule
     /// <summary>More outer puffs in one system than OpenLancer Play draws.</summary>
     OuterPuffs,
 
-    /// <summary>A <c>fog_enabled</c> line with the value 0.</summary>
+    /// <summary>A <c>fog_enabled</c> line with a value that is 0 as an integer. A missing line is a
+    /// <see cref="PlayKey"/> problem.</summary>
     FogOff,
 
     /// <summary>A volume file of the active mod that no section names.</summary>
@@ -88,9 +89,12 @@ internal enum VolumeRule
 internal sealed record VolumeFinding(VolumeRule Rule, bool Error, string Path, SectionIdentity Section, string? Key,
     int EntryIndex, string Message)
 {
-    /// <summary>Tells two findings apart. It is the same in two layers for the same problem.</summary>
-    public string CompareKey =>
-        $"{Rule}|{Path.ToLowerInvariant()}|{Section}|{Key?.ToLowerInvariant()}|{EntryIndex}|{Message}";
+    /// <summary>
+    /// Tells two problems apart. It is the same in two layers for the same problem. It leaves out the line index,
+    /// because a line before the problem can change in the other layer. The message names the hole of a problem on a
+    /// line of <c>[Exclusion Zones]</c>.
+    /// </summary>
+    public string CompareKey => $"{Rule}|{Path.ToLowerInvariant()}|{Section}|{Key?.ToLowerInvariant()}|{Message}";
 }
 
 /// <summary>The sections of a nebula file or of an asteroid field file in one layer.</summary>
@@ -226,13 +230,9 @@ internal static partial class VolumeChecks
 
         if (file.Nebula)
         {
-            foreach (var i in file.All(VolumeSections.FogType))
-            {
-                if (Last(sections[i], "fog_enabled") is { Count: > 0 } line && line[0].TryToSingle(out var on) && on == 0)
-                    Add(VolumeRule.FogOff, i, "fog_enabled",
-                        "The retail games do not read fog_enabled, so they show the fog. OpenLancer Play shows no fog. " +
-                        "Remove fog_enabled, and set the fog distance to thin the fog.");
-            }
+            // The engine reads the last [Fog].
+            if (file.All(VolumeSections.FogType).DefaultIfEmpty(-1).Last() is var fog and >= 0)
+                FogSwitch(sections[fog], fog, Add);
             foreach (var i in file.All(ExclusionHoles.SectionType))
                 SharedWalls(file, i, Add);
             return findings;
@@ -374,6 +374,26 @@ internal static partial class VolumeChecks
                 : $"'{key.Name}' of [{section.Name}] has {Count(line.Count, "value")}, and OpenLancer Play needs {key.Values}. " +
                   $"OpenLancer Play drops this {what}. Give {key.Values} values.", -1, false);
         }
+    }
+
+    /// <summary>
+    /// The problem of the fog switch of the <c>[Fog]</c> that the engine reads. The engine reads the last line with a
+    /// value as an integer, and it shows the fog only when the value is not 0. So a missing line also shows no fog. The
+    /// retail games do not read the key and always show the fog. A missing line is a key that OpenLancer Play needs,
+    /// so only the save checks give it.
+    /// </summary>
+    private static void FogSwitch(Section fog, int index, Action<VolumeRule, int, string?, string, int, bool> add)
+    {
+        const string key = VolumeSections.FogSwitch;
+        const string retail = $"The retail games do not read {key} and always show the fog.";
+        var line = fog.LastOrDefault(e => Is(e.Name, key) && e.Count > 0);
+        if (line == null)
+            add(VolumeRule.PlayKey, index, key,
+                $"[{fog.Name}] has no {key} line, so OpenLancer Play shows no fog. {retail} Add {key} = 1.", -1, false);
+        else if (line[0].ToInt32() == 0)
+            add(VolumeRule.FogOff, index, key,
+                $"With {key} = {Text(line[0])}, OpenLancer Play shows no fog. {retail} Set {key} = 1. To thin the fog, " +
+                "set a larger fog distance.", -1, false);
     }
 
     /// <summary>The problems of the shapes and the weights of a shape key.</summary>
