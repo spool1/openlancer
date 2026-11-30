@@ -201,6 +201,34 @@ public sealed class VolumeSchemaTests
         Assert.Equal(1, problems.Single(p => p.Diagnostic.Key == "exclusion").Line);
     }
 
+    /// <summary>
+    /// In each hole, the engine reads only the last line of a key. So an earlier wall line of a hole that names a
+    /// missing model gives no list problem, and a missing model in the last wall line gives one. A line before the
+    /// first exclusion line is in no hole, so the list checks do not read it.
+    /// </summary>
+    [Fact]
+    public void TheListChecksReadOnlyTheLastLineOfAKeyInEachHole()
+    {
+        const string missing = @"zone_shell = solar\nebula\missing.3db";
+        const string wall = @"zone_shell = solar\nebula\wall.3db";
+
+        Assert.Empty(WallProblems(VolumeWorkspace.Cloud + $"\n{missing}\n{wall}\n"));
+        Assert.Equal([@"solar\nebula\missing.3db"],
+            WallProblems(VolumeWorkspace.Cloud + $"\n{wall}\n{missing}\n").Select(p => p.Value));
+        Assert.Empty(WallProblems(VolumeWorkspace.Cloud.Replace("[Exclusion Zones]", $"[Exclusion Zones]\n{missing}")));
+    }
+
+    /// <summary>The list problems of the wall lines of the holes of a nebula file of Li01. The wall model
+    /// <c>wall.3db</c> exists.</summary>
+    private static List<ListProblem> WallProblems(string cloud)
+    {
+        using var ws = VolumeWorkspace.Create(cloud);
+        ws.WriteBase(@"DATA\SOLAR\NEBULA\wall.3db", "model");
+        var session = ws.Session("act");
+        return session.Lists.Problems(VolumeWorkspace.File(VolumeWorkspace.CloudPath, "Exclusion Zones"))
+            .Where(p => p.Diagnostic.Key == "zone_shell").ToList();
+    }
+
     /// <summary>set_fields edits the keys of a file section, also a decimal value of OL-0085 and OL-0087. A key of
     /// the hole lines refuses, because the lines of a hole belong together.</summary>
     [Fact]

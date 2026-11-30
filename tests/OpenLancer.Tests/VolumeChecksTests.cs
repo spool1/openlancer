@@ -591,6 +591,31 @@ public sealed class VolumeChecksTests
     }
 
     /// <summary>
+    /// An agent edit of the zone of a nebula gives the new problem of the nebula in <c>new_problems</c>, because the
+    /// zone is the Transform of the nebula. The outer puffs of a system read each nebula of the system, so each nebula
+    /// links to the other nebulae of its system, and not to a field.
+    /// </summary>
+    [Fact]
+    public void AnEditOfTheZoneOfANebulaGivesItsNewProblem()
+    {
+        const string second = "\n[Zone]\nnickname = Zone_neb2\npos = -50000, 0, 0\nshape = SPHERE\nsize = 5000\n" +
+                              "[Nebula]\nfile = solar\\nebula\\cloud.ini\nzone = Zone_neb2\n";
+        using var ws = VolumeWorkspace.Create(li01: VolumeWorkspace.Li01Volumes + second);
+        var host = new TestAgentHost(ws.Session("act"));
+        var other = ListWorkspace.Li01Section("Nebula", "Zone_neb2");
+
+        var result = Ok(host, "set_fields", """{ "ref": "zone:Zone_neb", "fields": { "shape": "BOX", "size": [10000, 10000, 10000] } }""");
+
+        Assert.Contains(result["new_problems"]!.AsArray(),
+            p => ((string)p!["message"]!).StartsWith("The zone 'Zone_neb' of this nebula is a box.", StringComparison.Ordinal));
+        var session = host.Session!;
+        Assert.Contains(VolumeWorkspace.Nebula, VolumeChecks.Linked(session, ListWorkspace.Li01Section("zone", "Zone_neb")));
+        Assert.Contains(other, VolumeChecks.Linked(session, VolumeWorkspace.Nebula));
+        Assert.Contains(VolumeWorkspace.Nebula, VolumeChecks.Linked(session, other));
+        Assert.DoesNotContain(VolumeWorkspace.Asteroids, VolumeChecks.Linked(session, VolumeWorkspace.Nebula));
+    }
+
+    /// <summary>
     /// No volume message holds a check label of the design, and no message names an agent tool that the tools do not
     /// have. The data set triggers most of the checks at the same time.
     /// </summary>
