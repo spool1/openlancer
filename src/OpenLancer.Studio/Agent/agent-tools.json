@@ -1904,7 +1904,7 @@
         "1. A base has a [Base] in universe.ini, a base file with its rooms, bar data in mBases.ini and market lines. base_create makes all of them from a template base.",
         "2. Each room of a new base uses the room file of the template. Other bases use the same room file, so do not change a shared room file.",
         "3. A base nickname has at most 31 characters, because a mission condition holds no more. Do not start it with intro.",
-        "4. The game links a base to the object with its base line and the same name text. base_create gives both one name key. To change the name, call set_text on base:<nickname> with the field name. When no object shows the name of the base, the new name also goes to each new object with the base line.",
+        "4. The game links a base to the object with its base line and the same name text. base_create gives both one name key. To change the name, call set_text on base:<nickname> with the field name. When no object shows the name of a new base, the new name also goes to the objects with its base line in its system. This applies to each object whose ids_name the active mod adds or sets.",
         "5. The player docks at an object whose dock_with line names the base. Without such an object, the base has no dock.",
         "6. The base checks find faults of a base, for example a door to a missing room. get_base gives them with the completeness of the base.",
         "7. The game data gets a new base only after the save. Save first, then start Play at the base.",

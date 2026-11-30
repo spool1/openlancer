@@ -419,8 +419,8 @@ public sealed partial class BaseSaveGateTests
 
     /// <summary>
     /// The fix of the warning of the name names each object of the active mod with the base line in the system of the
-    /// base. An object of the base game with the base line gets no new name, so the warning without a new object gives
-    /// no fix.
+    /// base. An object of the base game with the base line and the name of the game gets no new name. So the warning
+    /// without a new object gives no fix.
     /// </summary>
     [Fact]
     public void TheFixOfTheNameNamesOnlyTheObjectsOfTheActiveMod()

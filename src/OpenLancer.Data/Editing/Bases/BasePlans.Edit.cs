@@ -570,16 +570,20 @@ public static partial class BasePlans
     /// The objects that get the name text of a base again when its name link is broken. The link is broken when the
     /// active mod adds the base and no object with its <c>base</c> line shows its name (no
     /// <see cref="BaseView.NamedObject"/>). The base checks then warn that the trade lists of the game skip the base.
-    /// The objects have a <c>base</c> line of the base, are in the file of its system, and the active mod adds them.
+    /// The objects have a <c>base</c> line of the base and are in the file of its system. The active mod adds or sets
+    /// their <c>ids_name</c>: a new object, or an object of a lower layer that the active mod gave a name. An example is
+    /// the planet that base_create gives the name of the base.
     /// </summary>
     /// <remarks>The list is empty while an object shows the name of the base. So an object with another name on purpose
-    /// keeps its name. An object of a lower layer keeps its name too, and so does an object that takes no edits.</remarks>
+    /// keeps its name. An object with the name of the game or of a lower mod keeps its name too. So does an object that
+    /// takes no edits.</remarks>
     internal static IReadOnlyList<SectionRef> UnlinkedObjects(EditSession session, BaseView view) =>
         view.Origin != ValueOrigin.ActiveMod || view.NamedObject != null
             ? []
             : view.DockObjects
                 .Where(d => d.HasBaseLine && BaseView.InSystem(session, d.Section, view.System) &&
-                            session.Get(d.Section) is { IsNew: true, ReadOnlyReason: null })
+                            session.Get(d.Section) is { ReadOnlyReason: null } &&
+                            session.Origin(d.Section, "ids_name").Origin == ValueOrigin.ActiveMod)
                 .Select(d => d.Section)
                 .ToList();
 
