@@ -63,13 +63,13 @@ public static partial class VolumePlans
     public const string NotOwnFile = "NotOwnFile";
 
     /// <summary>The keys of the zone of the template that a new zone does not copy. These are the place, the shape, the
-    /// size and the texts. The keys of the encounters, the factions, the trade lanes and the paths do not go either. So
-    /// the new zone gets the nav map look, the map color, the music, the space dust and the damage of the
-    /// template.</summary>
+    /// size, the texts and the comment, because the comment tells about the template zone. The keys of the encounters,
+    /// the factions, the trade lanes and the paths do not go either. So the new zone gets the nav map look, the map
+    /// color, the music, the space dust and the damage of the template.</summary>
     private static readonly HashSet<string> ZoneKeysNotCopied = new(StringComparer.OrdinalIgnoreCase)
     {
-        "nickname", "pos", "rotate", "shape", "size", "ids_name", "ids_info", "encounter", "faction", "faction_weight",
-        "density_restriction", "path_label", "usage", "lane_id", "tradelane_attack",
+        "nickname", "pos", "rotate", "shape", "size", "ids_name", "ids_info", "comment", "encounter", "faction",
+        "faction_weight", "density_restriction", "path_label", "usage", "lane_id", "tradelane_attack",
     };
 
     /// <summary>The key of a zone that holds its nav map look and its hole bits (see <see cref="MapLook"/>).</summary>

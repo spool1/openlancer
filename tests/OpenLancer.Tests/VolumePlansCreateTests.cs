@@ -29,6 +29,7 @@ internal static class VolumePlanWorkspace
         nickname = Zone_Li02_mist
         ids_name = 261001
         ids_info = 261002
+        comment = Mist of Li02
         pos = 5000, 0, 0
         rotate = 0, 30, 0
         shape = ELLIPSOID
@@ -144,8 +145,8 @@ public sealed class VolumePlansCreateTests
     private const string NewMist = @"DATA\MODS\act\SOLAR\NEBULA\li01_li02_mist_1.ini";
 
     /// <summary>
-    /// A copy makes a new zone with the keys of the template zone except the place, the texts, the encounters and the
-    /// factions. It makes a new file with the sections of the template file and an empty [Exclusion Zones]. The
+    /// A copy makes a new zone with the keys of the template zone except the place, the texts, the comment, the encounters
+    /// and the factions. It makes a new file with the sections of the template file and an empty [Exclusion Zones]. The
     /// [Nebula] goes at the end of the system file. A warning names the holes that the copy leaves out. One Undo takes the
     /// zone, the file and the section back.
     /// </summary>
