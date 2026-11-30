@@ -458,8 +458,8 @@ public sealed partial class EditSession : IDisposable
     /// <summary>
     /// True when the session has an edit of an INI file that it did not save: W of the file is not W at the open of the
     /// file or at the last save. An undo back to that state gives false again. False for a file that the session did
-    /// not open. The game data of the last load has the saved state, so the Scene builds a nebula or a field again only
-    /// when its file has such an edit.
+    /// not open. The game data of the last load has the saved state, so the Scene builds a nebula or a field of the
+    /// loaded data again only when its file has such an edit.
     /// </summary>
     /// <param name="path">The install path of the file.</param>
     public bool HasUnsavedEdits(string path) => OpenedDocument(path) is { } document && document.State != document.Initial;

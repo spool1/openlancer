@@ -57,8 +57,9 @@ public static class VolumeBuilder
             return VolumeBuild.Fail($"The Scene cannot show this {word}, because the system has no zone {zone}.", "zone");
         if (SceneLines.LastText(view, "file") is not { } file)
             return VolumeBuild.Fail($"The Scene cannot show this {word}, because its section names no file.", "file");
-        if (session.DataPath(file) is not { } path || session.VolumeFileText(path) is not { } text)
+        if (Source(session, file) is not { } source)
             return VolumeBuild.Fail($"The Scene cannot show this {word}, because the file {file} does not exist.", "file");
+        var (path, text) = (source.Path, source.Text);
         foreach (var fileSection in session.Sections(path))
         {
             // The checks give an error only for a section that the active mod adds or changes. A problem of the base game
@@ -118,8 +119,22 @@ public static class VolumeBuilder
             holes.FirstOrDefault(h => h.Shell != null && h.Shell.ModelFile == null) is { } wall)
             return VolumeBuild.Fail($"The Scene cannot show this nebula, because the wall model {wall.ShellPath} of the " +
                                     $"hole {wall.Zone?.Nickname} does not exist.", "file");
-        return VolumeBuild.Of(item);
+        return VolumeBuild.Of(item, source);
     }
+
+    /// <summary>
+    /// The W source of a volume section: the file that its <c>file</c> line names, and the text of that file in W.
+    /// Null when the section names no file or the file does not exist. The values of a built item come only from this
+    /// source, the zones of the system and the loaded game data. So the Scene builds a volume again only when its
+    /// source or a zone of its lines changed.
+    /// </summary>
+    internal static VolumeSource? Source(EditSession session, SectionView view) =>
+        SceneLines.LastText(view, "file") is { } file ? Source(session, file) : null;
+
+    private static VolumeSource? Source(EditSession session, string file) =>
+        session.DataPath(file) is { } path && session.VolumeFileText(path) is { } text
+            ? new VolumeSource(file, path, text)
+            : null;
 
     /// <summary>
     /// Why the loaded game data cannot build a parsed volume, or null when it can. The engine reads the shape files and
@@ -248,7 +263,16 @@ public static class VolumeBuilder
 /// <param name="Key">The key of the volume section that the problem names, or null.</param>
 public sealed record VolumeBuild(object? Item, string? Problem, string? Key)
 {
-    internal static VolumeBuild Of(object item) => new(item, null, null);
+    /// <summary>The W source that gave <see cref="Item"/>, or null when the builder built no item.</summary>
+    internal VolumeSource? Source { get; private init; }
+
+    internal static VolumeBuild Of(object item, VolumeSource source) => new(item, null, null) { Source = source };
 
     internal static VolumeBuild Fail(string problem, string? key) => new(null, problem, key);
 }
+
+/// <summary>The W source of a volume (see <see cref="VolumeBuilder.Source"/>).</summary>
+/// <param name="File">The file as the <c>file</c> line of the volume section names it.</param>
+/// <param name="Path">The install path of the file.</param>
+/// <param name="Text">The text of the file in W (see <see cref="EditSession.VolumeFileText"/>).</param>
+internal sealed record VolumeSource(string File, string Path, string Text);

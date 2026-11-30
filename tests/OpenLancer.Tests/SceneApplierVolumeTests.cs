@@ -156,8 +156,9 @@ public sealed class SceneApplierVolumeTests
         Assert.False(scene.Applier.HasPending);
     }
 
-    /// <summary>The catch-up builds a volume again only when its file has an unsaved edit. An undo back to the saved
-    /// state and a save leave nothing to build, because the loaded data then has the state of W.</summary>
+    /// <summary>The catch-up builds a volume of the loaded data again only when its file has an unsaved edit. An undo
+    /// back to the saved state and a save leave nothing to build, because the loaded data then has the state of
+    /// W.</summary>
     [Fact]
     public void TheCatchUpBuildsAVolumeOnlyForAnUnsavedEditOfItsFile()
     {
@@ -184,6 +185,70 @@ public sealed class SceneApplierVolumeTests
             Assert.Equal(200 / 255f, scene.Cloud.FogColor.R);
             Assert.Equal(0, scene.Host.VolumeLoads);
         }
+    }
+
+    /// <summary>An undo of a restore of unsaved edits lists no section, so the run catches up. W of the file then has
+    /// the saved state again, and the catch-up builds the nebula again, because the applier built it from the restored
+    /// state.</summary>
+    [Fact]
+    public void AnUndoOfARestoreShowsTheSavedStateOfTheFileAgain()
+    {
+        using var ws = VolumeSceneWorkspace.Create();
+        var first = ws.Session("act");
+        first.Execute(EditCommand.SetLinesFromText(CloudFog, "color", ["200, 40, 10"]));
+        Assert.Empty(first.WriteRecovery());
+        first.Dispose();
+        var session = ws.Session("act");
+        Assert.True(session.HasRecovery);
+        using var scene = new VolumeScene(ws, session);
+        Assert.Equal(0, scene.Applier.CatchUp());
+        Assert.Equal(30 / 255f, scene.Cloud.FogColor.R);
+
+        Assert.Empty(session.RestoreRecovery());
+        scene.Applier.Run();
+        Assert.Equal(200 / 255f, scene.Cloud.FogColor.R);
+        Assert.Equal(1, scene.Host.VolumeLoads);
+
+        session.Undo();
+        Assert.False(session.HasUnsavedEdits(VolumeSceneWorkspace.CloudPath));
+        scene.Applier.Run();
+        Assert.Equal(30 / 255f, scene.Cloud.FogColor.R);
+        Assert.Equal(2, scene.Host.VolumeLoads);
+
+        session.Redo();
+        scene.Applier.Run();
+        Assert.Equal(200 / 255f, scene.Cloud.FogColor.R);
+        Assert.Equal(3, scene.Host.VolumeLoads);
+    }
+
+    /// <summary>A change that lists no section, for example an edit of a graph file of the mod, makes the run catch up.
+    /// A volume whose W source did not change after its last build does not build again, also when its file has an
+    /// unsaved edit. So the renderer does not build the volumes again, and the fields keep their world objects. The
+    /// render of an agent catches up at each call, and it builds nothing too.</summary>
+    [Fact]
+    public void AChangeWithoutSectionsBuildsNoVolumeAgain()
+    {
+        using var ws = VolumeSceneWorkspace.Create();
+        var session = ws.Session("act");
+        using var scene = new VolumeScene(ws, session);
+        scene.Applier.CatchUp();
+        session.Execute(EditCommand.SetLinesFromText(RocksField, "fill_dist", ["2500"]));
+        scene.Applier.Run();
+        Assert.Equal(1, scene.Host.VolumeLoads);
+        var fieldObjects = scene.FieldWorldObjects();
+        const string graph = @"graphs\DATA\MISSIONS\M02\m02.ini";
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetModFile(graph, "[Graph]")));
+        scene.Applier.Run();
+        session.Undo();
+        scene.Applier.Run();
+        Assert.Equal(0, scene.Applier.CatchUp());
+
+        Assert.True(session.HasUnsavedEdits(VolumeSceneWorkspace.RocksPath));
+        Assert.Equal(1, scene.Host.VolumeLoads);
+        Assert.Equal(fieldObjects, scene.FieldWorldObjects());
+        Assert.Equal(2500f, scene.Field("Zone_Ol01_rocks").FillDist);
+        Assert.False(scene.Applier.HasPending);
     }
 
     /// <summary>A change of a section of the file builds the nebula again into the same object, so the selection keeps

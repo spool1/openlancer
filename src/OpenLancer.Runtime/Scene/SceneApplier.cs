@@ -41,7 +41,8 @@ namespace OpenLancer.Runtime.Scene;
 /// open and no reload runs, as the effects that load models do. They run after the zones of the run, so a new hole zone
 /// and its hole lines in one step show the hole. A build copies its values into the scene item, so the selection, the
 /// Hierarchy and the agent marks keep the item. Then the renderer builds the fields and the nebulae again, once for
-/// each run.</para>
+/// each run. The applier keeps the W source of each build, so a catch-up builds a volume again only when W changed
+/// after its last build.</para>
 /// <para>W keeps the text placeholder of a text of the active mod, for example <c>ids_name = $str:li01_depot</c>. An
 /// unsaved text has no id, and the id of a saved text depends on all texts of the mod. So a built item never gives the
 /// scene an id for a placeholder: each text id field whose W line holds a placeholder keeps the value of the scene item.
@@ -100,6 +101,10 @@ public sealed class SceneApplier
     /// <summary>The sections of the nebulae and fields that the next build builds from W (see
     /// <see cref="BuildVolumes"/>).</summary>
     private readonly HashSet<SectionRef> volumeQueue = [];
+
+    /// <summary>The W source of the last build of each nebula and field (see <see cref="VolumeBuilder.Source"/>). An
+    /// item without an entry has the values of the loaded data.</summary>
+    private readonly Dictionary<object, VolumeSource> builtFrom = new(ReferenceEqualityComparer.Instance);
 
     private bool catchUpNoted;
     private bool structureNoted;
@@ -172,8 +177,14 @@ public sealed class SceneApplier
     /// scene shows the item.
     /// </summary>
     public bool WaitsForReload =>
-        problems.Any(p => p.Value.TryGetValue(Step.Build, out var problem) &&
-                          problem.Message.EndsWith(AfterReload, StringComparison.Ordinal) && session.Get(p.Key) != null);
+        problems.Any(p => p.Value.TryGetValue(Step.Build, out var problem) && ShowsAfterReload(problem) &&
+                          session.Get(p.Key) != null);
+
+    /// <summary>True when a problem of <see cref="Problems"/> tells that the Scene shows its section after the save and
+    /// the game data reload: the loaded game data does not have a value that only W has, for example an unsaved
+    /// archetype of the active mod. Each other problem tells why the Scene keeps the last valid state.</summary>
+    public static bool ShowsAfterReload(Diagnostic problem) =>
+        problem.Message.EndsWith(AfterReload, StringComparison.Ordinal);
 
     /// <summary>The end of the message of a section that the scene shows only after the reload of the game
     /// data.</summary>
@@ -185,9 +196,9 @@ public sealed class SceneApplier
     /// and after a structural change of the system. The deferred effects run when they can. The first <see cref="Run"/> of a new applier does this too.
     /// Call it after the world loads the system, so that the first frame shows W.
     /// </summary>
-    /// <remarks>A nebula or a field builds from W only when W can give it other values than the loaded data: its file
-    /// line names another file, its file has an unsaved edit, or a zone of the item is not a zone of the scene now. So a
-    /// catch-up without edits builds no volume.</remarks>
+    /// <remarks>A nebula or a field builds from W only when W can give it other values than its scene item has (see
+    /// <see cref="MayDiffer"/>). So a catch-up without edits builds no volume, and a catch-up builds a volume once for
+    /// each change of its W source.</remarks>
     /// <returns>The number of sections whose scene item differed from W. A nebula or a field that builds again
     /// counts.</returns>
     public int CatchUp()
@@ -755,17 +766,22 @@ public sealed class SceneApplier
     }
 
     /// <summary>
-    /// True when W can give a volume other values than its scene item has: its file line names another file, its file
-    /// has an unsaved edit (see <see cref="EditSession.HasUnsavedEdits"/>), or the item holds a zone that the scene does
-    /// not have now. Else the item has the values of the saved data that the system loaded from, which W has too.
+    /// True when W can give a volume other values than its scene item has. The item holds a zone that the scene does
+    /// not have now. Or the applier built the item, and the W source of the volume is not the source of that build (see
+    /// <see cref="VolumeBuilder.Source"/>). Or the item has the values of the loaded data, and its file line names
+    /// another file or its file has an unsaved edit (see <see cref="EditSession.HasUnsavedEdits"/>). Else the item has
+    /// the values that W gives.
     /// </summary>
     private bool MayDiffer(SectionView view, object item)
     {
-        var source = item is Nebula nebula ? nebula.SourceFile : ((AsteroidField)item).SourceFile;
-        if (SceneLines.LastText(view, "file") is not { } file ||
-            !file.Equals(source?.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (HoldsOtherZone(item))
             return true;
-        return session.DataPath(file) is { } path && session.HasUnsavedEdits(path) || HoldsOtherZone(item);
+        if (builtFrom.TryGetValue(item, out var built))
+            return VolumeBuilder.Source(session, view) != built;
+        var loaded = item is Nebula nebula ? nebula.SourceFile : ((AsteroidField)item).SourceFile;
+        return SceneLines.LastText(view, "file") is not { } file ||
+               !file.Equals(loaded?.Trim(), StringComparison.OrdinalIgnoreCase) ||
+               session.DataPath(file) is { } path && session.HasUnsavedEdits(path);
     }
 
     /// <summary>
@@ -798,7 +814,11 @@ public sealed class SceneApplier
             if (itemOf.TryGetValue(section, out var item))
                 CopyVolume(result.Item, item);
             else
-                InsertVolume(kind, section, result.Item);
+            {
+                item = result.Item;
+                InsertVolume(kind, section, item);
+            }
+            builtFrom[item] = result.Source!;
             built++;
         }
         if (built == 0)
@@ -864,8 +884,8 @@ public sealed class SceneApplier
                 continue;
             if (IsVolumeKind(kind))
             {
-                // The structure step queued each volume without an item. A volume of the loaded data builds again only
-                // when W can give it other values.
+                // The structure step queued each volume without an item. A volume with an item builds again only when W
+                // can give it other values.
                 if (itemOf.TryGetValue(section, out var volume) && !MayDiffer(view, volume))
                     applied[section] = view.Entries;
                 else
