@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
@@ -157,6 +158,43 @@ public sealed partial class AgentBaseToolTests
         Assert.Empty(Messages(fromStation["new_problems"]));
         AssertOneName(session, entry, NewStation, key);
         Assert.Equal("Haven Rock", session.Text(placeholder));
+    }
+
+    /// <summary>
+    /// The steps of #96: base_create with a template, a name and a dock object, then set_text on the dock object with
+    /// the field ids_name, or on the base with the field strid_name. The base and its station keep one name key. The
+    /// result and get_base give no warning of the trade lists, and the step "Dock object" is done.
+    /// </summary>
+    [Theory]
+    [InlineData("obj:ol01_station_1", "ids_name")]
+    [InlineData("base:Ol01_05_Base", "strid_name")]
+    public void ANewNameOfANewBaseOrOfItsStationKeepsOneNameKey(string reference, string field)
+    {
+        var (ws, session, host) = Bases();
+        using var _ = ws;
+        Assert.Equal("obj:ol01_station_1", (string?)Ok(host, "base_create", $$"""{ {{Harbor}} }""")["dock_object"]);
+        var entry = Entry(NewBase);
+        var key = EditSessionTests.Values(session, entry, "strid_name").Single();
+
+        var result = Ok(host, "set_text", $$"""{ "ref": "{{reference}}", "field": "{{field}}", "text": "Harbor Rock Two" }""");
+
+        Assert.Empty(Messages(result["new_problems"]));
+        AssertOneName(session, entry, NewStation, key);
+        Assert.True(StringPlaceholder.TryParse(key, out var placeholder));
+        Assert.Equal("Harbor Rock Two", session.Text(placeholder));
+        var (state, problems) = DockStep(host);
+        Assert.Equal("done", state);
+        Assert.DoesNotContain(problems, p => p.StartsWith(NameWarning, StringComparison.Ordinal));
+    }
+
+    private const string NameWarning = "No object with 'base = Ol01_05_Base' shows the name of the base.";
+
+    /// <summary>The state of the step "Dock object" of the new base in get_base, and the problems of the base.</summary>
+    private static (string State, string[] Problems) DockStep(TestAgentHost host)
+    {
+        var view = Ok(host, "get_base", """{ "base": "Ol01_05_Base" }""");
+        var step = view["completeness"]!["steps"]!.AsArray().Single(s => (string?)s!["name"] == "Dock object")!;
+        return ((string)step["state"]!, Messages(view["problems"]));
     }
 
     /// <summary>
