@@ -1,8 +1,11 @@
 using System.Linq;
+using System.Numerics;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
+using OpenLancer.Runtime.Scene;
+using OpenLancer.Studio.Commands;
 using Xunit;
 using static OpenLancer.Tests.AgentEditToolTests;
 using static OpenLancer.Tests.AgentCalls;
@@ -139,6 +142,132 @@ public sealed class VolumePlansDuplicateTests
         Assert.False(session.CanUndo);
     }
 
+    /// <summary>
+    /// With a copy of the file, a hole zone with another role gets no copy, and its hole leaves the new file with its
+    /// lines. The other roles are a trade lane, encounters, damage, and a nebula or a field of the zone. The warning
+    /// names each such zone one time, also a zone with two holes. Only the plain hole zone gets a copy.
+    /// </summary>
+    [Fact]
+    public void AHoleZoneWithAnotherRoleGetsNoCopy()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        ws.WriteBase(SceneWorkspace.Li02Path, VolumePlanWorkspace.Li02Text + """
+
+            [zone]
+            nickname = Zone_Li02_raid
+            pos = 5200, 0, 0
+            shape = SPHERE
+            size = 300
+            encounter = area_scout, 5, 0.4
+            [zone]
+            nickname = Zone_Li02_burn
+            pos = 5300, 0, 0
+            shape = SPHERE
+            size = 300
+            damage = 10
+            """);
+        ws.WriteBase(VolumePlanWorkspace.MistPath, """
+            [Fog]
+            fog_enabled = 1
+            [Exclusion Zones]
+            exclusion = Zone_Li02_mist_hole_01
+            fog_far = 800
+            exclusion = Zone_Li02_lane
+            fog_far = 900
+            exclusion = Zone_Li02_raid
+            fog_far = 910
+            exclusion = Zone_Li02_burn
+            fog_far = 920
+            exclusion = Zone_Li02_stones
+            fog_far = 930
+            exclusion = Zone_Li02_lane
+            fog_far = 940
+            """);
+        var session = ws.Session("act");
+        var zones = Zones(session);
+
+        var plan = ScenePlans.Duplicate(session, [VolumePlanWorkspace.MistNebula], VolumeFileMode.Copy);
+        session.Execute(plan.Command!);
+
+        const string file = @"DATA\MODS\act\SOLAR\NEBULA\li02_mist_1.ini";
+        var nebula = SceneWorkspace.Li02("Nebula", "Zone_Li02_mist_1");
+        Assert.Equal(
+            [SceneWorkspace.Li02("zone", "Zone_Li02_mist_1"), nebula, SceneWorkspace.Li02("zone", "Zone_Li02_mist_hole_02")],
+            plan.Adds);
+        Assert.Equal(["exclusion = Zone_Li02_mist_hole_02", "fog_far = 800"],
+            VolumePlanWorkspace.FileLines(session, file, "Exclusion Zones"));
+        Assert.Equal(zones + 2, Zones(session));
+        var warning = Assert.Single(plan.Warnings);
+        Assert.Equal("The copy of the nebula of Zone_Li02_mist leaves out the holes Zone_Li02_lane, Zone_Li02_raid, " +
+                     "Zone_Li02_burn, Zone_Li02_stones. Their zones also have another role: a trade lane, a nebula or an " +
+                     "asteroid field, encounters or damage.", warning.Message);
+        Assert.Equal(nebula, warning.Target);
+    }
+
+    /// <summary>A copy of a nebula with the zone of its hole, with a copy of the file. The hole of the new file names the
+    /// copy of the hole zone that the Duplicate makes. That copy keeps each line of its zone, and the plan makes no second
+    /// copy.</summary>
+    [Fact]
+    public void AHoleZoneOfTheDuplicateGetsNoSecondCopy()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+        var hole = SceneWorkspace.Li02("zone", "Zone_Li02_mist_hole_01");
+
+        var plan = ScenePlans.Duplicate(session, [VolumePlanWorkspace.MistNebula, hole], VolumeFileMode.Copy);
+        session.Execute(plan.Command!);
+
+        const string file = @"DATA\MODS\act\SOLAR\NEBULA\li02_mist_1.ini";
+        var copy = SceneWorkspace.Li02("zone", "Zone_Li02_mist_hole_02");
+        Assert.Equal(
+        [
+            SceneWorkspace.Li02("zone", "Zone_Li02_mist_1"), SceneWorkspace.Li02("Nebula", "Zone_Li02_mist_1"), copy,
+        ], plan.Adds);
+        Assert.Equal(["exclusion = Zone_Li02_mist_hole_02", "fog_far = 800"],
+            VolumePlanWorkspace.FileLines(session, file, "Exclusion Zones"));
+        Assert.Equal(VolumePlanWorkspace.Lines(session, hole).Skip(1), VolumePlanWorkspace.Lines(session, copy).Skip(1));
+        Assert.Null(session.Get(SceneWorkspace.Li02("zone", "Zone_Li02_mist_hole_03")));
+    }
+
+    /// <summary>The copy of a plain hole zone is in the adds of the plan with its position. So the relative move of the
+    /// adds that <c>duplicate_items</c> makes with an offset moves the hole copy with the zone copy of its
+    /// nebula.</summary>
+    [Fact]
+    public void AnOffsetMovesTheCopyOfAHoleZone()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+        var plan = ScenePlans.Duplicate(session, [VolumePlanWorkspace.MistNebula], VolumeFileMode.Copy);
+        session.Execute(plan.Command!);
+
+        var moves = plan.Adds.Where(s => session.Get(s)!.Lines("pos").Count > 0)
+            .Select(s => new TransformMove(s, new TransformChange(Position: new Vector3(100, 0, 0)))).ToList();
+        var result = FakeCommandHost.Runner(session).Run(SceneCommands.Transform(session, moves, TransformMode.Relative));
+
+        Assert.Equal(EditStatus.Applied, result.Status);
+        Assert.Equal("5100, 0, 0", Line(session, SceneWorkspace.Li02("zone", "Zone_Li02_mist_1"), "pos"));
+        Assert.Equal("5200, 0, 0", Line(session, SceneWorkspace.Li02("zone", "Zone_Li02_mist_hole_02"), "pos"));
+        Assert.Equal("5100, 0, 0", Line(session, SceneWorkspace.Li02("zone", "Zone_Li02_mist_hole_01"), "pos"));
+    }
+
+    /// <summary>A copy of the file keeps a hole whose zone no system has, so the checks still show it. A hole of a zone
+    /// of the system gets a copy of its zone.</summary>
+    [Fact]
+    public void ACopyOfTheFileKeepsAHoleWhoseZoneNoSystemHas()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        ws.WriteBase(SceneWorkspace.Li02Path, VolumePlansUniqueTests.SharedLi02);
+        ws.WriteBase(SceneWorkspace.CloudPath, VolumePlansUniqueTests.CloudWithLostHole);
+        var session = ws.Session("act");
+
+        var plan = ScenePlans.Duplicate(session, [VolumePlanWorkspace.CloudNebula], VolumeFileMode.Copy);
+        session.Execute(plan.Command!);
+
+        Assert.Equal(["exclusion = Zone_hole_1", "fog_far = 100", "exclusion = Zone_lost", "fog_far = 300"],
+            VolumePlanWorkspace.FileLines(session, @"DATA\MODS\act\SOLAR\NEBULA\li01_cloud_1.ini", "Exclusion Zones"));
+        Assert.Empty(plan.Warnings);
+    }
+
     /// <summary>A copy of a zone with a nebula and a field, with copies of their files. A hole zone that both files name
     /// gets one copy, and both new files name it. The loot of the hole zone names the copy, and the loot of the
     /// whole field stays.</summary>
@@ -213,4 +342,8 @@ public sealed class VolumePlansDuplicateTests
         Assert.False(session.CanUndo);
         Assert.Null(session.Get(SceneWorkspace.Li02("Nebula", "Zone_Li02_mist_1")));
     }
+
+    /// <summary>The count of the zones of Li02 in W.</summary>
+    private static int Zones(EditSession session) =>
+        session.Sections(SceneWorkspace.Li02Path).Count(s => SceneSections.Is(s.Id.Type, SceneSections.ZoneType));
 }

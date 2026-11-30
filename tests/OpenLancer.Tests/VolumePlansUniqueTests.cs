@@ -16,8 +16,19 @@ namespace OpenLancer.Tests;
 public sealed class VolumePlansUniqueTests
 {
     /// <summary>Li02 shares the cloud file of Li01. The holes of the file name zones of Li01.</summary>
-    private static readonly string SharedLi02 = VolumePlanWorkspace.Li02Text +
-                                                "\n[Nebula]\nfile = solar\\nebula\\cloud.ini\nzone = Zone_li02\n";
+    internal static readonly string SharedLi02 = VolumePlanWorkspace.Li02Text +
+                                                 "\n[Nebula]\nfile = solar\\nebula\\cloud.ini\nzone = Zone_li02\n";
+
+    /// <summary>The cloud file with a hole of a zone of Li01 and a hole of a zone that no system has.</summary>
+    internal const string CloudWithLostHole = """
+        [Fog]
+        fog_enabled = 1
+        [Exclusion Zones]
+        exclusion = Zone_hole
+        fog_far = 100
+        exclusion = Zone_lost
+        fog_far = 300
+        """;
 
     private static readonly SectionRef Li02Cloud = SceneWorkspace.Li02("Nebula", "Zone_li02");
 
@@ -78,6 +89,48 @@ public sealed class VolumePlansUniqueTests
         Assert.Empty(plan.Warnings);
         Assert.Equal(VolumePlanWorkspace.FileLines(session, SceneWorkspace.CloudPath, "Exclusion Zones"),
             VolumePlanWorkspace.FileLines(session, plan.File!, "Exclusion Zones"));
+    }
+
+    /// <summary>The copy keeps a hole whose zone no system has, so the checks still show it. Only the hole of the zone
+    /// of the other system leaves the copy, and the warning names only that zone.</summary>
+    [Fact]
+    public void TheCopyKeepsAHoleWhoseZoneNoSystemHas()
+    {
+        using var ws = Shared();
+        ws.WriteBase(SceneWorkspace.CloudPath, CloudWithLostHole);
+        var session = ws.Session("act");
+
+        var plan = VolumePlans.MakeUnique(session, Li02Cloud);
+        session.Execute(plan.Command!);
+
+        Assert.Equal(["exclusion = Zone_lost", "fog_far = 300"],
+            VolumePlanWorkspace.FileLines(session, plan.File!, "Exclusion Zones"));
+        Assert.Equal("The copy leaves out the holes Zone_hole of the system Li01, because this system does not have these " +
+                     "zones.", Assert.Single(plan.Warnings).Message);
+    }
+
+    /// <summary>An own file of the active mod with two users is shared, so each user can get its own copy. After the
+    /// copy, the old file has one user, and a second plan for that user gives no change.</summary>
+    [Fact]
+    public void AnOwnFileOfTwoItemsGivesACopy()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+        var first = VolumePlans.Create(session, "Li01", VolumeKind.Nebula, VolumePlanWorkspace.MistNebula,
+            VolumeFileMode.Copy, null, new VolumeZone(Position: Vector3.Zero));
+        session.Execute(first.Command!);
+        var second = VolumePlans.Create(session, "Li01", VolumeKind.Nebula, first.Volume!, VolumeFileMode.Share, null,
+            new VolumeZone(Position: new Vector3(0, 0, 9000)));
+        session.Execute(second.Command!);
+        Assert.Equal([first.Volume!, second.Volume!], session.FieldFiles.UsersOf(first.File!).OrderBy(u => u.Id.Key));
+
+        var plan = VolumePlans.MakeUnique(session, second.Volume!);
+        session.Execute(plan.Command!);
+
+        Assert.Equal(@"DATA\MODS\act\SOLAR\NEBULA\li01_li02_mist_2.ini", plan.File);
+        Assert.Equal([second.Volume!], session.FieldFiles.UsersOf(plan.File!));
+        Assert.Equal([first.Volume!], session.FieldFiles.UsersOf(first.File!));
+        Assert.Equal(MarketPlans.NoChange, VolumePlans.MakeUnique(session, first.Volume!).Refusals[0].Rule);
     }
 
     /// <summary>A lower file without other users also gets a copy, so a mod can stop patching a retail file. The loot
