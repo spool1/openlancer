@@ -97,7 +97,7 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         }
 
         Rows(session, BaseRows(session.Edits, session.SectionName, lines));
-        grid.Row("Add to base", () => AddToBase(session, good, lines));
+        grid.Row("Add to base", () => AddToBase(session, good, key, lines));
         grid.EndSection();
     }
 
@@ -165,7 +165,7 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     /// <param name="name">The name of a section of W.</param>
     internal static IReadOnlyList<(MarketLine Line, string Label)> BaseRows(EditSession edits,
         Func<SectionRef, string> name, IReadOnlyList<MarketLine> lines) =>
-        LastLines(lines).Select(l => (l, BaseLabel(edits, name, l.Base))).ToList();
+        MarketPlans.LastLines(lines).Select(l => (l, BaseLabel(edits, name, l.Base))).ToList();
 
     /// <summary>The rows of the market of one base: the kept line of each good, with the label of the good (see
     /// <see cref="GoodLabel"/>).</summary>
@@ -189,10 +189,10 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     }
 
     /// <summary>
-    /// The bases that "Add to base" of the Markets section of a good offers: each base of the list that does not buy or
-    /// sell the good (see <see cref="MarketPlans.BasesWithLine"/>). <see cref="MarketPlans.AddToBase"/> refuses the
-    /// other bases with the same rule. So a pick never fails. A base with only a line that the games skip stays in the
-    /// list.
+    /// The bases that "Add to base" of the Markets section of a good offers. Each base of the list that does not buy or
+    /// sell the good is in it (see <see cref="MarketPlans.BasesWithLine"/>). <see cref="MarketPlans.AddToBase"/> refuses
+    /// the other bases with the same rule. So a pick never fails because the base already buys or sells the good. A base
+    /// with only a line that the games skip stays in the list.
     /// </summary>
     /// <param name="bases">The list of the bases, or null.</param>
     /// <param name="lines">The market lines of the good over all market files, in load order.</param>
@@ -224,13 +224,6 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
         var value = entry?.Value ?? nickname;
         return entry?.Section is { } section && name(section) is { Length: > 0 } text ? $"{text} ({value})" : value;
     }
-
-    /// <summary>
-    /// The last line of each base, in the order of the lines. The games keep the last line of a good at a base, so the
-    /// section shows only that line. A line that the games skip does not count (see <see cref="BaseMarkets.IsSkipped"/>).
-    /// </summary>
-    internal static IReadOnlyList<MarketLine> LastLines(IReadOnlyList<MarketLine> lines) =>
-        BaseMarkets.KeptLines(lines, l => l.Base.Trim(), l => l.Values);
 
     /// <summary>The tooltip of the remove button of a line. It tells only the result that the remove gives (see
     /// <see cref="MarketPlans.SetLine"/>).</summary>
@@ -444,20 +437,22 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     /// good (see <see cref="BasesToAdd"/>). The chosen base gets a line that sells the good. When each base buys or
     /// sells the good, the list is not available, and its tooltip tells why.
     /// </summary>
+    /// <param name="key">The key of the section (see <see cref="Draw"/>).</param>
     /// <param name="lines">The market lines of the good over all market files, in load order.</param>
-    private void AddToBase(EditorSession session, string good, IReadOnlyList<MarketLine> lines)
+    private void AddToBase(EditorSession session, string good, string key, IReadOnlyList<MarketLine> lines)
     {
         var list = session.Edits.Lists.List("base");
-        baseChoices.Update(list, good, lines,
+        baseChoices.Update(key, list, good, lines,
             b => b.Section != null && session.SectionName(b.Section) is { Length: > 0 } name ? name : b.Value);
-        var none = list is { Entries.Count: > 0 } && baseChoices.Rows.Entries.Count == 0;
+        var rows = baseChoices.Rows(key);
+        var none = list is { Entries.Count: > 0 } && rows.Entries.Count == 0;
 
         ImGui.SetNextItemWidth(-1);
         ImGui.BeginDisabled(!session.CanEdit || list == null || none);
         EditorTheme.PushMenuColors();
         if (ImGui.BeginCombo("##add-base", "Choose a base...", ImGuiComboFlags.HeightLargest))
         {
-            if (baseChoices.Rows.Draw(_ => false) is { } chosen)
+            if (rows.Draw(_ => false) is { } chosen)
             {
                 ImGui.CloseCurrentPopup();
                 var values = MarketPlans.DefaultValues(MarketPlans.Category(session.Edits, good));
@@ -473,38 +468,67 @@ internal sealed class MarketSection(EditorWindow window, PropertyGrid grid)
     }
 
     /// <summary>
-    /// The rows of the "Add to base" list for one good (see <see cref="BasesToAdd"/>). The rows renew when the list of
-    /// the bases changes, when the good changes, and when the bases that buy or sell the good change. So the list
-    /// follows each new line and each removed line of the good, also after an undo or a redo.
+    /// The rows of the "Add to base" lists of one page (see <see cref="BasesToAdd"/>), with one list for each Markets
+    /// section. A ship page has a Markets section for each of its ship packages, so each section keeps its own rows. The
+    /// rows of a section renew when the list of the bases or the good changes. They also renew when the bases that buy
+    /// or sell the good change. So the list follows each new line and each removed line of the good, also after an undo
+    /// or a redo.
     /// </summary>
     internal sealed class BaseChoices
     {
-        private ListView? list;
-        private string? good;
-        private IReadOnlySet<string> withLine = new HashSet<string>();
+        private readonly Dictionary<string, Section> sections = new(StringComparer.Ordinal);
 
-        /// <summary>The rows of the list, sorted by name.</summary>
-        public FilterList<string> Rows { get; } = new();
+        /// <summary>The rows of the list of a section, sorted by name. A section without an update has no rows.</summary>
+        /// <param name="key">The key of the section (see <see cref="Draw"/>).</param>
+        public FilterList<string> Rows(string key) => Of(key).Rows;
 
-        /// <summary>Renews the rows when the list, the good or the bases that buy or sell the good changed.</summary>
+        /// <summary>Renews the rows of a section when the list, the good or the bases that buy or sell the good
+        /// changed.</summary>
+        /// <param name="key">The key of the section (see <see cref="Draw"/>).</param>
         /// <param name="bases">The list of the bases, or null.</param>
         /// <param name="good">The nickname of the good.</param>
         /// <param name="lines">The market lines of the good over all market files, in load order.</param>
         /// <param name="name">The name of a base in its row: its name, or its nickname when it has no name.</param>
         /// <returns>True when the rows renewed.</returns>
-        public bool Update(ListView? bases, string good, IReadOnlyList<MarketLine> lines, Func<ListEntry, string> name)
+        public bool Update(string key, ListView? bases, string good, IReadOnlyList<MarketLine> lines,
+            Func<ListEntry, string> name)
         {
-            var current = MarketPlans.BasesWithLine(lines);
-            if (this.good != null && ReferenceEquals(bases, list) &&
-                string.Equals(good, this.good, StringComparison.OrdinalIgnoreCase) && current.SetEquals(withLine))
+            var section = Of(key);
+            var withLine = MarketPlans.BasesWithLine(lines);
+            if (section.Good != null && ReferenceEquals(bases, section.List) &&
+                string.Equals(good, section.Good, StringComparison.OrdinalIgnoreCase) &&
+                withLine.SetEquals(section.WithLine))
             {
                 return false;
             }
 
-            (list, this.good, withLine) = (bases, good, current);
-            Rows.Entries = FilterList<string>.Sorted(BasesToAdd(bases, lines)
+            (section.List, section.Good, section.WithLine) = (bases, good, withLine);
+            section.Rows.Entries = FilterList<string>.Sorted(BasesToAdd(bases, lines)
                 .Select(b => new FilterEntry<string>(b.Value, name(b), b.Value, EditorIcons.Building)));
             return true;
+        }
+
+        /// <summary>The rows of a section and the data that they come from. A new key gets a section without rows.</summary>
+        private Section Of(string key)
+        {
+            if (!sections.TryGetValue(key, out var section))
+            {
+                sections[key] = section = new Section();
+            }
+
+            return section;
+        }
+
+        /// <summary>The rows of the list of one section, and the data that they come from.</summary>
+        private sealed class Section
+        {
+            public ListView? List { get; set; }
+
+            public string? Good { get; set; }
+
+            public IReadOnlySet<string> WithLine { get; set; } = new HashSet<string>();
+
+            public FilterList<string> Rows { get; } = new();
         }
     }
 }

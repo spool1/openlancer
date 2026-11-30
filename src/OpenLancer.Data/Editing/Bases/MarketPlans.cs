@@ -340,16 +340,25 @@ public static class MarketPlans
     }
 
     /// <summary>
-    /// The bases that buy or sell a good: each base with a market line of the good that the games do not skip (see
-    /// <see cref="BaseMarkets.IsSkipped"/>). Each such base has a row in the "Markets" section of the good.
-    /// <see cref="AddToBase"/> refuses these bases, and the "Add to base" list of that section leaves them out. Both use
-    /// this rule, so a pick of the list never fails. The nicknames compare without letter case.
+    /// The last line of each base in the market lines of one good, in the order of the lines. The games keep the last
+    /// line of a good at a base, so the "Markets" section of the good shows only that line. A line that the games skip
+    /// does not count (see <see cref="BaseMarkets.IsSkipped"/>). The nicknames compare without letter case.
+    /// </summary>
+    /// <param name="lines">The market lines of one good over all market files, in load order (see
+    /// <see cref="EditSession.MarketLines"/>).</param>
+    public static IReadOnlyList<MarketLine> LastLines(IEnumerable<MarketLine> lines) =>
+        BaseMarkets.KeptLines(lines, l => l.Base.Trim(), l => l.Values);
+
+    /// <summary>
+    /// The bases that buy or sell a good: the base of each last line (see <see cref="LastLines"/>). Each such base has a
+    /// row in the "Markets" section of the good. <see cref="AddToBase"/> refuses these bases, and the "Add to base" list
+    /// of that section leaves them out. Both use this rule. So a pick of the list never fails because the base already
+    /// buys or sells the good. The nicknames compare without letter case.
     /// </summary>
     /// <param name="lines">The market lines of one good over all market files (see
     /// <see cref="EditSession.MarketLines"/>).</param>
     public static IReadOnlySet<string> BasesWithLine(IEnumerable<MarketLine> lines) =>
-        lines.Where(l => !BaseMarkets.IsSkipped(l.Values)).Select(l => l.Base.Trim())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        LastLines(lines).Select(l => l.Base.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Plans a market change of a base as one entry of the edit history "Set market of &lt;base&gt;" (section C.5 of

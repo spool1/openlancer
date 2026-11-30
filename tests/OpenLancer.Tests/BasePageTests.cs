@@ -433,8 +433,9 @@ public sealed class BasePageTests
         using var ws = SkippedLineWorkspace(out var session);
         var bases = session.Lists.List("base")!;
         var choices = new MarketSection.BaseChoices();
-        string[] Rows() => [.. choices.Rows.Entries.Select(e => e.Item).Order()];
-        bool Update(string good) => choices.Update(session.Lists.List("base"), good, session.MarketLines(good), e => e.Value);
+        string[] Rows() => [.. choices.Rows(Key).Entries.Select(e => e.Item).Order()];
+        bool Update(string good) =>
+            choices.Update(Key, session.Lists.List("base"), good, session.MarketLines(good), e => e.Value);
 
         Assert.True(Update("ol_water"));
         Assert.Equal([BaseWorkspace.Planet, BaseWorkspace.Pirate], Rows());
@@ -452,7 +453,7 @@ public sealed class BasePageTests
         session.Execute(MarketPlans.AddToBase(session, "ol_water", BaseWorkspace.Planet,
             MarketPlans.DefaultValues("commodity")));
         Assert.True(Update("ol_water"));
-        Assert.Empty(choices.Rows.Entries);
+        Assert.Empty(choices.Rows(Key).Entries);
 
         session.Undo();
         Assert.True(Update("ol_water"));
@@ -461,10 +462,71 @@ public sealed class BasePageTests
         Assert.True(Update("ol_gun"));
         Assert.Equal([BaseWorkspace.Planet], Rows());
         Assert.True(Update("ol_water"));
-        Assert.True(choices.Update(null, "ol_water", session.MarketLines("ol_water"), e => e.Value));
-        Assert.Empty(choices.Rows.Entries);
-        Assert.True(choices.Update(bases, "ol_water", session.MarketLines("ol_water"), e => e.Value));
+        Assert.True(choices.Update(Key, null, "ol_water", session.MarketLines("ol_water"), e => e.Value));
+        Assert.Empty(choices.Rows(Key).Entries);
+        Assert.True(choices.Update(Key, bases, "ol_water", session.MarketLines("ol_water"), e => e.Value));
         Assert.Equal([BaseWorkspace.Planet], Rows());
+    }
+
+    /// <summary>The key of the Markets section of a good in the tests of the "Add to base" list.</summary>
+    private const string Key = "Good.Markets";
+
+    /// <summary>
+    /// A ship page has a Markets section for each of its ship packages. Each section keeps its own "Add to base" rows.
+    /// So the draw of two sections with two goods in each frame does not renew the rows. A section without an update has
+    /// no rows.
+    /// </summary>
+    [Fact]
+    public void EachMarketsSectionKeepsItsOwnAddToBaseRows()
+    {
+        using var ws = SkippedLineWorkspace(out var session);
+        var choices = new MarketSection.BaseChoices();
+        bool Update(string key, string good) =>
+            choices.Update(key, session.Lists.List("base"), good, session.MarketLines(good), e => e.Value);
+        string[] Rows(string key) => [.. choices.Rows(key).Entries.Select(e => e.Item).Order()];
+
+        Assert.Empty(choices.Rows("Ship.SoldAt").Entries);
+        Assert.True(Update("Ship.SoldAt", "ol_water"));
+        Assert.True(Update("Ship.SoldAt2", "ol_gun"));
+        // The next frame draws the same two sections. Their rows stay.
+        Assert.False(Update("Ship.SoldAt", "ol_water"));
+        Assert.False(Update("Ship.SoldAt2", "ol_gun"));
+        Assert.Equal([BaseWorkspace.Planet, BaseWorkspace.Pirate], Rows("Ship.SoldAt"));
+        Assert.Equal([BaseWorkspace.Planet], Rows("Ship.SoldAt2"));
+    }
+
+    /// <summary>
+    /// The station sells ol_gun in a lower layer, and the active mod adds a later line of ol_gun at the station that the
+    /// games skip. So the games keep the lower line, and the station sells ol_gun. The planet gets a line of ol_gun with
+    /// its nickname in other letter cases. The list does not show the two bases. The agent tools refuse an add with other
+    /// values at each of them. The rows of the Markets section show the same bases.
+    /// </summary>
+    [Fact]
+    public void ABaseWithALowerLineAndALaterSkippedLineStillSellsTheGood()
+    {
+        using var ws = BasePlansCreateTests.Workspace(fullSystem: true);
+        ws.Mod("act", new()
+        {
+            [@"patches\" + BaseWorkspace.MiscMarketPath] =
+                $"[BaseGood]\nol.new = true\nbase = {BaseWorkspace.Station}\nmarketgood = ol_gun, 0, -1, 0, 0, 0, 1\n" +
+                $"[BaseGood]\nol.new = true\nbase = {BaseWorkspace.Planet.ToUpperInvariant()}\n" +
+                "marketgood = ol_gun, 0, -1, 10, 10, 0, 1\n",
+        });
+        var session = ws.Session("act");
+        var lines = session.MarketLines("ol_gun");
+
+        var rows = MarketSection.BaseRows(session, _ => "", lines).Select(r => r.Line.Base.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.True(rows.SetEquals([BaseWorkspace.Station, BaseWorkspace.Planet, BaseWorkspace.Pirate]));
+        Assert.True(MarketPlans.BasesWithLine(lines).SetEquals(rows));
+        var offered = BasesToAdd(session, "ol_gun");
+        Assert.DoesNotContain(BaseWorkspace.Station, offered);
+        Assert.DoesNotContain(BaseWorkspace.Planet, offered);
+        foreach (var nickname in new[] { BaseWorkspace.Station, BaseWorkspace.Planet })
+        {
+            Assert.Equal($"The base {nickname} already buys or sells ol_gun.",
+                Assert.Single(MarketCommands.AddToBase(session, "ol_gun", nickname, "0, -1, 3, 3, 0, 1").Refusals).Message);
+        }
     }
 
     /// <summary>A selected base outlines its dock objects in the Scene (UI rule 6). So do its market and a part of its

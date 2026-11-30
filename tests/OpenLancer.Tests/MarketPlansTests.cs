@@ -391,7 +391,7 @@ public sealed class MarketPlansTests
         var session = ws.Session("act");
         session.Execute(MarketPlans.SetLine(session, session.MarketLines("gun1")[0], "0, -1, 10, 10, 0, 2"));
 
-        var shown = MarketSection.LastLines(session.MarketLines("gun1"));
+        var shown = MarketPlans.LastLines(session.MarketLines("gun1"));
 
         var line = Assert.Single(shown);
         Assert.True(session.Get(line.Section)!.IsNew);
@@ -427,7 +427,7 @@ public sealed class MarketPlansTests
     {
         using var ws = TwoMarkets();
         var session = ws.Session("act");
-        MarketLine Shown() => Assert.Single(MarketSection.LastLines(session.MarketLines("gun1")));
+        MarketLine Shown() => Assert.Single(MarketPlans.LastLines(session.MarketLines("gun1")));
         session.Execute(MarketPlans.SetValue(session, Shown(), Field(MarketLine.MaximumIndex), "0"));
 
         var error = Assert.Throws<InvalidOperationException>(() =>
@@ -460,7 +460,7 @@ public sealed class MarketPlansTests
         });
         var session = ws.Session("act");
 
-        var shown = Assert.Single(MarketSection.LastLines(session.MarketLines("gun1")));
+        var shown = Assert.Single(MarketPlans.LastLines(session.MarketLines("gun1")));
         Assert.False(session.Get(shown.Section)!.IsNew);
         Assert.Null(MarketPlans.Override(session, shown));
         Assert.All(session.MarketLines("gun1").Where(l => session.Get(l.Section)!.IsNew),
