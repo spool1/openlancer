@@ -16,7 +16,8 @@ internal enum VolumeRule
     /// <summary>A zone name of a volume section with more than 63 characters. An error.</summary>
     ZoneName,
 
-    /// <summary>A section that names shapes before <c>[TexturePanels]</c>.</summary>
+    /// <summary>A section that names shapes before <c>[TexturePanels]</c>, or in a file without
+    /// <c>[TexturePanels]</c>.</summary>
     ShapesBeforePanels,
 
     /// <summary><c>[Field]</c> after a section that it tints.</summary>
@@ -209,11 +210,15 @@ internal static partial class VolumeChecks
             var section = sections[i];
             if (VolumeSections.Find(file.Nebula, section.Name) is not { } info)
                 continue;
-            if (info.NamesShapes && panels > i &&
+            // The retail games find the shapes only in the shape files of [TexturePanels] that they read before.
+            if (info.NamesShapes && (panels < 0 || panels > i) &&
                 section.FirstOrDefault(e => info.Key(e.Name) is { NamesShape: true } && e.Count > 0) is { } shape)
-                Add(VolumeRule.ShapesBeforePanels, i, shape.Name,
-                    $"[{section.Name}] comes before [{VolumeSections.PanelsType}]. The retail games find no shape for " +
-                    $"it, so they draw nothing for it. Move [{VolumeSections.PanelsType}] before [{section.Name}].");
+                Add(VolumeRule.ShapesBeforePanels, i, shape.Name, panels < 0
+                    ? $"[{section.Name}] names a shape, but the file has no [{VolumeSections.PanelsType}]. The retail " +
+                      $"games find no shape for it, so they draw nothing for it. Add [{VolumeSections.PanelsType}] with " +
+                      $"a shape file before [{section.Name}]."
+                    : $"[{section.Name}] comes before [{VolumeSections.PanelsType}]. The retail games find no shape for " +
+                      $"it, so they draw nothing for it. Move [{VolumeSections.PanelsType}] before [{section.Name}].");
             if (info.TintedByField && field > i)
                 Add(VolumeRule.FieldAfterTinted, field, null,
                     $"[{VolumeSections.FieldType}] comes after [{section.Name}]. The retail games do not tint " +
@@ -250,12 +255,13 @@ internal static partial class VolumeChecks
                 Add(VolumeRule.BillboardsNeedField, i, null,
                     $"[{VolumeSections.BillboardsType}] needs [{VolumeSections.FieldType}] with a fill distance of 1 or " +
                     "more. Each retail field has it, and the retail result without it is not known. OpenLancer Play " +
-                    $"draws no billboards in this field. Add [{VolumeSections.FieldType}] with a fill distance of 1 or " +
-                    "more.", error: true);
+                    "draws no far asteroids in this field. " + (field < 0
+                        ? $"Add [{VolumeSections.FieldType}] with a fill distance of 1 or more."
+                        : $"Set the fill distance of [{VolumeSections.FieldType}] to 1 or more."), error: true);
             if (Last(sections[i], "count") is { Count: > 0 } count && count[0].TryToSingle(out var billboards) &&
                 billboards > RetailMaxBillboards)
                 Add(VolumeRule.Billboards, i, "count",
-                    $"The field has {Text(count[0])} billboards. No retail field has more than {RetailMaxBillboards}. " +
+                    $"The field has {Text(count[0])} far asteroids. No retail field has more than {RetailMaxBillboards}. " +
                     "Test the field in the retail games.");
         }
         var loot = file.IndexOf(VolumeSections.LootType);
@@ -303,8 +309,8 @@ internal static partial class VolumeChecks
             else if (file != null && (file.IndexOf("Band") >= 0 || file.IndexOf(VolumeSections.BillboardsType) >= 0))
                 Add(VolumeRule.FieldShape, "zone",
                     $"The zone '{zoneName}' of this asteroid field is a {word}. OpenLancer Play draws no band for a " +
-                    $"{word} field, and it draws the billboards in the wrong place. The cube asteroids are correct. Use " +
-                    "a sphere or an ellipsoid for a field with a band or billboards.");
+                    $"{word} field, and it draws the far asteroids in the wrong place. The cube asteroids are correct. " +
+                    "Use a sphere or an ellipsoid for a field with a band or far asteroids.");
         }
         if (zone != null && SizeProblem(zone, zoneName!) is { } size)
             Add(VolumeRule.SizeValues, "zone", size);
@@ -414,8 +420,8 @@ internal static partial class VolumeChecks
                 "Play gives each shape the weight 0, so it draws none of them. Give one weight for each shape.", -1, false);
         else if (weights.Count < shapes)
             add(VolumeRule.Weights, index, key.Weights!,
-                $"[{section.Name}] has {Count(weights.Count, "weight")} for {shapes} shapes. The game gives the other shapes the " +
-                "weight 0, so it does not draw them. Give one weight for each shape.", -1, false);
+                $"[{section.Name}] has {Count(weights.Count, "weight")} for {shapes} shapes. The retail games and OpenLancer " +
+                "Play give the other shapes the weight 0, so they do not draw them. Give one weight for each shape.", -1, false);
     }
 
     /// <summary>The holes of a nebula that use one wall model with other wall values. The retail games give each hole

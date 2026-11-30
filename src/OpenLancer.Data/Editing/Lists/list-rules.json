@@ -469,7 +469,7 @@
       "consequence": "The game draws the band without a texture.", "evidence": "Render\\TexturePanelCollection.cs:27-44" },
     { "role": "field_files", "section": "AsteroidBillboards", "key": "shape", "list": "texture_shape", "scope": "panels",
       "closed": true, "effect": "degrade", "onDelete": "clear",
-      "consequence": "The game draws the billboards without a texture.",
+      "consequence": "The game draws the far asteroids without a texture.",
       "evidence": "Render\\TexturePanelCollection.cs:27-44, Render\\AsteroidFieldRenderer.cs:128" },
     { "role": "field_files", "section": "ExclusionBand", "key": "shape", "list": "texture_shape", "scope": "panels",
       "onDelete": "clear", "evidence": "Open: the fork does not read [ExclusionBand] (GameItemDb.cs:1778-1951)" },

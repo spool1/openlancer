@@ -297,7 +297,7 @@ internal static partial class VolumeChecks
                 return null;
             var text = $"This field fills up to {count.Places} cubes near the player.";
             if (count.Places > RetailMaxCubePlaces)
-                text += $" No retail field of the two games fills more than {RetailMaxCubePlaces}.";
+                text += $" No retail field fills more than {RetailMaxCubePlaces}.";
             text += count.Filled > most
                 ? $" Up to {count.Filled} of these cubes hold asteroids, and OpenLancer Play draws at most {most} cubes " +
                   "near the player. Use a larger cube size, a smaller fill distance or a larger empty cube share."
@@ -332,7 +332,8 @@ internal static partial class VolumeChecks
                     continue;
                 result.Add(new Diagnostic(DiagnosticSeverity.Warning, path,
                     $"No nebula or asteroid field uses the file {path}. The export still copies it. Name this file in the " +
-                    "file line of a nebula or an asteroid field, or delete the file.")
+                    "file line of a nebula or an asteroid field. Or close the editor and delete the file from the files " +
+                    "folder of the mod.")
                 {
                     Target = sections.Count > 0 ? new SectionRef(path, SectionIdentity.Identify(sections)[0]) : null,
                 });

@@ -272,6 +272,25 @@ public sealed class VolumeChecksTests
         Assert.Equal(VolumeWorkspace.File(VolumeWorkspace.CloudPath, "Exterior"), warning.Target);
     }
 
+    /// <summary>A section that names a shape in a file without <c>[TexturePanels]</c> gives a warning for each such
+    /// section. A file without shapes needs no <c>[TexturePanels]</c>.</summary>
+    [Fact]
+    public void AShapeSectionInAFileWithoutShapeFilesGivesAWarning()
+    {
+        var problems = Problems(rocks: RocksWith("[TexturePanels]\nfile = solar\\nebula\\shapes.ini\n", ""));
+
+        var band = One(problems, "[Band] names a shape, but the file has no [TexturePanels].");
+        Assert.Equal("[Band] names a shape, but the file has no [TexturePanels]. The retail games find no shape for it, so " +
+                     "they draw nothing for it. Add [TexturePanels] with a shape file before [Band].", band.Message);
+        Assert.Equal((DiagnosticSeverity.Warning, "shape"), (band.Severity, band.Key));
+        Assert.Equal(VolumeWorkspace.File(VolumeWorkspace.RocksPath, "Band"), band.Target);
+        One(problems, "[AsteroidBillboards] names a shape, but the file has no [TexturePanels].");
+
+        var plain = RocksWith("[TexturePanels]\nfile = solar\\nebula\\shapes.ini\n", "")
+            .Replace("shape = puff_a\n", "").Replace("shape = puff_b\n", "");
+        Assert.DoesNotContain(Problems(rocks: plain), p => p.Message.Contains("[TexturePanels]", StringComparison.Ordinal));
+    }
+
     /// <summary><c>[Field]</c> after the band gives a warning on <c>[Field]</c>.</summary>
     [Fact]
     public void TheFieldAfterTheBandGivesAWarning()
@@ -392,7 +411,7 @@ public sealed class VolumeChecksTests
         session.CubeCounter = counter;
         var both = Assert.Single(VolumeChecks.Check(session, VolumeWorkspace.Asteroids, onlyActiveMod: false));
         Assert.Equal($"This field fills up to {VolumeChecks.RetailMaxCubePlaces + 1} cubes near the player. No retail " +
-                     $"field of the two games fills more than {VolumeChecks.RetailMaxCubePlaces}. Up to 4001 of these " +
+                     $"field fills more than {VolumeChecks.RetailMaxCubePlaces}. Up to 4001 of these " +
                      "cubes hold asteroids, and OpenLancer Play draws at most 4000 cubes near the player. Use a larger " +
                      "cube size, a smaller fill distance or a larger empty cube share.", both.Message);
         Assert.Equal(("file", DiagnosticSeverity.Warning), (both.Key, both.Severity));
@@ -402,7 +421,7 @@ public sealed class VolumeChecksTests
 
         session.CubeCounter = new FakeCounter(new FieldCubeCount(VolumeChecks.RetailMaxCubePlaces + 1, 4000));
         Assert.Equal($"This field fills up to {VolumeChecks.RetailMaxCubePlaces + 1} cubes near the player. No retail " +
-                     $"field of the two games fills more than {VolumeChecks.RetailMaxCubePlaces}. Test the field in the " +
+                     $"field fills more than {VolumeChecks.RetailMaxCubePlaces}. Test the field in the " +
                      "retail games.",
             Assert.Single(VolumeChecks.Check(session, VolumeWorkspace.Asteroids, onlyActiveMod: false)).Message);
         session.CubeCounter = new FakeCounter(new FieldCubeCount(4500, 4100));
@@ -418,7 +437,7 @@ public sealed class VolumeChecksTests
     [Fact]
     public void MoreThan1000BillboardsGiveAWarning()
     {
-        var warning = One(Problems(rocks: RocksWith("count = 100", "count = 1500")), "The field has 1500 billboards.");
+        var warning = One(Problems(rocks: RocksWith("count = 100", "count = 1500")), "The field has 1500 far asteroids.");
         Assert.Equal("count", warning.Key);
     }
 
@@ -487,7 +506,8 @@ public sealed class VolumeChecksTests
         var warning = Assert.Single(session.SaveProblems());
         Assert.Equal((DiagnosticSeverity.Warning, VolumeWorkspace.File(spare, "Fog")), (warning.Severity, warning.Target));
         Assert.Equal($"No nebula or asteroid field uses the file {spare}. The export still copies it. Name this file in the " +
-                     "file line of a nebula or an asteroid field, or delete the file.", warning.Message);
+                     "file line of a nebula or an asteroid field. Or close the editor and delete the file from the files " +
+                     "folder of the mod.", warning.Message);
         Assert.Equal([warning.Message], VolumeChecks.Check(session, VolumeWorkspace.File(spare, "Fog"), onlyActiveMod: false)
             .Select(p => p.Message));
 
@@ -516,10 +536,15 @@ public sealed class VolumeChecksTests
         var error = One(session.SaveProblems(), "[AsteroidBillboards] needs [Field] with a fill distance of 1 or more.");
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal(VolumeWorkspace.File(VolumeWorkspace.RocksPath, "AsteroidBillboards"), error.Target);
+        Assert.EndsWith("OpenLancer Play draws no far asteroids in this field. Set the fill distance of [Field] to 1 or more.",
+            error.Message, StringComparison.Ordinal);
 
         var noField = RocksWith("[Field]\ncube_size = 400\nfill_dist = 1000\n", "")
             .Replace("[Cube]\nasteroid = rock_a, 0.1, 0.1, 0.1, 0, 0, 0\n", "");
-        Assert.Equal(DiagnosticSeverity.Warning, One(Problems(rocks: noField), "needs [Field]").Severity);
+        var missing = One(Problems(rocks: noField), "needs [Field]");
+        Assert.Equal(DiagnosticSeverity.Warning, missing.Severity);
+        Assert.EndsWith("OpenLancer Play draws no far asteroids in this field. Add [Field] with a fill distance of 1 or more.",
+            missing.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Loot in a field without a working moving asteroid gives a warning.</summary>
