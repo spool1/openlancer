@@ -2267,7 +2267,7 @@
     "SceneItemRow.size": "The size of a zone, as the size line gives it, or none.",
     "SceneItemRow.radius": "The solar_radius of the archetype of an object in meters, or none.",
     "SceneItemRow.components": "The components of an object, for example base_object or dockable_station.",
-    "SceneItemRow.agent_changed": "True when an edit of an agent changed the item after the last save. An undo of that edit clears it.",
+    "SceneItemRow.agent_changed": "True when an edit of an agent changed the item after the last save. An undo of that edit clears it. A nebula or an asteroid field also counts an edit of its file or of one of its hole zones.",
     "ItemView.kind": "The kind of the item. The view of that kind is the one view that the result has.",
     "ItemView.section": "The view of a section of an INI file.",
     "ItemView.mission_script": "The summary of a mission script.",

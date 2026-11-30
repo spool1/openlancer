@@ -6,6 +6,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.Editing.Scene;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -114,7 +115,9 @@ internal sealed record SceneItemRow(string Ref, string? Nickname, string Name, S
     public required ItemOrigin Origin { get; init; }
 
     /// <summary>True when an agent entry changed the item after the last save (see
-    /// <see cref="EditSession.AgentSections"/>). The Hierarchy of the editor marks the same rows.</summary>
+    /// <see cref="EditSession.AgentSections"/>). A nebula or an asteroid field also counts a change of its file or of
+    /// its hole zones (see <see cref="VolumeCommands.MarkSections"/>). The Hierarchy of the editor marks the same
+    /// rows.</summary>
     public bool AgentChanged { get; init; }
 }
 
@@ -213,7 +216,9 @@ internal static class SceneQueries
                 Radius = isObject ? archetypes.RadiusOf(view) : null,
                 Components = isObject ? ObjectComponents.Of(session, r.Section).Select(c => c.Kind).ToList() : [],
                 Origin = Origin(session, r.Section, view, r.Kind),
-                AgentChanged = session.AgentSections.Contains(r.Section),
+                // A nebula or a field also counts an agent edit of its file or its hole zones, as its Hierarchy row.
+                AgentChanged = session.AgentSections.Contains(r.Section) ||
+                               VolumeCommands.MarkSections(session, r.Section).Any(session.AgentSections.Contains),
             };
         }));
     }

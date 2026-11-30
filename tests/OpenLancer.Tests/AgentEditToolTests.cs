@@ -254,6 +254,30 @@ public sealed class AgentEditToolTests
         Assert.False(Marked("Li01_01"));
     }
 
+    /// <summary>The row of a nebula or an asteroid field also marks an agent edit of a section of its file or of a hole
+    /// zone. Its Hierarchy row does the same (content phase C7). The zone Zone_ring is a hole of the nebula file only,
+    /// so the field keeps no mark.</summary>
+    [Fact]
+    public void ListItemsMarksAVolumeWhenAnAgentChangesItsFileOrAHoleZone()
+    {
+        var (ws, session, host) = Scene();
+        using var _ = ws;
+        var fog = AgentCalls.Json(ItemRefs.Canonical(session,
+            session.Sections(SceneWorkspace.CloudPath).First(s => s.Id.Type == "Fog")));
+        bool Marked(string kind) => (bool)Ok(host, "list_items",
+            $$"""{ "system": "Li01", "kinds": ["{{kind}}"] }""")["rows"]![0]!["agent_changed"]!;
+
+        Assert.Equal((false, false), (Marked("nebula"), Marked("field")));
+        Ok(host, "set_fields", $$"""{ "ref": {{fog}}, "fields": { "near": 10 } }""");
+        Assert.Equal((true, false), (Marked("nebula"), Marked("field")));
+        session.Undo();
+        Ok(host, "set_fields", """{ "ref": "zone:Zone_ring", "fields": { "pos": [1, 2, 3] } }""");
+        Assert.Equal((true, false), (Marked("nebula"), Marked("field")));
+        session.Undo();
+        Ok(host, "set_fields", """{ "ref": "zone:Zone_hole", "fields": { "pos": [1, 2, 3] } }""");
+        Assert.Equal((true, true), (Marked("nebula"), Marked("field")));
+    }
+
     /// <summary>An agent create with a nickname first adds the zone under a free nickname. A later create of the user
     /// gets that free nickname, and its row has no agent mark (review finding of MCP1-2, step 8).</summary>
     [Fact]

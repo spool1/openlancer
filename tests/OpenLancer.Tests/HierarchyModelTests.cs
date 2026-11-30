@@ -575,4 +575,110 @@ public sealed class HierarchyModelTests
         Assert.Equal(["Ol01", "Bases", "Harbor Rock", "Rooms", "Characters", "Market", "Ol01_01_Base", "Ol01_02_Base"],
             RowNames(again));
     }
+    /// <summary>
+    /// The rows of the nebula and the field of Zone_cloud of the scene workspace. The rows of the tree read the other
+    /// sections of <see cref="VolumeCommands.MarkSections"/>.
+    /// </summary>
+    private static (HierarchyNode Nebula, HierarchyNode Field) VolumeRows(EditSession session)
+    {
+        var zone = new Zone { Nickname = "Zone_cloud" };
+        var nebula = new Nebula { SourceFile = @"solar
+ebula\cloud.ini", Zone = zone };
+        var field = new AsteroidField { SourceFile = @"solarsteroidsocks.ini", Zone = zone };
+        var system = new StarSystem { Nickname = "Li01", SourceFile = "", Zones = [zone], Nebulae = [nebula], AsteroidFields = [field] };
+        var sections = new Dictionary<object, SectionRef>
+        {
+            [nebula] = SceneWorkspace.Li01("Nebula", "Zone_cloud"),
+            [field] = SceneWorkspace.Li01("Asteroids", "Zone_cloud"),
+        };
+        var model = new HierarchyModel(new SystemIndex(system, system), IdText,
+            markSections: item => VolumeCommands.MarkSections(session, sections[item]));
+        return (model.NodeOf(nebula)!, model.NodeOf(field)!);
+    }
+
+    /// <summary>The mark of the row of a volume, as the panel draws it.</summary>
+    private static RowMark VolumeMark(EditSession session, HierarchyNode row, SectionRef own) =>
+        HierarchyModel.MarkOf(session.Get(own), row.MarkSections.Select(s => session.Get(s)));
+
+    /// <summary>
+    /// The row of a nebula or a field also reads the sections of its file and its hole zones (section F of the fields
+    /// design). So it gets the blue bar when only its file changes, or when one of its hole zones changes. The
+    /// cloud file has the holes Zone_hole and Zone_ring, and the rocks file has the hole Zone_hole. An undo takes the
+    /// mark away.
+    /// </summary>
+    [Fact]
+    public void TheRowOfAVolumeShowsAChangeOfItsFileOrOfAHoleZone()
+    {
+        using var ws = SceneWorkspace.Create();
+        var session = ws.Session("act");
+        var (nebulaRow, fieldRow) = VolumeRows(session);
+        var nebula = SceneWorkspace.Li01("Nebula", "Zone_cloud");
+        var field = SceneWorkspace.Li01("Asteroids", "Zone_cloud");
+        var fog = session.Sections(SceneWorkspace.CloudPath).First(s => s.Id.Type == "Fog");
+
+        Assert.Equal([.. session.Sections(SceneWorkspace.CloudPath), SceneWorkspace.Zone("Zone_ring"),
+            SceneWorkspace.Zone("Zone_hole")], nebulaRow.MarkSections);
+        Assert.Equal([.. session.Sections(SceneWorkspace.RocksPath), SceneWorkspace.Zone("Zone_hole")], fieldRow.MarkSections);
+        Assert.Equal((RowMark.None, RowMark.None), (VolumeMark(session, nebulaRow, nebula), VolumeMark(session, fieldRow, field)));
+
+        session.Execute(EditCommand.SetLinesFromText(fog, "near", ["10"]));
+        Assert.Equal((RowMark.Changed, RowMark.None), (VolumeMark(session, nebulaRow, nebula), VolumeMark(session, fieldRow, field)));
+        session.Undo();
+        session.Execute(EditCommand.SetLinesFromText(SceneWorkspace.Zone("Zone_ring"), "pos", ["1, 2, 3"]));
+        Assert.Equal((RowMark.Changed, RowMark.None), (VolumeMark(session, nebulaRow, nebula), VolumeMark(session, fieldRow, field)));
+        session.Undo();
+        session.Execute(EditCommand.SetLinesFromText(SceneWorkspace.Zone("Zone_hole"), "pos", ["1, 2, 3"]));
+        Assert.Equal((RowMark.Changed, RowMark.Changed), (VolumeMark(session, nebulaRow, nebula), VolumeMark(session, fieldRow, field)));
+        session.Undo();
+        Assert.Equal((RowMark.None, RowMark.None), (VolumeMark(session, nebulaRow, nebula), VolumeMark(session, fieldRow, field)));
+        // The zone of the volume is its Transform. It has its own row, so a change of it does not mark the row of the volume.
+        session.Execute(EditCommand.SetLinesFromText(SceneWorkspace.Zone("Zone_cloud"), "pos", ["1, 2, 3"]));
+        Assert.Equal(RowMark.None, VolumeMark(session, nebulaRow, nebula));
+        Assert.Empty(VolumeCommands.MarkSections(session, SceneWorkspace.Zone("Zone_cloud")));
+    }
+
+    /// <summary>The row of a new nebula has the "+" of an added section. This is also true when it shares a file of the
+    /// base game with another nebula.</summary>
+    [Fact]
+    public void TheRowOfANewVolumeHasTheAddedMark()
+    {
+        using var ws = VolumePlanWorkspace.Create();
+        var session = ws.Session("act");
+        var plan = Data.Editing.Scene.VolumePlans.Create(session, "Li01", Data.Editing.Scene.VolumeKind.Nebula,
+            VolumePlanWorkspace.MistNebula, Data.Editing.Scene.VolumeFileMode.Share, null,
+            new Data.Editing.Scene.VolumeZone(Position: new System.Numerics.Vector3(0, 0, 9000)));
+        session.Execute(plan.Command!);
+
+        var sections = VolumeCommands.MarkSections(session, plan.Volume!);
+
+        Assert.Equal(session.Sections(VolumePlanWorkspace.MistPath), sections);
+        Assert.Equal(RowMark.Added, HierarchyModel.MarkOf(session.Get(plan.Volume!), sections.Select(s => session.Get(s))));
+        Assert.Equal(RowMark.None, HierarchyModel.MarkOf(session.Get(VolumePlanWorkspace.MistNebula),
+            VolumeCommands.MarkSections(session, VolumePlanWorkspace.MistNebula).Select(s => session.Get(s))));
+    }
+
+    /// <summary>The row of a nebula shows the robot glyph of an agent edit of its file (section 8.5 of the MCP1 design).
+    /// The section of the nebula itself has no agent mark.</summary>
+    [Fact]
+    public void TheRowOfAVolumeShowsTheAgentGlyphForAnAgentEditOfItsFile()
+    {
+        using var ws = SceneWorkspace.Create();
+        var session = ws.Session("act");
+        var marks = new Editor.Agent.AgentMarks(() => DateTime.UtcNow);
+        marks.Track(session);
+        var (nebulaRow, fieldRow) = VolumeRows(session);
+        var fog = session.Sections(SceneWorkspace.CloudPath).First(s => s.Id.Type == "Fog");
+
+        using (var batch = session.BeginBatch("Set near", EditOrigin.Agent))
+        {
+            batch.Run(EditCommand.SetLinesFromText(fog, "near", ["10"]));
+            batch.Commit();
+        }
+
+        Assert.Contains(nebulaRow.MarkSections, marks.Marked);
+        Assert.False(marks.Marked(SceneWorkspace.Li01("Nebula", "Zone_cloud")));
+        Assert.DoesNotContain(fieldRow.MarkSections, marks.Marked);
+        session.Undo();
+        Assert.DoesNotContain(nebulaRow.MarkSections, marks.Marked);
+    }
 }

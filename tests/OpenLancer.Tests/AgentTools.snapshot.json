@@ -2175,7 +2175,7 @@
                 },
                 "agent_changed": {
                   "type": "boolean",
-                  "description": "True when an edit of an agent changed the item after the last save. An undo of that edit clears it."
+                  "description": "True when an edit of an agent changed the item after the last save. An undo of that edit clears it. A nebula or an asteroid field also counts an edit of its file or of one of its hole zones."
                 }
               },
               "required": [
