@@ -141,9 +141,9 @@ internal static class VolumeCommands
 
     /// <summary>
     /// The other sections whose marks the Hierarchy row of a volume shows (section F of the fields design). These are
-    /// each section of its file in W, and the zones of its system that the holes of its file name. So the row shows a change
-    /// when only its file or one of its hole zones changes. Empty for a section that is not a nebula or an asteroid
-    /// field of a system file.
+    /// each section of its file in W, and the zones of its system that the holes of its file name. So the row shows a
+    /// change when only its file or one of its hole zones changes. Empty for a section that is not a nebula or an
+    /// asteroid field of a system file.
     /// </summary>
     internal static IReadOnlyList<SectionRef> MarkSections(EditSession session, SectionRef volume)
     {

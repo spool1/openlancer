@@ -136,9 +136,9 @@ public sealed class FieldPageTests
 
     /// <summary>
     /// The keys that no game reads go into the closed section "Not read by the games" (UI rule 4). These are the flag
-    /// of <c>[properties]</c> and the four loot keys of the cube asteroids. The retail games do not read them, and they have
-    /// no effect in OpenLancer Play. A key that only one game reads, for example the fog switch or the plane slices,
-    /// keeps its row.
+    /// of <c>[properties]</c> and the four loot keys of the cube asteroids. The retail games do not read them, and they
+    /// have no effect in OpenLancer Play. A key that only one game reads, for example the fog switch or the plane
+    /// slices, keeps its row.
     /// </summary>
     [Fact]
     public void TheKeysThatNoGameReadsGoIntoTheClosedSection()
@@ -299,8 +299,8 @@ public sealed class FieldPageTests
 
     /// <summary>
     /// The Holes section reads W. It shows each hole of <c>[Exclusion Zones]</c> with its zone, and the plain label, the
-    /// tooltip and the value of each line after the first. A delete of a hole zone takes its hole away before the save. A line
-    /// of a key that the rule data does not know shows the whole line.
+    /// tooltip and the value of each line after the first. A delete of a hole zone takes its hole away before the save.
+    /// A line of a key that the rule data does not know shows the whole line.
     /// </summary>
     [Fact]
     public void TheHolesComeFromW()

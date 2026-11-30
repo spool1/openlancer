@@ -102,9 +102,9 @@ public sealed class VolumeSectionsTests
     }
 
     /// <summary>Some keys have no effect in OpenLancer Play. These are three keys of the outer cloud, each key of the hole
-    /// band and of the mining loot, and the flag of <c>[properties]</c>. Of them, the retail games do not read the loot keys of
-    /// the cube asteroids and the flag. So no game reads these five keys, and the Inspector puts them in a closed
-    /// section.</summary>
+    /// band and of the mining loot, and the flag of <c>[properties]</c>. Of them, the retail games do not read the loot
+    /// keys of the cube asteroids and the flag. So no game reads these five keys, and the Inspector puts them in a
+    /// closed section.</summary>
     [Fact]
     public void TheKeysWithoutAnEffectInPlayAreKnown()
     {

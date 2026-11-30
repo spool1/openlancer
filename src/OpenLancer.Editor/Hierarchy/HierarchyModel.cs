@@ -82,8 +82,9 @@ internal sealed class HierarchyNode
     /// <summary>
     /// The other sections whose marks a row shows. A row without a section of its own shows the marks of these
     /// sections, for example the <c>[BaseGood]</c> sections of the market of a base. A row with a section shows the
-    /// marks of its section, and the mark of a change of these sections (see <see cref="HierarchyModel.MarkOf(Data.Editing.SectionView?, IEnumerable{Data.Editing.SectionView?})"/>).
-    /// An example is the row of a nebula with the sections of its file and its hole zones (section F of the fields
+    /// marks of its section, and the mark of a change of these sections (see
+    /// <see cref="HierarchyModel.MarkOf(Data.Editing.SectionView?, IEnumerable{Data.Editing.SectionView?})"/>). An
+    /// example is the row of a nebula with the sections of its file and its hole zones (section F of the fields
     /// design).
     /// </summary>
     public IReadOnlyList<Data.Editing.SectionRef> MarkSections { get; init; } = [];
@@ -332,7 +333,8 @@ internal sealed partial class HierarchyModel
     /// <summary>
     /// The mark of a row with a section of its own and other sections (see <see cref="HierarchyNode.MarkSections"/>).
     /// It is the mark of its own section. Without such a mark, it is the mark of a change when the active mod adds or
-    /// changes one of the other sections. So the row of a new nebula has the "+", and the row of a nebula whose file changes has the blue bar.
+    /// changes one of the other sections. So the row of a new nebula has the "+", and the row of a nebula whose file
+    /// changes has the blue bar.
     /// </summary>
     /// <param name="view">The section of the row in W, or null.</param>
     /// <param name="others">The other sections of the row in W.</param>
