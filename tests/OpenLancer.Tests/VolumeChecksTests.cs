@@ -616,9 +616,9 @@ public sealed class VolumeChecksTests
     }
 
     /// <summary>
-    /// An agent edit of the zone of a nebula gives the new problem of the nebula in <c>new_problems</c>, because the
-    /// zone is the Transform of the nebula. The outer puffs of a system read each nebula of the system, so each nebula
-    /// links to the other nebulae of its system, and not to a field.
+    /// An agent edit of the zone of a nebula gives the new problem of the nebula in <c>new_problems</c>. The zone is the
+    /// Transform of the nebula. The outer puffs of a system read each nebula of the system. So each nebula links to the
+    /// other nebulae of its system, and not to a field.
     /// </summary>
     [Fact]
     public void AnEditOfTheZoneOfANebulaGivesItsNewProblem()

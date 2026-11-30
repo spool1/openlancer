@@ -203,8 +203,8 @@ public sealed class VolumeSchemaTests
 
     /// <summary>
     /// In each hole, the engine reads only the last line of a key. So an earlier wall line of a hole that names a
-    /// missing model gives no list problem, and a missing model in the last wall line gives one. A line before the
-    /// first exclusion line is in no hole, so the list checks do not read it.
+    /// missing model gives no list problem. A missing model in the last wall line gives one. A line before the first
+    /// exclusion line is in no hole, so the list checks do not read it.
     /// </summary>
     [Fact]
     public void TheListChecksReadOnlyTheLastLineOfAKeyInEachHole()
