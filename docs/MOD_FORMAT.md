@@ -1330,7 +1330,7 @@ A nickname that ends with `_` and digits keeps its stem in the copy. The copy ta
 
 The zone of a nebula or an asteroid field is its Transform: it holds the place, the shape and the size. The key of the `[Nebula]` or `[Asteroids]` section is the zone, and a zone holds one nebula and one asteroid field at most. So a copy of a nebula or a field also copies its zone, and the new section names the zone copy. A copy of a zone also copies each nebula and field of the zone. The zone copy keeps each line of its zone, as the copy of a zone does.
 
-A copy of a nebula or a field uses the file of its original, as Unity renderers share a material. A later change of the file changes both, and the Console tells it. A nebula or a field whose zone is not in the system file does not copy, because the game drops it. The Scene shows a new or copied nebula or field when the system opens again after the save and the reload of the game data.
+A copy of a nebula or a field uses the file of its original, as Unity renderers share a material. A later change of the file changes both, and the Console tells it. A nebula or a field whose zone is not in the system file does not copy, because the game drops it. The Scene shows a new or copied nebula or field at once, before the save. It builds the item with the engine from its file with the unsaved edits. This also works for a new file of the active mod.
 
 #### Delete
 
@@ -1656,7 +1656,7 @@ A list of files reads each INI file of the active mod below `DATA/MODS/<mod id>/
 
 The `zone` key uses the list of the zones of the system file. A zone that the system does not have is an error: the game drops the nebula or the field. A section without a `file` line is an error of a section that the active mod changes: the game drops the item.
 
-The Inspector page of a nebula or a field shows the zone and the file with its picker. It also shows the area of the zone, the holes and the sections of the file. The rows of the sections of the file take edits (see "Nebula and asteroid field files"). In this version, the rows show the INI key names as their labels. The Scene shows another file when you open the system again after the save. The Scene shows an edit of these rows only when you open the system again after the save and the reload of the game data.
+The Inspector page of a nebula or a field shows the zone and the file with its picker. It also shows the area of the zone, the holes and the sections of the file. The rows of the sections of the file take edits (see "Nebula and asteroid field files"). In this version, the rows show the INI key names as their labels. The Scene shows another file and each edit of these rows at once, after the field edit ends. An edit of a shared file changes each nebula and field of the system that uses the file. A new, deleted or renamed hole zone changes the holes of each nebula and field whose file names it. A shape file or a cube asteroid that the active mod adds and did not save shows after the save and the game data reload. When the Scene cannot build the nebula or the field, it keeps the last valid state, and the Inspector and the Console tell why.
 
 The keys of the nebula and asteroid field files use these lists:
 
