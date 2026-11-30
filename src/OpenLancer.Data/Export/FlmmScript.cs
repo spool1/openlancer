@@ -20,8 +20,8 @@ namespace OpenLancer.Data.Export;
 /// </summary>
 /// <remarks>
 /// <para>No official schema of the script exists. The rules come from the FLMM tutorial and read-me, the sample mods of
-/// FLMM 1.31, community posts, working scripts and a test of FLMM 1.31 with a hand-made package. The owner check of an
-/// exported package must confirm them. Until then, the package is a preview.</para>
+/// FLMM 1.31 and community posts. Other sources are working scripts and a test of FLMM 1.31 with a hand-made package.
+/// The owner check of an exported package must confirm them. Until then, the package is a preview.</para>
 /// <para>FLMM 1.31 reads one tag or one tag end on each line. So each tag and each tag end of the script is on its own
 /// line, and the content of an element is on the lines between them. The script adds no indent to a line. Each content
 /// line of an operation is an INI line as the game file has it. Each attribute value is in quotes.</para>

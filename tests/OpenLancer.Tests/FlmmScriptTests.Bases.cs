@@ -14,7 +14,7 @@ namespace OpenLancer.Tests;
 /// <summary>
 /// The FLMM script of a new base (section G.3 of the bases design). The tests check the insert of a new <c>[Base]</c>
 /// before the first <c>[system]</c> of <c>universe.ini</c>. They also check the whole files of a base, the names of
-/// three lines, the infocard of a station and the refusal of a text with a <c>)</c>. The FLMM test of a new base passed
+/// three lines and the infocard of a station. A text with a <c>)</c> is a refusal. The FLMM test of a new base passed
 /// with FLMM 1.31 and vanilla 1.1. The data is invented.
 /// </summary>
 public sealed partial class FlmmScriptTests
@@ -251,9 +251,9 @@ public sealed partial class FlmmScriptTests
     }
 
     /// <summary>
-    /// The three-line name of a bar character gets <c>\n</c> for each line end, both for a new character and for a
-    /// changed name of a character of the game. A name with a <c>)</c> refuses its operation, and the refusal names the
-    /// character and the drop-in zip.
+    /// The three-line name of a bar character gets <c>\n</c> for each line end. This is so for a new character and
+    /// for a changed name of a character of the game. A name with a <c>)</c> refuses its operation, and the refusal
+    /// names the character and the drop-in zip.
     /// </summary>
     [Theory]
     [InlineData("[MBase]\nol.new = true\nnickname = Ol01_01_Base\n\n[GF_NPC]\nnickname = ol01_01_bartender\n" +

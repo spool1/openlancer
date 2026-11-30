@@ -10,8 +10,8 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The text that FLMM writes when it converts a binary INI file to text. The <c>dest</c> lines of the sample mods of
-/// FLMM on binary files have this form: the digits of an integer, six decimals for a float as the C format <c>%f</c>
-/// writes them, and a string as it is. The data is invented.
+/// FLMM on binary files have this form. An integer has its digits, and a string stays as it is. A float has six
+/// decimals, as the C format <c>%f</c> writes them. The data is invented.
 /// </summary>
 public sealed class FlmmTextTests
 {
@@ -35,8 +35,9 @@ public sealed class FlmmTextTests
     public void AStringIsAsItIs() =>
         Assert.Equal(@"equipment\models\x.mat", FlmmText.Value(new StringValue(@"equipment\models\x.mat")));
 
-    /// <summary>The text of a whole binary file: <c>key = v1, v2</c> with one space around <c>=</c> and a comma and a
-    /// space between values, an empty line between sections, and CR LF line ends.</summary>
+    /// <summary>The text of a whole binary file. Each line is <c>key = v1, v2</c>, with one space around <c>=</c> and a
+    /// comma and a space between values. An empty line comes between two sections, and the lines end with CR
+    /// LF.</summary>
     [Fact]
     public void TheTextOfABinaryFileHasTheValueTypesOfTheFile()
     {

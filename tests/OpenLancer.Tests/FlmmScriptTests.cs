@@ -446,9 +446,9 @@ public sealed partial class FlmmScriptTests
     }
 
     /// <summary>
-    /// FLMM converts a binary file to text before it edits it: <c>key = v1, v2</c>, the digits of an integer, and six
-    /// decimals for a float, as the C format <c>%f</c> writes them. So the anchor and each <c>dest</c> line on a binary
-    /// file have this form. The new line keeps the canonical text of the merge. The game reads both forms.
+    /// FLMM converts a binary file to text before it edits it. It writes <c>key = v1, v2</c> and the digits of an
+    /// integer. A float gets six decimals, as the C format <c>%f</c> writes them. So the anchor and each <c>dest</c>
+    /// line on a binary file have this form. The new line keeps the canonical text of the merge. The game reads both forms.
     /// </summary>
     [Fact]
     public void TheDestLinesOfABinaryFileHaveTheValueFormOfFlmm()
