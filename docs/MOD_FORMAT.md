@@ -175,7 +175,7 @@ The `[Exclusion Zones]` section lists the holes of the nebula or the field. Its 
 
 A `[Nebula]` or an `[Asteroids]` section of a system file names a nebula file or an asteroid field file. The editor knows the keys of each section of such a file. This is also true for a new file of the active mod that a new `[Nebula]` or `[Asteroids]` names before the save. So the Inspector rows and `set_fields` of an agent edit these sections, and the checks check them. A file that no section names stays read-only. The lines of the holes belong together, so the Inspector rows of `[Exclusion Zones]` stay read-only, and `set_fields` refuses them.
 
-Two or more nebulae or asteroid fields can use one file, as Unity renderers share a material. A change of such a file changes each of them. So `set_fields` of an agent asks first when two or more sections name the file. The Inspector does not ask yet. A copy of a nebula or a field in the Scene uses the file of its original (see "Duplicate").
+Two or more nebulae or asteroid fields can use one file, as Unity renderers share a material. A change of such a file changes each of them. So `set_fields` of an agent asks first when two or more sections name the file. The Inspector asks too: the first edit of such a file in one selection shows the same question. This includes an edit in the Raw INI section. Yes runs the edit, and Cancel changes nothing. Later edits of the file in the same selection do not ask. A copy of a nebula or a field in the Scene uses the file of its original (see "Duplicate").
 
 The retail games read the sections of a nebula file or an asteroid field file in their order. They look up a shape while they read its section, so `[TexturePanels]` must come before each section that names a shape. They tint the band and the far asteroids while they read them, so `[Field]` must come before `[Band]` and `[AsteroidBillboards]`. OpenLancer Play reads all sections first, so the order has no effect there. The checks of the nebulae and asteroid fields give a warning for each section in the wrong place (see "The save gate"). A section that names a shape in a file without `[TexturePanels]` gets a warning too. The content checks of a retail target read the merged file. So they also find a section of a patch that comes after a lower section.
 
@@ -1475,7 +1475,7 @@ The pages of an object, a zone, a nebula and a field have a "Used by" section. I
 
 The page of an object has a "Behaviors" section. It shows the pilot, the behavior, the difficulty and the reputation of the object. It also shows the encounters of the zones that hold its position, and the mission lines that name the object. A click on a mission line opens the mission at that line. The other files that name the object as text follow, for example the cutscenes. The section is read-only, except the rows of its keys.
 
-The Hierarchy marks a row whose section the active mod changes with a blue bar at its left, as Unity marks a prefab override. A row whose section the active mod adds also gets a `+`.
+The Hierarchy marks a row whose section the active mod changes with a blue bar at its left, as Unity marks a prefab override. A row whose section the active mod adds also gets a `+`. The row of a nebula or an asteroid field also reads the sections of its file and its hole zones. A change of one of them gives the row the blue bar too.
 
 ### The Assets panel
 
@@ -1656,7 +1656,11 @@ A list of files reads each INI file of the active mod below `DATA/MODS/<mod id>/
 
 The `zone` key uses the list of the zones of the system file. A zone that the system does not have is an error: the game drops the nebula or the field. A section without a `file` line is an error of a section that the active mod changes: the game drops the item.
 
-The Inspector page of a nebula or a field shows the zone and the file with its picker. It also shows the area of the zone, the holes and the sections of the file. The rows of the sections of the file take edits (see "Nebula and asteroid field files"). In this version, the rows show the INI key names as their labels. When you end the edit of a row, the Scene shows the new file or the new value. An edit of a shared file changes each nebula and field of the system that uses the file. A new, deleted or renamed hole zone changes the holes of each nebula and field whose file names it. A shape file or a cube asteroid that the active mod adds and did not save shows after the save and the game data reload. When the Scene cannot build the nebula or the field, it keeps the last valid state. The Inspector and the Console tell why, for example an error in the `[Fog]` section of the file.
+The Inspector page of a nebula or a field shows the zone and the file with its picker. It also shows the area of the zone, the holes and the sections of the file. The rows of the sections of the file take edits (see "Nebula and asteroid field files"). Each section of the file has a section of the page with an info icon, and each row has a plain label and a tooltip. A row of the item section tells the state of the file. The state is "Own file of the active mod", "Patch of" the file, or "Shared by" the number of items.
+
+The keys that no game reads are in the closed section "Not read by the games". The Holes section shows each hole of the file with its values. Its rows are read-only, because the lines of a hole belong together. The Raw INI section has a block for each section of the file.
+
+When you end the edit of a row, the Scene shows the new file or the new value. An edit of a shared file changes each nebula and field of the system that uses the file. A new, deleted or renamed hole zone changes the holes of each nebula and field whose file names it. A shape file or a cube asteroid that the active mod adds and did not save shows after the save and the game data reload. When the Scene cannot build the nebula or the field, it keeps the last valid state. The Inspector and the Console tell why, for example an error in the `[Fog]` section of the file.
 
 The keys of the nebula and asteroid field files use these lists:
 
