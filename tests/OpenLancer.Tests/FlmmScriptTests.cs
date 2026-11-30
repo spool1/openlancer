@@ -327,10 +327,38 @@ public sealed partial class FlmmScriptTests
             .Select(p => p.Message).Order(StringComparer.Ordinal).ToList();
         Assert.Equal([Binary(GoodsPath), Binary(MarketPath)], warnings);
         Assert.All(script.Problems, p => Assert.Equal(DiagnosticSeverity.Warning, p.Severity));
+        Assert.All(warnings, w => Assert.Empty(SteLint.Problems(w)));
 
         static string Binary(string path) => $"{path} is a binary INI file. FLMM converts it to text before it edits it. " +
-                                             "The text that FLMM writes is not known. Check the package with FLMM before " +
-                                             "you publish it.";
+                                             "The package uses the text form of the sample mods of FLMM for the lines of " +
+                                             "this file. Check the package with FLMM before you publish it.";
+    }
+
+    /// <summary>
+    /// FLMM converts a binary file to text before it edits it: <c>key = v1, v2</c>, the digits of an integer, and six
+    /// decimals for a float, as the C format <c>%f</c> writes them. So the anchor and each <c>dest</c> line on a binary
+    /// file have this form. The new line keeps the canonical text of the merge. The game reads both forms.
+    /// </summary>
+    [Fact]
+    public void TheDestLinesOfABinaryFileHaveTheValueFormOfFlmm()
+    {
+        using var game = new ExportGame();
+        WriteBini(game, GoodsPath, "[Good]\nnickname = g2\nprice = 200\nvolume = 16.3\nhit_pts = 91.5, 4, 0.001\n" +
+                                   "material_library = equipment\\models\\x.mat\n");
+
+        var script = Script(game, "[Good]\nnickname = g2\nprice = 5\nvolume = 2.25\nhit_pts = 92, 4, 0.002\n" +
+                                  "material_library = equipment\\models\\y.mat\n");
+
+        Assert.Equal([$"{GoodsPath} is a binary INI file. FLMM converts it to text before it edits it. The package uses " +
+                      "the text form of the sample mods of FLMM for the lines of this file. Check the package with FLMM " +
+                      "before you publish it."], script.Problems.Select(p => p.Message));
+        string[] anchor = ["[Good]", "nickname = g2"];
+        Assert.Contains(Op("sectionreplace", anchor, "price = 200", ["price = 5"]), script.Xml);
+        Assert.Contains(Op("sectionreplace", anchor, "volume = 16.299999", ["volume = 2.25"]), script.Xml);
+        Assert.Contains(Op("sectionreplace", anchor, "hit_pts = 91.500000, 4, 0.001000", ["hit_pts = 92, 4, 0.002"]),
+            script.Xml);
+        Assert.Contains(Op("sectionreplace", anchor, @"material_library = equipment\models\x.mat",
+            [@"material_library = equipment\models\y.mat"]), script.Xml);
     }
 
     /// <summary>Replaces a file of the game with a binary (BINI) file of the same sections.</summary>

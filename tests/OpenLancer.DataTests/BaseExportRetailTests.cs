@@ -119,7 +119,7 @@ public sealed class BaseExportRetailTests(ITestOutputHelper output)
             f => Assert.Equal(placeholders.File(f.Path)!.Bytes, f.Bytes));
         var file = placeholders.File(universe)!;
         var gameText = IniDocument.TextEncoding.GetString(file.BaseDocument!.IsBinary
-            ? file.BaseDocument.ToText()
+            ? FlmmText.Of(file.BaseDocument)
             : file.BaseBytes!);
         var replaced = IniDocument.Parse(universe,
             IniDocument.TextEncoding.GetBytes(FlmmFileReplace.Apply(gameText, script.Xml, universe))).Sections;

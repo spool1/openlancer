@@ -46,6 +46,8 @@ namespace OpenLancer.Data.Export;
 /// <para>The script writes <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> with their XML escapes, also in a content line.
 /// The FLMM test did not show if FLMM writes the characters or the escapes into the game file. So a text with these
 /// characters, for example each infocard, is not checked in FLMM yet.</para>
+/// <para>FLMM converts a binary INI file to text before it edits it. So the anchors and the <c>dest</c> lines of such a
+/// file come from the text of <see cref="FlmmText"/>.</para>
 /// <para>A change that the operations cannot express puts the whole merged file into the package. A whole file
 /// cannot hold mod text, so such a change with mod text is a refusal. Each refusal names the drop-in zip, which always
 /// carries the new content.</para>
@@ -203,13 +205,14 @@ internal sealed partial class FlmmScript
     {
         var diff = file.Diff!;
         var binary = file.BaseDocument!.IsBinary;
-        var raw = RawIni.Scan(binary ? file.BaseDocument.ToText() : file.BaseBytes!, out _);
+        var raw = RawIni.Scan(binary ? FlmmText.Of(file.BaseDocument) : file.BaseBytes!, out _);
         // One warning for each binary file, with its path: the result of an export can show the message without its
         // source.
         if (binary)
             problems.Add(Diagnostic.Warning(file.Path, $"{file.Path} is a binary INI file. FLMM converts it to text " +
-                                                       "before it edits it. The text that FLMM writes is not known. " +
-                                                       "Check the package with FLMM before you publish it."));
+                                                       "before it edits it. The package uses the text form of the " +
+                                                       "sample mods of FLMM for the lines of this file. Check the " +
+                                                       "package with FLMM before you publish it."));
         var reason = raw == null ? "OpenLancer cannot read the lines of the file"
             : raw.Sections.Count != diff.BaseSections.Count ? "OpenLancer cannot match the lines of the file with its sections"
             : null;
