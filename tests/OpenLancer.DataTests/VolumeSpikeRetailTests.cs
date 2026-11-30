@@ -307,17 +307,18 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     /// renderer keeps the cubes of a frame in an array of 4,000 cubes. Since OL-0086, the renderer stops at the end of
     /// the array and logs a warning.
     /// </summary>
-    /// <remarks>Result on vanilla 1.1: the largest count is 1,064, in the St03b nomad field (cube size 400, fill
-    /// distance 2000, cube mesh radius 491). This is far below 4,000. Without the empty cubes, the field keeps 507
-    /// places. In 155 of the 201 fields, the cube mesh radius is larger than the half diagonal of the cube. The
-    /// largest cube mesh radius is 1.45 times the cube size. So a count with the half diagonal is too low.</remarks>
+    /// <remarks>Result on vanilla 1.1: the largest count is 766, in the Ew06 nomad field (cube size 500, fill distance
+    /// 2500, cube mesh radius 329). This is far below 4,000. Without the empty cubes, the field keeps 392 places. No
+    /// field of the 201 has a cube mesh radius larger than the half diagonal of the cube. The largest cube mesh
+    /// radius is 0.85 times the cube size. Since OL-0088, the engine puts the center of each cube asteroid in its
+    /// cube, as in retail.</remarks>
     [Fact]
     public void TheLargestRetailCubeCountOfVanillaIsBelowTheCubeArray()
     {
         var folder = GameDataPaths.RequireBase();
         var largest = AssertCubeCounts("vanilla 1.1", RetailGame.Instance.Data.Items, FileSystem.FromPath(folder));
 
-        Assert.Equal((1064, @"solar\asteroids\St03b_nomad_asteroids.ini", 507, 0, 155), largest);
+        Assert.Equal((766, @"solar\asteroids\Ew06_nomad_asteroids.ini", 392, 0, 0), largest);
         Assert.True(largest.Count < CubeArray);
     }
 
@@ -326,10 +327,10 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
     /// <see cref="TheLargestRetailCubeCountOfVanillaIsBelowTheCubeArray"/>).
     /// </summary>
     /// <remarks>Result on HD Edition 0.7.1: HD Edition gives many fields a larger fill distance than vanilla. The
-    /// largest count is 5,904, in the St03b nomad field (cube size 400, fill distance 4000, cube mesh radius 491).
-    /// Seven fields have more than 4,000 places. At a camera point, the count is an upper bound of the cubes that the
+    /// largest count is 4,896, in the St03b nomad field (cube size 400, fill distance 4000, cube mesh radius 247).
+    /// Two fields have more than 4,000 places. At a camera point, the count is an upper bound of the cubes that the
     /// renderer keeps there. The view, the fog, the empty cubes and the holes remove most places. The St03b field
-    /// keeps 2,864 places without the empty cubes. So the count rule cannot use 4,000 as its limit for retail data.
+    /// keeps 2,377 places without the empty cubes. So the count rule cannot use 4,000 as its limit for retail data.
     /// The save check of the cube count and the bound checks of the renderer must take this result into
     /// account.</remarks>
     [Fact]
@@ -339,7 +340,7 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
         var vfs = FileSystem.FromPath(folder);
         var largest = AssertCubeCounts("HD Edition 0.7.1", EngineDataLoader.Load(vfs).RequireComplete(), vfs);
 
-        Assert.Equal((5904, @"solar\asteroids\St03b_nomad_asteroids.ini", 2864, 7, 154), largest);
+        Assert.Equal((4896, @"solar\asteroids\St03b_nomad_asteroids.ini", 2377, 2, 0), largest);
         Assert.True(largest.Count > CubeArray);
     }
 
@@ -353,7 +354,8 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
             if (!models.TryGetValue(path, out var vertices))
                 models[path] = vertices = FieldCubeCounter.Level0Vertices(vfs, path) ??
                                           throw new InvalidDataException($"{path} does not hold the mesh of its level 0.");
-            return FieldCubeCounter.MeshRadius(vertices, asteroid.Position * field.CubeSize, asteroid.Rotation);
+            return FieldCubeCounter.MeshRadius(vertices,
+                AsteroidFieldShared.CubeOffset(asteroid.Position, field.CubeSize), asteroid.Rotation);
         });
 
     /// <summary>
@@ -400,7 +402,8 @@ public sealed class VolumeSpikeRetailTests(ITestOutputHelper output)
                          $"{counts.Max(c => c.Radius / c.Field.CubeSize):0.00} times the cube size");
 
         Assert.All(counts, c => Assert.True(
-            c.Radius >= c.Field.Cube!.Max(a => a.Position.Length()) * c.Field.CubeSize, c.Field.SourceFile));
+            c.Radius >= c.Field.Cube!.Max(a => AsteroidFieldShared.CubeOffset(a.Position, c.Field.CubeSize).Length()),
+            c.Field.SourceFile));
         return (largest.Places.Count, largest.Field.SourceFile, filled, over, beyond);
     }
 

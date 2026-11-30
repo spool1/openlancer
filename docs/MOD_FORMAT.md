@@ -1805,7 +1805,7 @@ The checks of the nebulae and asteroid fields also give warnings, which do not b
 - The zone of a nebula is a box, a cylinder or a ring. No retail nebula has such a zone, and OpenLancer Play draws no cloud outside it.
 - The zone of a field with a band or far asteroids is a box, a cylinder or a ring. OpenLancer Play draws no band, and it draws the far asteroids in the wrong place.
 - The `size` line of the zone of a nebula, of an asteroid field or of a hole has fewer values than the shape uses. The retail games read 0 for each missing value.
-- A field fills more cubes near the player than any retail field (5904), or more cubes with asteroids than OpenLancer Play draws (4000). The count needs the models of the cube asteroids, so the editor and the agent server count with the engine. A larger cube size, a smaller fill distance or a larger empty cube share lowers the count.
+- A field fills more cubes near the player than any retail field (4896), or more cubes with asteroids than OpenLancer Play draws (4000). The count needs the models of the cube asteroids, so the editor and the agent server count with the engine. A larger cube size, a smaller fill distance or a larger empty cube share lowers the count.
 - `[AsteroidBillboards]` has a `count` above 1000. No retail field has more.
 - The nebulae of one system draw more than 396 outer puffs. OpenLancer Play can leave out the outer puffs of a nebula.
 - `[Fog]` has no `fog_enabled` line, or `fog_enabled = 0`. OpenLancer Play then shows no fog. The retail games do not read the key and always show the fog. Use `fog_enabled = 1`.

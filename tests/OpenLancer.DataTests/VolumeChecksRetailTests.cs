@@ -27,15 +27,15 @@ public sealed class VolumeChecksRetailTests(ITestOutputHelper output)
     ];
 
     /// <summary>Result on vanilla 1.1: no volume error and 13 warnings. Three holes of the Crow nebula have no edge
-    /// fraction. The largest cube count is 1064, as the spike counts it, and the most cubes with asteroids are 567.
+    /// fraction. The largest cube count is 766, as the spike counts it, and the most cubes with asteroids are 399.
     /// </summary>
     [Fact]
     public void TheRetailVolumesOfVanillaHaveNoVolumeError() =>
-        CheckAll(GameDataPaths.RequireBase(), "c6checks", 1064, holesWithoutEdge: 3);
+        CheckAll(GameDataPaths.RequireBase(), "c6checks", 766, holesWithoutEdge: 3);
 
     /// <summary>Result on HD Edition 0.7.1: no volume error and 10 warnings. HD Edition gives the three holes of the
-    /// Crow nebula an edge fraction. The largest cube count is 5904, the largest retail count of the check, and the
-    /// most cubes with asteroids are 3086. So no retail field passes the array of the renderer.</summary>
+    /// Crow nebula an edge fraction. The largest cube count is 4896, the largest retail count of the check, and the
+    /// most cubes with asteroids are 2573. So no retail field passes the array of the renderer.</summary>
     [Fact]
     public void TheRetailVolumesOfHdEditionHaveNoVolumeError() =>
         CheckAll(GameDataPaths.RequireHde(), "c6checkshd", VolumeChecks.RetailMaxCubePlaces, holesWithoutEdge: 0);

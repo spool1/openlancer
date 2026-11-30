@@ -33,7 +33,8 @@ public sealed record FieldCubes(FileSystem Files, Zone Zone, int CubeSize, int F
 
 /// <summary>One asteroid of the cube of a field.</summary>
 /// <param name="ModelPath">The install path of the model of the asteroid archetype.</param>
-/// <param name="Position">The position in the cube, as a share of the cube size.</param>
+/// <param name="Position">The position in the cube, as in the file: a share of half the cube size. The engine clamps
+/// each value to -1..1.</param>
 /// <param name="Rotation">The rotation in degrees.</param>
 public sealed record CubeModel(string ModelPath, Vector3 Position, Vector3 Rotation);
 

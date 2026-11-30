@@ -39,8 +39,7 @@ public sealed class FieldCubeCounter : IFieldCubeCounter
         {
             if (known.GetOrAdd(asteroid.ModelPath, path => Level0Vertices(field.Files, path)) is not { } vertices)
                 return null;
-            radius = MathF.Max(radius, MeshRadius(vertices, asteroid.Position * field.CubeSize,
-                MathHelper.QuatFromEulerDegrees(asteroid.Rotation)));
+            radius = MathF.Max(radius, AsteroidRadius(vertices, asteroid, field.CubeSize));
         }
         return Largest(field.Zone, field.CubeSize, field.FillDist, field.EmptyCubeFrequency, radius);
     }
@@ -125,6 +124,14 @@ public sealed class FieldCubeCounter : IFieldCubeCounter
             radius = MathF.Max(radius, Vector3.Transform(vertex, transform).Length());
         return radius;
     }
+
+    /// <summary>The part of the cube mesh radius of one cube asteroid of a field (see <see cref="MeshRadius"/>). The
+    /// engine puts the asteroid at <see cref="AsteroidFieldShared.CubeOffset"/> of its position in the file.</summary>
+    /// <param name="vertices">The vertices of the level 0 meshes of the model (see
+    /// <see cref="Level0Vertices"/>).</param>
+    public static float AsteroidRadius(IEnumerable<Vector3> vertices, CubeModel asteroid, int cubeSize) =>
+        MeshRadius(vertices, AsteroidFieldShared.CubeOffset(asteroid.Position, cubeSize),
+            MathHelper.QuatFromEulerDegrees(asteroid.Rotation));
 
     /// <summary>The vertices of the level 0 meshes of a model that the cube mesh builder uses, read on the CPU. Null
     /// when the file system has no such model, or the model does not read or holds no mesh of its level 0.</summary>

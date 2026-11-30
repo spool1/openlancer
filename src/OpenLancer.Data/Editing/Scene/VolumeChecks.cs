@@ -25,9 +25,10 @@ internal static partial class VolumeChecks
 {
     /// <summary>
     /// The most cube places near the player of a retail field, by the rule of <see cref="IFieldCubeCounter"/>. The
-    /// St03b nomad field of HD Edition 0.7.1 has this count. The largest vanilla 1.1 count is 1064, in the same field.
+    /// St03b nomad field of HD Edition 0.7.1 has this count. The largest vanilla 1.1 count is 766, in the Ew06 nomad
+    /// field.
     /// </summary>
-    public const int RetailMaxCubePlaces = 5904;
+    public const int RetailMaxCubePlaces = 4896;
 
     /// <summary>
     /// The problems of a section, also of a lower layer. The section is a <c>[Nebula]</c> or an <c>[Asteroids]</c> of a
