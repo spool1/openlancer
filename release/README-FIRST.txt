@@ -130,6 +130,10 @@ WHAT WORKS IN THIS VERSION
   "+" button of the Hierarchy, its right-click menu, or the keys Ctrl+D,
   F2 and Delete. A delete fixes or marks the references to the item. A
   rename changes each reference that the editor finds.
+- Duplicate and delete nebulae and asteroid fields. A copy of a nebula or
+  a field uses the file of its original. The Scene shows the copy after
+  the save.
+- Change the nebula and asteroid field files in the Inspector.
 - The Assets panel shows the assets of the game and of your mod, with
   images. Drag an asset into the Scene to place it. Ships and asteroids
   can become static props.
@@ -210,7 +214,8 @@ WHAT DOES NOT WORK YET
   trade lane rings. The agent tools make jump gate pairs, jump hole pairs
   and trade lanes. A delete of a jump gate or a jump hole deletes its
   pair. You cannot delete airlock gates yet.
-- You cannot make new nebulae or asteroid fields yet. The editor has no
+- You cannot make a nebula or an asteroid field from nothing yet.
+  Duplicate copies one, and the copy uses the same file. The editor has no
   hand tools that make a base. The agent tool base_create makes one.
 - You can select only one item at a time.
 - A Play start at a checkpoint restores only the triggers of the

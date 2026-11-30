@@ -176,8 +176,8 @@ public sealed class ScenePageTests
             FieldPage.AreaNotes(smog, index, Name));
         Assert.Equal(["The nebula smog_nebula uses this zone too. A change of the area changes both.",
             "Asteroids draw only within 1250 of the camera."], FieldPage.AreaNotes(field, index, Name));
-        Assert.Equal(["The game draws no cloud outside a box, cylinder or ring nebula."],
-            FieldPage.AreaNotes(boxed, index, Name));
+        Assert.Equal(["OpenLancer Play draws no cloud outside a box, cylinder or ring nebula. The result in the retail " +
+                      "games is not known."], FieldPage.AreaNotes(boxed, index, Name));
     }
 
     /// <summary>

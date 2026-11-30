@@ -91,8 +91,9 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
         file != null && ThnReferences.PathOf(file) is { } path ? edits.Sections(path) : [];
 
     /// <summary>
-    /// The notes of the Area section. A shared zone changes the other item too. The game draws no cloud outside a box,
-    /// cylinder or ring nebula. A field draws its asteroids only near the camera.
+    /// The notes of the Area section. A shared zone changes the other item too. OpenLancer Play draws no cloud outside a
+    /// box, cylinder or ring nebula, and the result in the retail games is not known. A field draws its asteroids only
+    /// near the camera.
     /// </summary>
     /// <param name="name">The display name of an item.</param>
     internal static IReadOnlyList<string> AreaNotes(object item, SystemIndex? index, Func<object, string> name)
@@ -115,7 +116,8 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
         switch (item)
         {
             case Nebula when zone.Shape is not (ShapeKind.Sphere or ShapeKind.Ellipsoid):
-                notes.Add("The game draws no cloud outside a box, cylinder or ring nebula.");
+                notes.Add("OpenLancer Play draws no cloud outside a box, cylinder or ring nebula. The result in the retail " +
+                          "games is not known.");
                 break;
             case AsteroidField field:
                 notes.Add(string.Create(CultureInfo.InvariantCulture,

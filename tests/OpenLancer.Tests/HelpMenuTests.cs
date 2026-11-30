@@ -123,6 +123,20 @@ public sealed class HelpMenuTests : IDisposable
         Assert.Contains("route tables", readme);
     }
 
+    /// <summary>Read me first tells that Duplicate copies a nebula or an asteroid field, and that the copy uses the file
+    /// of its original. It does not say that you cannot make new nebulae or fields at all.</summary>
+    [Fact]
+    public void ReadmeFirstTellsTheCopiesOfNebulaeAndAsteroidFields()
+    {
+        var readme = Merge(File.ReadAllText(RepoFiles.Of("release", "README-FIRST.txt")));
+
+        Assert.DoesNotContain("You cannot make new nebulae or asteroid fields yet.", readme);
+        Assert.Contains("Duplicate and delete nebulae and asteroid fields.", readme);
+        Assert.Contains("A copy of a nebula or a field uses the file of its original.", readme);
+        Assert.Contains("Change the nebula and asteroid field files in the Inspector.", readme);
+        Assert.Contains("You cannot make a nebula or an asteroid field from nothing yet.", readme);
+    }
+
     [Fact]
     public void DiscordOpensTheInviteOfTheReadme()
     {
