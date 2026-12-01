@@ -41,6 +41,9 @@ public static partial class VolumePlans
     /// <summary>The detail code of a nav map color without the nebula look.</summary>
     public const string ColorNeedsNebula = "ColorNeedsNebula";
 
+    /// <summary>The detail code of a wall value of a hole without a wall.</summary>
+    public const string WallValueNeedsWall = "WallValueNeedsWall";
+
     /// <summary>The key that starts a new hole.</summary>
     private const string HoleStart = "exclusion";
 
@@ -87,7 +90,7 @@ public static partial class VolumePlans
     /// </remarks>
     /// <param name="volumes">The <c>[Nebula]</c> and <c>[Asteroids]</c> sections of one system.</param>
     /// <param name="values">The values of the new hole. A value of a nebula needs only nebulae, and a value of a field
-    /// only fields.</param>
+    /// only fields. A wall value needs a wall (see <see cref="ExclusionHoles.LooseWallValues"/>).</param>
     public static VolumePlan CutHole(EditSession session, IReadOnlyList<SectionRef> volumes, HoleZone zone,
         HoleValues values)
     {
@@ -103,6 +106,13 @@ public static partial class VolumePlans
                 return plan.Refuse(other.Volume.Path, $"{NameOf(value)} works only for {Article(!other.Nebula)}. Remove " +
                                                       $"it, or remove {Label(other.Volume)} from the request.",
                     other.Volume, WrongKindValue);
+        }
+        var valueTexts = values.Given().ToList();
+        if (LooseWallKeys(valueTexts.Select(g => (KeyOf(g.Value), g.Text.Length > 0)).ToList()) is [_, ..] looseKeys)
+        {
+            var loose = looseKeys.Select(k => NameOf(ValueOf(k))).ToList();
+            return plan.Refuse(first.Path, $"{NeedWall(loose)} in the hole. {LooseWallRetail(loose.Count)} Give wall, or " +
+                                           $"remove {SceneSections.Join(loose)}.", detail: WallValueNeedsWall);
         }
         var places = (zone.Existing != null ? 1 : 0) + (zone.Around != null ? 1 : 0) + (zone.Position != null ? 1 : 0);
         var newMembers = zone.Shape != null || zone.Size != null || zone.Rotation != null || zone.Nickname != null;
@@ -226,7 +236,7 @@ public static partial class VolumePlans
         {
             var kind = changed.First(t => VfsPath.Comparer.Equals(t.File, file)).Nebula;
             var runLines = new List<(string Name, string Text)> { (HoleStart, zoneName) };
-            runLines.AddRange(values.Given().Where(g => HoleKeys[(int)g.Value].Nebula == kind)
+            runLines.AddRange(valueTexts.Where(g => HoleKeys[(int)g.Value].Nebula == kind)
                 .Select(g => (KeyOf(g.Value), g.Text)));
             if (ScenePlans.Entries(runLines, session.IsBinaryFile(file), out var lineError) is not { } run)
                 return plan.Refuse(file, lineError!);
@@ -256,8 +266,10 @@ public static partial class VolumePlans
     /// entry is "Set hole &lt;zone&gt;". A value of the request replaces the line of the value, and a value in
     /// <paramref name="clear"/> removes it. A new line goes to its retail place in the hole. The other lines stay.
     /// </summary>
-    /// <remarks>A file can name a zone in more than one hole, and each such hole gets the change. A change of a file
-    /// that other items use asks first. Without a change, the plan changes nothing.</remarks>
+    /// <remarks>A file can name a zone in more than one hole, and each such hole gets the change. A wall value of the
+    /// request needs a wall in each hole, and a clear of the wall also needs a clear of each wall value of a hole (see
+    /// <see cref="ExclusionHoles.LooseWallValues"/>). A change of a file that other items use asks first. Without a
+    /// change, the plan changes nothing.</remarks>
     /// <param name="volume">The <c>[Nebula]</c> or <c>[Asteroids]</c> section.</param>
     /// <param name="zone">The zone of the hole.</param>
     /// <param name="clear">The values to remove, or null. The game then uses its default.</param>
@@ -425,23 +437,58 @@ public static partial class VolumePlans
                 SetAndClear);
         if (given.Select(g => g.Value).Concat(clear).Where(v => HoleKeys[(int)v].Nebula != target.Nebula).ToList() is
             [var wrong, ..])
-            return plan.Refuse(target.File, $"{NameOf(wrong)} works only for {Article(!target.Nebula)}, and {label} is " +
-                                            $"{Article(target.Nebula)}. Remove {NameOf(wrong)}.", volume, WrongKindValue);
+            return plan.Refuse(target.File, $"{NameOf(wrong)} works only for {Article(!target.Nebula)}. Remove " +
+                                            $"{NameOf(wrong)}.", volume, WrongKindValue);
         if (ScenePlans.Entries(given.Select(g => (KeyOf(g.Value), g.Text)), session.IsBinaryFile(target.File),
                 out var lineError) is not { } entries)
             return plan.Refuse(target.File, lineError!, volume);
         var cleared = clear.Select(KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var givenKeys = given.Select(g => KeyOf(g.Value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // The wall values without a wall after the change: the values of the request, and the values that a hole keeps
+        // but loses the wall of. A value without a wall before the change stays as it was, and the save checks warn
+        // about it.
+        var looseGiven = new SortedSet<HoleValue>();
+        var looseKept = new SortedSet<HoleValue>();
+        var holes = 0;
+        List<EntryView> Change(IReadOnlyList<Entry> hole)
+        {
+            holes++;
+            if (remove)
+                return [];
+            var before = LooseWallKeys(hole.Select(l => (l.Name, HasValue(l.ToArray()))).ToList());
+            var changed = Changed(hole, entries, cleared);
+            foreach (var key in LooseWallKeys(changed.Select(l => (l.Name, HasValue(l.Values))).ToList()))
+            {
+                if (givenKeys.Contains(key))
+                    looseGiven.Add(ValueOf(key));
+                else if (!before.Contains(key, StringComparer.OrdinalIgnoreCase))
+                    looseKept.Add(ValueOf(key));
+            }
+            return changed;
+        }
         var commands = new List<EditCommand>();
         foreach (var section in sections)
         {
             if (session.Get(section)?.ReadOnlyReason is { } reason)
                 return plan.Refuse(target.File, $"{SceneSections.FileName(target.File)}: {reason}", volume);
             var command = LinesCommand(section, SectionRuns.Lines(session.WorkingSection(section)!), lines =>
-                ExclusionHoles.Replace(lines, zoneName, hole => remove ? [] : Changed(hole, entries, cleared)), plan.Label);
+                ExclusionHoles.Replace(lines, zoneName, Change), plan.Label);
             if (command != null)
                 commands.Add(command);
         }
+        var hole = $"{(holes > 1 ? "a" : "the")} hole {zoneName} of {label}";
+        var wallCleared = clear.Contains(HoleValue.Wall);
+        if (looseGiven.Select(NameOf).ToList() is [_, ..] givenNames)
+            return plan.Refuse(target.File, $"{NeedWall(givenNames)}, and {hole} has no wall. " +
+                                            $"{LooseWallRetail(givenNames.Count)} " +
+                                            (wallCleared ? "Remove wall from clear" : "Give wall") +
+                                            $", or remove {SceneSections.Join(givenNames)}.", volume, WallValueNeedsWall);
+        // As Unity refuses to remove a component that another component requires, a clear keeps a needed wall.
+        if (looseKept.Select(NameOf).ToList() is [_, ..] keptNames)
+            return plan.Refuse(target.File, $"{NeedWall(keptNames)}, and the change removes the wall of {hole}. " +
+                                            $"{LooseWallRetail(keptNames.Count)} Add {SceneSections.Join(keptNames)} to " +
+                                            "clear, or keep the wall.", volume, WallValueNeedsWall);
         if (remove && commands.Count > 0 && session.Get(zone) is { } zoneView &&
             MapLook.IsHole(Flags(zoneView.Lines(FlagsKey).LastOrDefault()?.Values)))
             plan.Notes = [$"The zone {zoneName} keeps the hole look on the nav map. Use scene_set_map_look to change it."];
@@ -497,6 +544,28 @@ public static partial class VolumePlans
         ExclusionHoles.IsStart(key) ? -1
         : Array.FindIndex(HoleKeys, k => SceneSections.Is(k.Key, key)) is >= 0 and var at ? at
         : int.MaxValue;
+
+    /// <summary>The hole value of the key of a line of a hole.</summary>
+    private static HoleValue ValueOf(string key) =>
+        HoleKeys.First(k => SceneSections.Is(k.Key, key)).Value;
+
+    /// <summary>True when the values of a line start with a value that is not empty.</summary>
+    private static bool HasValue(IReadOnlyList<ValueBase> values) =>
+        values.Count > 0 && values[0].ToString()?.Trim() is { Length: > 0 };
+
+    /// <summary>The keys of the wall values of the lines of a hole without a wall before them (see
+    /// <see cref="ExclusionHoles.LooseWallValues"/>), in their order.</summary>
+    private static List<string> LooseWallKeys(IReadOnlyList<(string Key, bool HasValue)> hole) =>
+        ExclusionHoles.LooseWallValues(hole).Select(i => hole[i].Key).ToList();
+
+    /// <summary>The start of the refusal of wall values without a wall, for example "wall_scale needs a wall".</summary>
+    private static string NeedWall(IReadOnlyList<string> names) =>
+        $"{SceneSections.Join(names)} {(names.Count == 1 ? "needs" : "need")} a wall";
+
+    /// <summary>What the retail games do with wall values without a wall in their hole.</summary>
+    private static string LooseWallRetail(int count) => count == 1
+        ? "Without a wall, the retail games give the value to the wall of an earlier hole in the file, or ignore it."
+        : "Without a wall, the retail games give the values to the wall of an earlier hole in the file, or ignore them.";
 
     /// <summary>
     /// The command that sets the lines of a section to the lines that <paramref name="change"/> gives for its lines, or

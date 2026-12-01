@@ -368,6 +368,29 @@ public sealed class VolumeChecksTests
         Assert.Empty(Problems(cloud.Replace("max_alpha = 0.9", "max_alpha = 0.5"), li01: li01));
     }
 
+    /// <summary>
+    /// A wall value without a wall model before it in its hole gives a warning on its line. The retail games give the
+    /// value to the wall model of the last earlier zone_shell line, or ignore it without one. A hole with its wall model
+    /// before its wall values gives no warning.
+    /// </summary>
+    [Fact]
+    public void AWallValueWithoutAWallModelBeforeItGivesAWarning()
+    {
+        var li01 = VolumeWorkspace.Li01Volumes + "\n[Zone]\nnickname = Zone_hole2\npos = -1000, 0, 0\nshape = SPHERE\nsize = 400\nedge_fraction = 0.2\n";
+        var none = One(Problems(CloudWith("fog_far = 500", "fog_far = 500\nzone_shell = solar\\nebula\\wall.3db\n" +
+                                                          "exclusion = Zone_hole2\nmax_alpha = 0.5\n"), li01: li01),
+            "The hole 'Zone_hole2' has max_alpha but no wall model. The retail games give the value to the wall " +
+            "solar\\nebula\\wall.3db of the hole 'Zone_hole'. OpenLancer Play ignores it. Add a zone_shell line before " +
+            "max_alpha, or remove max_alpha.");
+        Assert.Equal((VolumeWorkspace.File(VolumeWorkspace.CloudPath, "Exclusion Zones"), "max_alpha", 4),
+            (none.Target, none.Key, none.EntryIndex));
+        Assert.Equal(DiagnosticSeverity.Warning, none.Severity);
+        One(Problems(CloudWith("fog_far = 500", "fog_far = 500\nexclusion_tint = 1, 2, 3\nzone_shell = solar\\nebula\\wall.3db\n")),
+            "The hole 'Zone_hole' has exclusion_tint before its wall model. The retail games ignore the value. OpenLancer " +
+            "Play gives it to the wall of this hole. Move exclusion_tint after zone_shell.");
+        Assert.Empty(Problems(CloudWith("fog_far = 500", "fog_far = 500\nzone_shell = solar\\nebula\\wall.3db\nshell_scalar = 2\n")));
+    }
+
     /// <summary>A nebula zone that is a box, and a field zone that is a box with a band, give warnings. A box field
     /// without a band and far asteroids gives none.</summary>
     [Fact]

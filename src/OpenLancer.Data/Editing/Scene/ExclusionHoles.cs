@@ -90,6 +90,34 @@ internal static class ExclusionHoles
     /// <summary>True when a key starts a hole.</summary>
     public static bool IsStart(string key) => Starts.Contains(key, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The key of the wall model of a nebula hole.</summary>
+    public const string WallKey = "zone_shell";
+
+    /// <summary>The keys of the values of the wall model of a nebula hole.</summary>
+    public static readonly IReadOnlyList<string> WallValueKeys = ["shell_scalar", "max_alpha", "exclusion_tint"];
+
+    /// <summary>
+    /// The indexes of the wall values of the lines of one nebula hole that have no wall model before them in the hole.
+    /// The retail games keep one current wall model while they read <c>[Exclusion Zones]</c>. Only a
+    /// <see cref="WallKey"/> line changes it, and a line without a value clears it. A wall value goes to the current
+    /// model, so a value without a model before it in its hole goes to the model of an earlier hole, or the games
+    /// ignore it.
+    /// </summary>
+    /// <param name="hole">The key of each line of the hole, and true when the line has a value.</param>
+    public static List<int> LooseWallValues(IReadOnlyList<(string Key, bool HasValue)> hole)
+    {
+        var loose = new List<int>();
+        var wall = false;
+        for (var i = 0; i < hole.Count; i++)
+        {
+            if (hole[i].Key.Equals(WallKey, StringComparison.OrdinalIgnoreCase))
+                wall = hole[i].HasValue;
+            else if (!wall && WallValueKeys.Contains(hole[i].Key, StringComparer.OrdinalIgnoreCase))
+                loose.Add(i);
+        }
+        return loose;
+    }
+
     /// <summary>Throws when lines of a hole do not start with a start line, or have a second one.</summary>
     private static void CheckStart(IReadOnlyList<EntryView> hole)
     {

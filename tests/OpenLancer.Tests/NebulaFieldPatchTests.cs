@@ -280,7 +280,7 @@ public sealed class NebulaFieldPatchTests
         Run(VolumePlans.CutHole(session, [HoleWorkspace.CloudField],
             new HoleZone(Existing: SceneWorkspace.Zone("Zone_plain")), new HoleValues(RemoveBillboards: true)));
         Run(VolumePlans.SetHole(session, HoleWorkspace.CloudNebula, SceneWorkspace.Zone("Zone_hole"),
-            new HoleValues(FogFar: 50, WallTint: new Vector3(1, 2, 3)), [HoleValue.Wall]));
+            new HoleValues(FogFar: 50, Wall: @"solar\x.cmp", WallTint: new Vector3(1, 2, 3)), [HoleValue.WallOpacity]));
         Run(VolumePlans.RemoveHole(session, HoleWorkspace.CloudNebula, SceneWorkspace.Zone("Zone_ring")));
         Run(VolumePlans.SetMapLook(session, SceneWorkspace.Zone("Zone_bare"), "hole", null));
         Run(VolumePlans.SetMapLook(session, HoleWorkspace.CloudNebula, "nebula", new Vector3(4, 5, 6)));

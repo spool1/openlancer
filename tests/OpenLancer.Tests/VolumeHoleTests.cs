@@ -293,22 +293,26 @@ public sealed class VolumeHoleTests
         Assert.Equal([.. RockHoles, "exclusion = Zone_ring"], HoleWorkspace.Holes(session, RocksPath));
     }
 
-    /// <summary>A set replaces a value, adds a value at its retail place, and keeps the other lines. Each hole of the
-    /// zone in the file gets the change. A value in clear removes its line, so a hole loses its wall.</summary>
+    /// <summary>
+    /// A set replaces a value, adds a value at its retail place, and keeps the other lines. Each hole of the zone in the
+    /// file gets the change. A value in clear removes its line, so a hole loses its wall. The second hole of Zone_hole
+    /// has a wall value without a wall before the change. It keeps the value, because the change does not cause it.
+    /// </summary>
     [Fact]
     public void ASetChangesEachHoleOfTheZoneAndClearRemovesALine()
     {
         using var ws = HoleWorkspace.Create();
         var session = ws.Session("act");
+        var ring = SceneWorkspace.Zone("Zone_ring");
+        var hole = SceneWorkspace.Zone("Zone_hole");
 
-        var set = VolumePlans.SetHole(session, CloudNebula, SceneWorkspace.Zone("Zone_ring"),
-            new HoleValues(Wall: @"solar\x.cmp", FogFar: 900));
+        var set = VolumePlans.SetHole(session, CloudNebula, ring, new HoleValues(Wall: @"solar\x.cmp", FogFar: 900));
         session.Execute(set.Command!);
-        var scale = VolumePlans.SetHole(session, CloudNebula, SceneWorkspace.Zone("Zone_hole"),
-            new HoleValues(WallScale: 2));
+        var scale = VolumePlans.SetHole(session, CloudNebula, ring, new HoleValues(WallScale: 2));
         session.Execute(scale.Command!);
-        var clear = VolumePlans.SetHole(session, CloudNebula, SceneWorkspace.Zone("Zone_hole"), HoleValues.None,
-            [HoleValue.Wall]);
+        var fog = VolumePlans.SetHole(session, CloudNebula, hole, new HoleValues(FogFar: 150));
+        session.Execute(fog.Command!);
+        var clear = VolumePlans.SetHole(session, CloudNebula, hole, HoleValues.None, [HoleValue.Wall]);
         session.Execute(clear.Command!);
 
         Assert.Equal("Set hole Zone_ring", set.Label);
@@ -316,12 +320,74 @@ public sealed class VolumeHoleTests
         Assert.Equal([CloudNebula], set.Changes);
         Assert.Equal(
         [
-            "exclusion = Zone_hole", "fog_far = 100", "shell_scalar = 2", "exclusion = Zone_ring", "fog_far = 900",
-            @"zone_shell = solar\x.cmp", "exclusion = Zone_hole", "shell_scalar = 2", "max_alpha = 0.5",
+            "exclusion = Zone_hole", "fog_far = 150", "exclusion = Zone_ring", "fog_far = 900", @"zone_shell = solar\x.cmp",
+            "shell_scalar = 2", "exclusion = Zone_hole", "fog_far = 150", "max_alpha = 0.5",
         ], HoleWorkspace.Holes(session, CloudPath));
-        Assert.Equal(3, session.Revision);
+        Assert.Equal(4, session.Revision);
         session.Undo();
-        Assert.Contains(@"zone_shell = solar\x.cmp", HoleWorkspace.Holes(session, CloudPath));
+        Assert.Equal(
+        [
+            "exclusion = Zone_hole", "fog_far = 150", @"zone_shell = solar\x.cmp", "exclusion = Zone_ring", "fog_far = 900",
+            @"zone_shell = solar\x.cmp", "shell_scalar = 2", "exclusion = Zone_hole", "fog_far = 150", "max_alpha = 0.5",
+        ], HoleWorkspace.Holes(session, CloudPath));
+    }
+
+    /// <summary>
+    /// A wall value needs a wall in its hole. The retail games give a wall value without a wall to the wall of an earlier
+    /// hole, so a cut and a set refuse it. A clear of the wall of a hole with wall values refuses unless the clear also
+    /// names them, as Unity refuses to remove a component that another component requires. A set of the wall puts the
+    /// wall before the old wall value.
+    /// </summary>
+    [Fact]
+    public void AWallValueNeedsAWallInItsHole()
+    {
+        using var ws = HoleWorkspace.Create();
+        var session = ws.Session("act");
+        var at = new HoleZone(Position: Vector3.Zero, Size: [100]);
+        var ring = SceneWorkspace.Zone("Zone_ring");
+        var hole = SceneWorkspace.Zone("Zone_hole");
+        const string retailOne = "Without a wall, the retail games give the value to the wall of an earlier hole in the " +
+                                 "file, or ignore it.";
+        void Refused(VolumePlan plan, string message)
+        {
+            Assert.Null(plan.Command);
+            var refusal = Assert.Single(plan.Refusals);
+            Assert.Equal((VolumePlans.WallValueNeedsWall, message), (refusal.Rule, refusal.Message));
+        }
+
+        Refused(VolumePlans.CutHole(session, [CloudNebula], at, new HoleValues(WallOpacity: 0.2f)),
+            $"wall_opacity needs a wall in the hole. {retailOne} Give wall, or remove wall_opacity.");
+        Refused(VolumePlans.CutHole(session, [CloudNebula], at, new HoleValues(WallTint: Vector3.One, WallScale: 2)),
+            "wall_scale, wall_tint need a wall in the hole. Without a wall, the retail games give the values to the wall " +
+            "of an earlier hole in the file, or ignore them. Give wall, or remove wall_scale, wall_tint.");
+        Refused(VolumePlans.SetHole(session, CloudNebula, ring, new HoleValues(WallOpacity: 0.2f)),
+            $"wall_opacity needs a wall, and the hole Zone_ring of the nebula of Zone_cloud has no wall. {retailOne} " +
+            "Give wall, or remove wall_opacity.");
+        Refused(VolumePlans.SetHole(session, CloudNebula, hole, new HoleValues(WallScale: 2)),
+            $"wall_scale needs a wall, and a hole Zone_hole of the nebula of Zone_cloud has no wall. {retailOne} Give " +
+            "wall, or remove wall_scale.");
+        Refused(VolumePlans.SetHole(session, CloudNebula, hole, new HoleValues(WallScale: 2), [HoleValue.Wall]),
+            $"wall_scale needs a wall, and a hole Zone_hole of the nebula of Zone_cloud has no wall. {retailOne} Remove " +
+            "wall from clear, or remove wall_scale.");
+        Assert.False(session.CanUndo);
+
+        session.Execute(VolumePlans.SetHole(session, CloudNebula, ring, new HoleValues(Wall: @"solar\x.cmp", WallScale: 2))
+            .Command!);
+        Refused(VolumePlans.SetHole(session, CloudNebula, ring, HoleValues.None, [HoleValue.Wall]),
+            "wall_scale needs a wall, and the change removes the wall of the hole Zone_ring of the nebula of Zone_cloud. " +
+            $"{retailOne} Add wall_scale to clear, or keep the wall.");
+        session.Execute(VolumePlans.SetHole(session, CloudNebula, ring, HoleValues.None,
+            [HoleValue.Wall, HoleValue.WallScale]).Command!);
+        session.Execute(VolumePlans.SetHole(session, CloudNebula, hole, new HoleValues(Wall: @"solar\y.cmp")).Command!);
+        var cut = VolumePlans.CutHole(session, [CloudNebula], at, new HoleValues(Wall: @"solar\x.cmp", WallOpacity: 0.2f));
+        session.Execute(cut.Command!);
+
+        Assert.Equal(
+        [
+            "exclusion = Zone_hole", "fog_far = 100", @"zone_shell = solar\y.cmp", "exclusion = Zone_ring", "fog_far = 200",
+            "exclusion = Zone_hole", @"zone_shell = solar\y.cmp", "max_alpha = 0.5", "exclusion = Zone_Li01_hole_1",
+            @"zone_shell = solar\x.cmp", "max_alpha = 0.2",
+        ], HoleWorkspace.Holes(session, CloudPath));
     }
 
     /// <summary>A set without a change changes nothing.</summary>
@@ -533,11 +599,9 @@ public sealed class VolumeHoleTests
         Assert.Equal(VolumePlans.NotAHole, removeNotAHole.Refusals[0].Rule);
         Assert.Equal((VolumePlans.SetAndClear, "fog_far is in clear and has a value. Give one of them."),
             (setAndClear.Refusals[0].Rule, setAndClear.Refusals[0].Message));
-        Assert.Equal((VolumePlans.WrongKindValue, "fog_far works only for a nebula, and the asteroid field of Zone_cloud " +
-                                                  "is an asteroid field. Remove fog_far."),
+        Assert.Equal((VolumePlans.WrongKindValue, "fog_far works only for a nebula. Remove fog_far."),
             (wrongKind.Refusals[0].Rule, wrongKind.Refusals[0].Message));
-        Assert.Equal((VolumePlans.WrongKindValue, "billboard_count works only for an asteroid field, and the nebula of " +
-                                                  "Zone_cloud is a nebula. Remove billboard_count."),
+        Assert.Equal((VolumePlans.WrongKindValue, "billboard_count works only for an asteroid field. Remove billboard_count."),
             (wrongClear.Refusals[0].Rule, wrongClear.Refusals[0].Message));
     }
 
@@ -586,5 +650,24 @@ public sealed class VolumeHoleTests
         Assert.Throws<ArgumentException>(() => ExclusionHoles.Append(lines, [notStart]));
         Assert.Throws<ArgumentException>(() => ExclusionHoles.Append(lines, [Start("c"), Start("d")]));
         Assert.Throws<ArgumentException>(() => ExclusionHoles.Replace(lines, "b", _ => [notStart]));
+    }
+
+    /// <summary>A wall value is loose when no wall model line with a value comes before it in its hole. A wall model line
+    /// without a value clears the wall, as it clears the current wall model of the retail games.</summary>
+    [Fact]
+    public void AWallValueWithoutAWallBeforeItIsLoose()
+    {
+        Assert.Equal([1, 4], ExclusionHoles.LooseWallValues(
+        [
+            ("exclusion", true), ("MAX_ALPHA", true), ("fog_far", true), ("zone_shell", false), ("shell_scalar", true),
+        ]));
+        Assert.Equal([3], ExclusionHoles.LooseWallValues(
+        [
+            ("exclusion", true), ("zone_shell", true), ("zone_shell", false), ("exclusion_tint", true),
+        ]));
+        Assert.Empty(ExclusionHoles.LooseWallValues(
+        [
+            ("exclusion", true), ("fog_far", true), ("zone_shell", true), ("max_alpha", true), ("exclusion_tint", true),
+        ]));
     }
 }

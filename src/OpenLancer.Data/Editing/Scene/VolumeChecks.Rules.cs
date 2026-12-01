@@ -47,6 +47,9 @@ internal enum VolumeRule
     /// <summary>Holes of one nebula with one wall model and other wall values.</summary>
     SharedWall,
 
+    /// <summary>A wall value of a nebula hole without a wall model before it in its hole.</summary>
+    LooseWallValue,
+
     /// <summary>A nebula zone that is a box, a cylinder or a ring.</summary>
     NebulaShape,
 
@@ -239,7 +242,10 @@ internal static partial class VolumeChecks
             if (file.All(VolumeSections.FogType).DefaultIfEmpty(-1).Last() is var fog and >= 0)
                 FogSwitch(sections[fog], fog, Add);
             foreach (var i in file.All(ExclusionHoles.SectionType))
+            {
                 SharedWalls(file, i, Add);
+                LooseWallValues(file, i, Add);
+            }
             return findings;
         }
 
@@ -433,10 +439,10 @@ internal static partial class VolumeChecks
         foreach (var (first, count) in SectionRuns.Of(lines, HoleStarts))
         {
             var run = lines.Skip(first).Take(count).ToList();
-            var shell = run.FindLastIndex(e => Is(e.Name, "zone_shell") && e.Count > 0);
+            var shell = run.FindLastIndex(e => Is(e.Name, ExclusionHoles.WallKey) && e.Count > 0);
             if (shell < 0)
                 continue;
-            var values = string.Join("|", WallKeys.Select(k =>
+            var values = string.Join("|", ExclusionHoles.WallValueKeys.Select(k =>
                 run.LastOrDefault(e => Is(e.Name, k)) is { } line ? string.Join(",", line.Select(Text)) : "").Select(v => v.ToLowerInvariant()));
             walls.Add((Text(lines[first].FirstOrDefault()), Text(run[shell][0]), first + shell, values));
         }
@@ -444,16 +450,51 @@ internal static partial class VolumeChecks
         {
             var last = group.Last();
             foreach (var wall in group.Where(w => w.Values != last.Values))
-                add(VolumeRule.SharedWall, index, "zone_shell",
+                add(VolumeRule.SharedWall, index, ExclusionHoles.WallKey,
                     $"The holes '{wall.Zone}' and '{last.Zone}' use the wall {wall.Model} with other values. The retail " +
                     $"games give both holes the values of '{last.Zone}'. Give both holes the same wall values, or use " +
                     "another wall model.", wall.Line, false);
         }
     }
 
-    /// <summary>The keys of the values of a wall of a nebula hole that the retail games keep once for each
-    /// model.</summary>
-    private static readonly string[] WallKeys = ["shell_scalar", "max_alpha", "exclusion_tint"];
+    /// <summary>
+    /// The wall values of the holes of a nebula without a wall model before them in their hole (see
+    /// <see cref="ExclusionHoles.LooseWallValues"/>). The retail games give such a value to the current wall model,
+    /// which is the model of an earlier hole, or they ignore it. OpenLancer Play gives each hole its own values, and
+    /// draws a wall only for a hole with a model.
+    /// </summary>
+    private static void LooseWallValues(VolumeFile file, int index, Action<VolumeRule, int, string?, string, int, bool> add)
+    {
+        var lines = SectionRuns.Lines(file.Sections[index]);
+        static bool HasValue(Entry e) => e.Count > 0 && Text(e[0]).Length > 0;
+        // The current wall model of the retail games: the hole and the model of the last zone_shell line.
+        (string Zone, string Model)? current = null;
+        foreach (var (first, count) in SectionRuns.Of(lines, HoleStarts))
+        {
+            var run = lines.Skip(first).Take(count).ToList();
+            var zone = Text(run[0].FirstOrDefault());
+            var hasWall = run.Any(e => Is(e.Name, ExclusionHoles.WallKey) && HasValue(e));
+            foreach (var i in ExclusionHoles.LooseWallValues(run.Select(e => (e.Name, HasValue(e))).ToList()))
+            {
+                var key = run[i].Name;
+                // A zone_shell line without a value before the value clears the current model.
+                var model = run.Take(i).Any(e => Is(e.Name, ExclusionHoles.WallKey)) ? null : current;
+                add(VolumeRule.LooseWallValue, index, key,
+                    (hasWall
+                        ? $"The hole '{zone}' has {key} before its wall model. "
+                        : $"The hole '{zone}' has {key} but no wall model. ") +
+                    (model is { } earlier
+                        ? $"The retail games give the value to the wall {earlier.Model} of the hole '{earlier.Zone}'. "
+                        : "The retail games ignore the value. ") +
+                    (hasWall
+                        ? $"OpenLancer Play gives it to the wall of this hole. Move {key} after {ExclusionHoles.WallKey}."
+                        : $"OpenLancer Play ignores it. Add a {ExclusionHoles.WallKey} line before {key}, or remove {key}."),
+                    first + i, false);
+            }
+            if (run.LastOrDefault(e => Is(e.Name, ExclusionHoles.WallKey)) is { } last)
+                current = HasValue(last) ? (zone, Text(last[0])) : null;
+        }
+    }
 
     /// <summary>The keys that start a hole.</summary>
     private static readonly string[] HoleStarts = ["exclusion", "exclude"];
