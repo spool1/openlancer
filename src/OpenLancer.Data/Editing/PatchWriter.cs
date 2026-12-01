@@ -71,7 +71,8 @@ internal sealed record PatchText(
 /// <list type="bullet">
 /// <item>Changed: the key line, then the lines of each name that changed, in the order of W, then
 /// <c>ol.remove</c> with the names that W does not have. A name of a linked group adds the whole group and each line
-/// between its lines (see <c>AddLinked</c>). In an order-sensitive section, a change writes all lines, also a change of
+/// between its lines (see <c>AddLinked</c>). A name of an order group adds the whole group when the merge would change
+/// the order of the group (see <c>AddOrdered</c>). In an order-sensitive section, a change writes all lines, also a change of
 /// the order of lines with different names. A pinned name is a name that the loaded patch sets or removes, and that no
 /// edit touched. The writer always writes it, so the mod keeps it when a lower mod changes.</item>
 /// <item>Item lists (see <see cref="SectionKeys.ItemListsOf"/>, issue #94): an edit of an item list writes only the
@@ -217,15 +218,50 @@ internal static class PatchWriter
     }
 
     /// <summary>
+    /// Adds the names of each order group of a section (see <see cref="SectionKeys.OrderedGroups"/>) whose order the
+    /// merge would change. The merge writes the lines of a patch as one block at the first line that they replace. So a
+    /// block with a puff_colorb line but without the puff_colora line can move puff_colorb before puff_colora. With all
+    /// names of the group, the block holds them in the order of W.
+    /// </summary>
+    /// <param name="names">The names to write. The step adds the new names.</param>
+    /// <param name="present">True for a name that B or W has.</param>
+    private static void AddOrdered(Section original, Section edited, HashSet<string> names, Func<string, bool> present)
+    {
+        var groups = SectionKeys.OrderedGroups(edited.Name).Select(g => g.Where(present).ToList()).Where(g => g.Count > 1)
+            .ToList();
+        // A block with more names can take another place, so the step repeats until no name comes.
+        for (var count = -1; count != names.Count;)
+        {
+            count = names.Count;
+            foreach (var group in groups.Where(g => g.Any(names.Contains) && !g.All(names.Contains)))
+            {
+                var inGroup = new HashSet<string>(group, StringComparer.OrdinalIgnoreCase);
+                if (!MergedNames(original, edited, names).Where(inGroup.Contains)
+                        .SequenceEqual(edited.Select(e => e.Name).Where(inGroup.Contains), StringComparer.OrdinalIgnoreCase))
+                    names.UnionWith(group);
+            }
+        }
+    }
+
+    /// <summary>
     /// True when the merge of a patch that writes <paramref name="names"/> keeps the order of W among the lines of
-    /// these names and of the groups. The merge writes the lines of the names that W has as one block. The block goes
-    /// to the first line of B that it replaces, or to the end. The merge removes the lines of a name that W does not
-    /// have.
+    /// these names and of the groups (see <see cref="MergedNames"/>).
     /// </summary>
     private static bool MergeKeepsOrder(Section original, Section edited, HashSet<string> names,
         IEnumerable<IReadOnlyCollection<string>> groups)
     {
         var compared = new HashSet<string>(names.Concat(groups.SelectMany(g => g)), StringComparer.OrdinalIgnoreCase);
+        return MergedNames(original, edited, names).Where(compared.Contains)
+            .SequenceEqual(edited.Select(e => e.Name).Where(compared.Contains), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The names of the lines that the merge of a patch that writes <paramref name="names"/> gives, in order. The merge
+    /// writes the lines of the names that W has as one block. The block goes to the first line of B that it replaces,
+    /// or to the end. The merge removes the lines of a name that W does not have.
+    /// </summary>
+    private static List<string> MergedNames(Section original, Section edited, HashSet<string> names)
+    {
         var written = edited.Select(e => e.Name).Where(names.Contains).ToList();
         var replaced = new HashSet<string>(written, StringComparer.OrdinalIgnoreCase);
         var merged = new List<string>();
@@ -242,8 +278,7 @@ internal static class PatchWriter
         }
         if (!placed)
             merged.AddRange(written);
-        return merged.Where(compared.Contains).SequenceEqual(edited.Select(e => e.Name).Where(compared.Contains),
-            StringComparer.OrdinalIgnoreCase);
+        return merged;
     }
 
     /// <summary>
@@ -573,6 +608,7 @@ internal static class PatchWriter
             names.UnionWith(pinned);
             names.RemoveWhere(IsKey);
             AddLinked(original, edited, names, n => before.ContainsKey(n) || after.ContainsKey(n), IsKey);
+            AddOrdered(original, edited, names, n => before.ContainsKey(n) || after.ContainsKey(n));
             var items = ItemLines(original, edited, names, pinned, loadedSection);
             bool IsItem(string name) => items != null && items.Lists.Has(name);
             names.RemoveWhere(IsItem);

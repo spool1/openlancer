@@ -28,7 +28,9 @@ public abstract class EditCommand
 
     /// <summary>
     /// Sets the lines of one name. The new lines take the place of the first line of the name, or go at the end of the
-    /// section, as the merge puts the lines of a patch. An empty list removes the name.
+    /// section, as the merge puts the lines of a patch. A new name of a group whose order the retail games read goes
+    /// before the later names of the group (see <see cref="SectionKeys.OrderedGroups"/>). An empty list removes the
+    /// name.
     /// </summary>
     /// <param name="lines">The values of each new line.</param>
     public static EditCommand SetLines(SectionRef target, string name, IReadOnlyList<IReadOnlyList<ValueBase>> lines)
@@ -622,16 +624,23 @@ internal static class SectionEdits
 {
     /// <summary>
     /// A copy of <paramref name="old"/> in which <paramref name="lines"/> take the place of the lines of
-    /// <paramref name="name"/>: at the first line of the name, or at the end. The lines keep the letter case of the
-    /// name in the section.
+    /// <paramref name="name"/>: at the first line of the name, or at the end. A new name of a group whose order the
+    /// retail games read goes before the first line of a later name of the group (see
+    /// <see cref="SectionKeys.OrderedGroups"/>). The lines keep the letter case of the name in the section.
     /// </summary>
     public static Section WithLines(Section old, string name, IReadOnlyList<IReadOnlyList<ValueBase>> lines)
     {
         var spelling = old.FirstOrDefault(e => Is(e, name))?.Name ?? name;
+        IReadOnlyList<string> later = old.Any(e => Is(e, name)) ? [] : LaterInOrder(old.Name, name);
         var result = new Section(old.Name, old.Count) { File = old.File, Line = old.Line };
         var placed = false;
         foreach (var entry in old)
         {
+            if (!placed && later.Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                Add(result, spelling, lines);
+                placed = true;
+            }
             if (!Is(entry, name))
                 result.Add(Line(result, entry.Name, entry, entry.Line));
             else if (!placed)
@@ -643,6 +652,19 @@ internal static class SectionEdits
         if (!placed)
             Add(result, spelling, lines);
         return result;
+    }
+
+    /// <summary>The names after <paramref name="name"/> in its order group of a section type, or none (see
+    /// <see cref="SectionKeys.OrderedGroups"/>).</summary>
+    private static IReadOnlyList<string> LaterInOrder(string sectionName, string name)
+    {
+        foreach (var group in SectionKeys.OrderedGroups(sectionName))
+        {
+            var i = Array.FindIndex(group, n => n.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (i >= 0)
+                return group[(i + 1)..];
+        }
+        return [];
     }
 
     /// <summary>

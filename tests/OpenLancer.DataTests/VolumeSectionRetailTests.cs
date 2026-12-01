@@ -15,8 +15,9 @@ namespace OpenLancer.DataTests;
 
 /// <summary>
 /// The plans of the sections and of the mining loot on the retail data (content phase C7, step 5). The fog of the
-/// Badlands nebula of Li01 gets a new color and a new distance, and its zone gets the new nav map color. The gold
-/// field of Br05 gets new loot for the whole field. After the save, a new session reads the files with the new lines,
+/// Badlands nebula of Li01 gets a new color and a new distance, and its zone gets the new nav map color. Its inner
+/// clouds get a new puff distance, a new second color and new weights, and keep the order of lines that the retail
+/// games read. The gold field of Br05 gets new loot for the whole field. After the save, a new session reads the files with the new lines,
 /// and the loot keeps the loot lines of the cube asteroids. The data of OpenLancer Play has the new fog and the new
 /// loot. The tests also check each most frequent value of the rule data on the retail files. Each test writes its files
 /// in a <see cref="RetailWorkspace"/> below the temporary folder. The tests only read the game data, and they hold no
@@ -81,6 +82,17 @@ public sealed class VolumeSectionRetailTests(ITestOutputHelper output)
         });
         Assert.True(fog.CanRun, string.Join("\n", fog.Refusals.Select(r => r.Message)));
         session.Execute(fog.Command!);
+        // The retail games read the two puff colors, and the shapes with their weights, in their order.
+        var cloudsBefore = session.WorkingSections(fogFile)!.First(s => Is(s.Name, "Clouds"));
+        var shapes = cloudsBefore.Where(e => Is(e.Name, "puff_shape")).Select(e => e[0].ToString()!.Trim()).ToList();
+        var firstColor = Lines(cloudsBefore).Single(l => l.StartsWith("puff_colora ", StringComparison.Ordinal));
+        var clouds = VolumePlans.SetSection(session, badlands, new VolumeSectionEdit("clouds")
+        {
+            Values = [new("max_distance", "1600"), new("puff_colorb", "1, 2, 3")],
+            Shapes = shapes.Select((shape, i) => new ShapeRow(shape, i + 1)).ToList(),
+        });
+        Assert.True(clouds.CanRun, string.Join("\n", clouds.Refusals.Select(r => r.Message)));
+        session.Execute(clouds.Command!);
         var loot = VolumePlans.SetLoot(session, gold,
             [new LootRow(null, "commodity_gold", "lootcrate_ast_loot_gold", (3, 6), 8)]);
         Assert.True(loot.CanRun, string.Join("\n", loot.Refusals.Select(r => r.Message)));
@@ -100,6 +112,14 @@ public sealed class VolumeSectionRetailTests(ITestOutputHelper output)
         Assert.Contains("distance = 900", fogLines);
         Assert.Contains("property_fog_color = 200, 40, 10",
             Lines(merged.WorkingSection(ScenePlans.ZoneOf(merged, badlands)!)!));
+        var cloudLines = Lines(merged.WorkingSections(fogFile)!.First(s => Is(s.Name, "Clouds")));
+        Assert.Contains("max_distance = 1600", cloudLines);
+        Assert.Equal([firstColor, "puff_colorb = 1, 2, 3"],
+            cloudLines.Where(l => l.StartsWith("puff_color", StringComparison.Ordinal)));
+        Assert.Equal([.. shapes.Select(shape => $"puff_shape = {shape}"),
+                "puff_weights = " + string.Join(", ", Enumerable.Range(1, shapes.Count))],
+            cloudLines.Where(l => l.StartsWith("puff_shape ", StringComparison.Ordinal) ||
+                                  l.StartsWith("puff_weights ", StringComparison.Ordinal)));
         var lootAfter = Assert.Single(LootSections(merged, goldFile));
         Assert.Equal(["dynamic_loot_container = lootcrate_ast_loot_gold", "dynamic_loot_commodity = commodity_gold",
             "dynamic_loot_count = 3, 6", "dynamic_loot_difficulty = 8"], Lines(lootAfter).Where(l => l.StartsWith("dynamic_", StringComparison.Ordinal)));

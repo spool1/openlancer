@@ -306,8 +306,9 @@ public sealed class NebulaFieldPatchTests
     /// </summary>
     /// <remarks>The merge writes the changed lines of a patch section as one block at the first line that they replace.
     /// So the lines of two keys of one section can change their order, for example the loot lines of the cube asteroids
-    /// after the changed loot lines. The games read these keys by name. So the test compares the lines of each key, in
-    /// the order of the key.</remarks>
+    /// after the changed loot lines. The games read most keys by name, so the test compares the lines of each key. The
+    /// retail games read the order of the two puff colors, and of the shapes and their weights. So the test compares
+    /// the lines of each such group in their order (see <see cref="KeyLines"/>).</remarks>
     [Fact]
     public void ThePatchesOfTheSectionPlansRoundTripThroughTheMerge()
     {
@@ -349,11 +350,134 @@ public sealed class NebulaFieldPatchTests
         Assert.Contains("property_fog_color = 200, 40, 10", ws.ReadModPatch(SceneWorkspace.Li01Path));
     }
 
-    /// <summary>The sections of a file in their order, each with the lines of each key in key order, as text.</summary>
+    // The lines whose order the retail games read: the two puff colors, and the shapes before their weights.
+
+    private const string LowerClouds = """
+        [Clouds]
+        max_distance = 1500
+        puff_count = 10
+        puff_radius = 40
+        puff_colora = 100, 100, 100
+        puff_colorb = 20, 20, 20
+        puff_shape = puff_a
+        puff_shape = puff_b
+        puff_weights = 1, 1
+        puff_drift = 0
+        near_fade_distance = 50, 100
+        """;
+
+    /// <summary>
+    /// The retail games fill the first puff color from the first color line, and read a weights line only for the shape
+    /// lines before it. The merge writes the changed lines as one block at the first line that they replace. So a
+    /// change of the puff distance, of the second color and of the weights also writes the first color and the shapes.
+    /// The merge then keeps both orders.
+    /// </summary>
+    [Fact]
+    public void APatchKeepsTheOrderOfThePuffColorsAndOfTheShapesAndTheirWeights()
+    {
+        var w = LowerClouds.Replace("max_distance = 1500", "max_distance = 1600")
+            .Replace("puff_colorb = 20, 20, 20", "puff_colorb = 1, 2, 3").Replace("puff_weights = 1, 1", "puff_weights = 1, 2");
+
+        var patch = EditorPatch(LowerClouds, w);
+
+        Assert.Equal(PatchWriterTests.Lines("[Clouds]", "max_distance = 1600", "puff_colora = 100, 100, 100",
+            "puff_colorb = 1, 2, 3", "puff_shape = puff_a", "puff_shape = puff_b", "puff_weights = 1, 2"), patch);
+        var merged = Merge(NebulaPath, LowerClouds, patch, out var problems);
+        Assert.Empty(problems);
+        Assert.Equal(["max_distance", "puff_colora", "puff_colorb", "puff_shape", "puff_shape", "puff_weights", "puff_count",
+            "puff_radius", "puff_drift", "near_fade_distance"], merged.Single().Select(e => e.Name));
+        // A change of the second color alone keeps its place, so the patch writes only its line.
+        Assert.Equal(PatchWriterTests.Lines("[Clouds]", "puff_colorb = 1, 2, 3"),
+            EditorPatch(LowerClouds, LowerClouds.Replace("puff_colorb = 20, 20, 20", "puff_colorb = 1, 2, 3")));
+    }
+
+    /// <summary>The comparer of the patch check reads the two puff colors and the shapes with their weights in their
+    /// order, and the other keys by name.</summary>
+    [Fact]
+    public void TheOrderOfThePuffColorsCountsAndTheOrderOfOtherKeysDoesNot()
+    {
+        var clouds = PatchWriterTests.Text(LowerClouds).Sections.Single();
+        Section Other(string text) => PatchWriterTests.Text(text).Sections.Single();
+
+        Assert.False(SectionComparer.Equivalent(clouds, Other(LowerClouds.Replace(
+            "puff_colora = 100, 100, 100\npuff_colorb = 20, 20, 20", "puff_colorb = 20, 20, 20\npuff_colora = 100, 100, 100")),
+            false, NebulaPath));
+        Assert.False(SectionComparer.Equivalent(clouds, Other(LowerClouds.Replace(
+            "puff_shape = puff_b\npuff_weights = 1, 1", "puff_weights = 1, 1\npuff_shape = puff_b")), false, NebulaPath));
+        Assert.True(SectionComparer.Equivalent(clouds, Other(LowerClouds.Replace(
+            "max_distance = 1500\npuff_count = 10", "puff_count = 10\nmax_distance = 1500")), false, NebulaPath));
+        Assert.Equal([["puff_colora", "puff_colorb"], ["puff_shape", "puff_weights"]], SectionKeys.OrderedGroups("clouds"));
+        Assert.Equal([["shape", "shape_weights"]], SectionKeys.OrderedGroups("Exterior"));
+    }
+
+    /// <summary>A new first puff color goes before the second color, and new shapes go before their weights. Other new
+    /// keys go at the end of the section.</summary>
+    [Fact]
+    public void ANewNameOfAnOrderGroupGoesBeforeTheLaterNames()
+    {
+        var clouds = PatchWriterTests.Text("[Clouds]\npuff_colorb = 20, 20, 20\npuff_weights = 1\npuff_drift = 0").Sections.Single();
+        IReadOnlyList<IReadOnlyList<ValueBase>> One(string text) => [[new StringValue(text)]];
+
+        var color = SectionEdits.WithLines(clouds, "puff_colora", One("a"));
+        var shape = SectionEdits.WithLines(clouds, "puff_shape", One("puff_a"));
+        var count = SectionEdits.WithLines(clouds, "puff_count", One("5"));
+
+        Assert.Equal(["puff_colora", "puff_colorb", "puff_weights", "puff_drift"], color.Select(e => e.Name));
+        Assert.Equal(["puff_colorb", "puff_shape", "puff_weights", "puff_drift"], shape.Select(e => e.Name));
+        Assert.Equal(["puff_colorb", "puff_weights", "puff_drift", "puff_count"], count.Select(e => e.Name));
+    }
+
+    /// <summary>
+    /// The section plan writes the lines of the puff colors and of the shapes in the order that the retail games read.
+    /// After the save, a new session reads the lower clouds with the same order. The patch writes the first color and
+    /// the shapes too, because the merge would move the changed lines before them.
+    /// </summary>
+    [Fact]
+    public void TheSectionPlanKeepsTheOrderOfThePuffColorsAndTheWeightsThroughTheMerge()
+    {
+        using var ws = SectionWorkspace.Create();
+        ws.WriteBase(SectionWorkspace.CloudPath, "[TexturePanels]\nfile = solar\\shapes.ini\n" + SectionWorkspace.Cloud + "\n" +
+                                                LowerClouds);
+        var session = ws.Session("act");
+        var plan = VolumePlans.SetSection(session, SectionWorkspace.CloudNebula,
+            SectionWorkspace.Set("clouds", ("max_distance", "1600"), ("puff_colorb", "1, 2, 3")) with
+            {
+                Shapes = [new ShapeRow("puff_a"), new ShapeRow("puff_b", 2)],
+            });
+        Assert.True(plan.CanRun, string.Join(", ", plan.Refusals.Select(r => r.Message)));
+        session.Execute(plan.Command!);
+        List<string> expected =
+        [
+            "max_distance = 1600", "puff_count = 10", "puff_radius = 40", "puff_colora = 100, 100, 100",
+            "puff_colorb = 1, 2, 3", "puff_shape = puff_a", "puff_shape = puff_b", "puff_weights = 1, 2", "puff_drift = 0",
+            "near_fade_distance = 50, 100",
+        ];
+        Assert.Equal(expected, SectionWorkspace.Lines(session, SectionWorkspace.CloudPath, "Clouds"));
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join(", ", saved.Problems));
+
+        var merged = ws.SecondSession("act");
+        var lines = SectionWorkspace.Lines(merged, SectionWorkspace.CloudPath, "Clouds");
+        static bool Ordered(string line) => SectionKeys.OrderedGroups("Clouds").Any(g => g.Contains(line[..line.IndexOf(' ')]));
+        Assert.Equal(expected.Where(Ordered), lines.Where(Ordered));
+        Assert.Equal(expected.Order(), lines.Order());
+        Assert.Contains("puff_colora = 100, 100, 100", ws.ReadModPatch(SectionWorkspace.CloudPath));
+    }
+
+    /// <summary>
+    /// The sections of a file in their order, each with its lines as text in units. A unit is the lines of one key, or
+    /// of one group whose order the retail games read (see <see cref="SectionKeys.OrderedGroups"/>), in their file
+    /// order. The units are in the order of their first key.
+    /// </summary>
     private static List<string> KeyLines(IReadOnlyList<Section> sections) =>
-        sections.Select(s => $"[{s.Name}] " + string.Join(" | ", s.Select(e => $"{e.Name} = {Values(e)}")
-            .OrderBy(l => l[..l.IndexOf(" = ", System.StringComparison.Ordinal)], System.StringComparer.OrdinalIgnoreCase)))
+        sections.Select(s => $"[{s.Name}] " + string.Join(" | ", s
+                .Select(e => (Unit: Unit(s.Name, e.Name), Line: $"{e.Name} = {Values(e)}"))
+                .OrderBy(l => l.Unit, System.StringComparer.OrdinalIgnoreCase).Select(l => l.Line)))
             .ToList();
+
+    /// <summary>The first key of the order group of a key, or the key.</summary>
+    private static string Unit(string type, string key) =>
+        SectionKeys.OrderedGroups(type).FirstOrDefault(g => g.Contains(key, System.StringComparer.OrdinalIgnoreCase))?[0] ?? key;
 
     private static string EditorPatch(string b, string w)
     {

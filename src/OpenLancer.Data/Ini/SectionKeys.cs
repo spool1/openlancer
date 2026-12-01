@@ -124,6 +124,20 @@ internal static class SectionKeys
     };
 
     /// <summary>
+    /// Entry names whose order among each other the retail games read, in the order of the group. Unlike a linked group,
+    /// an edit can set the lines of one name alone. So the patch writer writes the other names of the group only when
+    /// the merge would change the order of the group.
+    /// </summary>
+    /// <remarks>Retail facts: the cloud reader of a nebula fills the first puff color from the first puff_colora or
+    /// puff_colorb line, and the second color from the next one. It reads a weights line only for the shape lines before
+    /// it. The retail files always have puff_colora before puff_colorb, and the shapes before their weights.</remarks>
+    private static readonly Dictionary<string, string[][]> OrderedEntries = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Clouds"] = [["puff_colora", "puff_colorb"], ["puff_shape", "puff_weights"]],
+        ["Exterior"] = [["shape", "shape_weights"]],
+    };
+
+    /// <summary>
     /// The item lists of each section type (see <see cref="ItemLists"/>). A patch section adds lines of an item list
     /// with <c>ol.append</c>, and removes one line with <c>ol.remove_line</c>.
     /// </summary>
@@ -205,6 +219,11 @@ internal static class SectionKeys
 
     public static IReadOnlyList<string[]> LinkedGroups(string sectionName) =>
         LinkedEntries.TryGetValue(sectionName, out var groups) ? groups : [];
+
+    /// <summary>The groups of names of a section type whose order among each other the retail games read, each in that
+    /// order (see <see cref="OrderedEntries"/>).</summary>
+    public static IReadOnlyList<string[]> OrderedGroups(string sectionName) =>
+        OrderedEntries.TryGetValue(sectionName, out var groups) ? groups : [];
 
     /// <summary>
     /// True when the engine reads the lines of the section one by one in file order, so the order of all lines

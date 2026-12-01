@@ -412,6 +412,32 @@ public sealed class VolumeSectionPlanTests
     }
 
     /// <summary>
+    /// The retail games fill the first puff color from the first color line. So the first color that the plan writes as
+    /// a default goes before the second color of the section, not at the end. The shapes go before their weights.
+    /// </summary>
+    [Fact]
+    public void ADefaultFirstPuffColorGoesBeforeTheSecondColor()
+    {
+        using var ws = SectionWorkspace.Create();
+        var session = ws.Session("act");
+        session.Execute(VolumePlans.SetSection(session, OwnNebula, Set("clouds", ("puff_colorb", "9, 9, 9"))).Command!);
+        Assert.Equal(["puff_colorb = 9, 9, 9"], SectionWorkspace.Lines(session, OwnCloudPath, "Clouds"));
+
+        var plan = VolumePlans.SetSection(session, OwnNebula, Set("clouds", ("puff_colorb", "1, 2, 3")) with
+        {
+            Shapes = [new ShapeRow("puff_a")],
+        });
+        session.Execute(plan.Command!);
+
+        Assert.Contains("puff_colora", plan.DefaultsWritten);
+        Assert.Equal(
+        [
+            "puff_colora = 100, 100, 100", "puff_colorb = 1, 2, 3", "puff_shape = puff_a", "puff_weights = 1",
+            "max_distance = 1500", "puff_count = 0", "puff_radius = 50", "puff_drift = 0", "near_fade_distance = 50, 100",
+        ], SectionWorkspace.Lines(session, OwnCloudPath, "Clouds"));
+    }
+
+    /// <summary>
     /// A remove keeps a section that the file needs, as Unity keeps a component that another component requires: the
     /// fog of a nebula, the field while the cube has asteroids, and the panels while a section names a shape. Each other
     /// section can go. A remove of a section that the file does not have changes nothing.

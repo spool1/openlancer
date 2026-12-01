@@ -215,6 +215,18 @@ exclusion = Zone_Bw05_yanagi_debris_field
 fog_far = 2000
 ```
 
+### Lines whose order counts
+
+The retail games read the order of some lines that have different names. In `[Clouds]` of a nebula file, the first `puff_colora` or `puff_colorb` line gives the first puff color, and the next line gives the second color. So a `puff_colorb` line before the `puff_colora` line swaps the two colors. A weights line gives weights only to the shape lines before it. So a `puff_weights` line before the `puff_shape` lines has no effect, and so has a `shape_weights` line before the `shape` lines of `[Exterior]`. OpenLancer Play reads these keys by name.
+
+| Section | Order |
+|---|---|
+| `[Clouds]` | `puff_colora`, then `puff_colorb` |
+| `[Clouds]` | `puff_shape`, then `puff_weights` |
+| `[Exterior]` | `shape`, then `shape_weights` |
+
+The merge writes the lines of a patch section as one block at the first line that they replace (see "What a patch section does"). So a patch that changes `max_distance` and `puff_colorb` puts `puff_colorb` before `puff_colora`. To keep the order, write the lines of both names of the pair in the patch, in the order of the table. The editor does this when its patch would change the order. When an edit adds the first name of a pair, its lines go before the lines of the second name.
+
 ### Item lists
 
 The engine reads the lines of some names as a set of items. The order of the lines has no effect, and two lines with the same item give one item. A patch can add and remove single lines of such an item list. The other lines of the target stay: the lines of the game, of the other mods and of the other games of the mod.
