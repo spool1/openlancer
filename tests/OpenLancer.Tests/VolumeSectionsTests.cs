@@ -45,6 +45,28 @@ public sealed class VolumeSectionsTests
             VolumeSections.Of(nebula).Where(s => s.RetailOnly).Select(s => s.Type).ToArray());
     }
 
+    /// <summary>
+    /// Each key of a section that only the retail games read has the type that the retail games read, because the
+    /// engine has no schema for it. The keys of the other sections have no such type. A key of <c>[Lightning]</c> takes
+    /// one line: one number, or three numbers for the color.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EachKeyOfARetailOnlySectionHasTheTypeThatTheRetailGamesRead(bool nebula)
+    {
+        foreach (var section in VolumeSections.Of(nebula))
+        {
+            Assert.All(section.Keys, k => Assert.Equal(section.RetailOnly, k.RetailSchema != null));
+        }
+
+        var lightning = VolumeSections.Find(true, VolumeSections.LightningType)!;
+        Assert.Equal([("gap", typeof(float), 1), ("color", typeof(LibreLancer.Color3f), 3), ("size", typeof(float), 1),
+                ("duration", typeof(float), 1)],
+            lightning.Keys.Select(k => (k.RetailSchema!.Name, k.RetailSchema.ClrType!, k.RetailSchema.MinComponents)));
+        Assert.All(lightning.Keys, k => Assert.False(k.RetailSchema!.Multiline));
+    }
+
     /// <summary>The ids of the sections are unique in each kind, and the ids of the agent tools of the next phase are
     /// there.</summary>
     [Fact]

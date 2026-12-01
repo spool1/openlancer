@@ -100,6 +100,7 @@ internal static partial class VolumeTools
                 VolumePlans.NotAVolume or VolumePlans.TemplateIncomplete or VolumePlans.OtherSystem =>
                     (EditErrorKind.InvalidValue, "refs"),
                 VolumePlans.NebulaHoleShape => (EditErrorKind.InvalidValue, args.Has("zone") ? "zone" : "shape"),
+                VolumePlans.OwnZone => (EditErrorKind.InvalidValue, "zone"),
                 VolumePlans.WrongKindValue => (EditErrorKind.InvalidArgument,
                     WrongKindValue(Given(values), volumes.Select(IsNebula).Distinct().ToList())),
                 VolumePlans.NeedsPlace => (EditErrorKind.InvalidArgument, "position"),

@@ -34,7 +34,8 @@ public sealed class VolumeSharedFileTests
 
     private const string Question = @"The file DATA\SOLAR\NEBULA\cloud.ini is also the file of nebula:Zone_cloud, " +
                                     "nebula:Zone_more_1, nebula:Zone_more_2, nebula:Zone_more_3, nebula:Zone_more_4. This " +
-                                    "change changes them too. Show this to the user and ask first.";
+                                    "change changes them too. Show this to the user and ask first. Or call " +
+                                    "scene_make_volume_unique first.";
 
     private static SectionRef Fog(EditSession session) =>
         session.Sections(SceneWorkspace.CloudPath).First(s => s.Id.Type == "Fog");

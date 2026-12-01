@@ -222,6 +222,8 @@ internal static partial class VolumeTools
     /// <c>set_fields</c> checks them. A plan that refuses comes first, so the refusal of an unknown key or of a key of
     /// rows names the right argument.
     /// </summary>
+    /// <remarks>The engine has no schema for <c>[Lightning]</c>, which only the retail games read. Its keys get the
+    /// types that the retail games read (see <see cref="VolumeKey.RetailSchema"/>).</remarks>
     /// <param name="id">The id of the section of the request.</param>
     /// <param name="fields">The line texts of each key of the request.</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidValue"/> with the detail
@@ -236,7 +238,7 @@ internal static partial class VolumeTools
         var section = new SectionRef(plan.File, new SectionIdentity(info.Type, null));
         foreach (var (key, lines) in fields)
         {
-            var schema = session.Schema(section, key);
+            var schema = session.Schema(section, key) ?? info.Key(key)?.RetailSchema;
             var parse = FieldEdit.Parse(schema, string.Join("\n", lines));
             var error = lines.Count > 1 ? AgentTexts.Error("volume_key_one_line", ("key", key)) : parse.Error;
             if (error != null)

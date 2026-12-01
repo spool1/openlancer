@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LibreLancer;
 using LibreLancer.Data.Ini;
 
 namespace OpenLancer.Data.Editing.Scene;
@@ -17,6 +18,8 @@ namespace OpenLancer.Data.Editing.Scene;
 /// <c>[Field]</c> while they read them, so <c>[Field]</c> must come before <c>[Band]</c> and
 /// <c>[AsteroidBillboards]</c>. They keep at most 8 shapes of a shape list.</para>
 /// <para>The lists of each kind are in a retail order that keeps both order rules.</para>
+/// <para>The retail games read the last line of each key of <c>[Lightning]</c>: one number for <c>gap</c>,
+/// <c>size</c> and <c>duration</c>, and three numbers from 0 to 255 for <c>color</c>.</para>
 /// </remarks>
 internal static class VolumeSections
 {
@@ -150,10 +153,12 @@ internal static class VolumeSections
         NoPlay(
         [
             new("gap", "Time between bolts",
-                "The seconds between two bolts. With a value above 0, the retail games show no bolt."),
-            new("color", "Bolt color", "The color of a bolt, from 0 to 255 for red, green and blue."),
-            new("size", "Bolt size", "The size of a bolt."),
-            new("duration", "Bolt duration", "The seconds that a bolt lasts."),
+                "The seconds between two bolts. With a value above 0, the retail games show no bolt.")
+                { RetailType = typeof(float) },
+            new("color", "Bolt color", "The color of a bolt, from 0 to 255 for red, green and blue.")
+                { RetailType = typeof(Color3f) },
+            new("size", "Bolt size", "The size of a bolt.") { RetailType = typeof(float) },
+            new("duration", "Bolt duration", "The seconds that a bolt lasts.") { RetailType = typeof(float) },
         ])) { RetailOnly = true },
         Properties("nebula"),
         new("holes", "Exclusion Zones", "Holes",
@@ -385,7 +390,7 @@ internal sealed record VolumeSection(string Id, string Type, string Label, strin
     public bool Required { get; init; }
 
     /// <summary>True for a section that only the retail games read. OpenLancer has no schema for it, so the checks do
-    /// not report it as unknown.</summary>
+    /// not report it as unknown. Each of its keys has a <see cref="VolumeKey.RetailType"/>.</summary>
     public bool RetailOnly { get; init; }
 
     /// <summary>True for a section that the retail games tint with the colors of <c>[Field]</c>, so <c>[Field]</c> must
@@ -451,4 +456,19 @@ internal sealed record VolumeKey(string Name, string Label, string Tooltip)
     /// <summary>The key of the weights of the shapes of this key, or null. The retail games keep at most
     /// <see cref="VolumeSections.MaxShapes"/> shapes of such a key.</summary>
     public string? Weights { get; init; }
+
+    /// <summary>
+    /// The type that the retail games read from one line of a key of a <see cref="VolumeSection.RetailOnly"/> section,
+    /// for example <see cref="float"/> or <see cref="Color3f"/>. Null for a key of another section, because the schema
+    /// of the engine gives its type.
+    /// </summary>
+    public Type? RetailType { get; init; }
+
+    /// <summary>
+    /// The schema of the key from <see cref="RetailType"/>, or null without it. The retail games read the last line of
+    /// such a key, so the schema takes one line. A color needs three values.
+    /// </summary>
+    public KeySchema? RetailSchema => RetailType is { } type
+        ? new KeySchema(Name, type, false, false, type == typeof(Color3f) ? 3 : 1, false, null)
+        : null;
 }

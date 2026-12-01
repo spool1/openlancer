@@ -483,7 +483,8 @@ public sealed class VolumeHoleTests
 
         Assert.True(plan.NeedsConfirmation);
         Assert.Equal(@"The file DATA\SOLAR\NEBULA\cloud.ini is also the file of nebula:Zone_more. This change changes them " +
-                     "too. Show this to the user and ask first.", plan.Question);
+                     "too. Show this to the user and ask first. Or call scene_make_volume_unique first.",
+            plan.Question);
         Assert.Equal([CloudNebula, more], plan.Changes);
         Assert.False(both.NeedsConfirmation);
         Assert.Equal([SceneWorkspace.CloudPath], both.ChangedFiles);
@@ -536,6 +537,8 @@ public sealed class VolumeHoleTests
             HoleValues.None);
         var badSize = VolumePlans.CutHole(session, [stones], at with { Size = [1, 2] }, HoleValues.None);
         var taken = VolumePlans.CutHole(session, [stones], at with { Nickname = "Zone_li02" }, HoleValues.None);
+        var ownZone = VolumePlans.CutHole(session, [CloudField], new HoleZone(Existing: SceneWorkspace.Zone("Zone_cloud")),
+            HoleValues.None);
 
         void Refused(VolumePlan plan, string detail, string message)
         {
@@ -574,6 +577,9 @@ public sealed class VolumeHoleTests
         Refused(badSize, MissionErrors.FieldValue, "A sphere zone takes 1 size value: the radius. The request gives 2. " +
                                                    "Give the radius in meters.");
         Assert.Equal(MissionErrors.NameTaken, Assert.Single(taken.Refusals).Rule);
+        Refused(ownZone, VolumePlans.OwnZone, "The zone Zone_cloud is the zone of the asteroid field of Zone_cloud. A hole " +
+                                              "in the zone of its item covers the whole item. Give another zone, around or " +
+                                              "a position and a size.");
         Assert.False(session.CanUndo);
     }
 

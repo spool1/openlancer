@@ -44,6 +44,9 @@ public static partial class VolumePlans
     /// <summary>The detail code of a wall value of a hole without a wall.</summary>
     public const string WallValueNeedsWall = "WallValueNeedsWall";
 
+    /// <summary>The detail code of a hole zone that is the zone of an item that uses a file of the hole.</summary>
+    public const string OwnZone = "OwnZone";
+
     /// <summary>The key that starts a new hole.</summary>
     private const string HoleStart = "exclusion";
 
@@ -91,7 +94,8 @@ public static partial class VolumePlans
     /// <c>Zone_&lt;system&gt;_hole_&lt;n&gt;</c>.</para>
     /// <para>A zone of the system without a nav map look gets the hole bit of each kind of item that gets the hole, and
     /// keeps its other bits. A zone with a look keeps its bits, so the nav map still shows the look, and a note tells
-    /// it.</para>
+    /// it. The zone of an item that uses a file of the hole refuses with <see cref="OwnZone"/>, because the hole then
+    /// covers the whole item.</para>
     /// <para>An item whose file names the zone as a hole already does not change, and a note tells it. When no item
     /// changes, the plan changes nothing. Two items with one file give one hole. A change of a file that other items use
     /// asks first (see <see cref="AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>).</para>
@@ -154,6 +158,13 @@ public static partial class VolumePlans
                                                       $"{SystemName(session, elsewhere.Volume.Path)}, but {placeName} is " +
                                                       $"in {SystemName(session, placePath)}. A hole and its item must be " +
                                                       "in one system.", elsewhere.Volume, OtherSystem);
+        // A hole in the zone of an item covers the whole item. No retail file names the zone of one of its users.
+        if (zone.Existing is { Id.Key: { } holeZone } &&
+            targets.SelectMany(t => session.FieldFiles.UsersOf(t.File)).FirstOrDefault(u =>
+                VfsPath.Comparer.Equals(u.Path, placePath) && SceneSections.Is(u.Id.Key ?? "", holeZone)) is { } zoneOwner)
+            return plan.Refuse(placePath, $"The zone {holeZone} is the zone of {Label(zoneOwner)}. A hole in the zone " +
+                                          "of its item covers the whole item. Give another zone, around or a position " +
+                                          "and a size.", zone.Existing, OwnZone);
         var system = session.SystemNicknameOf(placePath) ?? SceneSections.FileName(placePath);
         var binary = session.IsBinaryFile(placePath);
 

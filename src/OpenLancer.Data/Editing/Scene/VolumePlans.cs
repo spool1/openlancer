@@ -319,8 +319,8 @@ public static partial class VolumePlans
     /// <summary>
     /// Makes a plan that changes a nebula file or an asteroid field file ask first, when two or more items use the
     /// file. This is owner decision O31. Unity warns in the same way when a change of an asset changes other objects.
-    /// The question names the file and the other users. An agent then needs <c>confirm: true</c>. A file with one user
-    /// or none does not ask.
+    /// The question names the file and the other users, and the tool <c>scene_make_volume_unique</c> that gives the
+    /// item a file of its own. An agent then needs <c>confirm: true</c>. A file with one user or none does not ask.
     /// </summary>
     /// <param name="path">The install path of the file that the plan changes.</param>
     /// <param name="through">The item through which the plan changes the file, or null for a change of a section of the
@@ -344,7 +344,8 @@ public static partial class VolumePlans
         if (texts.Count == 0)
             return;
         plan.NeedsConfirmation = true;
-        plan.Question = $"{string.Join(" ", texts)} Show this to the user and ask first.";
+        plan.Question = $"{string.Join(" ", texts)} Show this to the user and ask first. Or call " +
+                        "scene_make_volume_unique first.";
     }
 
     /// <summary>

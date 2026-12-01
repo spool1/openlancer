@@ -133,7 +133,8 @@ public sealed class AgentVolumeEditToolTests
         var result = Ok(host, "scene_cut_hole", $$"""{ {{cut}}, "confirm": true }""");
 
         Assert.Equal(("needs_confirmation", EditTools.ConfirmChanges), (asked.Code, asked.Detail));
-        Assert.Contains("is also the file of nebula:Zone_twin. This change changes them too.", asked.Message);
+        Assert.Contains("is also the file of nebula:Zone_twin. This change changes them too. Show this to the user and " +
+                        "ask first. Or call scene_make_volume_unique first.", asked.Message);
         Assert.True((bool)preview["needs_confirmation"]!);
         Assert.Contains(preview["warnings"]!.AsArray(), w => ((string)w!["message"]!).Contains("nebula:Zone_twin"));
         Assert.Equal("""[{"ref":"nebula:Zone_twin","system":"Li01"}]""", preview["shared_by"]!.ToJsonString());
@@ -192,7 +193,9 @@ public sealed class AgentVolumeEditToolTests
 
     /// <summary>
     /// Each refusal of a cut has its error kind, its detail and its argument, and nothing changes. A value of the other
-    /// kind of item names the value. A file of two systems refuses, because a hole names a zone of one system.
+    /// kind of item names the value. A file of two systems refuses, because a hole names a zone of one system. The zone
+    /// of an item that uses a file of the hole refuses, also the zone of another user of the file, because such a hole
+    /// covers the whole item.
     /// </summary>
     [Fact]
     public void EachRefusalOfACutNamesItsArgument()
@@ -238,6 +241,12 @@ public sealed class AgentVolumeEditToolTests
             Refusal(host, "scene_cut_hole", """{ "refs": ["obj:Li01_buoy"], "around": "obj:Li01_buoy" }"""));
         Assert.Equal(("invalid_argument", "BadArgument", "wall_tint"),
             Refusal(host, "scene_cut_hole", $$"""{ {{own}}, "around": "obj:Li01_buoy", "wall_tint": [0, 0, 256] }"""));
+        Assert.Equal(("invalid_value", "OwnZone", "zone"),
+            Refusal(host, "scene_cut_hole", $$"""{ {{own}}, "zone": "zone:Zone_own_cloud" }"""));
+        Assert.Equal(("invalid_value", "OwnZone", "zone"),
+            Refusal(host, "scene_cut_hole", """{ "refs": ["field:Zone_cloud"], "zone": "zone:Zone_cloud" }"""));
+        Assert.Equal(("invalid_value", "OwnZone", "zone"),
+            Refusal(host, "scene_cut_hole", """{ "refs": ["nebula:Zone_cloud"], "zone": "zone:Zone_twin", "confirm": true }"""));
         Assert.Equal(0, session.Revision);
         Assert.False(session.CanUndo);
     }
@@ -564,6 +573,41 @@ public sealed class AgentVolumeEditToolTests
         Assert.Equal(("invalid_value", "NotAVolume", "ref"),
             Refusal(host, "scene_set_volume_section", """{ "ref": "zone:Zone_hole", "section": "fog", "fields": { "near": 1 } }"""));
         Assert.Equal(0, session.Revision);
+    }
+
+    /// <summary>
+    /// The engine has no schema for [Lightning], so the tool checks the values that the retail games read: one number
+    /// for gap, size and duration, and three numbers for color. Each key takes one line. Each refusal names the key, and
+    /// nothing changes. Values of these kinds add the section, and the result has the note about the bolts.
+    /// </summary>
+    [Fact]
+    public void TheLightningKeysTakeTheValuesThatTheRetailGamesRead()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+        const string own = """ "ref": "nebula:Zone_own_cloud", "section": "lightning" """;
+
+        Assert.Equal(("invalid_value", "FieldValue", "gap"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "fields": { "gap": "far" } }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "color"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "fields": { "color": "red" } }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "color"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "fields": { "color": [1, 2] } }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "size"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "fields": { "size": true } }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "duration"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "fields": { "duration": [1, 2] } }"""));
+        var lines = Error(host, "scene_set_volume_section", $$"""{ {{own}}, "fields": { "gap": [[1], [2]] } }""");
+        Assert.Equal(("invalid_value", AgentTexts.Error("volume_key_one_line", ("key", "gap"))), (lines.Code, lines.Message));
+        Assert.Equal(0, session.Revision);
+
+        var result = Ok(host, "scene_set_volume_section", $$"""
+            { {{own}}, "fields": { "gap": 0, "color": [200, 100, 50], "size": 5, "duration": 1.5 } }
+            """);
+
+        Assert.Equal(["gap = 0", "color = 200, 100, 50", "size = 5", "duration = 1.5"],
+            SectionWorkspace.Lines(session, OwnCloudPath, "Lightning"));
+        Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("With a gap above 0"));
     }
 
     /// <summary>
