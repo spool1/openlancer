@@ -160,7 +160,8 @@ internal static class VolumeCommands
     /// <summary>
     /// The text of the question before a change of a file that other items use (owner decision O31). Null when the
     /// file has one user or none. The text names the file and the other users in plain words. The agent confirmation of
-    /// the same change has the same text (see <see cref="VolumePlans.AskWhenShared"/>).
+    /// the same change has the same text (see
+    /// <see cref="VolumePlans.AskWhenShared(EditSession, Data.Editing.Commands.EditPlan, string, SectionRef?)"/>).
     /// </summary>
     /// <param name="path">The install path of the file.</param>
     /// <param name="through">The selected item of the editor, or null. The text does not name it.</param>

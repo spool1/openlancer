@@ -502,6 +502,54 @@ public sealed class ListRulesTests
             Assert.Throws<InvalidDataException>(() => ListRules.Parse(With(bad)));
     }
 
+    /// <summary>
+    /// The rule data of a new hole zone (content phase C7): the radius of a hole around an object, and the template of a
+    /// hole of a nebula, of a field and of both. Each line is a key of the engine schema of a zone, and each help text
+    /// passes the STE lint. A template without the hole bits of its kind does not load. Nor does a line without a value
+    /// other than the nav map color of a nebula hole, a line that the builder writes, or an around size below 1.
+    /// </summary>
+    [Fact]
+    public void TheHoleBuilderRulesParse()
+    {
+        var holes = Rules.Builders.Holes!;
+
+        Assert.Equal(3000f, holes.Around);
+        Assert.Equal([new BuilderLine("property_flags", "65536"), new BuilderLine("property_fog_color", null),
+            new BuilderLine("edge_fraction", "0.2"), new BuilderLine("visit", "128"), new BuilderLine("sort", "99.5")],
+            holes.Nebula.Lines);
+        Assert.Equal([new BuilderLine("property_flags", "131072"), new BuilderLine("visit", "128"),
+            new BuilderLine("sort", "99.5")], holes.Field.Lines);
+        Assert.Equal("196608", holes.Both.Lines.Single(l => l.Key == "property_flags").Value);
+        Assert.Same(holes.Both, holes.For(true, true));
+        Assert.Same(holes.Nebula, holes.For(true, false));
+        Assert.Same(holes.Field, holes.For(false, true));
+        var kinds = new[] { holes.Nebula, holes.Field, holes.Both };
+        Assert.All(kinds.SelectMany(k => k.Lines), l => Assert.True(Knows("system", "zone", l.Key), l.Key));
+        Assert.Empty(kinds.Select(k => k.Help).SelectMany(t => SteLint.Problems(t).Select(p => $"{p}: {t}")));
+
+        string With(string builder) => FilesRules("""{ "files": ".ini" }""", "")[..^1].TrimEnd() +
+                                       $$""", "connectionTypes": ["jump_gate"], "sceneBuilders": { "holes": {{builder}} } }""";
+        static string Kind(string flags, string more = "") =>
+            $$"""{ "help": "A hole.", "lines": [ { "key": "property_flags", "value": "{{flags}}" }{{more}} ] }""";
+        string Rule(string around = "1", string nebula = "65536", string field = "131072", string both = "196608",
+            string nebulaMore = "", string fieldMore = "") =>
+            $$"""{ "around": {{around}}, "nebula": {{Kind(nebula, nebulaMore)}}, "field": {{Kind(field, fieldMore)}}, "both": {{Kind(both)}} }""";
+        Assert.Equal(1f, ListRules.Parse(With(Rule(nebulaMore: """, { "key": "property_fog_color" }"""))).Builders.Holes!.Around);
+        foreach (var bad in new[]
+                 {
+                     Rule(around: "0"),
+                     Rule(nebula: "131072"),
+                     Rule(field: "196608"),
+                     Rule(both: "65536"),
+                     Rule(nebula: "x"),
+                     Rule(fieldMore: """, { "key": "property_fog_color" }"""),
+                     Rule(nebulaMore: """, { "key": "sort" }"""),
+                     Rule(nebulaMore: """, { "key": "size", "value": "1" }"""),
+                     """{ "around": 1, "nebula": { "help": "A.", "lines": [] }, "field": { "help": "A.", "lines": [] }, "both": { "help": "A.", "lines": [] } }""",
+                 })
+            Assert.Throws<InvalidDataException>(() => ListRules.Parse(With(bad)));
+    }
+
     [Fact]
     public void FolderAndFileClassParse()
     {

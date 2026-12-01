@@ -249,7 +249,7 @@ public static partial class VolumePlans
             {
                 if (SceneSections.Is(line.Name, FlagsKey))
                 {
-                    var holes = Flags(line.Values) & HoleBits;
+                    var holes = Flags(line.Values) & MapLook.HoleBits;
                     if (holes != 0)
                         entries.Add(FlagsLine(holes, binary));
                     continue;

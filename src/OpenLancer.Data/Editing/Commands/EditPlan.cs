@@ -53,6 +53,10 @@ public abstract class EditPlan
     /// <summary>The warnings of the plan.</summary>
     public IReadOnlyList<Diagnostic> Warnings { get; protected internal set; } = [];
 
+    /// <summary>The notes of the plan: facts about the result that are no problem, for example a part of the request
+    /// that the command skips because it has the change already.</summary>
+    public IReadOnlyList<string> Notes { get; protected internal set; } = [];
+
     /// <summary>The files that name an old nickname of a rename, or a nickname of a delete, as text.</summary>
     public IReadOnlyList<NamedMention> Mentions { get; protected internal set; } = [];
 
@@ -78,8 +82,8 @@ public abstract class EditPlan
 
     /// <summary>
     /// The part of the result that the plan gives after its run (section 4.0.8 of the M6b design): the adds, changes,
-    /// deletes, fixes, "Missing" lines, warnings, refusals, mentions and the selection, as item references in their
-    /// canonical form.
+    /// deletes, fixes, "Missing" lines, warnings, refusals, notes, mentions and the selection, as item references in
+    /// their canonical form.
     /// </summary>
     /// <remarks>A plan without a session command did not run. Its result has the status
     /// <see cref="EditStatus.Refused"/>, and each refusal is an error of the kind <see cref="EditErrorKind.Refused"/>
@@ -119,6 +123,7 @@ public abstract class EditPlan
                 m.BlocksSave)).Concat(MissionMissing).ToList(),
             Warnings = Warnings.Select(w => Problem.From(w, TargetOf(w))).ToList(),
             Refusals = Refusals.Select(r => Problem.From(r, TargetOf(r))).ToList(),
+            Notes = Notes,
             Mentions = Mentions,
             NeedsConfirmation = NeedsConfirmation,
             Select = SelectAfter is { } select ? Ref(select) : null,

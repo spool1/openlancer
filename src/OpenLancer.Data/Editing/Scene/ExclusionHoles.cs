@@ -46,4 +46,57 @@ internal static class ExclusionHoles
     /// <summary>The runs of a section (see <see cref="Runs(IReadOnlyList{Entry}, string)"/>).</summary>
     public static IReadOnlyList<(int First, int Count)> Runs(Section section, string zone) =>
         Runs(SectionRuns.Lines(section), zone);
+
+    /// <summary>The lines of the first hole of a zone in the lines of a section, from its start line, or null when no
+    /// hole names the zone.</summary>
+    public static IReadOnlyList<Entry>? Lines(IReadOnlyList<Entry> lines, string zone) =>
+        Runs(lines, zone) is [var (first, count), ..] ? lines.Skip(first).Take(count).ToList() : null;
+
+    /// <summary>The lines of the first hole of a zone in a section (see
+    /// <see cref="Lines(IReadOnlyList{Entry}, string)"/>).</summary>
+    public static IReadOnlyList<Entry>? Lines(Section section, string zone) => Lines(SectionRuns.Lines(section), zone);
+
+    /// <summary>
+    /// The lines of a section after a change of each hole of a zone. <paramref name="change"/> gets the lines of one
+    /// hole from its start line, and gives the new lines of the hole. No lines remove the hole. The other lines stay in
+    /// their order. A section can name one zone more than one time, and each such hole gets the change.
+    /// </summary>
+    /// <exception cref="ArgumentException">The new lines of a hole do not start with a start line.</exception>
+    public static List<EntryView> Replace(IReadOnlyList<Entry> lines, string zone,
+        Func<IReadOnlyList<Entry>, IReadOnlyList<EntryView>> change)
+    {
+        var result = lines.Select(View).ToList();
+        foreach (var (first, count) in Runs(lines, zone).Reverse())
+        {
+            var hole = change(lines.Skip(first).Take(count).ToList());
+            CheckStart(hole);
+            result.RemoveRange(first, count);
+            result.InsertRange(first, hole);
+        }
+        return result;
+    }
+
+    /// <summary>The lines of a section with a new hole after the last line.</summary>
+    /// <param name="hole">The lines of the hole, from its start line.</param>
+    /// <exception cref="ArgumentException">The lines of the hole do not start with a start line.</exception>
+    public static List<EntryView> Append(IReadOnlyList<Entry> lines, IReadOnlyList<EntryView> hole)
+    {
+        if (hole.Count == 0)
+            throw new ArgumentException("A new hole needs its start line.", nameof(hole));
+        CheckStart(hole);
+        return [.. lines.Select(View), .. hole];
+    }
+
+    /// <summary>True when a key starts a hole.</summary>
+    public static bool IsStart(string key) => Starts.Contains(key, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Throws when lines of a hole do not start with a start line, or have a second one.</summary>
+    private static void CheckStart(IReadOnlyList<EntryView> hole)
+    {
+        if (hole.Count > 0 && (!IsStart(hole[0].Name) || hole.Skip(1).Any(l => IsStart(l.Name))))
+            throw new ArgumentException($"The lines of a hole start with one {string.Join(" or ", Starts)} line.",
+                nameof(hole));
+    }
+
+    private static EntryView View(Entry entry) => new(entry.Name, entry.ToArray());
 }

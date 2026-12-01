@@ -13,19 +13,24 @@ using UniverseSchema = LibreLancer.Data.Schema.Universe;
 namespace OpenLancer.Data.Editing.Scene;
 
 /// <summary>
-/// The plans of the nebulae and the asteroid fields (content phase C6). They make a new item from a template, give an
-/// item its own file, and delete a file that no item uses. Each plan gives one command. The command runs as one entry
-/// of the edit history, also when it changes several files and the text of the mod. Duplicate in the Scene copies
-/// nebulae and fields with their zones (see <see cref="ScenePlans.Duplicate"/>), and it uses the file copy of this
-/// class.
+/// The plans of the nebulae and the asteroid fields (content phases C6 and C7). They make a new item from a template,
+/// give an item its own file, and delete a file that no item uses. They also cut, change and remove holes, and set the
+/// nav map look of a zone. Each plan gives one command. The command runs as one entry of the edit history, also when
+/// it changes several files and the text of the mod. Duplicate in the Scene copies nebulae and fields with their zones
+/// (see <see cref="ScenePlans.Duplicate"/>), and it uses the file copy of this class.
 /// </summary>
 /// <remarks>
 /// <para>A nebula or an asteroid field is a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file. Its zone
 /// is its Transform. Its file is an asset that sections share, as a Unity material is an asset that renderers share. A
 /// file with two or more users is shared (see <see cref="FieldFiles.UsersOf"/>). A change of a shared file asks first
-/// (see <see cref="AskWhenShared"/>).</para>
+/// (see <see cref="AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>).</para>
 /// <para>Retail facts: the game drops a nebula or a field without its zone. A hole of a file names a zone of the
 /// system of the user of the file. The game reads at most 63 characters of the zone of a nebula or a field.</para>
+/// <para>A hole is a run of <c>[Exclusion Zones]</c> in the file, and the run names a zone of the system. A hole is a
+/// component of the item that names a zone, as a Unity collider names a mesh. So a remove of a hole keeps the zone, as
+/// Remove Component keeps the GameObject. A hole of a nebula is a sphere, because the retail games log a data error
+/// for another shape. The nav map draws a zone with a hole bit black, whatever its other look bits. Retail holes carry
+/// these bits: 65536 for a hole of a nebula, 131072 for a hole of a field, and both for a hole of both.</para>
 /// <para>A new file goes to <c>SOLAR\NEBULA</c> or <c>SOLAR\ASTEROIDS</c> in the folder of the active mod (see
 /// <see cref="ContentPaths.NewVolumeFile"/>). Its <c>[Nebula]</c> or <c>[Asteroids]</c> names it relative to the data
 /// folder.</para>
@@ -74,9 +79,6 @@ public static partial class VolumePlans
 
     /// <summary>The key of a zone that holds its nav map look and its hole bits (see <see cref="MapLook"/>).</summary>
     internal const string FlagsKey = "property_flags";
-
-    /// <summary>The hole bits of <see cref="FlagsKey"/>: the bit of a nebula hole and the bit of a field hole.</summary>
-    private const int HoleBits = MapLook.NebulaHole | MapLook.FieldHole;
 
     /// <summary>
     /// Plans a new nebula or asteroid field in a system from a template, as one entry of the edit history. The entry is
@@ -317,31 +319,54 @@ public static partial class VolumePlans
     /// <param name="path">The install path of the file that the plan changes.</param>
     /// <param name="through">The item through which the plan changes the file, or null for a change of a section of the
     /// file. The question does not name it.</param>
-    internal static void AskWhenShared(EditSession session, EditPlan plan, string path, SectionRef? through = null)
+    internal static void AskWhenShared(EditSession session, EditPlan plan, string path, SectionRef? through = null) =>
+        AskWhenShared(session, plan, [path], through == null ? [] : [through]);
+
+    /// <summary>
+    /// Makes a plan that changes several nebula files or asteroid field files ask first, when two or more items use one
+    /// of the files (see <see cref="AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>). The question has one
+    /// sentence for each such file.
+    /// </summary>
+    /// <param name="paths">The install paths of the files that the plan changes.</param>
+    /// <param name="through">The items through which the plan changes the files. The question does not name them. A
+    /// file whose users are all among them does not ask.</param>
+    internal static void AskWhenShared(EditSession session, EditPlan plan, IReadOnlyList<string> paths,
+        IReadOnlyCollection<SectionRef> through)
     {
-        if (SharedText(session, path, through, u => ItemRefs.Canonical(session, u)) is not { } text)
+        var texts = paths.Select(p => SharedText(session, p, through, u => ItemRefs.Canonical(session, u)))
+            .OfType<string>().ToList();
+        if (texts.Count == 0)
             return;
         plan.NeedsConfirmation = true;
-        plan.Question = $"{text} Show this to the user and ask first.";
+        plan.Question = $"{string.Join(" ", texts)} Show this to the user and ask first.";
     }
 
     /// <summary>
     /// The text of the question before a change of a nebula file or an asteroid field file that two or more items use.
     /// Null for a file with one user or none. The text names the file and the other users, and says that the change
     /// changes them too. The agent confirmation and the question of the Inspector use it (see
-    /// <see cref="AskWhenShared"/>).
+    /// <see cref="AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>).
     /// </summary>
     /// <param name="through">The item through which the change goes, or null. The text does not name it.</param>
     /// <param name="name">Gives the name of a user in the text, for example its reference for an agent.</param>
     internal static string? SharedText(EditSession session, string path, SectionRef? through,
+        Func<SectionRef, string> name) =>
+        SharedText(session, path, through == null ? [] : [through], name);
+
+    /// <summary>The text of the question before a change of a shared file through several items (see
+    /// <see cref="SharedText(EditSession, string, SectionRef?, Func{SectionRef, string})"/>). Null also when each user
+    /// of the file is one of the items.</summary>
+    private static string? SharedText(EditSession session, string path, IReadOnlyCollection<SectionRef> through,
         Func<SectionRef, string> name)
     {
         var users = session.FieldFiles.UsersOf(path);
         if (users.Count < 2)
             return null;
-        var others = users.Where(u => !u.Equals(through)).Select(name);
-        return $"The file {VfsPath.Normalize(path) ?? path} is also the file of {SceneSections.Join(others)}. This change " +
-               "changes them too.";
+        var others = users.Where(u => !through.Contains(u)).Select(name).ToList();
+        return others.Count == 0
+            ? null
+            : $"The file {VfsPath.Normalize(path) ?? path} is also the file of {SceneSections.Join(others)}. This change " +
+              "changes them too.";
     }
 
     /// <summary>Why a part of a request refuses a plan: the text, the detail code and the section that the text
@@ -472,7 +497,7 @@ public static partial class VolumePlans
                 hasFlags = true;
                 // The new zone is not a hole, so it does not keep the hole bits. The nav map draws a hole black.
                 var flags = Flags(values);
-                var changed = flags & ~HoleBits;
+                var changed = flags & ~MapLook.HoleBits;
                 if (mapLook != null)
                 {
                     if (LookFlags(changed, mapLook, out refusal) is not { } looked)
@@ -504,29 +529,34 @@ public static partial class VolumePlans
     private static string? NewZoneName(EditSession session, string system, bool nebula, string? given, bool binary,
         out Refusal? refusal)
     {
-        refusal = null;
-        string name;
-        if (given?.Trim() is { Length: > 0 } trimmed)
-        {
-            name = trimmed;
-            if (PatchFormatter.KeyError(name, binary) is { } keyError)
-            {
-                refusal = new Refusal(keyError, MissionErrors.NameInvalid);
-                return null;
-            }
-            if (session.Nicknames.Taken(name) is { } taken)
-            {
-                refusal = new Refusal(ScenePlans.TakenMessage(session, name, taken), MissionErrors.NameTaken, taken.Section);
-                return null;
-            }
-        }
-        else
-            name = session.Nicknames.FirstFree($"Zone_{system}_{(nebula ? "nebula" : "field")}", 1);
+        if (ZoneNickname(session, $"Zone_{system}_{(nebula ? "nebula" : "field")}", given, binary, out refusal) is not
+            { } name)
+            return null;
         if (name.Length > VolumeChecks.ZoneNameLength)
         {
             refusal = new Refusal($"The zone nickname {name} has {name.Length} characters. The game reads at most " +
                                   $"{VolumeChecks.ZoneNameLength} characters of the zone of a nebula or an asteroid field, " +
                                   "so it does not find a longer zone. Give a shorter nickname.", MissionErrors.NameInvalid);
+            return null;
+        }
+        return name;
+    }
+
+    /// <summary>The nickname of a new zone: the nickname of the request, or the first free
+    /// <c>&lt;stem&gt;_&lt;n&gt;</c>. Null with the refusal when the nickname is not valid or is taken.</summary>
+    private static string? ZoneNickname(EditSession session, string stem, string? given, bool binary, out Refusal? refusal)
+    {
+        refusal = null;
+        if (given?.Trim() is not { Length: > 0 } name)
+            return session.Nicknames.FirstFree(stem, 1);
+        if (PatchFormatter.KeyError(name, binary) is { } keyError)
+        {
+            refusal = new Refusal(keyError, MissionErrors.NameInvalid);
+            return null;
+        }
+        if (session.Nicknames.Taken(name) is { } taken)
+        {
+            refusal = new Refusal(ScenePlans.TakenMessage(session, name, taken), MissionErrors.NameTaken, taken.Section);
             return null;
         }
         return name;

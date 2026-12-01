@@ -141,8 +141,9 @@ public static class FieldCommands
     /// rename), a key of a group of linked lines, the file of a system, the link of a jump connection and a read-only
     /// section.</para>
     /// <para>A change of a section of a nebula file or an asteroid field file that two or more items use asks first
-    /// (see <see cref="VolumePlans.AskWhenShared"/>). The change also changes the other items. The Inspector asks the
-    /// same question before the first edit of such a file in one selection.</para>
+    /// (see <see cref="VolumePlans.AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>). The change also
+    /// changes the other items. The Inspector asks the same question before the first edit of such a file in one
+    /// selection.</para>
     /// </remarks>
     /// <exception cref="EditException">A value has a form that the tool does not take
     /// (<see cref="EditErrorKind.InvalidArgument"/>). Or the section and its schema do not have the key

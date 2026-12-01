@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.Overlay;
 using Xunit;
@@ -257,6 +259,40 @@ public sealed class NebulaFieldPatchTests
 
         Assert.Equal("[LootableZone] without zone #2: a patch cannot change this section, because the file has more " +
                      "than one [LootableZone] section without a 'zone' entry.", Assert.Single(result.Problems).Message);
+    }
+
+    // The patches of the hole plans and of the nav map look (content phase C7, step 4).
+
+    /// <summary>
+    /// The patches of each hole plan and of the nav map look round trip through the merge. After the save, a new session
+    /// of the profile reads the system file and each changed volume file as W had them. The plans are a cut with a new
+    /// zone in a nebula and a field, a cut with a zone of the system, a set with a clear, a remove, the hole look and the
+    /// nebula look with a color.
+    /// </summary>
+    [Fact]
+    public void ThePatchesOfTheHolePlansRoundTripThroughTheMerge()
+    {
+        using var ws = HoleWorkspace.Create();
+        var session = ws.Session("act");
+        void Run(VolumePlan plan) => session.Execute(plan.Command!);
+        Run(VolumePlans.CutHole(session, [HoleWorkspace.CloudNebula, HoleWorkspace.CloudField],
+            new HoleZone(Position: new Vector3(100, 0, 0), Size: [300]), HoleValues.None));
+        Run(VolumePlans.CutHole(session, [HoleWorkspace.CloudField],
+            new HoleZone(Existing: SceneWorkspace.Zone("Zone_plain")), new HoleValues(RemoveBillboards: true)));
+        Run(VolumePlans.SetHole(session, HoleWorkspace.CloudNebula, SceneWorkspace.Zone("Zone_hole"),
+            new HoleValues(FogFar: 50, WallTint: new Vector3(1, 2, 3)), [HoleValue.Wall]));
+        Run(VolumePlans.RemoveHole(session, HoleWorkspace.CloudNebula, SceneWorkspace.Zone("Zone_ring")));
+        Run(VolumePlans.SetMapLook(session, SceneWorkspace.Zone("Zone_bare"), "hole", null));
+        Run(VolumePlans.SetMapLook(session, HoleWorkspace.CloudNebula, "nebula", new Vector3(4, 5, 6)));
+        var files = new[] { SceneWorkspace.Li01Path, SceneWorkspace.CloudPath, SceneWorkspace.RocksPath };
+        var expected = files.Select(f => IniLines.Text(session.WorkingSections(f)!)).ToList();
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join(", ", saved.Problems));
+
+        var merged = ws.SecondSession("act");
+        Assert.Equal(expected, files.Select(f => IniLines.Text(merged.WorkingSections(f)!)));
+        Assert.Contains("exclusion = Zone_Li01_hole_1", ws.ReadModPatch(SceneWorkspace.CloudPath));
+        Assert.Contains("exclusion = Zone_plain", ws.ReadModPatch(SceneWorkspace.RocksPath));
     }
 
     private static string EditorPatch(string b, string w)

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Editing.Universe;
 
 namespace OpenLancer.Data.Editing.Lists;
@@ -149,12 +151,36 @@ internal sealed record LaneRule(string Archetype, int Name, int Infocard, float 
 }
 
 /// <summary>
+/// The template of a new hole zone of one kind: a hole of a nebula, of an asteroid field, or of both. The zone gets the
+/// lines of the template in their order, after its position, rotation, shape and size.
+/// </summary>
+/// <param name="Help">What the hole does, for the agent.</param>
+/// <param name="Lines">The lines in their order. The line <see cref="HoleRule.FogColor"/> has no value, because the
+/// builder copies it from the zone of the nebula.</param>
+internal sealed record HoleTemplate(string Help, IReadOnlyList<BuilderLine> Lines);
+
+/// <summary>
+/// The rules of a new hole zone of a nebula or an asteroid field (content phase C7). They give the template of each
+/// kind of hole, and the size of a hole around an object.
+/// </summary>
+/// <param name="Around">The radius in meters of a sphere hole around an object, when the request gives no size.</param>
+internal sealed record HoleRule(float Around, HoleTemplate Nebula, HoleTemplate Field, HoleTemplate Both)
+{
+    /// <summary>The key of the nav map color of a zone. A hole of a nebula copies it from the zone of the
+    /// nebula.</summary>
+    public const string FogColor = "property_fog_color";
+
+    /// <summary>The template of a hole of the nebulae, of the asteroid fields, or of both.</summary>
+    public HoleTemplate For(bool nebula, bool field) => nebula && field ? Both : nebula ? Nebula : Field;
+}
+
+/// <summary>
 /// The rule data of the builders of the agent tools in <c>list-rules.json</c> (milestone MCP1-2). It gives the wreck,
-/// the route templates, the death zone of the sun of a new system, the new jump connections and the new trade lanes.
-/// Section 9.3 of the MCP1 design names that file as the source of the builders.
+/// the route templates, the death zone of the sun of a new system, the new jump connections, the new trade lanes and
+/// the new holes. Section 9.3 of the MCP1 design names that file as the source of the builders.
 /// </summary>
 internal sealed record SceneBuilders(WreckRule? Wreck, IReadOnlyList<RouteTemplate> Routes, SunZoneRule? SunZone,
-    ConnectionRule? Connection, LaneRule? Lane)
+    ConnectionRule? Connection, LaneRule? Lane, HoleRule? Holes)
 {
     /// <summary>The key of the label and the leg number of a route zone.</summary>
     public const string PathLabel = "path_label";
@@ -163,7 +189,7 @@ internal sealed record SceneBuilders(WreckRule? Wreck, IReadOnlyList<RouteTempla
     public const string Usage = "usage";
 
     /// <summary>The rule data without builders.</summary>
-    public static readonly SceneBuilders None = new(null, [], null, null, null);
+    public static readonly SceneBuilders None = new(null, [], null, null, null, null);
 
     /// <summary>The keys that a builder writes itself. A template cannot give them.</summary>
     private static readonly string[] BuilderKeys =
@@ -232,7 +258,32 @@ internal sealed record SceneBuilders(WreckRule? Wreck, IReadOnlyList<RouteTempla
         }
         var connection = e.TryGetProperty("connection", out var c) ? ReadConnection(c) : null;
         var lane = e.TryGetProperty("lane", out var l) ? ReadLane(l) : null;
-        return new SceneBuilders(wreck, routes, sunZone, connection, lane);
+        var holes = e.TryGetProperty("holes", out var h) ? ReadHoles(h) : null;
+        return new SceneBuilders(wreck, routes, sunZone, connection, lane, holes);
+    }
+
+    /// <summary>Reads the rules of a new hole zone. Each kind has the <c>property_flags</c> line with its hole bits.
+    /// Only the line <see cref="HoleRule.FogColor"/> can have no value, and only for a kind with a nebula.</summary>
+    private static HoleRule ReadHoles(JsonElement e)
+    {
+        var around = e.GetProperty("around").GetSingle();
+        if (!float.IsFinite(around) || around < 1)
+            throw new FormatException("The hole builder needs an around size of 1 or more.");
+        HoleTemplate Kind(string name, int bits, bool nebula)
+        {
+            var kind = e.GetProperty(name);
+            var owner = $"{name} hole template";
+            var lines = Lines(kind, owner);
+            if (lines.FirstOrDefault(l => l.Value == null && !(nebula && Is(l.Key, HoleRule.FogColor))) is { } empty)
+                throw new FormatException($"The line '{empty.Key}' of the {owner} needs a value.");
+            if (lines.FirstOrDefault(l => Is(l.Key, "property_flags"))?.Value is not { } flags ||
+                !int.TryParse(flags, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ||
+                (value & MapLook.HoleBits) != bits)
+                throw new FormatException($"The {owner} needs a property_flags line with the hole bits {bits}.");
+            return new HoleTemplate(Text(kind, "help"), lines);
+        }
+        return new HoleRule(around, Kind("nebula", MapLook.NebulaHole, true),
+            Kind("field", MapLook.FieldHole, false), Kind("both", MapLook.HoleBits, true));
     }
 
     /// <summary>Reads the rules of a new jump connection.</summary>
