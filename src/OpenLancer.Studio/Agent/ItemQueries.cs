@@ -102,6 +102,7 @@ internal enum ItemViewKind
     CutsceneElement,
     PropGroup,
     Asset,
+    Volume,
 }
 
 /// <summary>The result of <c>get_item</c>: the kind of the item and the view of that kind. Exactly one view is not
@@ -125,6 +126,8 @@ internal sealed record ItemView(ItemViewKind Kind)
     public PropGroupRow? PropGroup { get; init; }
 
     public AssetItemRow? Asset { get; init; }
+
+    public VolumeView? Volume { get; init; }
 }
 
 /// <summary>The result of <c>find_references</c>: one page of the lines that name an item. The page counts the lines
@@ -203,6 +206,15 @@ internal static class ItemQueries
                     Trigger = missions.GetTrigger(new TriggerRef(section.Path, trigger)),
                 })
                 : ToolResult.Of(new ItemView(ItemViewKind.MissionItem) { MissionItem = missions.GetItem(item) });
+        }
+        // A nebula or an asteroid field gives its zone, its file and the parts of the file (section E.1 of the fields
+        // design).
+        if (session.IsSystemFile(section.Path) && SceneSections.KindOf(session, section) is SceneKind.Nebula or SceneKind.Asteroids)
+        {
+            return ToolResult.Of(new ItemView(ItemViewKind.Volume)
+            {
+                Volume = VolumeTools.View(call, section, call.Args.Flag("include_raw")),
+            });
         }
         return ToolResult.Of(new ItemView(ItemViewKind.Section)
         {

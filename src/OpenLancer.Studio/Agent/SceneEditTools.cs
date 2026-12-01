@@ -164,7 +164,8 @@ internal static class SceneEditTools
     /// <summary>
     /// Moves, rotates and sizes objects, zones and lights as one Undo step, with the rules of the gizmo (see
     /// <see cref="SceneCommands.Transform"/>). Each item moves alone, as with the gizmo. An item without a position
-    /// refuses, and so does a size of an object: retail objects have no scale key.
+    /// refuses, and so does a size of an object: retail objects have no scale key. A nebula or an asteroid field moves,
+    /// turns and sizes its zone, because the zone is its Transform (section E.12 of the fields design).
     /// </summary>
     public static ToolStep Transform(ToolCall call) => EditTools.Apply(call, scope =>
     {
@@ -175,7 +176,7 @@ internal static class SceneEditTools
         {
             var field = $"moves[{i}].ref";
             var text = row.Text("ref")!;
-            var section = EditTools.Section(call, text, field);
+            var section = VolumeTools.ZoneOrSelf(session, EditTools.Section(call, text, field), field);
             if (session.Get(section)?.Lines("pos").Count is null or 0)
             {
                 throw new EditException(new EditError(EditErrorKind.Refused, NoPosition,

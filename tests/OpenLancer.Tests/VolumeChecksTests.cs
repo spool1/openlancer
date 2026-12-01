@@ -534,8 +534,8 @@ public sealed class VolumeChecksTests
         var warning = Assert.Single(session.SaveProblems());
         Assert.Equal((DiagnosticSeverity.Warning, VolumeWorkspace.File(spare, "Fog")), (warning.Severity, warning.Target));
         Assert.Equal($"No nebula or asteroid field uses the file {spare}. The export still copies it. Name this file in the " +
-                     "file line of a nebula or an asteroid field. Or close the editor and delete the file from the files " +
-                     "folder of the mod.", warning.Message);
+                     "file line of a nebula or an asteroid field. Or delete it with the agent tool scene_delete_volume_file, " +
+                     "or close the editor and delete it from the files folder of the mod.", warning.Message);
         Assert.Equal([warning.Message], VolumeChecks.Check(session, VolumeWorkspace.File(spare, "Fog"), onlyActiveMod: false)
             .Select(p => p.Message));
 

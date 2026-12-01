@@ -139,7 +139,8 @@ public sealed class AgentQueryTests
         foreach (var reference in Refs(rows))
         {
             var item = Ok(host, "get_item", $$"""{ "ref": {{Json(reference!)}} }""");
-            Assert.Equal(reference, (string?)item["section"]!["ref"]);
+            // A nebula or an asteroid field gives the volume view (content phase C7).
+            Assert.Equal(reference, (string?)(item["section"] ?? item["volume"])!["ref"]);
         }
         Assert.Contains("light:Li01/light1", Refs(rows));
     }

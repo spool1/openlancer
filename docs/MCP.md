@@ -192,7 +192,7 @@ These tools work in both hosts. They change nothing.
 | `list_systems`, `get_system` | The star systems, and one system with its counts, bases, connections and problems. `get_system` also gives the place on the nav map, the zoom of the system map and the jump objects of the system. |
 | `get_universe`, `get_route`, `get_trade_lane` | The systems with their jump connections, the shortest routes from one system, and one trade lane with its rings. See "The universe tools". |
 | `list_bases`, `get_base` | The bases, and one base with its rooms, its characters, its market lines, its dock objects, its completeness and its problems. See "The base tools". |
-| `list_items`, `get_item` | The items of a system, and one item with its fields, their origins and their problems. A cutscene entity or event gives its fields by their THN paths. An object row of `list_items` and a connection row of `get_system` give the `solar_radius` of the archetype. |
+| `list_items`, `get_item` | The items of a system, and one item with its fields, their origins and their problems. A cutscene entity or event gives its fields by their THN paths. A nebula or an asteroid field gives its zone, its file and the parts of the file (see "The nebula and field tools"). An object row of `list_items` and a connection row of `get_system` give the `solar_radius` of the archetype. |
 | `find_references` | Each line and each file that names an item, also in the mission scripts. |
 | `list_values` | The values that a field can take, from one data list. With `base`, the rooms or the characters of one base. With `file`, the texture shapes of one nebula or asteroid field file. |
 | `search_assets`, `list_prop_groups` | The assets of the Assets panel, and the prop groups of the mods. |
@@ -245,7 +245,7 @@ These tools change the data of the active mod. They work in both hosts. The olto
 | `set_text` | Sets the name, the infocard or another text of one item, or a text id of a mission line. The text goes into the `strings.json` of the active mod. It does not change cutscene items. Use `set_fields` for their texts. |
 | `rename_item` | Gives an item a new nickname, and changes each line that names it. A line that the active mod cannot change keeps the old nickname and shows "Missing". A data item, a system and a base must be items that the active mod adds. A rename of a ship or equipment also changes the templates of the cutscene COMPOUNDs that name it. A cutscene entity gets a new name, and the events of its script that name it change too. |
 | `delete_items` | Deletes items of a system with their children, mission items, and cutscene entities and events. Other lines that name them show "Missing". A cutscene entity goes with the events that name it. A trade lane ring goes, and its neighbors link to each other. A system that the active mod adds goes with its file and its bases. A base that the active mod adds goes with its files, its bar data, its market and its news. |
-| `duplicate_items` | Copies items of a system with their children, mission items and cutscene events. A nebula or an asteroid field takes a copy of its zone, and the copy shares its file. With `offset`, the copies of a system move by the offset. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. With `time_offset`, each copy of an event is at the time of its event plus the offset. |
+| `duplicate_items` | Copies items of a system with their children, mission items and cutscene events. A nebula or an asteroid field takes a copy of its zone, and the copy shares its file. With `volume_files: copy`, the copy gets its own file. With `offset`, the copies of a system move by the offset. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. With `time_offset`, each copy of an event is at the time of its event plus the offset. |
 | `undo` | Undoes the last edit of the agent. |
 | `redo` | Redoes the last edit that the agent undid. |
 | `edit_batch` | Runs edit steps as one Undo step, all or nothing. |
@@ -268,7 +268,7 @@ The mission lines that name the system or its bases show "Missing". A call can a
 
 A system of the game or of a lower mod gives `refused` with the detail `GameSystem`. A system with a base of the game or of a lower mod gives `refused` with the detail `LowerBase`.
 
-`duplicate_items` takes objects, zones, lights, nebulae and asteroid fields of a system. The zone of a nebula or a field holds its place, its shape and its size. So a copy of a `nebula:` or `field:` reference also copies its zone, and the new section names the zone copy. A copy of a zone also copies each nebula and field of the zone. With `offset`, the zone copy moves, and the nebula or the field moves with it. A copy uses the file of its original, and the result warns about it. A later change of the file changes both. A jump gate, a jump hole, an airlock gate and a trade lane ring give `refused`, because a copy has no partner. Use `connection_create` for a pair, and `trade_lane_create` or `trade_lane_insert_ring` for a lane. A base gives `refused` with the detail `BaseCopy`. Use `base_create` with the base as the template.
+`duplicate_items` takes objects, zones, lights, nebulae and asteroid fields of a system. The zone of a nebula or a field holds its place, its shape and its size. So a copy of a `nebula:` or `field:` reference also copies its zone, and the new section names the zone copy. A copy of a zone also copies each nebula and field of the zone. With `offset`, the zone copy moves, and the nebula or the field moves with it. A copy uses the file of its original, and the result warns about it. A later change of the file changes both. `volume_files: copy` gives each copy its own file (see "The nebula and field tools"). A jump gate, a jump hole, an airlock gate and a trade lane ring give `refused`, because a copy has no partner. Use `connection_create` for a pair, and `trade_lane_create` or `trade_lane_insert_ring` for a lane. A base gives `refused` with the detail `BaseCopy`. Use `base_create` with the base as the template.
 
 `rename_item` takes an item of a system, and a ship, equipment or a good that the active mod adds. It also takes a system and a base that the active mod adds. The rename of a system changes the `goto` lines, the `[Base]` lines and the mission lines that name it, and its file keeps its path. The rename of a base moves its files (see "The base tools"). Another section, for example a loadout, gives `refused`. A rename of a trade lane ring also changes the link lines of its neighbors, as each rename changes the lines that name the item.
 
@@ -354,7 +354,9 @@ A jump gate, a jump hole, an airlock gate and a trade lane ring need a partner o
 
 `scene_spawn_asset` takes the template of the type of a solar archetype. A ship, an asteroid or a model makes a new static prop archetype. The Scene shows its object after a save, when the editor loads the new archetype, and the result tells it.
 
-`scene_transform` takes rows with a reference and a position, a rotation or a size. The mode `absolute` sets the values, and `relative` adds each value to the value now. A relative rotation adds the degrees to the values of `rotate`. Each item moves alone, as with the gizmo, so the children do not move. An item without a position refuses. An object and a light have no size.
+`scene_transform` takes rows with a reference and a position, a rotation or a size. The mode `absolute` sets the values, and `relative` adds each value to the value now. A relative rotation adds the degrees to the values of `rotate`. Each item moves alone, as with the gizmo, so the children do not move. An item without a position refuses. An object and a light have no size. A `nebula:` or `field:` reference moves, turns and sizes the zone of the item.
+
+The size values of a zone depend on its shape. A sphere takes the radius, an ellipsoid the three half-widths and a box the three full widths. A cylinder takes the radius and the height, and a ring the outer radius, the inner radius and the height. All values are in meters. `scene_create_zone`, `scene_transform` and `scene_create_volume` take the same values.
 
 `scene_set_component` adds only a component that "Add component" of the Inspector offers. For example, Dockable station needs an archetype with a docking sphere. The value of an added component must be an entry of its list, as in the picker of the Inspector. Another value gives `invalid_value` with the closest names. The component Solar cannot go, as Unity keeps a component that another component needs.
 
@@ -643,6 +645,70 @@ A delete and a rename warn about save games. A save game that ended at the base 
 | `NameInvalid` | `refused` | The new nickname breaks the rule of a base nickname, or starts with `intro`. A nickname that differs only in letter case gives it too. |
 | `NameTaken` | `name_taken` | Another base has the new nickname or its FLHash, or an `[MBase]` has the new nickname. |
 | `ReferenceNotFound` | `not_found` | The reference names a base that the edit view does not have. |
+
+### The nebula and field tools
+
+These tools make nebulae and asteroid fields, give one its own file and delete an unused file. They work in both hosts. They are in the group Scene. Each tool is one Undo step, also when it changes a system file, a nebula or field file and the text of the mod. Each one can be a step of `edit_batch`. A later step names the new item by the nickname of its zone.
+
+A nebula or an asteroid field is a `[Nebula]` or an `[Asteroids]` section of a system file. Its zone holds its place, its shape and its size, as a Transform does in Unity. Its file holds its look and its holes. Two or more items can use one file, as Unity renderers share a material.
+
+| Tool | What it does |
+|---|---|
+| `scene_create_volume` | Makes a nebula or an asteroid field in a system from a template, with its zone and its file. |
+| `scene_make_volume_unique` | Gives one nebula or asteroid field its own file in the active mod. The other items keep the old file. |
+| `scene_delete_volume_file` | Deletes a nebula or field file of the active mod that no nebula or asteroid field uses. |
+
+`get_item` with a `nebula:` or `field:` reference gives the volume view (`volume`):
+
+- `kind`, `name`, `info`, `origin` and `read_only_reason`. The name and the infocard are the texts of the zone.
+- `zone`: the `zone:` reference, the shape, the size line and the `extent` in meters. The extent is the width, the height and the depth along the axes of the zone. The zone also gives its position, its rotation, its edge fraction, its nav map look by name (`map_look`) and its nav map color (`map_color`). A zone with a hole bit has the look `hole`.
+- `file`, `file_origin` (`base`, `lower_mod` or `active_mod`) and `shared_by`: the other items that use the file, with their systems. A patch of the active mod does not give the file, so a patched retail file has the origin `base`.
+- `sections`: each section of the file without the holes, in file order. Each section has its `sec:` reference for `set_fields`, its id, its plain label and the keys that have lines. Each key has its plain label, its lines, its origin, `retail_reads`, `play_reads` and its problems. `index` gives the place of a section when the file has two sections of its type.
+- `holes`: each hole with its zone, the shape, the size and the extent of the zone, and the values of the hole by the names of the hole tools. `inside` tells where the center of the hole is in the zone of the item: `inside`, `fade_band` or `outside`. The retail games skip a hole of a nebula outside its zone. `roles` gives the other roles of the zone, for example `trade_lane`.
+- An asteroid field also gives `asteroids` with the `cube` rows and the `dynamic` rows, and `loot` with its rows and `drops_loot`. `drops_loot` is false when the field has no moving asteroids, because only they drop loot.
+- `shapes` gives the shapes of the shape files with their textures. `render` gives what OpenLancer Play draws: the most cube places and the far asteroids of a field, or the most outer puffs of a nebula. `cube_places` is none when the host cannot count the cubes.
+- With `include_raw`, `raw` gives the INI text of the section and of its file.
+
+`get_system` gives `volumes`: one row for each nebula and asteroid field with its zone, its file, `shared` and `own_file`. `list_items` takes `contains`, a point in meters. It gives the zones, nebulae and asteroid fields whose zone holds the point, as OpenLancer Play finds it. The row of a zone that is a hole gives `hole_of`: the nebulae and fields whose file names the zone as a hole.
+
+`scene_create_volume` takes `system`, `kind` and `template`. The template is a `nebula:` or `field:` reference of any system. `openlancer://catalog/volume-templates` gives good templates.
+
+- `file: copy`, the default, makes a new file of the active mod at `DATA\MODS\<mod id>\SOLAR\NEBULA\<name>.ini` or `DATA\MODS\<mod id>\SOLAR\ASTEROIDS\<name>.ini`. The file has the sections of the file of the template. It has no holes and no loot of a zone, because these name zones at the place of the template. The result warns about them. `file_name` gives the name without `.ini`. Without it, the name is `<system>_<template stem>_<n>` in lowercase.
+- `file: share` uses the file of the template. A later change of the file changes each item that uses it.
+- Without `zone`, the tool makes a new zone at `position`. `shape`, `size`, `rotation` and `nickname` give its parts. Without them, the zone gets the shape and the size of the zone of the template, no rotation and the next free nickname `Zone_<system>_nebula_<n>` or `Zone_<system>_field_<n>`.
+- The new zone also gets the other keys of the zone of the template. Examples are the nav map look and color, the music, the space dust, the damage and the population keys such as `density`. It gets no encounters, no factions and no keys of a trade lane or a path. The population keys have no effect until the zone gets encounters.
+- `zone` gives a zone of the system to hold the item. Only a new zone takes `position`, `shape`, `size`, `rotation`, `nickname` and `fields`.
+- `name` and `info` give the texts of the zone. They go into the strings of the active mod. `map_look` sets the nav map look and keeps the other bits of the zone. `fields` gives more keys of the new zone. A key that the tool writes itself gives `invalid_argument`, and the error names the argument to use.
+
+The result gives `volume`, `zone`, `file` and `new_file`. `adds` names the new zone and the new item, and `select` is the new item. In `edit_batch`, a step gives the result of its edit, without these four parts. The refusals are:
+
+| Detail | Error | Cause |
+|---|---|---|
+| `NotAVolume` | `invalid_value` | The template is not a nebula or an asteroid field. |
+| `KindMismatch` | `invalid_value` | The template is of the other kind. |
+| `TemplateIncomplete` | `invalid_value` | The template names no file that exists, or the system of the template has no zone of the template. |
+| `ZoneHolds` | `invalid_value` | The zone holds an item of the kind already. A zone holds one nebula and one asteroid field at most. |
+| `ShapeNotAllowed` | `invalid_value` | A nebula takes only a sphere or an ellipsoid. No retail nebula has another shape, and OpenLancer Play draws no cloud for it. An asteroid field takes no ring. |
+| `NoFileName` | `invalid_argument` | `file_name` with `file: share`. |
+| `NeedsPosition` | `invalid_argument` | A new zone without `position`. |
+| `NewZoneOnly` | `invalid_argument` | An argument of a new zone with `zone`. |
+| `NameTaken` | `name_taken` | The active mod has a file with the name, or another item has the nickname. |
+| `NameInvalid` | `invalid_value` | A nickname that an INI line cannot hold, or a nickname of more than 63 characters. The game reads at most 63 characters of the zone of a nebula or a field. |
+| `FieldValue` | `invalid_value` | A size that does not fit the shape, or a name or an infocard of spaces only. |
+| `ItemNotFound` | `not_found` | `zone` names a zone of another system. |
+| `SystemNoFile` | `refused` | The system has no file that takes edits. |
+
+`scene_make_volume_unique` takes `ref` and an optional `file_name`. The new file is a copy of the file of the item, and the item names the copy. The other items keep the old file. The copy keeps each hole and each loot zone of the system of the item. A hole or a loot zone of another system that uses the file goes, and a warning names them. An item without other users still gets the file, so a mod can stop the patch of a retail file. A file of the active mod that only the item uses gives `no_change` with a note. The result gives `volume`, `file` and `new_file`. `NotAVolume` and `TemplateIncomplete` give `invalid_value`, and `NameTaken` gives `name_taken`.
+
+`scene_delete_volume_file` takes `file`, the install path of a nebula or field file of the active mod. One Undo gives the file back, and the save removes the file. The result gives `file`. A file that an item uses gives `refused` with the detail `FileInUse`, and the message names the items. Another file gives `invalid_value` with the detail `NotOwnFile`. The editor deletes only the nebula and field files that the active mod makes.
+
+The other tools take nebulae and asteroid fields too:
+
+- `duplicate_items` takes `volume_files`: `share`, the default, or `copy`. With `copy`, each copy gets its own file, and a note names the new files. A plain hole zone of the system gets a copy with only the keys of a hole, and the offset moves it too. A hole of a zone with another role leaves the new file, and a warning names it. Another role is a trade lane, a nebula, an asteroid field, encounters or damage. `volume_files` without a nebula or a field to copy gives `invalid_argument`.
+- `delete_items` deletes the section of a nebula or a field, and its zone stays. A note names the nav map look that the zone keeps, and `scene_set_map_look`. A file of the active mod that no item uses after the delete stays, as Unity keeps a material asset when its last user goes. A note names the file and `scene_delete_volume_file`. The save warns about such a file too.
+- `scene_transform` takes a `nebula:` or `field:` reference and moves, turns and sizes its zone. An item whose system has no such zone gives `invalid_value` with the detail `VolumeNoZone`.
+- `set_text` with the field `name` or `info` and a `nebula:` or `field:` reference sets the text of the zone.
+- `rename_item` with a `nebula:` or `field:` reference renames the zone, and each line that names the zone changes too.
 
 ### The mission tools
 
@@ -1203,6 +1269,7 @@ The server gives these resources. An agent program can read them before its firs
 | `openlancer://schema/objlist-directives` | The 23 orders of an order list, with their values. The `steps` of `mission_add_item` take them. |
 | `openlancer://catalog/prefabs` | The behavior prefabs with their fields: the built-in prefabs and the prefab assets of the mods. Also the templates of `scene_create_object`, the builders and the prop groups of the profile. Without a profile, it gives the built-in prefabs and the rule data only. |
 | `openlancer://catalog/base-templates` | The bases that `base_create` takes as a template: each base with a base file and rooms, except the intro bases. Each one has its kind, its start room and its rooms with their dealers, virtual rooms and places for ships for sale. It also has its terrain lines, its character count, its goods by category and the archetype of its dock object. Without a profile, the list is empty. |
+| `openlancer://catalog/volume-templates` | Good templates of `scene_create_volume`: 12 retail nebulae and asteroid fields. Each one has its reference, its kind, the shape of its zone, the extent of the zone in meters, the size line of that extent and one sentence about its look. `exists` tells if the open profile has the item. Without a profile, `exists` is none. |
 | `openlancer://catalog/lists` | The data lists with their ids and labels. `list_values` takes the ids. `one_system`, `one_script`, `one_base` and `one_file` tell which lists need the argument `system`, `script`, `base` or `file`. |
 | `openlancer://catalog/thn-events` | The event types that `cutscene_add_event` adds, in the order of the Add event menu. Each one has the entity types of its first and its second target, if it needs the second target, and if it has a length. Also the entity types that `cutscene_add_entity` adds, and if each one takes a position. |
 | `openlancer://guide/rules` | The rules of the editor and what they mean for an agent. It also gives the rules of the jump connections, the trade lanes and the bases, and the steps of a system with life. |
@@ -1215,7 +1282,7 @@ The builders of the catalog are `scene_place_wreck`, `scene_place_patrol_route`,
 - `connection_create`: the tunnel of the `goto` line, the smallest distance from the center (`min_radius`) and the distance between two jump objects (`spacing`). `gate` and `hole` give the archetype, the infocard, the name pattern, the lines and the traffic zone of each kind. `houses` gives the loadout and the pilot of a gate for each house.
 - `trade_lane_create`: the archetype, the name, the infocard and the lines of a ring. Also the ring spacing, its retail range (`retail_min`, `retail_max`) and the clearance of an end. Also the size and the lines of the lane zone. `houses` gives the loadout and the pilot of a ring for each house.
 
-The catalog of the prefabs and the catalog of the template bases read the open profile. So a read waits in the queue of the tool calls. It waits while you edit a field or do a gesture, as a call does. It counts in the calls each second. Above the calls each second or after the wait limit, the read gives a protocol error with the reason. The other resources read only the rule data, so they do not wait.
+The catalog of the prefabs, the catalog of the template bases and the catalog of the template volumes read the open profile. So a read waits in the queue of the tool calls. It waits while you edit a field or do a gesture, as a call does. It counts in the calls each second. Above the calls each second or after the wait limit, the read gives a protocol error with the reason. The other resources read only the rule data, so they do not wait.
 
 The guide of the workflows gives the same steps as the prompts. The server makes it from the texts of the prompts. Each workflow starts with the name and the title of its prompt, its description and its arguments. A word in braces in the steps, for example `{system}`, is an argument. The line `Tools` gives the tools that the steps need, and the line `Optional tools` gives the tools that the steps name but do not need. The guide gives each workflow, also a workflow whose prompt the host does not list.
 

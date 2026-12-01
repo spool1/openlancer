@@ -85,6 +85,9 @@ internal sealed record SystemView(string Ref, string Name, string? File)
     /// <summary>The <c>field:</c> references of the asteroid fields.</summary>
     public IReadOnlyList<string> AsteroidFields { get; init; } = [];
 
+    /// <summary>The nebulae and the asteroid fields with their zones and their files, in file order.</summary>
+    public IReadOnlyList<VolumeRow> Volumes { get; init; } = [];
+
     public IReadOnlyList<Problem> Problems { get; init; } = [];
 }
 
@@ -119,6 +122,10 @@ internal sealed record SceneItemRow(string Ref, string? Nickname, string Name, S
     /// its hole zones, also the delete of a section of its file (see
     /// <see cref="VolumeCommands.AgentChangedFileOrHoles"/>). The Hierarchy of the editor marks the same rows.</summary>
     public bool AgentChanged { get; init; }
+
+    /// <summary>The <c>nebula:</c> and <c>field:</c> references of the items of the system whose files name a zone as a
+    /// hole, or null for another item.</summary>
+    public IReadOnlyList<string>? HoleOf { get; init; }
 }
 
 /// <summary>The query tools of the star systems and their items (section 7.1 of the MCP1 design).</summary>
@@ -163,6 +170,7 @@ internal static class SceneQueries
                 .Select(o => Connection(session, o.Section, o.View, o.Kind, archetypes.RadiusOf(o.View))).ToList(),
             Nebulae = items.Where(i => i.Kind == SceneKind.Nebula).Select(i => Ref(i.Section)).ToList(),
             AsteroidFields = items.Where(i => i.Kind == SceneKind.Asteroids).Select(i => Ref(i.Section)).ToList(),
+            Volumes = path == null ? [] : VolumeTools.Rows(session, path),
             Problems = AgentRows.ProblemsOf(session, section),
         });
     }
@@ -179,6 +187,7 @@ internal static class SceneQueries
         var near = args.Group("near");
         var point = near?.Point("point");
         var radius = near?.Number("radius");
+        var contains = args.Point("contains");
         var archetypes = new Archetypes(session);
         // A filter reads only what it needs, and the rows of the page read the rest. So a list of a large system
         // stays in one frame of the editor.
@@ -199,8 +208,11 @@ internal static class SceneQueries
                 continue;
             if (origin != null && Name(Origin(session, section, View(), kind).Layer) != origin)
                 continue;
+            if (contains is { } inside && !VolumeTools.Holds(session, section, kind, inside))
+                continue;
             rows.Add((section, kind));
         }
+        IReadOnlyDictionary<string, List<string>>? holes = null;
         return ToolResult.Of(call.Paged(rows, r =>
         {
             var view = session.Get(r.Section)!;
@@ -220,6 +232,10 @@ internal static class SceneQueries
                 AgentChanged = session.AgentSections.Contains(r.Section) ||
                                VolumeCommands.MarkSourcesOf(session, r.Section) is { } volume &&
                                VolumeCommands.AgentChangedFileOrHoles(session, volume),
+                HoleOf = r.Kind == SceneKind.Zone && r.Section.Id.Key is { } zone &&
+                         (holes ??= VolumeTools.HolesOfSystem(session, path!)).TryGetValue(zone, out var owners)
+                    ? owners
+                    : null,
             };
         }));
     }

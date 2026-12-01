@@ -12,7 +12,7 @@ namespace OpenLancer.Studio.Commands;
 /// The door of the editor to the nebulae and the asteroid fields (content phase C7). The editor cannot read the rule data
 /// of the volume files, so this class gives the Inspector and the Hierarchy what they show. These are the plain labels
 /// of the file sections, the state of the file and the holes of a volume. It also gives the question before a change
-/// of a shared file. A later step adds the wrappers of the volume plans.
+/// of a shared file, and the volume plans that the agent tools run.
 /// </summary>
 /// <remarks>
 /// <para>A nebula or an asteroid field is a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file. Its file
@@ -33,6 +33,31 @@ internal static class VolumeCommands
     /// <summary>The tooltip of a file section whose type the rule data does not know.</summary>
     internal const string OtherSectionTooltip =
         "OpenLancer does not read a section of this type. The Raw INI section shows its lines.";
+
+    /// <summary>
+    /// Plans a new nebula or asteroid field in a system from a template, with its zone and its file. See
+    /// <see cref="VolumePlans.Create"/>. The name and the infocard of the request go into the text of the active mod. A
+    /// volume file holds no text, so the plan copies no text of the template. The tool <c>scene_create_volume</c> calls
+    /// it.
+    /// </summary>
+    internal static VolumePlan Create(EditSession session, string system, VolumeKind kind, SectionRef template,
+        VolumeFileMode file, string? fileName, VolumeZone zone, string? mapLook) =>
+        VolumePlans.Create(session, system, kind, template, file, fileName, zone, mapLook);
+
+    /// <summary>Plans a new file of the active mod for one nebula or asteroid field, as "make unique" of a Unity
+    /// material. See <see cref="VolumePlans.MakeUnique"/>. The tool <c>scene_make_volume_unique</c> calls it.</summary>
+    internal static VolumePlan MakeUnique(EditSession session, SectionRef volume, string? fileName) =>
+        VolumePlans.MakeUnique(session, volume, fileName);
+
+    /// <summary>Plans copies of items of a system, as Duplicate of the Scene does. A copy of a nebula or an asteroid
+    /// field shares the file of its original, or gets a copy of it. See <see cref="ScenePlans.Duplicate"/>. The tool
+    /// <c>duplicate_items</c> calls it.</summary>
+    internal static ScenePlan Duplicate(EditSession session, IReadOnlyList<SectionRef> targets, VolumeFileMode files) =>
+        ScenePlans.Duplicate(session, targets, files);
+
+    /// <summary>Plans the delete of a nebula file or an asteroid field file of the active mod that no item uses. See
+    /// <see cref="VolumePlans.DeleteFile"/>. The tool <c>scene_delete_volume_file</c> calls it.</summary>
+    internal static VolumePlan DeleteFile(EditSession session, string path) => VolumePlans.DeleteFile(session, path);
 
     /// <summary>
     /// The state of a nebula file or an asteroid field file. A file is shared by two or more items, an own file of the

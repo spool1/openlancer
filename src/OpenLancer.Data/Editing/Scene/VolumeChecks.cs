@@ -357,8 +357,8 @@ internal static partial class VolumeChecks
                     continue;
                 result.Add(new Diagnostic(DiagnosticSeverity.Warning, path,
                     $"No nebula or asteroid field uses the file {path}. The export still copies it. Name this file in the " +
-                    "file line of a nebula or an asteroid field. Or close the editor and delete the file from the files " +
-                    "folder of the mod.")
+                    "file line of a nebula or an asteroid field. Or delete it with the agent tool scene_delete_volume_file, " +
+                    "or close the editor and delete it from the files folder of the mod.")
                 {
                     Target = sections.Count > 0 ? new SectionRef(path, SectionIdentity.Identify(sections)[0]) : null,
                 });

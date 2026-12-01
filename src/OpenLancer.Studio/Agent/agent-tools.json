@@ -91,14 +91,15 @@
         "near": "Show only the items in a sphere.",
         "point": "The center of the sphere in meters: X, Y and Z.",
         "radius": "The radius of the sphere in meters.",
-        "origin": "Show only the items from this layer: the base data, a lower mod or the active mod."
+        "origin": "Show only the items from this layer: the base data, a lower mod or the active mod.",
+        "contains": "Show only the zones, nebulae and asteroid fields whose zone holds this point in meters: X, Y and Z. Use it to find each nebula and field at a place."
       }
     },
     "get_item": {
       "title": "Get an item",
-      "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
+      "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. A nebula: or field: reference gives its zone, its file, and the sections, holes, asteroids and loot of the file. It also gives what OpenLancer Play draws. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
       "fields": {
-        "include_raw": "Also give the INI text of the section.",
+        "include_raw": "Also give the INI text of the section. A nebula or an asteroid field also gives the INI text of its file.",
         "include_used_by": "Also give the lines that name the item and the files that name it as text."
       }
     },
@@ -233,7 +234,7 @@
       "title": "Set a text of an item",
       "description": "Sets the name, the infocard or another text of one section, or a text id of a mission line. The text goes into the strings.json of the active mod. The name of a base and the name of its dock objects keep one key. The game links a base to its object only when both have the same name id. So both get the new text, and the result names the other sections. The tool makes one Undo step.",
       "fields": {
-        "ref": "The reference of the item, for example obj:my_station_1. A mission item takes a line: reference, a trg: reference or its sec: reference. A cutscene item refuses. Use set_fields for its texts.",
+        "ref": "The reference of the item, for example obj:my_station_1. A nebula: or field: reference with name or info sets the text of its zone. A mission item takes a line: reference, a trg: reference or its sec: reference. A cutscene item refuses. Use set_fields for its texts.",
         "field": "name for the name, info for the infocard, or the INI key of another text, for example ids_short_name. With a line: reference, the name of the value, for example text. With a trigger or another mission item, the key of the line, for example individual_name.",
         "text": "The plain text. An infocard gets one paragraph for each line."
       }
@@ -248,7 +249,7 @@
     },
     "delete_items": {
       "title": "Delete items",
-      "description": "Deletes items with their children. Other lines that name them show 'Missing'. A cutscene entity goes with the events that name it. A jump gate or a jump hole goes with its pair, its gate lock lines and the traffic zones that connection_create made for it. A trade lane ring goes, and its neighbors link to each other. When a lane keeps one ring or none, the whole lane goes with its lane zone, and the tool asks for confirm: true. A system that the active mod adds goes with its file, its bases and the partners of its jump objects. It always asks for confirm: true. A base that the active mod adds goes with its files, its bar data, its market and its news. It always asks for confirm: true too. The dock objects of the base stay without their dock lines. The tool makes one Undo step. When the delete changes more than its targets, the tool asks for confirm: true. Of the parts of a pair, only an end in another file makes it ask. A jump traffic zone with another name that stays at an end makes it ask too.",
+      "description": "Deletes items with their children. Other lines that name them show 'Missing'. A cutscene entity goes with the events that name it. A jump gate or a jump hole goes with its pair, its gate lock lines and the traffic zones that connection_create made for it. A trade lane ring goes, and its neighbors link to each other. When a lane keeps one ring or none, the whole lane goes with its lane zone, and the tool asks for confirm: true. A system that the active mod adds goes with its file, its bases and the partners of its jump objects. It always asks for confirm: true. A base that the active mod adds goes with its files, its bar data, its market and its news. It always asks for confirm: true too. The dock objects of the base stay without their dock lines. A nebula or an asteroid field goes, and its zone stays with its nav map look. A note names a file of the active mod that no item uses after the delete. The tool makes one Undo step. When the delete changes more than its targets, the tool asks for confirm: true. Of the parts of a pair, only an end in another file makes it ask. A jump traffic zone with another name that stays at an end makes it ask too.",
       "fields": {
         "refs": "The references of the items, for example obj:my_station_1. The tool deletes objects, zones, lights, nebulae and asteroid fields of a system. It also deletes a system that the active mod adds: its system: reference. It also deletes a base that the active mod adds: its base: reference. A character of such a base goes by its sec: reference, with its fixture and crowd lines. It also deletes triggers, prefab instances and other mission items: trg:, inst: and sec: references. It also deletes cutscene entities and events: thn: references with #entity/ or #event/. studio_status gives the most items of one call.",
         "expect_events": "Guards for the cutscene events of refs. Each row names one event of refs with the type and the time that you read.",
@@ -259,7 +260,7 @@
     },
     "duplicate_items": {
       "title": "Copy items",
-      "description": "Copies items of a system with their children, mission items and cutscene events. Each copy of an item of a system and each mission copy gets the next free nickname. A copy of a nebula or an asteroid field uses the file of the original, and the result warns about it. The copies of cutscene events start at the end of the events. The tool makes one Undo step. The result gives the references of the copies.",
+      "description": "Copies items of a system with their children, mission items and cutscene events. Each copy of an item of a system and each mission copy gets the next free nickname. A copy of a nebula or an asteroid field uses the file of the original, and the result warns about it. With volume_files copy, each such copy gets its own file. The copies of cutscene events start at the end of the events. The tool makes one Undo step. The result gives the references of the copies.",
       "fields": {
         "refs": "The references of the items to copy, for example obj:my_station_1. The tool copies objects, zones, lights, nebulae and asteroid fields of a system. A copy of a nebula: or field: reference also copies its zone, and the copy names the copy of the zone. A copy of a zone also copies each nebula and asteroid field of the zone. A jump gate, a jump hole, an airlock gate and a trade lane ring refuse, because a copy has no partner. Use connection_create for a pair, and trade_lane_create or trade_lane_insert_ring for a lane. A base refuses. Use base_create with the base as the template. It also copies triggers and other mission items: trg: and sec: references. It also copies cutscene events: thn: references with #event/. studio_status gives the most items of one call.",
         "offset": "Move each copy and each copy of a child by this offset in meters: X, Y and Z. A copy of a nebula or an asteroid field moves with the copy of its zone. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. Without it, each copy is at the place of its item.",
@@ -267,7 +268,8 @@
         "expect_events": "Guards for the cutscene events of refs. Each row names one event of refs with the type and the time that you read.",
         "expect_events.ref": "The reference of an event of refs, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#event/2.",
         "expect_events.expect_type": "The type that the event must have, for example START_SOUND. Another type refuses with RowChanged.",
-        "expect_events.expect_time": "The time in seconds that the event must have. Another time refuses with RowChanged."
+        "expect_events.expect_time": "The time in seconds that the event must have. Another time refuses with RowChanged.",
+        "volume_files": "How a copy of a nebula or an asteroid field gets its file. share uses the file of the original, as Unity renderers share a material. copy gives each copy its own file in the active mod. It also copies each plain hole zone, and the offset moves that copy too. The default is share."
       }
     },
     "scene_create_object": {
@@ -292,7 +294,7 @@
       "fields": {
         "shape": "The shape of the zone. The default is sphere.",
         "position": "The position of the center in meters. The editor rounds each value to a whole number.",
-        "size": "The size in meters, in the order of the size line. A sphere has 1 value. A cylinder has 2: the radius and the height. The other shapes have 3. A ring has the outer radius, the inner radius and the height. Without it, the zone gets the default size of its shape.",
+        "size": "The size values depend on the shape. A sphere: the radius. An ellipsoid: the three half-widths. A box: the three full widths. A cylinder: the radius and the height. A ring: the outer radius, the inner radius and the height. All values are in meters. Without it, the zone gets the default size of its shape.",
         "rotation": "The rotation in degrees about X, Y and Z.",
         "nickname": "The nickname of the new zone. Without it, the editor makes the next free nickname. A refusal tells why a nickname is not valid.",
         "fields": "More keys of the zone, by INI key. Use get_item to see the keys."
@@ -319,13 +321,13 @@
     },
     "scene_transform": {
       "title": "Move, rotate and size items",
-      "description": "Moves, rotates and sizes objects, zones and lights of a system, as the gizmo does. The tool makes one Undo step. Children do not move with their parent.",
+      "description": "Moves, rotates and sizes objects, zones, lights, nebulae and asteroid fields of a system, as the gizmo does. A nebula or an asteroid field changes its zone. The tool makes one Undo step. Children do not move with their parent.",
       "fields": {
         "moves": "One row for each item. studio_status gives the most rows of one call.",
-        "ref": "The reference of the item, for example obj:my_station_1. The item must have a position.",
+        "ref": "The reference of the item, for example obj:my_station_1. The item must have a position. A nebula: or field: reference moves, rotates and sizes the zone of the item.",
         "position": "The position in meters: X, Y and Z.",
         "rotation": "The rotation in degrees about X, Y and Z, as the rotate key holds it.",
-        "size": "The size of a zone in the order of its size line. A sphere has 1 value, a cylinder 2 and the other shapes 3. An object and a light have no size.",
+        "size": "The size of a zone, of a nebula or of an asteroid field. The size values depend on the shape. A sphere: the radius. An ellipsoid: the three half-widths. A box: the three full widths. A cylinder: the radius and the height. A ring: the outer radius, the inner radius and the height. All values are in meters. An object and a light have no size.",
         "mode": "absolute sets the values. relative adds each value to the value now. The default is absolute."
       }
     },
@@ -395,6 +397,42 @@
         "density_restrictions": "The density restrictions of the zone. Without it, the zone keeps its density restrictions.",
         "count": "The most ships of the class in the zone.",
         "class": "The class of the ships, as the encounter files name it, for example lawful."
+      }
+    },
+    "scene_create_volume": {
+      "title": "Create a nebula or an asteroid field",
+      "description": "Creates a nebula or an asteroid field in a system from a template, with its zone and its file. The new item gets a copy of the file of the template, or uses the same file. The tool makes one Undo step. Get good templates from openlancer://catalog/volume-templates.",
+      "fields": {
+        "system": "The system of the new item: its nickname or its system: reference.",
+        "kind": "The kind of the new item: nebula or asteroid_field.",
+        "template": "The nebula: or field: reference of the item to copy the look from. The resource openlancer://catalog/volume-templates gives good templates. Each nebula and asteroid field of the edit view also works.",
+        "file": "copy makes a new file of the active mod with the sections of the file of the template. share uses the file of the template. A later change of a shared file changes each item that uses it. The default is copy.",
+        "file_name": "The name of the new file without .ini: letters, digits and _ only. Without it, the editor makes the next free name. Only file copy takes it.",
+        "zone": "A zone of the system to hold the new item, as its zone: reference. Without it, the tool makes a new zone. A zone holds one nebula and one asteroid field at most.",
+        "shape": "The shape of the new zone. A nebula takes sphere or ellipsoid. An asteroid field also takes box and cylinder. The default is the shape of the zone of the template.",
+        "position": "The center of the new zone in meters: X, Y and Z. A new zone needs it.",
+        "size": "The size values depend on the shape. A sphere: the radius. An ellipsoid: the three half-widths. A box: the three full widths. A cylinder: the radius and the height. All values are in meters. Without it, the new zone gets the size of the zone of the template.",
+        "rotation": "The rotation of the new zone in degrees about X, Y and Z.",
+        "nickname": "The nickname of the new zone, which is also the key of the new item. Without it, the editor makes the next free nickname. Give it when a later step of a batch names the new item.",
+        "name": "The name of the zone that the game shows. The text goes into the strings of the active mod.",
+        "info": "The infocard of the zone, as plain text. The text goes into the strings of the active mod.",
+        "map_look": "How the nav map shows the area. crystal shows the ice texture. nebula shows the area in the nav map color of the zone. The default is the look of the zone of the template. The other bits of the zone stay.",
+        "fields": "More keys of the new zone, by INI key, as set_fields takes them. A key that the tool writes itself gives invalid_argument, and the error names the argument to use."
+      }
+    },
+    "scene_make_volume_unique": {
+      "title": "Give a nebula or an asteroid field its own file",
+      "description": "Gives one nebula or asteroid field its own file in the active mod, as make unique of a Unity material does. The new file is a copy of the old file. The other items that use the old file keep it. The tool makes one Undo step.",
+      "fields": {
+        "ref": "The nebula: or field: reference of the item.",
+        "file_name": "The name of the new file without .ini: letters, digits and _ only. Without it, the editor makes the next free name."
+      }
+    },
+    "scene_delete_volume_file": {
+      "title": "Delete an unused nebula or field file",
+      "description": "Deletes a nebula file or an asteroid field file of the active mod that no nebula or asteroid field uses. The tool makes one Undo step. The save removes the file.",
+      "fields": {
+        "file": "The install path of the file, as get_item and the notes of delete_items give it, for example DATA\\MODS\\my_mod\\SOLAR\\NEBULA\\li01_blue_cloud_1.ini."
       }
     },
     "system_create": {
@@ -1763,6 +1801,14 @@
     "character_none": "No character of mBases.ini has the nickname {name}. Get the characters of a base from get_base.",
     "route_key": "The tool writes the key {key} of each zone of the route. Remove the key from fields.",
     "route_key_argument": "The tool writes the key {key} of each zone of the route. Remove the key from fields, and use the argument {argument}.",
+    "volume_new_zone_only": "Only a new zone takes {argument}. Remove {argument}, or remove zone.",
+    "volume_zone_key": "The tool writes the key {key} of the new zone. Remove the key from fields, and use the argument {argument}.",
+    "volume_text_empty": "The {argument} of the zone cannot be only spaces. Give a text, or give no {argument}.",
+    "volume_no_zone": "The system of {ref} has no zone {zone}. Give the item a zone of its system with set_fields first.",
+    "copy_volume_files": "volume_files works only for a copy of a nebula or an asteroid field. Remove volume_files, or add such an item to refs.",
+    "copy_new_files": "The copies of the nebulae and the asteroid fields have the new files {files} in the active mod.",
+    "delete_volume_look": "The zone {zone} stays, and the nav map still shows its look {look}. Use scene_set_map_look to change the look, or delete the zone too.",
+    "delete_volume_file": "No nebula or asteroid field uses the file {file} of the active mod now. The export still copies it. Delete it with scene_delete_volume_file.",
     "component_value": "An add needs the value of the component, for example the nickname of a loadout.",
     "component_no_value": "A remove takes no value.",
     "component_value_text": "The value of a component is one nickname. It cannot hold a comma, a semicolon or a line break.",
@@ -1848,6 +1894,12 @@
       "name": "base-templates",
       "title": "The template bases",
       "description": "The bases that base_create takes as a template: each base with a base file and rooms, except the intro bases. Each one has its kind, its rooms with their dealers, its terrain lines, its counts and the archetype of its dock object. Without a profile, the list is empty.",
+      "text": []
+    },
+    "openlancer://catalog/volume-templates": {
+      "name": "volume-templates",
+      "title": "The template nebulae and asteroid fields",
+      "description": "Good templates for scene_create_volume. Each row has its reference, its kind, the shape of its zone, the extent of the zone in meters and one sentence about its look. exists tells if the profile has the item.",
       "text": []
     },
     "openlancer://catalog/lists": {
@@ -2246,6 +2298,7 @@
     "SystemView.connections": "The jump gates, the jump holes and the trade lane rings of the system.",
     "SystemView.nebulae": "The nebula: references of the nebulae of the system.",
     "SystemView.asteroid_fields": "The field: references of the asteroid fields of the system.",
+    "SystemView.volumes": "The nebulae and the asteroid fields of the system with their zones and their files, in file order.",
     "SystemView.problems": "The problems of the [system] section.",
     "SystemView.map_pos": "The place on the nav map grid, X and Y, as the pos line gives it, or none.",
     "SystemView.nav_map_scale": "The zoom of the system map, or none when the system has no NavMapScale line.",
@@ -2268,6 +2321,7 @@
     "SceneItemRow.radius": "The solar_radius of the archetype of an object in meters, or none.",
     "SceneItemRow.components": "The components of an object, for example base_object or dockable_station.",
     "SceneItemRow.agent_changed": "True when an edit of an agent changed the item after the last save. An undo of that edit clears it. A nebula or an asteroid field also counts an edit of its file or of one of its hole zones.",
+    "SceneItemRow.hole_of": "The nebula: and field: references of the items of the system whose files name the zone as a hole, or none.",
     "ItemView.kind": "The kind of the item. The view of that kind is the one view that the result has.",
     "ItemView.section": "The view of a section of an INI file.",
     "ItemView.mission_script": "The summary of a mission script.",
@@ -2278,6 +2332,7 @@
     "ItemView.cutscene_element": "The view of an entity or an event of a cutscene.",
     "ItemView.prop_group": "The view of a prop group.",
     "ItemView.asset": "The view of an asset of the Assets panel.",
+    "ItemView.volume": "The view of a nebula or an asteroid field.",
     "SectionItemView.ref": "The canonical reference of the section.",
     "SectionItemView.type": "The section type, for example Object or Loadout.",
     "SectionItemView.fields": "The fields of the section, one for each key.",
@@ -2807,6 +2862,97 @@
     "LaneRingRow.spacing_to_next": "The distance to the next ring in meters, or none for the last ring.",
     "LaneEndText.text": "The text of the name, as the HUD shows it. An empty text when the text id has no text.",
     "LaneEndText.key": "The value of the tradelane_space_name line: a text id, or a text of the active mod.",
+    "VolumeEditResult.volume": "The nebula: or field: reference of the item, or none for the delete of a file.",
+    "VolumeEditResult.zone": "The zone: reference of the zone of the item, or none.",
+    "VolumeEditResult.file": "The install path of the file of the item, or of the file that the call deletes.",
+    "VolumeEditResult.new_file": "True when the call made the file as a new file of the active mod.",
+    "VolumeView.ref": "The nebula: or field: reference of the item.",
+    "VolumeView.kind": "nebula or asteroid_field.",
+    "VolumeView.name": "The name of the zone that the game shows, or an empty text.",
+    "VolumeView.info": "The infocard of the zone as plain text, or an empty text.",
+    "VolumeView.origin": "The layer that gives the [Nebula] or [Asteroids] section, and if it has an edit that is not saved.",
+    "VolumeView.read_only_reason": "Why the editor cannot change the section, or none.",
+    "VolumeView.zone": "The zone of the item: its place, its shape and its size. None when the system has no such zone.",
+    "VolumeView.file": "The install path of the file of the item, or none when the item names no file that exists.",
+    "VolumeView.file_origin": "The layer that gives the file: base, lower_mod or active_mod. A patch of the active mod does not give the file. None without a file.",
+    "VolumeView.shared_by": "The other nebulae and asteroid fields that use the same file. A change of the file changes them too.",
+    "VolumeView.sections": "The sections of the file without the holes, in file order, with plain labels.",
+    "VolumeView.holes": "The holes of the file, in file order.",
+    "VolumeView.asteroids": "The asteroids of an asteroid field, or none for a nebula.",
+    "VolumeView.loot": "The mining loot of an asteroid field, or none for a nebula.",
+    "VolumeView.shapes": "The shapes of the shape files of the file, with their textures.",
+    "VolumeView.render": "What OpenLancer Play draws of the item.",
+    "VolumeView.raw": "With include_raw: the INI text of the section and of its file.",
+    "VolumeView.problems": "The problems of the section of the item and of the holes of its file. The rows of sections give the problems of the other sections.",
+    "VolumeZoneView.ref": "The zone: reference of the zone.",
+    "VolumeZoneView.shape": "The shape of the zone: sphere, ellipsoid, box, cylinder or ring.",
+    "VolumeZoneView.size": "The values of the size line of the zone, or none.",
+    "VolumeZoneView.extent": "The width, the height and the depth of the zone in meters along its axes, or none when the zone has a problem.",
+    "VolumeZoneView.position": "The center of the zone in meters, or none.",
+    "VolumeZoneView.rotation": "The rotation of the zone in degrees about X, Y and Z, or none.",
+    "VolumeZoneView.edge_fraction": "The share of the zone that is the fade band at its edge, or none.",
+    "VolumeZoneView.map_look": "How the nav map shows the area, by its name, for example rock or nebula. hole shows the area in black.",
+    "VolumeZoneView.map_color": "The nav map color of the nebula look: red, green and blue from 0 to 255, or none.",
+    "VolumeUserRow.ref": "The nebula: or field: reference of the other item.",
+    "VolumeUserRow.system": "The nickname of the system of the other item.",
+    "VolumeSectionRow.ref": "The sec: reference of the section. set_fields takes it.",
+    "VolumeSectionRow.id": "The id of the section, for example fog, or none for a section that OpenLancer does not know.",
+    "VolumeSectionRow.type": "The section type, for example Fog.",
+    "VolumeSectionRow.index": "The place of the section among the sections of its type, from 0, or none when the file has one such section.",
+    "VolumeSectionRow.label": "The plain name of the section.",
+    "VolumeSectionRow.keys": "The keys of the section that have lines.",
+    "VolumeSectionRow.problems": "The problems of the section that name no key.",
+    "VolumeKeyView.key": "The INI key.",
+    "VolumeKeyView.label": "The plain name of the key, or none for a key that OpenLancer does not know.",
+    "VolumeKeyView.lines": "The values of each line of the key, in file order.",
+    "VolumeKeyView.origin": "The layer that gives the lines of the key, and if they have an edit that is not saved.",
+    "VolumeKeyView.retail_reads": "False for a key that the retail games do not read.",
+    "VolumeKeyView.play_reads": "False for a key that has no effect in OpenLancer Play.",
+    "VolumeKeyView.problems": "The problems of the lines of the key.",
+    "VolumeHoleRow.zone": "The nickname of the zone of the hole, as the hole line names it.",
+    "VolumeHoleRow.ref": "The zone: reference of the zone of the hole, or none when the system has no such zone.",
+    "VolumeHoleRow.shape": "The shape of the zone of the hole, or none.",
+    "VolumeHoleRow.size": "The values of the size line of the zone of the hole, or none.",
+    "VolumeHoleRow.extent": "The width, the height and the depth of the zone of the hole in meters, or none.",
+    "VolumeHoleRow.inside": "Where the center of the hole is in the zone of the item: inside, fade_band or outside, or none. The retail games skip a hole of a nebula outside its zone.",
+    "VolumeHoleRow.roles": "The other roles of the zone of the hole: trade_lane, encounters, damage, nebula or asteroid_field.",
+    "VolumeHoleRow.values": "The lines of the hole after its first line.",
+    "HoleValueRow.name": "The name of the value in scene_cut_hole, for example wall, or none for another key.",
+    "HoleValueRow.key": "The INI key of the line.",
+    "HoleValueRow.values": "The values of the line.",
+    "VolumeAsteroidsView.cube": "The asteroids in each cube of the field, in file order.",
+    "VolumeAsteroidsView.dynamic": "The small moving asteroids near the player, one row for each section. Only they drop mining loot.",
+    "CubeAsteroidRow.asteroid": "The asteroid or the mine.",
+    "CubeAsteroidRow.position": "The position in the cube: each value a share of half the cube size, from -1 to 1.",
+    "CubeAsteroidRow.rotation": "The rotation in degrees about X, Y and Z.",
+    "CubeAsteroidRow.kind": "rock, mine or instant_kill.",
+    "MovingAsteroidRow.asteroid": "The moving asteroid archetype.",
+    "MovingAsteroidRow.count": "The number of moving asteroids near the player, or none.",
+    "MovingAsteroidRow.placement_radius": "The distance in meters from the player in which they appear, or none.",
+    "MovingAsteroidRow.placement_offset": "The distance in meters from the player at which they start, or none.",
+    "MovingAsteroidRow.max_velocity": "The highest speed in meters a second, or none.",
+    "MovingAsteroidRow.max_angular_velocity": "The highest spin, or none.",
+    "MovingAsteroidRow.color_shift": "Three multipliers for the red, green and blue of the asteroids, or none.",
+    "VolumeLootView.rows": "The loot rows, one for each section.",
+    "VolumeLootView.drops_loot": "False when the field has no moving asteroids. Only they drop loot, so the retail games then drop nothing.",
+    "LootRowView.zone": "The zone of the loot, or none for the loot of the whole field.",
+    "LootRowView.commodity": "The commodity that a hit drops, or none.",
+    "LootRowView.container": "The loot crate that holds the commodity, or none.",
+    "LootRowView.count": "The least and the most units of one drop, or none.",
+    "LootRowView.difficulty": "The chance of a drop for each hit is 1 in this value, or none.",
+    "VolumeShapeRow.shape": "The name of the shape.",
+    "VolumeShapeRow.texture": "The texture of the shape.",
+    "VolumeRenderView.cube_places": "The most cube places of an asteroid field near the player, or none when the host cannot count them.",
+    "VolumeRenderView.billboards": "The far asteroids of an asteroid field around the player, or none for a nebula.",
+    "VolumeRenderView.outer_puffs": "The most outer puffs of a nebula, or none for an asteroid field.",
+    "VolumeRawView.section": "The INI text of the [Nebula] or [Asteroids] section.",
+    "VolumeRawView.file": "The INI text of the file, or none without a file.",
+    "VolumeRow.ref": "The nebula: or field: reference.",
+    "VolumeRow.kind": "nebula or asteroid_field.",
+    "VolumeRow.zone": "The zone: reference, or none when the system has no such zone.",
+    "VolumeRow.file": "The install path of the file, or none when the item names no file that exists.",
+    "VolumeRow.shared": "True when another nebula or asteroid field uses the same file.",
+    "VolumeRow.own_file": "True when the file is a file of the active mod.",
     "BaseEditResult.base": "The base: reference of the new base.",
     "BaseEditResult.file": "The install path of the new base file in the folder of the mod.",
     "BaseEditResult.dock_object": "The obj: reference of the object that the games link to the base: the new station or the planet. None without dock_object.",

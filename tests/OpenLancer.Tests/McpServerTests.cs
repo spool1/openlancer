@@ -213,16 +213,25 @@ public sealed class McpServerTests
         var lists = await client.ReadResourceAsync("openlancer://catalog/lists", cancellationToken: Token);
         var refs = await client.ReadResourceAsync("openlancer://guide/refs", cancellationToken: Token);
         var rules = await client.ReadResourceAsync("openlancer://guide/rules", cancellationToken: Token);
+        var volumes = await client.ReadResourceAsync("openlancer://catalog/volume-templates", cancellationToken: Token);
 
         Assert.Equal([
             "openlancer://schema/mission-names", "openlancer://schema/mission-sections",
             "openlancer://schema/objlist-directives", "openlancer://catalog/prefabs", "openlancer://catalog/base-templates",
-            "openlancer://catalog/lists", "openlancer://catalog/thn-events", "openlancer://guide/rules",
-            "openlancer://guide/refs", "openlancer://guide/workflows",
+            "openlancer://catalog/volume-templates", "openlancer://catalog/lists", "openlancer://catalog/thn-events",
+            "openlancer://guide/rules", "openlancer://guide/refs", "openlancer://guide/workflows",
         ], resources.Select(r => r.Uri));
         Assert.Equal(["application/json", "application/json", "application/json", "application/json", "application/json",
-            "application/json", "application/json", "text/plain", "text/plain", "text/plain"],
+            "application/json", "application/json", "application/json", "text/plain", "text/plain", "text/plain"],
             resources.Select(r => r.MimeType));
+        // Without a profile, the 12 template volumes of the retail rule data do not tell if the profile has them.
+        var templates = JsonNode.Parse(Assert.IsType<TextResourceContents>(Assert.Single(volumes.Contents)).Text)!["templates"]!
+            .AsArray();
+        Assert.Equal(12, templates.Count);
+        Assert.Equal(("crow_nebula", "nebula:Zone_Bw05_Crow_nebula", "nebula", "sphere", "[200000,200000,200000]", "[100000]"),
+            ((string?)templates[0]!["id"], (string?)templates[0]!["ref"], (string?)templates[0]!["kind"],
+                (string?)templates[0]!["shape"], templates[0]!["extent"]!.ToJsonString(), templates[0]!["size"]!.ToJsonString()));
+        Assert.All(templates, t => Assert.Null(t!["exists"]));
         var catalog = JsonNode.Parse(Assert.IsType<TextResourceContents>(Assert.Single(lists.Contents)).Text)!;
         // The 72 lists of the rule data, and the characters of one base.
         Assert.Equal(73, catalog["lists"]!.AsArray().Count);

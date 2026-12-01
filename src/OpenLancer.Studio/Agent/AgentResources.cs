@@ -137,6 +137,7 @@ public static class AgentResources
         ["openlancer://schema/objlist-directives"] = (JsonType, false, _ => Directives()),
         ["openlancer://catalog/prefabs"] = (JsonType, true, PrefabCatalog),
         ["openlancer://catalog/base-templates"] = (JsonType, true, host => Json(BaseTools.Templates(host))),
+        ["openlancer://catalog/volume-templates"] = (JsonType, true, host => Json(VolumeTools.Templates(host))),
         ["openlancer://catalog/lists"] = (JsonType, false, _ => ListCatalog()),
         ["openlancer://catalog/thn-events"] = (JsonType, false, _ => ThnEvents()),
         [WorkflowsUri] = (TextType, false, _ => Workflows()),

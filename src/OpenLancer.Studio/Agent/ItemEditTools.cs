@@ -65,7 +65,8 @@ internal static partial class ItemEditTools
     /// <see cref="Data.Editing.Bases.BasePlans.SharedName"/>). So these sections get the new text too, and the result
     /// names each of them in a warning. When no object shows the name of a base of the active mod, the objects of
     /// <see cref="Data.Editing.Bases.BasePlans.UnlinkedObjects"/> get the new name of the base too, and the same
-    /// warning names them.</remarks>
+    /// warning names them. The name and the infocard of a nebula or an asteroid field are the texts of its zone (section
+    /// C.5 of the fields design).</remarks>
     public static ToolStep SetText(ToolCall call) => EditTools.Apply(call, scope =>
     {
         var session = scope.Session;
@@ -76,6 +77,8 @@ internal static partial class ItemEditTools
             return;
         }
         var section = target.Section!;
+        if (call.Args.Text("field")!.ToLowerInvariant() is "name" or "info")
+            section = VolumeTools.ZoneOrSelf(session, section, "ref");
         var name = TextKey(session, section, call.Args.Text("field")!);
         // The shared sections keep the old text, so the check reads them before the edit.
         var linked = Data.Editing.Bases.BasePlans.SharedName(session, section, name)
@@ -163,7 +166,8 @@ internal static partial class ItemEditTools
     /// <see cref="BaseCommands.DeleteCharacters"/>). The plan of the other items of the system files runs last. These
     /// plans do not take the items that went with a deleted system. The editor has no delete of a data item, so such a
     /// reference refuses (review finding R4 of MCP1-2). Mission items go with the deletes of the mission studio (see
-    /// <see cref="DeleteMissionItems"/>).
+    /// <see cref="DeleteMissionItems"/>). A delete of a nebula or an asteroid field adds the notes of section C.4 of the
+    /// fields design (see <see cref="VolumeTools.DeleteNotes"/>).
     /// </summary>
     public static ToolStep DeleteItems(ToolCall call) => EditTools.Apply(call, scope =>
     {
@@ -179,7 +183,13 @@ internal static partial class ItemEditTools
             scope.Run(BaseCommands.DeleteCharacters(session, characters), characters);
         var items = scene.Where(s => PlanOf(session, s) == DeletePlan.Items && session.Get(s) != null).ToList();
         if (items.Count > 0)
-            scope.Run(SceneCommands.Delete(session, items), items);
+        {
+            var plan = SceneCommands.Delete(session, items);
+            var notes = VolumeTools.DeleteNotes(session, plan);
+            scope.Run(plan, items);
+            if (notes() is { Count: > 0 } added)
+                scope.Report(new EditResult(EditStatus.Applied) { Notes = added });
+        }
         if (missions.Count > 0)
             DeleteMissionItems(call, scope, missions);
         if (cutscene.Count > 0)
@@ -196,7 +206,9 @@ internal static partial class ItemEditTools
     /// Mission items get the copies of the mission
     /// studio (see <see cref="DuplicateMissionItems"/>), and cutscene events get the copies of the Timeline (see
     /// <see cref="DuplicateCutsceneEvents"/>). The offset does not move these copies either, and the result warns about
-    /// them too. A base refuses, because <c>base_create</c> makes a new base from a template base.
+    /// them too. A base refuses, because <c>base_create</c> makes a new base from a template base. With
+    /// <c>volume_files: copy</c>, each copy of a nebula or a field gets its own file in the active mod (see
+    /// <see cref="VolumePlans.Copies"/>), and a note names the new files.
     /// </summary>
     public static ToolStep DuplicateItems(ToolCall call) => EditTools.Apply(call, scope =>
     {
@@ -212,8 +224,10 @@ internal static partial class ItemEditTools
         var timeOffset = call.Args.Number("time_offset");
         if (timeOffset != null && cutscene.Count == 0)
             throw ToolInput.Bad("time_offset", AgentTexts.Error("cutscene_time_offset"));
-        if (scene.Count > 0)
-            DuplicateSceneItems(scope, scene, offset);
+        var files = call.Args.Text("volume_files") == "copy" ? VolumeFileMode.Copy : VolumeFileMode.Share;
+        var volumes = scene.Count > 0 && DuplicateSceneItems(scope, scene, offset, files);
+        if (call.Args.Has("volume_files") && !volumes)
+            throw ToolInput.Bad("volume_files", AgentTexts.Error("copy_volume_files"));
         if (missions.Count > 0)
             DuplicateMissionItems(call, scope, missions, offset != null);
         if (cutscene.Count > 0)
@@ -266,27 +280,40 @@ internal static partial class ItemEditTools
         : DeletePlan.Items;
 
     /// <summary>Copies items of a system, then moves the copies with a position by the offset. A copy of a nebula or a
-    /// field has no position, but it moves with the copy of its zone, so the result does not warn about it.</summary>
-    private static void DuplicateSceneItems(EditScope scope, IReadOnlyList<SectionRef> targets, Vector3? offset)
+    /// field has no position, but it moves with the copy of its zone, so the result does not warn about it. A note names
+    /// each new file of a copy of a nebula or a field.</summary>
+    /// <param name="files">How a copy of a nebula or a field gets its file.</param>
+    /// <returns>True when the call copies a nebula or an asteroid field.</returns>
+    private static bool DuplicateSceneItems(EditScope scope, IReadOnlyList<SectionRef> targets, Vector3? offset,
+        VolumeFileMode files)
     {
         var session = scope.Session;
-        var plan = SceneCommands.Duplicate(session, targets);
+        var plan = VolumeCommands.Duplicate(session, targets, files);
         scope.Run(plan, targets);
+        var volumes = plan.Adds.Any(s => SceneSections.KindOf(session, s) is SceneKind.Nebula or SceneKind.Asteroids);
+        if (plan.NewFiles.Count > 0)
+        {
+            scope.Report(new EditResult(EditStatus.Applied)
+            {
+                Notes = [AgentTexts.Error("copy_new_files", ("files", string.Join(", ", plan.NewFiles)))],
+            });
+        }
         if (offset == null)
-            return;
+            return volumes;
         var placed = plan.Adds.Where(s => SceneSections.KindOf(session, s) is not (SceneKind.Nebula or SceneKind.Asteroids))
             .ToLookup(s => session.Get(s)?.Lines("pos").Count > 0);
         var moves = placed[true].Select(s => new TransformMove(s, new TransformChange(Position: offset))).ToList();
         if (moves.Count > 0)
             scope.Run(SceneCommands.Transform(session, moves, TransformMode.Relative), moves.Select(m => m.Item));
         if (!placed[false].Any())
-            return;
+            return volumes;
         scope.Report(new EditResult(EditStatus.Applied)
         {
             Warnings = placed[false].Select(s => ItemRefs.Canonical(session, s)).Select(copy =>
                 new Problem(DiagnosticSeverity.Warning, AgentTexts.Error("copy_not_moved", ("ref", copy))) { Ref = copy })
                 .ToList(),
         });
+        return volumes;
     }
 
     /// <summary>
