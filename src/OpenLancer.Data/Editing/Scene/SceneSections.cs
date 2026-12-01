@@ -37,6 +37,12 @@ internal static class SceneSections
         };
     }
 
+    /// <summary>True for the kind of a nebula or an asteroid field.</summary>
+    public static bool IsVolume(SceneKind? kind) => kind is SceneKind.Nebula or SceneKind.Asteroids;
+
+    /// <summary>True for a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file.</summary>
+    public static bool IsVolume(EditSession session, SectionRef section) => IsVolume(KindOf(session, section));
+
     /// <summary>The first value of the last line of a key, trimmed, or null.</summary>
     public static string? Last(SectionView view, string key, int index = 0) =>
         view.Lines(key).LastOrDefault(l => l.Values.Count > index)?.Values[index].ToString().Trim() is { Length: > 0 } value

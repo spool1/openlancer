@@ -324,7 +324,7 @@ public static partial class ScenePlans
             if (SceneSections.ConnectionKind(session, view) is { } connection)
                 refusals.Add(Diagnostic.Error(section.Path, SceneSections.ConnectionMessage("copy", section, connection))
                     with { Target = section });
-            else if (IsVolume(kind) && ZoneOf(session, section) == null)
+            else if (SceneSections.IsVolume(kind) && ZoneOf(session, section) == null)
                 refusals.Add(Diagnostic.Error(section.Path, NoVolumeZone(kind, section)) with { Target = section });
             else if (session.OpenDocument(section.Path)?.ReadOnlyReason is { } reason)
                 refusals.Add(Diagnostic.Error(section.Path, $"{section.Id}: {reason}") with { Target = section });
@@ -335,7 +335,7 @@ public static partial class ScenePlans
         // The new nickname of each copy, and the names that the plan takes.
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var names = new Dictionary<SectionRef, string>();
-        foreach (var section in set.Where(s => !IsVolume(SceneSections.KindOf(session, s))))
+        foreach (var section in set.Where(s => !SceneSections.IsVolume(session, s)))
         {
             var old = section.Id.Key!;
             var name = SceneSections.KindOf(session, section) == SceneKind.Light
@@ -346,7 +346,7 @@ public static partial class ScenePlans
             names[section] = name;
         }
         // A nebula or a field has the nickname of its zone, and the set holds the zone.
-        foreach (var section in set.Where(s => IsVolume(SceneSections.KindOf(session, s))))
+        foreach (var section in set.Where(s => SceneSections.IsVolume(session, s)))
             names[section] = names[ZoneOf(session, section)!];
 
         var warnings = new List<Diagnostic>();
@@ -361,7 +361,7 @@ public static partial class ScenePlans
             var name = names[section];
             var binary = session.IsBinaryFile(section.Path);
             var copy = new SectionIdentity(source.Name, name);
-            var volume = IsVolume(SceneSections.KindOf(session, section));
+            var volume = SceneSections.IsVolume(session, section);
             // The key line of a nebula or a field is its zone.
             var keyLine = volume ? "zone" : "nickname";
             var (objects, zones) = CopiedNames(set.Where(s => VfsPath.Comparer.Equals(s.Path, section.Path)), names);
@@ -401,7 +401,7 @@ public static partial class ScenePlans
     /// </summary>
     private static void CollectCopy(EditSession session, SectionRef target, List<SectionRef> set)
     {
-        if (IsVolume(SceneSections.KindOf(session, target)))
+        if (SceneSections.IsVolume(session, target))
         {
             if (ZoneOf(session, target) is { } zone && !set.Contains(zone))
                 set.Add(zone);
@@ -913,7 +913,7 @@ public static partial class ScenePlans
             case SceneAction.Duplicate:
                 if (SceneSections.ConnectionKind(session, view) is { } copied)
                     return SceneSections.ConnectionMessage("copy", section, copied);
-                if (IsVolume(kind) && ZoneOf(session, section) == null)
+                if (SceneSections.IsVolume(kind) && ZoneOf(session, section) == null)
                     return NoVolumeZone(kind, section);
                 return session.OpenDocument(section.Path)?.ReadOnlyReason;
             default:
@@ -931,7 +931,7 @@ public static partial class ScenePlans
 
     /// <summary>The section that a rename changes: the zone of a nebula or a field, else the section.</summary>
     private static SectionRef ItemOf(EditSession session, SectionRef target) =>
-        IsVolume(SceneSections.KindOf(session, target)) && ZoneOf(session, target) is { } zone ? zone : target;
+        SceneSections.IsVolume(session, target) && ZoneOf(session, target) is { } zone ? zone : target;
 
     /// <summary>The zone of a nebula or a field: the zone of its system file whose nickname is the key of the section,
     /// without letter case. Null without such a zone.</summary>
@@ -947,16 +947,13 @@ public static partial class ScenePlans
         session.Sections(zone.Path).Where(s => (SceneSections.Is(s.Id.Type, "Nebula") || SceneSections.Is(s.Id.Type, "Asteroids")) &&
                                                string.Equals(s.Id.Key, zone.Id.Key, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>True for the kind of a nebula or an asteroid field.</summary>
-    private static bool IsVolume(SceneKind? kind) => kind is SceneKind.Nebula or SceneKind.Asteroids;
-
     /// <summary>Why a rename cannot run, or null (step 1 of section 12 of the M3 design).</summary>
     private static Diagnostic? Refusal(EditSession session, SectionRef item, string name)
     {
         Diagnostic Error(string message) => Diagnostic.Error(item.Path, message) with { Target = item };
         // A nickname that another section has gives the rule of the command layer, so an agent gets name_taken.
         Diagnostic Taken(string message) => Error(message) with { Rule = Missions.Editing.MissionErrors.NameTaken };
-        if (SceneSections.KindOf(session, item) is not { } kind || kind is SceneKind.Nebula or SceneKind.Asteroids ||
+        if (SceneSections.KindOf(session, item) is not { } kind || SceneSections.IsVolume(kind) ||
             session.Get(item) is not { } view || item.Id.Key is not { } old)
             return Error($"{item.Id}: the Scene can rename only an object, a zone or a light of a system file.");
         if (view.ReadOnlyReason is { } reason)

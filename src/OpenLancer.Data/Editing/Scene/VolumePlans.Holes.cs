@@ -314,7 +314,7 @@ public static partial class VolumePlans
         if (session.ReadOnlyReason is { } locked)
             return plan.Refuse("", locked);
         SectionRef zone;
-        if (IsVolume(session, target) && session.Get(target) != null)
+        if (SceneSections.IsVolume(session, target) && session.Get(target) != null)
         {
             if (ScenePlans.ZoneOf(session, target) is not { } volumeZone)
                 return plan.Refuse(target.Path, $"{Cap(Label(target))} has no zone in its system file.", target,
@@ -396,7 +396,7 @@ public static partial class VolumePlans
     /// <summary>A nebula or an asteroid field with its file, or null when the plan refuses it.</summary>
     private static HoleTarget? TargetOf(EditSession session, VolumePlan plan, SectionRef volume)
     {
-        if (session.Get(volume) is not { } view || !IsVolume(session, volume))
+        if (session.Get(volume) is not { } view || !SceneSections.IsVolume(session, volume))
         {
             plan.Refuse(volume.Path, $"{Name(volume)} is not a nebula or an asteroid field. Give the [Nebula] or the " +
                                      "[Asteroids] section of a system.", volume, NotAVolume);

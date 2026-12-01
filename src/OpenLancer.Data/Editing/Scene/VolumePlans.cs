@@ -131,7 +131,7 @@ public static partial class VolumePlans
         if (fileMode == VolumeFileMode.Share && fileName != null)
             return plan.Refuse(path, "A file name works only when the new item gets a copy of the file of the template. A " +
                                      "shared file keeps its name. Give no file name, or copy the file.", detail: NoFileName);
-        if (session.Get(template) is not { } templateView || !IsVolume(session, template))
+        if (session.Get(template) is not { } templateView || !SceneSections.IsVolume(session, template))
             return plan.Refuse(path, $"The template {Name(template)} is not a nebula or an asteroid field. Give the " +
                                      "[Nebula] or the [Asteroids] section of a system as the template.", template, NotAVolume);
         var templateLabel = Label(template);
@@ -239,7 +239,7 @@ public static partial class VolumePlans
             return plan.Refuse("", locked);
         if (session.ActiveMod is not { } active)
             return plan.Refuse("", "The profile has no active mod.");
-        if (session.Get(volume) is not { } view || !IsVolume(session, volume))
+        if (session.Get(volume) is not { } view || !SceneSections.IsVolume(session, volume))
             return plan.Refuse(volume.Path, $"{Name(volume)} is not a nebula or an asteroid field. Give the [Nebula] or " +
                                             "the [Asteroids] section of a system.", volume, NotAVolume);
         var nebula = VolumeChecks.KindOf(volume.Id.Type) == true;
@@ -696,10 +696,6 @@ public static partial class VolumePlans
         }
         return warnings;
     }
-
-    /// <summary>True for a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file.</summary>
-    private static bool IsVolume(EditSession session, SectionRef section) =>
-        VolumeChecks.KindOf(section.Id.Type) != null && session.IsSystemFile(section.Path);
 
     /// <summary>The section type of a kind in a system file.</summary>
     internal static string TypeOf(bool nebula) => nebula ? "Nebula" : "Asteroids";

@@ -42,7 +42,7 @@ internal static partial class VolumeChecks
         if (session.Get(section) is not { } view || onlyActiveMod && !view.IsChanged)
             return [];
         var state = session.VolumeCheckState;
-        IReadOnlyList<SectionRef> volumes = IsVolume(session, section) ? [section] : session.FieldFiles.UsersOf(section.Path);
+        IReadOnlyList<SectionRef> volumes = SceneSections.IsVolume(session, section) ? [section] : session.FieldFiles.UsersOf(section.Path);
         return volumes.SelectMany(state.Problems).Concat(state.UnusedFiles())
             .Where(p => section.Equals(p.Target))
             .DistinctBy(p => (p.Severity, p.Key?.ToLowerInvariant(), p.EntryIndex, p.Message))
@@ -71,7 +71,7 @@ internal static partial class VolumeChecks
                 linked.AddRange(session.Sections(volume.Path).Where(s => KindOf(s.Id.Type) == true));
         }
 
-        if (IsVolume(session, section))
+        if (SceneSections.IsVolume(session, section))
             AddVolume(section);
         else if (session.FieldFiles.IsVolumeFile(section.Path))
         {
@@ -113,10 +113,6 @@ internal static partial class VolumeChecks
     /// export still copies it. Unity keeps a material asset in the same way when its last user goes.
     /// </summary>
     public static IReadOnlyList<Diagnostic> UnusedFiles(EditSession session) => session.VolumeCheckState.UnusedFiles();
-
-    /// <summary>True for a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file.</summary>
-    private static bool IsVolume(EditSession session, SectionRef section) =>
-        KindOf(section.Id.Type) != null && session.IsSystemFile(section.Path);
 
     private static Diagnostic Diagnostic(VolumeFinding finding, bool error) =>
         new(error ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning, finding.Path, finding.Message)
