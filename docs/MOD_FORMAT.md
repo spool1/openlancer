@@ -175,11 +175,15 @@ The `[Exclusion Zones]` section lists the holes of the nebula or the field. Its 
 
 A `[Nebula]` or an `[Asteroids]` section of a system file names a nebula file or an asteroid field file. The editor knows the keys of each section of such a file. This is also true for a new file of the active mod that a new `[Nebula]` or `[Asteroids]` names before the save. So the Inspector rows and `set_fields` of an agent edit these sections, and the checks check them. A file that no section names stays read-only. The lines of the holes belong together, so the Inspector rows of `[Exclusion Zones]` stay read-only, and `set_fields` refuses them.
 
-Two or more nebulae or asteroid fields can use one file, as Unity renderers share a material. A change of such a file changes each of them. So `set_fields` of an agent asks first when two or more sections name the file. A copy of a nebula or a field in the Scene uses the file of its original (see "Duplicate").
+Two or more nebulae or asteroid fields can use one file, as Unity renderers share a material. A change of such a file changes each of them. So `set_fields` and the nebula and field tools of an agent ask first when two or more sections name the file (see `docs/MCP.md`). A copy of a nebula or a field in the Scene uses the file of its original (see "Duplicate"). To give one of them its own file, see "Nebulae, asteroid fields and holes".
 
 The Inspector asks too: the first edit of a shared file in one selection shows the same question. This includes an edit in the Raw INI section. Yes runs the edit, and Cancel changes nothing. Later edits of the file in the same selection do not ask.
 
 The retail games read the sections of a nebula file or an asteroid field file in their order. They look up a shape while they read its section, so `[TexturePanels]` must come before each section that names a shape. They tint the band and the far asteroids while they read them, so `[Field]` must come before `[Band]` and `[AsteroidBillboards]`. OpenLancer Play reads all sections first, so the order has no effect there. The checks of the nebulae and asteroid fields give a warning for each section in the wrong place (see "The save gate"). A section that names a shape in a file without `[TexturePanels]` gets a warning too. The content checks of a retail target read the merged file. So they also find a section of a patch that comes after a lower section.
+
+The agent tools keep this order. In a whole file of the active mod, a new section goes to its place in the retail order. In a patch of a lower file, a new section goes at the end of the file. Then each lower section that must come after it moves after it: the patch deletes the section with `ol.delete` and adds it again at the end with `ol.new`. A new `[TexturePanels]` moves each section that names a shape, and a new `[Field]` moves `[Band]` and `[AsteroidBillboards]`. A section before `[TexturePanels]` that gets its first shape moves after the panels in the same way.
+
+The retail games pick the loot of the first `[LootableZone]` in file order whose zone holds the player. When no such zone holds the player, they pick the loot of the whole field. So the order of the zone loot sections counts. The agent tool `scene_set_field_loot` writes them in the order of its rows, and it moves a section out of that order with a delete and a new section.
 
 The engine reads each hole of `[Exclusion Zones]` as a part of its own. So the checks check each hole on its own. Each hole can have its own `fog_far` line, and two `fog_far` lines in one hole give a warning. A line before the first `exclusion` or `exclude` line gives a warning, because the engine ignores it. The value checks of each line skip the keys that the retail games do not read. These keys are `fog_enabled` of `[Fog]`, the four `asteroid_loot_*` keys of `[LootableZone]` and `flag` of `[properties]`. The fog checks still read `fog_enabled` (see "The save gate"). Only a moving asteroid of `[DynamicAsteroids]` drops loot in retail, so the loot keys of the cube asteroids have no effect. A field with loot but without a `[DynamicAsteroids]` section with a listed asteroid and a count drops nothing. The checks of the fields give a warning for it.
 
@@ -483,6 +487,8 @@ The editor edits two kinds of whole files of the active mod:
 - An INI file below `DATA/MODS/<mod id>/` of the active mod, for example the file of a new star system (see "New systems"). Put such a file in `files/` of the mod. The agent tools `system_create` and `delete_items` make and delete the file of a new system. This version has no menu item for it.
 
 A line of another file names such a file by its path. For example, the `file` line of a new `[system]` or a new `[Base]` in `universe.ini` names a file in the mod folder (see "universe.ini"). A `[Data]` line of `freelancer.ini` names a new data file (see "freelancer.ini").
+
+The nebula files and the asteroid field files of a mod go into two folders: `DATA/MODS/<mod id>/SOLAR/NEBULA/` and `DATA/MODS/<mod id>/SOLAR/ASTEROIDS/`. The `file` line of a `[Nebula]` or an `[Asteroids]` section names such a file relative to `DATA`, for example `file = MODS\my_mod\SOLAR\NEBULA\my_cloud.ini`. The agent tools `scene_create_volume`, `scene_make_volume_unique` and `duplicate_items` with `volume_files: copy` make such a file. `scene_delete_volume_file` deletes a file that no nebula or asteroid field uses (see "Nebulae, asteroid fields and holes"). The data lists of the `file` lines include a new file of these folders before the save. A shape file of the texture panels can be in these folders too.
 
 Each section of such a file is editable, also a section whose key another section has. The save writes the whole file as text into `files/`. A text file keeps its comments and the lines that do not change. A binary file becomes text, and the save tells it.
 
@@ -1291,7 +1297,7 @@ The gizmo also does not show when a line that it reads has an error, for example
 
 ### Create, duplicate, rename and delete
 
-The Scene adds, copies, renames and deletes the objects, zones and lights of the open system, as Unity does with GameObjects. It also copies and deletes nebulae and asteroid fields (see "Duplicate"). Each action is one entry of the edit history, so one Undo takes back all of it. The actions start in these places:
+The Scene adds, copies, renames and deletes the objects, zones and lights of the open system, as Unity does with GameObjects. It also copies and deletes nebulae and asteroid fields (see "Duplicate"). The agent tools also make nebulae, asteroid fields and holes (see "Nebulae, asteroid fields and holes"). Each action is one entry of the edit history, so one Undo takes back all of it. The actions start in these places:
 
 | Place | Actions |
 |---|---|
@@ -1344,7 +1350,9 @@ A nickname that ends with `_` and digits keeps its stem in the copy. The copy ta
 
 The zone of a nebula or an asteroid field is its Transform: it holds the place, the shape and the size. The key of the `[Nebula]` or `[Asteroids]` section is the zone, and a zone holds one nebula and one asteroid field at most. So a copy of a nebula or a field also copies its zone, and the new section names the zone copy. A copy of a zone also copies each nebula and field of the zone. The zone copy keeps each line of its zone, as the copy of a zone does.
 
-A copy of a nebula or a field uses the file of its original, as Unity renderers share a material. A later change of the file changes both, and the Console tells it. A nebula or a field whose zone is not in the system file does not copy, because the game drops it. The Scene shows a new or copied nebula or field at once, before the save. It builds the item with the engine from its file with the unsaved edits. This also works for a new file of the active mod.
+A copy of a nebula or a field uses the file of its original, as Unity renderers share a material. A later change of the file changes both, and the Console tells it. The agent tool `duplicate_items` with `volume_files: copy` gives each copy its own file (see "Nebulae, asteroid fields and holes"). A nebula or a field whose zone is not in the system file does not copy, because the game drops it.
+
+The Scene shows a new or copied nebula or field at once, before the save. It builds the item with the engine from its file with the unsaved edits. This also works for a new file of the active mod.
 
 #### Delete
 
@@ -1358,7 +1366,7 @@ A copy of a nebula or a field uses the file of its original, as Unity renderers 
 - A jump gate or a jump hole goes with its pair, because a pair is one connection item. The other end goes when its `goto` line names the end back. The traffic zones that `connection_create` makes for each end go, and so do the `locked_gate` and `npc_locked_gate` lines of each end. A one-way object goes alone. When the other end is in a file that the editor cannot change, the delete stops with the reason. This is an OpenLancer choice: Unity would keep the other end with a "Missing" link.
 - A trade lane ring is a part of its lane, so a delete of a ring links the lane again (see "Trade lanes"). The neighbors of the ring link to each other, and an end name moves to the new end ring. The lane zone follows the new ends. When one ring or none stays, the whole lane goes with its lane zone. A ring can name a ring that goes, while the ring that goes does not name it back. Such a one-way link stops the delete. Delete that ring in the same delete, or remove its link line in the raw INI block. When its rings stand on one line, the agent tool `trade_lane_repair` also fixes the link. The game reads a link line only on a ring. So a link line of another object, for example a jump gate, goes with the ring that it names, and the delete asks.
 - A one-way object whose `goto` line names an end that goes is no part of the pair. Its locked `goto` line stops the delete, and the message names the object. Delete the one-way object first or in the same delete. To keep it, change its `goto` line in the raw INI block. You can also pair it with the jump connection tool `connection_create` of the agent server.
-- A delete of a nebula or an asteroid field removes only its section, as Unity "Remove Component" does. Its zone stays, with its encounters, its music and its damage.
+- A delete of a nebula or an asteroid field removes only its section, as Unity "Remove Component" does. Its zone stays, with its encounters, its music, its damage and its nav map look. Its file stays too (see "Nebulae, asteroid fields and holes").
 
 A delete that removes only the item and its child sections runs at once. So does the delete of a jump connection in one file. Its other end, the traffic zones that `connection_create` made for it and its lock lines are parts of the item. So does the delete of a ring of a lane that keeps two or more rings. The new links, the end names and the lane zone are parts of the lane.
 
@@ -1399,6 +1407,16 @@ A rename with a warning opens a dialog first:
 - Lines that name the new nickname while no item has it. After the rename, they name this item.
 
 A rename changes the hash of the item. A saved game keeps the visit flags and the gate locks of the old hash.
+
+#### Nebulae, asteroid fields and holes
+
+The agent tools make nebulae and asteroid fields, give one its own file and cut holes. The editor shows each result in the Scene, the Hierarchy and the Inspector at once, with Undo and the save gate. This version has no menu item for these actions. An edit of a file that other items use asks first (see "Nebula and asteroid field files"). `docs/MCP.md` tells each tool.
+
+- `scene_create_volume` makes a nebula or an asteroid field from a template, a nebula or a field of any system. The new item gets a new zone, or a zone of the system that holds no item of its kind. By default, it gets a copy of the file of the template in the folder of the mod (see "Whole files"). The copy has no holes and no zone loot, because these name zones at the place of the template. With `file: share`, the new item uses the file of the template.
+- `Ctrl+D` and `duplicate_items` copy a nebula or a field with its zone (see "Duplicate"). With `volume_files: copy`, each copy gets its own file. A plain hole zone of the system then gets a copy too, and the new file names the copy. A hole whose zone has another role, for example a trade lane, stays out of the new file, and a warning names it.
+- `scene_make_volume_unique` gives one item its own copy of its file, as Unity gives one renderer its own copy of a shared material. The other items keep the old file. The copy keeps the holes and the loot zones of the system of the item.
+- `scene_cut_hole` adds a hole to the files of nebulae and fields of one system. The hole is a new zone, a new zone around an object or a zone of the system. `scene_set_hole` changes the values of a hole, or removes the hole and keeps its zone. A delete of a hole zone removes the lines of its holes (see "Delete"). The Inspector shows the holes, but their rows do not take edits in this version.
+- A delete of a nebula or a field keeps its file, as Unity keeps a material asset when its last renderer goes. The save warns about a file of the active mod that no item uses. `scene_delete_volume_file` deletes such a file, and one Undo gives it back. The editor deletes only a file that the active mod makes.
 
 #### Delete and rename of a base
 
@@ -1819,7 +1837,7 @@ The checks of the nebulae and asteroid fields also give warnings, which do not b
 - A section has fewer weights than shapes, or no weights line. A shape without a weight gets the weight 0. Without a weights line, the retail games give each shape the weight 1, and OpenLancer Play gives each shape the weight 0.
 - A nebula hole is not a sphere, or has no `edge_fraction`. The retail games log a data error. Without an edge fraction, the fog does not fade at the edge of the hole.
 - The center of a nebula hole is in the fade band of the nebula, or outside the nebula. In the fade band, the retail games log a data error, but the hole works. Outside, they skip the hole.
-- Two holes of one nebula use one wall model (`zone_shell`) with other wall values. The retail games give both holes the values of the last hole. Seven retail nebulae have this case.
+- Two holes of one nebula use one wall model (`zone_shell`) with other wall values. The retail games give both holes the values of the last hole. Eight retail nebula files have this case.
 - A wall value of a nebula hole (`shell_scalar`, `max_alpha` or `exclusion_tint`) has no `zone_shell` line before it in its hole. The retail games keep one current wall model while they read `[Exclusion Zones]`, and only a `zone_shell` line changes it. So they give the value to the wall model of an earlier hole, or ignore it when no earlier hole has a wall. OpenLancer Play gives the value to the wall of its own hole, and ignores it in a hole without a wall. One retail nebula has this case.
 - The zone of a nebula is a box, a cylinder or a ring. No retail nebula has such a zone, and OpenLancer Play draws no cloud outside it.
 - The zone of a field with a band or far asteroids is a box, a cylinder or a ring. OpenLancer Play draws no band, and it draws the far asteroids in the wrong place.

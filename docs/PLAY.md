@@ -108,6 +108,16 @@ Known limits of the dock: OpenLancer Play gives the asked dock bay or the first 
 
 OpenLancer Play does not lock gates. In a new game of the retail game, the gate locks of `InitialWorld.ini` lock some jump gates and jump holes. In OpenLancer Play, each gate and hole is open.
 
+### Nebulae and asteroid fields
+
+OpenLancer Play shows the fog, the clouds, the holes and the walls of a nebula, and the asteroids of a field. It does not show some parts as the retail games show them. The save gate gives a warning for most of these cases (see "The save gate" in [MOD_FORMAT.md](MOD_FORMAT.md)). Check these parts in a retail game (see "Play in the game"):
+
+- Mining loot. OpenLancer Play drops no loot from asteroids. In the retail games, a shot of the player that hits a moving asteroid can drop the loot of the field.
+- The band and the far asteroids of a field whose zone is a box or a cylinder. OpenLancer Play draws the cube asteroids and the moving asteroids of such a field. It draws no band, and it draws the far asteroids in the wrong place.
+- The cloud of a nebula whose zone is a box, a cylinder or a ring. OpenLancer Play draws no cloud outside such a zone. No retail nebula has such a zone.
+- Shared wall values. When two holes of a nebula use one wall model with other wall values, the retail games give both holes the values of the last hole. OpenLancer Play gives each hole its own values. A wall value before the wall model of its hole goes to the wall of an earlier hole in the retail games. OpenLancer Play gives it to the wall of its own hole.
+- The lightning bolts of `[Lightning]`. OpenLancer Play does not read this section.
+
 ## The status of the game
 
 The status bar of the editor shows the state of the game:
