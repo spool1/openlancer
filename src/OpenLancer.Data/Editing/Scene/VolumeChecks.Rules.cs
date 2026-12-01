@@ -272,10 +272,7 @@ internal static partial class VolumeChecks
         }
         var loot = file.IndexOf(VolumeSections.LootType);
         if (loot >= 0 && !file.All(VolumeSections.MovingType).Any(i => MovesRocks(sections[i], isMovingAsteroid)))
-            Add(VolumeRule.LootWithoutRocks, loot, null,
-                "This field has loot but no moving asteroids. Only the small moving asteroids drop loot, so the retail " +
-                $"games drop nothing in this field. Add a [{VolumeSections.MovingType}] section with a listed asteroid " +
-                "and a count.");
+            Add(VolumeRule.LootWithoutRocks, loot, null, LootWithoutRocksText);
         return findings;
     }
 
@@ -566,9 +563,15 @@ internal static partial class VolumeChecks
                $"{needed}. The retail games read 0 for each missing value. Give {needed} size values.";
     }
 
+    /// <summary>The problem of mining loot in a field without moving asteroids. The plans of the asteroids and of the
+    /// loot give it as a warning too.</summary>
+    internal const string LootWithoutRocksText =
+        "This field has loot but no moving asteroids. Only the small moving asteroids drop loot, so the retail games " +
+        $"drop nothing in this field. Add a [{VolumeSections.MovingType}] section with a listed asteroid and a count.";
+
     /// <summary>True when a <c>[DynamicAsteroids]</c> section adds moving asteroids: it names a listed archetype and
     /// has a count above 0.</summary>
-    private static bool MovesRocks(Section section, Func<string, bool>? isMovingAsteroid) =>
+    internal static bool MovesRocks(Section section, Func<string, bool>? isMovingAsteroid) =>
         Value(section, "asteroid") is { } asteroid && (isMovingAsteroid?.Invoke(asteroid) ?? true) &&
         Last(section, "count") is { Count: > 0 } count && count[0].TryToSingle(out var value) && value > 0;
 

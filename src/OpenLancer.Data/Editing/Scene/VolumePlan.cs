@@ -154,10 +154,104 @@ public sealed record HoleValues(
 }
 
 /// <summary>
+/// A change of one section of the file of a nebula or an asteroid field (see <see cref="VolumePlans.SetSection"/>). The
+/// change sets keys of the section, adds the section when the file does not have it, or removes the section.
+/// </summary>
+/// <param name="Section">The id of the section, for example <c>fog</c>. The ids of each kind are in
+/// <see cref="VolumePlans.SectionIds"/>.</param>
+public sealed record VolumeSectionEdit(string Section)
+{
+    /// <summary>The section when the file has two sections of the type, from 0. Only a whole file of the active mod can
+    /// have two sections of one type that a change can find.</summary>
+    public int Index { get; init; }
+
+    /// <summary>True to remove the section. A remove takes no values, shapes or files.</summary>
+    public bool Remove { get; init; }
+
+    /// <summary>The new values by key, as the text of one line with the values separated by ", ", for example
+    /// <c>200, 40, 10</c>. A null text removes the key.</summary>
+    public IReadOnlyList<KeyValuePair<string, string?>> Values { get; init; } = [];
+
+    /// <summary>The shapes of the outer cloud or of the inner clouds, in order, or null to keep them. An empty list
+    /// removes the shapes. The change writes one shape line for each row, and one weights line.</summary>
+    public IReadOnlyList<ShapeRow>? Shapes { get; init; }
+
+    /// <summary>The shape files of the texture panels, in order, or null to keep them. An empty list removes the
+    /// files.</summary>
+    public IReadOnlyList<string>? Files { get; init; }
+
+    /// <summary>True when a new fog color also sets the nav map color of the zone of the item. The default is
+    /// true.</summary>
+    public bool MapColor { get; init; } = true;
+}
+
+/// <summary>A shape of the outer cloud or of the inner clouds of a nebula, with its weight.</summary>
+/// <param name="Shape">A shape of the shape files of the file.</param>
+/// <param name="Weight">How often the shape shows, from 0. A larger weight shows the shape more often. The retail
+/// files give each shape the weight 1.</param>
+public sealed record ShapeRow(string Shape, int Weight = 1);
+
+/// <summary>What a cube asteroid does when the player hits it: the last value of its line in <c>[Cube]</c>.</summary>
+public enum CubeAsteroidKind
+{
+    /// <summary>A plain asteroid. The line has no last value.</summary>
+    Rock,
+
+    /// <summary>A mine. Each retail line of a mine archetype has this kind.</summary>
+    Mine,
+
+    /// <summary>An asteroid that destroys the ship of the player.</summary>
+    InstantKill,
+}
+
+/// <summary>An asteroid in each cube of an asteroid field: one <c>asteroid</c> line of <c>[Cube]</c>.</summary>
+/// <param name="Asteroid">An asteroid or a mine archetype.</param>
+/// <param name="Position">The position in the cube. Each value is a share of half the cube size, from -1 to 1. The
+/// games clamp a larger value.</param>
+/// <param name="Rotation">The rotation in degrees about X, Y and Z.</param>
+public sealed record CubeRow(string Asteroid, Vector3 Position, Vector3 Rotation,
+    CubeAsteroidKind Kind = CubeAsteroidKind.Rock);
+
+/// <summary>The small moving asteroids near the player: one <c>[DynamicAsteroids]</c> section. Only these asteroids
+/// drop mining loot.</summary>
+/// <param name="Asteroid">A moving asteroid archetype.</param>
+/// <param name="Count">The number of moving asteroids near the player.</param>
+public sealed record MovingRow(string Asteroid, int Count)
+{
+    /// <summary>The distance in meters from the player in which they appear, or null for no line.</summary>
+    public int? PlacementRadius { get; init; }
+
+    /// <summary>The distance in meters from the player at which they start, or null for no line. Only OpenLancer Play
+    /// reads it.</summary>
+    public int? PlacementOffset { get; init; }
+
+    /// <summary>The highest speed in meters a second, or null for no line.</summary>
+    public float? MaxVelocity { get; init; }
+
+    /// <summary>The highest spin, or null for no line.</summary>
+    public float? MaxAngularVelocity { get; init; }
+
+    /// <summary>Three multipliers for the red, green and blue of the asteroids, or null for no line.</summary>
+    public Vector3? ColorShift { get; init; }
+}
+
+/// <summary>
+/// The mining loot of an asteroid field or of a zone of it: one <c>[LootableZone]</c> section. A hit of a shot of the
+/// player on a moving asteroid drops the loot with the chance 1 in <paramref name="Difficulty"/>.
+/// </summary>
+/// <param name="Zone">A zone of the system of the field, or null for the loot of the whole field.</param>
+/// <param name="Commodity">The commodity that a hit drops.</param>
+/// <param name="Container">The loot crate that holds the commodity.</param>
+/// <param name="Count">The least and the most units of one drop, from 1, or null for one unit.</param>
+/// <param name="Difficulty">The chance of a drop for each hit is 1 in this value, from 1 to 100, or null for 1.</param>
+public sealed record LootRow(SectionRef? Zone, string Commodity, string Container, (int Least, int Most)? Count = null,
+    int? Difficulty = null);
+
+/// <summary>
 /// The plan of a command of the nebulae and the asteroid fields (see <see cref="VolumePlans"/>). The command makes a
 /// new nebula or asteroid field, gives one its own file, or deletes a file that no item uses. It also cuts, changes
-/// and removes holes, and sets the nav map look of a zone. The plan tells what the command adds, changes and warns
-/// about, and it names the files.
+/// and removes holes, sets the nav map look of a zone, and changes the sections, the asteroids and the mining loot of a
+/// file. The plan tells what the command adds, changes and warns about, and it names the files.
 /// </summary>
 /// <remarks>A plan reads W when it is made. Its command runs only while W and the text are as the plan read them, so
 /// make the plan and run it at once.</remarks>
@@ -188,6 +282,10 @@ public sealed class VolumePlan : EditPlan
 
     /// <summary>The install paths of the files that the command deletes.</summary>
     public IReadOnlyList<string> RemovedFiles { get; internal set; } = [];
+
+    /// <summary>The keys that the command writes with a value of the rule data, because OpenLancer Play needs them and
+    /// the request does not give them (see <see cref="VolumeKey.NewValue"/>).</summary>
+    public IReadOnlyList<string> DefaultsWritten { get; internal set; } = [];
 
     /// <summary>Gives the plan a refusal, so it cannot run.</summary>
     /// <param name="detail">The detail code of the error of the refusal, or null for

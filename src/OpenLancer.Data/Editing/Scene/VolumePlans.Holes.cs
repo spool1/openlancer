@@ -600,14 +600,25 @@ public static partial class VolumePlans
     /// Why a hole edit cannot change a file, or null. The file is read-only, or it has owners in two systems. A hole
     /// names a zone of one system, so a hole edit of such a file refuses.
     /// </summary>
-    private static Refusal? FileProblem(EditSession session, string file)
+    private static Refusal? FileProblem(EditSession session, string file) =>
+        ReadOnlyFile(session, file) ?? OtherSystems(session, file, "A hole");
+
+    /// <summary>Why a plan cannot change a nebula file or an asteroid field file because the file is read-only, or
+    /// null.</summary>
+    private static Refusal? ReadOnlyFile(EditSession session, string file) =>
+        session.OpenDocument(file)?.ReadOnlyReason is { } reason
+            ? new Refusal($"{SceneSections.FileName(file)}: {reason}")
+            : null;
+
+    /// <summary>Why a plan cannot name a zone in a file with owners in two systems, or null. A zone of a hole or of a
+    /// loot section is a zone of one system.</summary>
+    /// <param name="what">What names the zone, for example "A hole".</param>
+    private static Refusal? OtherSystems(EditSession session, string file, string what)
     {
-        if (session.OpenDocument(file)?.ReadOnlyReason is { } reason)
-            return new Refusal($"{SceneSections.FileName(file)}: {reason}");
         var owners = session.FieldFiles.OwnersOf(file);
         return owners.Count > 1
             ? new Refusal($"The file {VfsPath.Normalize(file) ?? file} has owners in the systems " +
-                          $"{SceneSections.Join(owners.Select(o => SystemName(session, o)))}. A hole names a zone of one " +
+                          $"{SceneSections.Join(owners.Select(o => SystemName(session, o)))}. {what} names a zone of one " +
                           "system. Call scene_make_volume_unique first.", SharedAcrossSystems)
             : null;
     }

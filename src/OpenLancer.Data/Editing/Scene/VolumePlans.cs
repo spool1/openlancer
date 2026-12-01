@@ -15,7 +15,8 @@ namespace OpenLancer.Data.Editing.Scene;
 /// <summary>
 /// The plans of the nebulae and the asteroid fields (content phases C6 and C7). They make a new item from a template,
 /// give an item its own file, and delete a file that no item uses. They also cut, change and remove holes, and set the
-/// nav map look of a zone. Each plan gives one command. The command runs as one entry of the edit history, also when
+/// nav map look of a zone. They change the sections of a file, the asteroids and the mining loot. Each plan gives one
+/// command. The command runs as one entry of the edit history, also when
 /// it changes several files and the text of the mod. Duplicate in the Scene copies nebulae and fields with their zones
 /// (see <see cref="ScenePlans.Duplicate"/>), and it uses the file copy of this class.
 /// </summary>
@@ -31,6 +32,9 @@ namespace OpenLancer.Data.Editing.Scene;
 /// Remove Component keeps the GameObject. A hole of a nebula is a sphere, because the retail games log a data error
 /// for another shape. The nav map draws a zone with a hole bit black, whatever its other look bits. Retail holes carry
 /// these bits: 65536 for a hole of a nebula, 131072 for a hole of a field, and both for a hole of both.</para>
+/// <para>The retail games read the sections of a file in their order (see <see cref="VolumeSections"/>). So a new
+/// section goes to its retail place in a whole file of the active mod. A patch adds a section at the end of the file,
+/// so the plan moves each section that must come after it. Only the moving asteroids drop mining loot.</para>
 /// <para>A new file goes to <c>SOLAR\NEBULA</c> or <c>SOLAR\ASTEROIDS</c> in the folder of the active mod (see
 /// <see cref="ContentPaths.NewVolumeFile"/>). Its <c>[Nebula]</c> or <c>[Asteroids]</c> names it relative to the data
 /// folder.</para>
@@ -40,7 +44,8 @@ public static partial class VolumePlans
     /// <summary>The detail code of a template or an item that is not a nebula or an asteroid field.</summary>
     public const string NotAVolume = "NotAVolume";
 
-    /// <summary>The detail code of a template of the other kind.</summary>
+    /// <summary>The detail code of a template of the other kind, or of a nebula where a plan needs an asteroid
+    /// field.</summary>
     public const string KindMismatch = "KindMismatch";
 
     /// <summary>The detail code of a zone that already holds an item of the kind.</summary>
