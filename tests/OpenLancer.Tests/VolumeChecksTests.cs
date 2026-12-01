@@ -307,7 +307,7 @@ public sealed class VolumeChecksTests
     {
         var problems = Problems(CloudWith("max_bits = 6\n", ""), RocksWith("fade = 1500, 2500, 100000, 130000", "fade = 1500, 2500"));
         var bits = One(problems, "[Exterior] has no 'max_bits'.");
-        Assert.Contains("OpenLancer Play drops this nebula. The retail games use a default value.", bits.Message);
+        Assert.Contains("OpenLancer Play drops this nebula. The retail games use 8.", bits.Message);
         var fade = One(problems, "'fade' of [Band] has 2 values, and OpenLancer Play needs 4.");
         Assert.Equal("fade", fade.Key);
         // A clouds section without puff shapes needs no puff keys.

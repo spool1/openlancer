@@ -563,11 +563,15 @@ internal static partial class VolumeChecks
                $"{needed}. The retail games read 0 for each missing value. Give {needed} size values.";
     }
 
-    /// <summary>The problem of mining loot in a field without moving asteroids. The plans of the asteroids and of the
-    /// loot give it as a warning too.</summary>
-    internal const string LootWithoutRocksText =
+    /// <summary>The start of the problem of mining loot in a field without moving asteroids. The plans of the asteroids
+    /// and of the loot give it as a warning too, with the agent tool that adds moving asteroids.</summary>
+    internal const string LootWithoutRocksStart =
         "This field has loot but no moving asteroids. Only the small moving asteroids drop loot, so the retail games " +
-        $"drop nothing in this field. Add a [{VolumeSections.MovingType}] section with a listed asteroid and a count.";
+        "drop nothing in this field.";
+
+    /// <summary>The problem of mining loot in a field without moving asteroids.</summary>
+    internal const string LootWithoutRocksText =
+        $"{LootWithoutRocksStart} Add a [{VolumeSections.MovingType}] section with a listed asteroid and a count.";
 
     /// <summary>True when a <c>[DynamicAsteroids]</c> section adds moving asteroids: it names a listed archetype and
     /// has a count above 0.</summary>

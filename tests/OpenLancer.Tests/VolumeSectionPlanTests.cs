@@ -391,7 +391,7 @@ public sealed class VolumeSectionPlanTests
             new VolumeSectionEdit("exterior") { Shapes = [new ShapeRow("puff_a")] });
         session.Execute(first.Command!);
         Assert.Equal(["bit_radius", "min_bits", "max_bits"], first.DefaultsWritten);
-        Assert.Equal(["fill_shape = puff_b", "shape = puff_a", "shape_weights = 1", "bit_radius = 10000", "min_bits = 5",
+        Assert.Equal(["fill_shape = puff_b", "shape = puff_a", "shape_weights = 1", "bit_radius = 10000", "min_bits = 4",
             "max_bits = 8"], SectionWorkspace.Lines(session, OwnCloudPath, "Exterior"));
 
         var nine = VolumePlans.SetSection(session, OwnNebula, new VolumeSectionEdit("exterior")
@@ -577,7 +577,7 @@ public sealed class VolumeSectionPlanTests
 
     /// <summary>
     /// The lightning bolts have no schema, because only the retail games read them. A set adds the section with the
-    /// keys of the rule data, and an unknown key refuses.
+    /// keys of the rule data, and an unknown key refuses. The result tells that a gap above 0 shows no bolt.
     /// </summary>
     [Fact]
     public void TheLightningBoltsTakeTheKeysOfTheRuleData()
@@ -589,6 +589,8 @@ public sealed class VolumeSectionPlanTests
         session.Execute(plan.Command!);
 
         Assert.Equal(["gap = 4", "duration = 0.5"], SectionWorkspace.Lines(session, OwnCloudPath, "Lightning"));
+        Assert.Equal(["With a gap above 0, the retail games show no lightning bolt. OpenLancer Play does not read " +
+                      "[Lightning]."], plan.Notes);
         Assert.Equal(["TexturePanels", "Fog", "Exterior", "NebulaLight", "NebulaLight", "Lightning", "Exclusion Zones"],
             SectionWorkspace.Types(session, OwnCloudPath));
         Assert.Equal(VolumePlans.KeyUnknown,

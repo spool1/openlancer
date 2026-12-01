@@ -57,6 +57,16 @@ public static partial class VolumePlans
     /// <summary>The note of each loot plan.</summary>
     private const string NoLootInPlay = "OpenLancer Play drops no loot from asteroids yet. Check the loot in a retail game.";
 
+    /// <summary>The warning of the asteroid plan and of the loot plan for loot without moving asteroids. It names the
+    /// agent tool, where the save check names the section.</summary>
+    internal const string LootWithoutMovingRows =
+        $"{VolumeChecks.LootWithoutRocksStart} Add moving asteroids with the dynamic rows of scene_set_field_asteroids.";
+
+    /// <summary>The note of a set of the lightning bolts. With a gap above 0, the retail games start the first bolt after
+    /// a countdown that never ends.</summary>
+    private const string NoBoltsShown = "With a gap above 0, the retail games show no lightning bolt. OpenLancer Play " +
+                                        "does not read [Lightning].";
+
     /// <summary>The ids of the sections that <see cref="SetSection"/> changes. The holes, the moving asteroids and the
     /// mining loot have plans of their own. OpenLancer Play does not read the band of a hole, and no game reads the
     /// properties, so <c>set_fields</c> changes them.</summary>
@@ -167,6 +177,8 @@ public static partial class VolumePlans
                 return plan.Refuse(file, refusal.Message, volume, refusal.Detail);
         }
         var fileChanged = commands.Count > 0;
+        if (!edit.Remove && SceneSections.Is(type, VolumeSections.LightningType))
+            notes.Add(NoBoltsShown);
 
         // A new fog color is also the nav map color of the zone of the item.
         var changes = new List<SectionRef>();
@@ -278,7 +290,7 @@ public static partial class VolumePlans
                 return plan.Refuse(file, problem.Message, field, problem.Detail);
             var loot = all.Any(s => SceneSections.Is(s.Id.Type, VolumeSections.LootType));
             if (loot && !moving.Any(r => r.Count > 0 && IsMovingAsteroid(session, r.Asteroid)))
-                warnings.Add(Diagnostic.Warning(file, VolumeChecks.LootWithoutRocksText) with { Target = field });
+                warnings.Add(Diagnostic.Warning(file, LootWithoutMovingRows) with { Target = field });
         }
 
         return Finish(session, plan, field, file, commands, warnings);
@@ -308,9 +320,8 @@ public static partial class VolumePlans
         plan.Label = $"Set the loot of {label}";
         if (LootTexts(session, field, rows, out var refusal) is not { } lines)
             return plan.Refuse(file, refusal!.Message, field, refusal.Detail);
-        var existing = session.Sections(file).Where(s => SceneSections.Is(s.Id.Type, VolumeSections.LootType)).ToList();
-        if ((rows.Any(r => r.Zone != null) || existing.Any(s => s.Id.Key != null)) &&
-            OtherSystems(session, file, "A loot zone") is { } shared)
+        // A row without a zone only removes the zone loot of the file, so no system gets a zone that it does not have.
+        if (rows.Any(r => r.Zone != null) && OtherSystems(session, file, "A loot zone") is { } shared)
             return plan.Refuse(file, shared.Message, field, shared.Detail);
         var commands = new List<EditCommand>();
         var whole = session.OpenDocument(file)?.IsWholeFile == true;
@@ -322,7 +333,7 @@ public static partial class VolumePlans
         var moves = session.Sections(file).Where(s => SceneSections.Is(s.Id.Type, VolumeSections.MovingType))
             .Select(s => session.WorkingSection(s)!);
         if (rows.Count > 0 && !moves.Any(s => VolumeChecks.MovesRocks(s, n => IsMovingAsteroid(session, n))))
-            warnings.Add(Diagnostic.Warning(file, VolumeChecks.LootWithoutRocksText) with { Target = field });
+            warnings.Add(Diagnostic.Warning(file, LootWithoutMovingRows) with { Target = field });
         plan.Notes = [NoLootInPlay];
         return Finish(session, plan, field, file, commands, warnings);
     }
@@ -730,12 +741,12 @@ public static partial class VolumePlans
             var asteroid = row.Asteroid.Trim();
             if (asteroid.Length == 0)
             {
-                refusal = new Refusal($"moving[{i}]: give the name of a moving asteroid.", MissionErrors.FieldValue);
+                refusal = new Refusal($"dynamic[{i}]: give the name of a moving asteroid.", MissionErrors.FieldValue);
                 return null;
             }
             if (!seen.Add(asteroid))
             {
-                refusal = new Refusal($"moving[{i}]: two rows name the moving asteroid {asteroid}. Give one row for each " +
+                refusal = new Refusal($"dynamic[{i}]: two rows name the moving asteroid {asteroid}. Give one row for each " +
                                       "moving asteroid.", MissionErrors.RepeatedNickname);
                 return null;
             }
@@ -743,7 +754,7 @@ public static partial class VolumePlans
             if (row.Count < 0 || row.PlacementRadius < 0 || row.PlacementOffset < 0 ||
                 numbers.Any(n => n is { } v && (!float.IsFinite(v) || v < 0)) || row.ColorShift is { } shift && !Finite(shift))
             {
-                refusal = new Refusal($"moving[{i}]: the count, the distances, the speed and the spin must be 0 or more.",
+                refusal = new Refusal($"dynamic[{i}]: the count, the distances, the speed and the spin must be 0 or more.",
                     MissionErrors.FieldValue);
                 return null;
             }

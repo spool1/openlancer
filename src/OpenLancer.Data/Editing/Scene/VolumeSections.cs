@@ -48,6 +48,9 @@ internal static class VolumeSections
     /// <summary>The section of the cube asteroids of a field.</summary>
     public const string CubeType = "Cube";
 
+    /// <summary>The section of the lightning bolts of a nebula, which only the retail games read.</summary>
+    public const string LightningType = "Lightning";
+
     /// <summary>The sections of a nebula file, in a retail order.</summary>
     public static IReadOnlyList<VolumeSection> Nebula { get; } =
     [
@@ -78,9 +81,9 @@ internal static class VolumeSections
                 "How much the size of an outer puff changes, from 0 to 0.9999. The value 0.2 gives sizes from 80 to " +
                 "120 percent."),
             new("min_bits", "Fewest outer puffs", "The fewest outer puffs in each of the three rings of the cloud.")
-                { PlayNeeds = true, NeededWith = "shape", CommonValue = "5" },
+                { PlayNeeds = true, NeededWith = "shape", RetailDefault = "4" },
             new("max_bits", "Most outer puffs", "The most outer puffs in each of the three rings of the cloud.")
-                { PlayNeeds = true, NeededWith = "shape", CommonValue = "8" },
+                { PlayNeeds = true, NeededWith = "shape", RetailDefault = "8" },
             new("move_bit_percent", "Outer puff height change",
                 "How far an outer puff can move up or down, as a share of the height of the zone."),
             new("equator_bias", "Equator bias", "How much the outer puffs gather at the middle of the zone. OpenLancer " +
@@ -141,11 +144,13 @@ internal static class VolumeSections
             new("ambient_intensity", "Flash light", "How much a flash lights the objects near the player."),
             new("intensity_increase", "Flash brightness increase", "How much brighter a flash gets."),
         ]),
-        new("lightning", "Lightning", "Lightning bolts",
-            "Lightning bolts that only the retail games show. OpenLancer does not read this section.",
+        new("lightning", LightningType, "Lightning bolts",
+            "Lightning bolts. With a gap above 0, the retail games show no bolt. OpenLancer Play does not read this " +
+            "section.",
         NoPlay(
         [
-            new("gap", "Time between bolts", "The seconds between two bolts."),
+            new("gap", "Time between bolts",
+                "The seconds between two bolts. With a value above 0, the retail games show no bolt."),
             new("color", "Bolt color", "The color of a bolt, from 0 to 255 for red, green and blue."),
             new("size", "Bolt size", "The size of a bolt."),
             new("duration", "Bolt duration", "The seconds that a bolt lasts."),

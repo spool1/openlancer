@@ -50,8 +50,7 @@ public sealed class VolumeSectionRetailTests(ITestOutputHelper output)
 
     /// <summary>
     /// Result on vanilla 1.1: each most frequent value of the rule data is a most frequent value of its key on the
-    /// sections of the nebula and field files that a system names. The most outer puffs of a ring have two most frequent
-    /// values, 8 and 12, in 14 files each. The rule data takes 8, which draws fewer puffs.
+    /// sections of the nebula and field files that a system names.
     /// </summary>
     [Fact]
     public void EachMostFrequentValueOfTheRuleDataIsAVanillaValue() =>
@@ -146,7 +145,7 @@ public sealed class VolumeSectionRetailTests(ITestOutputHelper output)
             .SelectMany(nebula => VolumeSections.Of(nebula)
                 .SelectMany(s => s.Keys.Where(k => k.CommonValue != null).Select(k => (Nebula: nebula, s.Type, Key: k))))
             .ToList();
-        Assert.Equal(9, keys.Count);
+        Assert.Equal(7, keys.Count);
         var counts = keys.ToDictionary(k => (k.Type, k.Key.Name), _ => new Dictionary<string, int>());
         foreach (var (nebula, type) in new[] { (true, "Nebula"), (false, "Asteroids") })
         {

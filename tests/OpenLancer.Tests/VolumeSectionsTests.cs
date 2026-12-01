@@ -142,7 +142,10 @@ public sealed class VolumeSectionsTests
         Assert.Equal("1", VolumeSections.Find(true, VolumeSections.FogType)!.Key(VolumeSections.FogSwitch)!.NewValue);
         Assert.Equal("1500", VolumeSections.Find(true, "Clouds")!.Key("max_distance")!.NewValue);
         Assert.Equal("10000", VolumeSections.Find(true, "Exterior")!.Key("bit_radius")!.NewValue);
-        Assert.Equal(9, keys.Count(k => k.CommonValue != null));
+        // The retail nebula starts with 4 and 8 outer puffs in each ring, before it reads its file.
+        Assert.Equal(("4", "8"), (VolumeSections.Find(true, "Exterior")!.Key("min_bits")!.NewValue,
+            VolumeSections.Find(true, "Exterior")!.Key("max_bits")!.NewValue));
+        Assert.Equal(7, keys.Count(k => k.CommonValue != null));
     }
 
     /// <summary>The retail order of each kind gives each section type its place. The panels come before each section

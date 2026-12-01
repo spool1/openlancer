@@ -83,6 +83,34 @@ public sealed class VolumeAsteroidLootTests
     }
 
     /// <summary>
+    /// A patch finds a cube section only when the file has one. So the cube rows of a lower file with two cube sections
+    /// refuse. In a whole file of the active mod, the same rows change the first cube section.
+    /// </summary>
+    [Fact]
+    public void TheCubeRowsOfAFileWithTwoCubesNeedAWholeFile()
+    {
+        using var ws = SectionWorkspace.Create();
+        ws.WriteBase(RocksPath, SectionWorkspace.Rocks + "\n[Cube]\nasteroid = rock_b, 0, 0, 0, 0, 0, 0\n");
+        var session = ws.Session("act");
+        CubeRow[] rows = [new CubeRow("rock_b", new Vector3(0.1f, 0, 0), Vector3.Zero)];
+
+        var patch = VolumePlans.SetAsteroids(session, RocksField, rows, null);
+
+        Assert.Equal((VolumePlans.NotPatchable, @"The file DATA\SOLAR\ASTEROIDS\rocks.ini has 2 [Cube] sections, so a " +
+                                                "patch cannot change one. Call scene_make_volume_unique first."),
+            (patch.Refusals[0].Rule, patch.Refusals[0].Message));
+
+        session.Execute(EditCommand.AddSection(OwnRocksPath, "Cube",
+            ScenePlans.Entries([("asteroid", "rock_b, 0, 0, 0, 0, 0, 0")], false, out _)!));
+        var whole = VolumePlans.SetAsteroids(session, OwnField, rows, null);
+        Assert.True(whole.CanRun, string.Join(", ", whole.Refusals.Select(r => r.Message)));
+        session.Execute(whole.Command!);
+        Assert.Equal(["xaxis_rotation = 0, 90, 180, 270", "asteroid = rock_b, 0.1, 0, 0, 0, 0, 0"],
+            SectionWorkspace.Lines(session, OwnRocksPath, "Cube"));
+        Assert.Equal(["asteroid = rock_b, 0, 0, 0, 0, 0, 0"], SectionWorkspace.Lines(session, OwnRocksPath, "Cube", 1));
+    }
+
+    /// <summary>
     /// The moving rows replace the moving asteroids. A row of an asteroid that the file has changes that section in
     /// place, so a patch writes only the changed lines. A new asteroid is a new section at the end of the patch. Each key
     /// of the row that the row does not give goes. One Undo takes the old sections back.
@@ -119,7 +147,7 @@ public sealed class VolumeAsteroidLootTests
         Assert.False(session.CanUndo);
 
         var twice = VolumePlans.SetAsteroids(session, RocksField, null, [new MovingRow("mover", 1), new MovingRow("Mover", 2)]);
-        Assert.Equal((MissionErrors.RepeatedNickname, "moving[1]: two rows name the moving asteroid Mover. Give one row " +
+        Assert.Equal((MissionErrors.RepeatedNickname, "dynamic[1]: two rows name the moving asteroid Mover. Give one row " +
                                                       "for each moving asteroid."),
             (twice.Refusals[0].Rule, twice.Refusals[0].Message));
         var negative = VolumePlans.SetAsteroids(session, RocksField, null, [new MovingRow("mover", -1)]);
@@ -127,8 +155,9 @@ public sealed class VolumeAsteroidLootTests
     }
 
     /// <summary>
-    /// Only the moving asteroids drop mining loot. A field with loot whose moving rows add no moving asteroid gives the
-    /// warning of the save checks: no rows, a count of 0, or an asteroid that is not a moving asteroid.
+    /// Only the moving asteroids drop mining loot. A field with loot whose moving rows add no moving asteroid gives a
+    /// warning: no rows, a count of 0, or an asteroid that is not a moving asteroid. The warning starts as the save
+    /// check does, and it names the agent tool that adds moving asteroids.
     /// </summary>
     [Fact]
     public void LootWithoutMovingAsteroidsGivesAWarning()
@@ -143,10 +172,14 @@ public sealed class VolumeAsteroidLootTests
         var mined = VolumePlans.SetLoot(session, RocksField, [new LootRow(null, "ore_a", "crate_a")]);
 
         foreach (var plan in new[] { none, still, rock, loot })
-            Assert.Equal(VolumeChecks.LootWithoutRocksText, Assert.Single(plan.Warnings).Message);
+        {
+            Assert.Equal("This field has loot but no moving asteroids. Only the small moving asteroids drop loot, so the " +
+                         "retail games drop nothing in this field. Add moving asteroids with the dynamic rows of " +
+                         "scene_set_field_asteroids.", Assert.Single(plan.Warnings).Message);
+        }
         Assert.Empty(mined.Warnings);
         Assert.Empty(VolumePlans.SetAsteroids(session, OwnField, null, []).Warnings);
-        Assert.Contains("Only the small moving asteroids drop loot", VolumeChecks.LootWithoutRocksText);
+        Assert.StartsWith(VolumeChecks.LootWithoutRocksStart, VolumeChecks.LootWithoutRocksText);
     }
 
     /// <summary>
@@ -242,7 +275,8 @@ public sealed class VolumeAsteroidLootTests
     }
 
     /// <summary>A change of a file that other items use asks first. A loot zone names a zone of one system, so a loot
-    /// change of a file with owners in two systems refuses, and a loot change without zones asks.</summary>
+    /// zone in a file with owners in two systems refuses. Loot rows without a zone ask, also when they remove the zone
+    /// loot of the file.</summary>
     [Fact]
     public void ASharedFileAsksFirstAndAFileOfTwoSystemsRefusesALootZone()
     {
@@ -268,5 +302,17 @@ public sealed class VolumeAsteroidLootTests
         Assert.Equal(VolumePlans.SharedAcrossSystems, zone.Refusals[0].Rule);
         Assert.Equal(@"The file DATA\SOLAR\ASTEROIDS\rocks.ini has owners in the systems Li01, Li02. A loot zone " +
                      "names a zone of one system. Call scene_make_volume_unique first.", zone.Refusals[0].Message);
+
+        // Rows without a zone only remove the zone loot, so they ask and can run.
+        var field = VolumePlans.SetLoot(session, RocksField, [new LootRow(null, "ore_b", "crate_b")]);
+        var none = VolumePlans.SetLoot(session, RocksField, []);
+        foreach (var plan in new[] { field, none })
+        {
+            Assert.True(plan.CanRun, string.Join(", ", plan.Refusals.Select(r => r.Message)));
+            Assert.True(plan.NeedsConfirmation);
+        }
+        session.Execute(field.Command!);
+        Assert.Equal([["dynamic_loot_count = 1, 1", "dynamic_loot_container = crate_b", "dynamic_loot_commodity = ore_b",
+            "dynamic_loot_difficulty = 1"]], All(session, RocksPath, "LootableZone"));
     }
 }
