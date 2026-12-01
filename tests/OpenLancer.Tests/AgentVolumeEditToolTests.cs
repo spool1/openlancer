@@ -391,6 +391,51 @@ public sealed class AgentVolumeEditToolTests
     }
 
     /// <summary>
+    /// Each tool of part 2 is a step of edit_batch, and the batch is one Undo step. A step that changes a file that
+    /// other items use fails without its own confirm: true, and the batch changes nothing. With confirm in the step, the
+    /// batch applies.
+    /// </summary>
+    [Fact]
+    public void EachToolIsAStepOfABatchAndAStepAsksForItsOwnConfirm()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+        const string steps = """
+            { "tool": "scene_cut_hole", "arguments": { "refs": ["field:Zone_own_rocks"], "around": "obj:Li01_buoy", "nickname": "Zone_gap" } },
+            { "tool": "scene_set_hole", "arguments": { "ref": "field:Zone_own_rocks", "zone": "zone:Zone_gap", "billboard_count": 2 } },
+            { "tool": "scene_set_volume_section", "arguments": { "ref": "field:Zone_own_rocks", "section": "field", "fields": { "cube_size": 450 } } },
+            { "tool": "scene_set_field_asteroids", "arguments": { "ref": "field:Zone_own_rocks", "dynamic": [{ "asteroid": "mover", "count": 3 }] } },
+            { "tool": "scene_set_field_loot", "arguments": { "ref": "field:Zone_own_rocks", "loot": [{ "commodity": "ore_a", "container": "crate_a" }] } },
+            { "tool": "scene_set_map_look", "arguments": { "ref": "zone:Zone_gap", "look": "hole" } }
+            """;
+        Assert.Equal(Tools, System.Text.RegularExpressions.Regex.Matches(steps, "\"tool\": \"(\\w+)\"").Select(m => m.Groups[1].Value));
+        const string shared = """
+            { "tool": "scene_set_volume_section", "arguments": { "ref": "nebula:Zone_cloud", "section": "fog", "fields": { "near": 10 } } }
+            """;
+
+        var before = AgentSceneToolTests.W(session, OwnRocksPath);
+
+        var result = Ok(host, "edit_batch", $$"""{ "label": "Mining gap", "steps": [ {{steps}} ] }""");
+        var refused = Error(host, "edit_batch", $$"""{ "steps": [ {{shared}} ] }""");
+        var revision = session.Revision;
+        var confirmed = Ok(host, "edit_batch", $$"""{ "steps": [ {{shared.Replace("} } }", "} , \"confirm\": true } }")}} ] }""");
+
+        Assert.Equal("applied", (string?)result["status"]);
+        Assert.Equal(["exclusion = Zone_gap", "billboard_count = 2"], Holes(session, OwnRocksPath)[^2..]);
+        Assert.Contains("cube_size = 450", SectionWorkspace.Lines(session, OwnRocksPath, "Field"));
+        Assert.Contains("DynamicAsteroids", SectionWorkspace.Types(session, OwnRocksPath));
+        Assert.Contains("LootableZone", SectionWorkspace.Types(session, OwnRocksPath));
+        Assert.Equal("131072", Line(session, SceneWorkspace.Zone("Zone_gap"), "property_flags"));
+        Assert.Equal(("step_failed", EditTools.ConfirmChanges), (refused.Code, refused.Detail));
+        Assert.Equal(("applied", revision + 1), ((string?)confirmed["status"], session.Revision));
+        session.Undo();
+        session.Undo();
+        Assert.False(session.CanUndo);
+        Assert.Null(session.Get(SceneWorkspace.Zone("Zone_gap")));
+        Assert.Equal(before, AgentSceneToolTests.W(session, OwnRocksPath));
+    }
+
+    /// <summary>
     /// A set of a section that the file does not have adds it at its retail place, with each key that OpenLancer Play
     /// needs. The result names these keys in defaults_written. A new fog color also sets the nav map color of the zone
     /// of the item, and the zone is in changes. The values come in the forms of set_fields.
