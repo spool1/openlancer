@@ -13,9 +13,10 @@ using UniverseSchema = LibreLancer.Data.Schema.Universe;
 namespace OpenLancer.Studio.Agent;
 
 /// <summary>
-/// The result of the tools that change the file of a nebula or an asteroid field: <c>scene_cut_hole</c> and
-/// <c>scene_set_hole</c>. It is the result of the edit, with the item, the hole zone, the file and the other users of the
-/// file. A step of <c>edit_batch</c> gives the result of the edit only.
+/// The result of the tools that change the file of a nebula or an asteroid field: <c>scene_cut_hole</c>,
+/// <c>scene_set_hole</c>, <c>scene_set_volume_section</c>, <c>scene_set_field_asteroids</c> and
+/// <c>scene_set_field_loot</c>. It is the result of the edit, with the item, the hole zone, the file and the other users
+/// of the file. A step of <c>edit_batch</c> gives the result of the edit only.
 /// </summary>
 internal sealed record VolumeChangeResult : EditResult
 {
@@ -37,6 +38,10 @@ internal sealed record VolumeChangeResult : EditResult
     /// <summary>The other nebulae and asteroid fields that use a file that the call changes. The change changes them
     /// too.</summary>
     public IReadOnlyList<VolumeUserRow> SharedBy { get; init; } = [];
+
+    /// <summary>The keys that <c>scene_set_volume_section</c> writes with a default, because OpenLancer Play needs them
+    /// and the call does not give them. Empty for the other tools.</summary>
+    public IReadOnlyList<string> DefaultsWritten { get; init; } = [];
 }
 
 // The tools of the holes and of the nav map look (content phase C7, sections E.5, E.6 and E.10 of the fields design).

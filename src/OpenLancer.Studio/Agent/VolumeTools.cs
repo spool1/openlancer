@@ -220,7 +220,8 @@ internal sealed record VolumeTemplatesView(IReadOnlyList<VolumeTemplateRow> Temp
 /// The tools of the nebulae and the asteroid fields (content phase C7, section E of the fields design). They give the
 /// volume view of <c>get_item</c> and the volume rows of <c>get_system</c>. The edit tools are
 /// <c>scene_create_volume</c>, <c>scene_make_volume_unique</c> and <c>scene_delete_volume_file</c>. The tools of the
-/// holes and the nav map look are in <c>VolumeTools.Holes.cs</c>. Each edit tool calls the plan through
+/// holes and the nav map look are in <c>VolumeTools.Holes.cs</c>. The tools of the sections, the asteroids and the
+/// mining loot are in <c>VolumeTools.Sections.cs</c>. Each edit tool calls the plan through
 /// <see cref="VolumeCommands"/> in the shared edit call of <see cref="EditTools"/>, so it is one Undo step.
 /// </summary>
 /// <remarks>A nebula or an asteroid field is a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file. Its

@@ -12,15 +12,20 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The tools of the nebulae and the asteroid fields of content phase C7, part 2 (sections E.5 to E.10 of the fields
-/// design). They cut, change and remove holes and set the nav map look of an area. Each edit is one Undo step with the
-/// edit origin Agent. A change of a file that other items use needs <c>confirm: true</c>.
+/// design). They cut, change and remove holes, and set the sections, the asteroids and the mining loot of a file. They
+/// also set the nav map look of an area. Each edit is one Undo step with the edit origin Agent. A change of a file that
+/// other items use needs <c>confirm: true</c>.
 /// </summary>
 /// <remarks>The workspace is the workspace of the section plans (see <see cref="SectionWorkspace"/>), with a buoy at a
 /// position in Li01. The cloud file is the file of two nebulae of Li01, so a change of it asks.</remarks>
 public sealed class AgentVolumeEditToolTests
 {
     /// <summary>The volume tools of part 2. AgentSceneToolTests leaves them out of its preview test.</summary>
-    internal static readonly string[] Tools = ["scene_cut_hole", "scene_set_hole", "scene_set_map_look"];
+    internal static readonly string[] Tools =
+    [
+        "scene_cut_hole", "scene_set_hole", "scene_set_volume_section", "scene_set_field_asteroids",
+        "scene_set_field_loot", "scene_set_map_look",
+    ];
 
     private const string CloudPath = SectionWorkspace.CloudPath;
     private const string RocksPath = SectionWorkspace.RocksPath;
@@ -71,6 +76,12 @@ public sealed class AgentVolumeEditToolTests
                 [SceneWorkspace.Li01Path, OwnCloudPath, OwnRocksPath]),
             ("scene_set_hole", """{ "ref": "nebula:Zone_own_cloud", "zone": "zone:Zone_hole", "fog_far": 500 }""",
                 [OwnCloudPath]),
+            ("scene_set_volume_section", """{ "ref": "nebula:Zone_own_cloud", "section": "clouds", "fields": { "puff_count": 20 }, "shapes": [{ "shape": "puff_a" }] }""",
+                [OwnCloudPath]),
+            ("scene_set_field_asteroids", """{ "ref": "field:Zone_own_rocks", "cube": [{ "asteroid": "rock_b", "position": [0.5, -0.5, 0] }], "dynamic": [{ "asteroid": "mover", "count": 4 }] }""",
+                [OwnRocksPath]),
+            ("scene_set_field_loot", """{ "ref": "field:Zone_own_rocks", "loot": [{ "commodity": "ore_a", "container": "crate_a", "count": [1, 3], "difficulty": 5 }] }""",
+                [OwnRocksPath]),
             ("scene_set_map_look", """{ "ref": "zone:Zone_hole", "look": "hole" }""", [SceneWorkspace.Li01Path]),
         ];
         Assert.Equal(Tools, calls.Select(c => c.Tool));
@@ -84,7 +95,7 @@ public sealed class AgentVolumeEditToolTests
         {
             var before = session.Revision;
             var label = session.UndoLabel;
-            var preview = Ok(host, tool, arguments.Replace("{ ", "{ \"preview\": true, \"with_patch\": true, "));
+            var preview = Ok(host, tool, "{ \"preview\": true, \"with_patch\": true, " + arguments[2..]);
             Assert.Equal(before, session.Revision);
             var patch = preview["patch"]!.AsObject().Select(p => p.Key).ToList();
             Assert.All(files, f => Assert.Contains(f, patch, StringComparer.OrdinalIgnoreCase));
@@ -377,5 +388,253 @@ public sealed class AgentVolumeEditToolTests
         Assert.Null(session.Get(SceneWorkspace.Zone("Zone_Li01_mist")));
         Assert.Null(session.Get(SceneWorkspace.Zone("Zone_Li01_hole_1")));
         Assert.Null(session.Get(SceneWorkspace.Zone("Zone_mist_gap")));
+    }
+
+    /// <summary>
+    /// A set of a section that the file does not have adds it at its retail place, with each key that OpenLancer Play
+    /// needs. The result names these keys in defaults_written. A new fog color also sets the nav map color of the zone
+    /// of the item, and the zone is in changes. The values come in the forms of set_fields.
+    /// </summary>
+    [Fact]
+    public void ASetOfASectionAddsItWithTheKeysThatPlayNeedsAndSetsTheMapColor()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+
+        var clouds = Ok(host, "scene_set_volume_section", """
+            { "ref": "nebula:Zone_own_cloud", "section": "clouds", "fields": { "puff_count": 20, "puff_max_alpha": 0.5 },
+              "shapes": [{ "shape": "puff_a", "weight": 2 }, { "shape": "puff_b" }] }
+            """);
+        var fog = Ok(host, "scene_set_volume_section", """
+            { "ref": "nebula:Zone_own_cloud", "section": "fog", "fields": { "color": [90, 80, 70], "near": null } }
+            """);
+
+        Assert.Equal(["TexturePanels", "Fog", "Exterior", "NebulaLight", "NebulaLight", "Clouds", "Exclusion Zones"],
+            SectionWorkspace.Types(session, OwnCloudPath));
+        var lines = SectionWorkspace.Lines(session, OwnCloudPath, "Clouds");
+        Assert.Contains("puff_count = 20", lines);
+        Assert.Contains("puff_shape = puff_a", lines);
+        Assert.Contains("puff_weights = 2, 1", lines);
+        Assert.Contains("max_distance = 1500", lines);
+        Assert.Contains("max_distance", Texts(clouds["defaults_written"]));
+        Assert.DoesNotContain("puff_count", Texts(clouds["defaults_written"]));
+        Assert.Equal(("nebula:Zone_own_cloud", OwnCloudPath), ((string?)clouds["volume"], (string?)clouds["file"]));
+        Assert.Null(clouds["zone"]);
+        Assert.Equal(["nebula:Zone_own_cloud", "zone:Zone_own_cloud"], Texts(fog["changes"]));
+        Assert.Empty(Texts(fog["defaults_written"]));
+        Assert.Equal("90, 80, 70", Line(session, SceneWorkspace.Zone("Zone_own_cloud"), "property_fog_color"));
+        Assert.Contains("color = 90, 80, 70", SectionWorkspace.Lines(session, OwnCloudPath, "Fog"));
+        Assert.Equal("Agent: Set [Fog] of the nebula of Zone_own_cloud", (string?)fog["undo_label"]);
+    }
+
+    /// <summary>
+    /// A new [TexturePanels] in a patch of a lower file goes at the end of the file. The far asteroids name a shape, so
+    /// they move after the panels, and fixes tells the move. A remove of the panels then refuses, because a section names
+    /// a shape.
+    /// </summary>
+    [Fact]
+    public void NewPanelsInAPatchMoveTheSectionThatNamesAShape()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+
+        var result = Ok(host, "scene_set_volume_section", """
+            { "ref": "field:Zone_cloud", "section": "texture_panels", "files": ["solar\\shapes.ini"] }
+            """);
+
+        Assert.Equal(["Field", "Cube", "Exclusion Zones", "DynamicAsteroids", "LootableZone", "LootableZone",
+            "TexturePanels", "AsteroidBillboards"], SectionWorkspace.Types(session, RocksPath));
+        var fix = Assert.Single(result["fixes"]!.AsArray())!;
+        Assert.Contains("moved [AsteroidBillboards] after the new [TexturePanels]", (string?)fix["text"]);
+        Assert.Equal(("invalid_value", "PanelsRequired", "section"), Refusal(host, "scene_set_volume_section",
+            """{ "ref": "field:Zone_cloud", "section": "texture_panels", "action": "remove" }"""));
+    }
+
+    /// <summary>
+    /// A change of the cloud file, which two nebulae use, asks. A preview gives the question and the other user, and
+    /// confirm applies the change. set_fields on a section of the file asks in the same way.
+    /// </summary>
+    [Fact]
+    public void AChangeOfASharedFileNeedsConfirmInTheSectionToolAndInSetFields()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+        const string fog = """ "ref": "nebula:Zone_cloud", "section": "fog", "fields": { "distance": 2500 } """;
+        var section = (string)Ok(host, "get_item", """{ "ref": "nebula:Zone_cloud" }""")["volume"]!["sections"]!.AsArray()
+            .First(r => (string?)r!["id"] == "fog")!["ref"]!;
+
+        var asked = Error(host, "scene_set_volume_section", $$"""{ {{fog}} }""");
+        var preview = Ok(host, "scene_set_volume_section", $$"""{ {{fog}}, "preview": true }""");
+        var result = Ok(host, "scene_set_volume_section", $$"""{ {{fog}}, "confirm": true }""");
+        var fieldsAsked = Error(host, "set_fields", $$"""{ "ref": {{Json(section)}}, "fields": { "near": 50 } }""");
+        var fields = Ok(host, "set_fields", $$"""{ "ref": {{Json(section)}}, "fields": { "near": 50 }, "confirm": true }""");
+
+        Assert.Equal(("needs_confirmation", EditTools.ConfirmChanges), (asked.Code, asked.Detail));
+        Assert.Contains("nebula:Zone_twin", asked.Message);
+        Assert.True((bool)preview["needs_confirmation"]!);
+        Assert.Equal("""[{"ref":"nebula:Zone_twin","system":"Li01"}]""", preview["shared_by"]!.ToJsonString());
+        Assert.Equal("applied", (string?)result["status"]);
+        Assert.Equal(["nebula:Zone_cloud", "nebula:Zone_twin"], Texts(result["changes"]));
+        Assert.Equal(("needs_confirmation", EditTools.ConfirmChanges), (fieldsAsked.Code, fieldsAsked.Detail));
+        Assert.Contains("nebula:Zone_twin", fieldsAsked.Message);
+        Assert.Equal("applied", (string?)fields["status"]);
+        Assert.Contains("distance = 2500", SectionWorkspace.Lines(session, CloudPath, "Fog"));
+        Assert.Contains("near = 50", SectionWorkspace.Lines(session, CloudPath, "Fog"));
+    }
+
+    /// <summary>Each refusal of a section change has its error kind, its detail and its argument, and nothing changes.
+    /// The schema of a key checks its value, as set_fields does.</summary>
+    [Fact]
+    public void EachRefusalOfASectionChangeNamesItsArgument()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+        const string own = """ "ref": "nebula:Zone_own_cloud" """;
+        var nine = string.Join(", ", Enumerable.Repeat("""{ "shape": "puff_a" }""", 9));
+
+        Assert.Equal(("invalid_value", "SectionOfOtherKind", "section"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "field", "fields": { "cube_size": 100 } }"""));
+        Assert.Equal(("invalid_value", "FogRequired", "section"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "fog", "action": "remove" }"""));
+        Assert.Equal(("invalid_argument", "KeyUnknown", "fields"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "fog", "fields": { "nope": 1 } }"""));
+        Assert.Equal(("invalid_argument", "UseRows", "fields"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "exterior", "fields": { "shape": "puff_a" } }"""));
+        Assert.Equal(("invalid_value", "NoSuchIndex", "index"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "nebula_light", "index": 2, "fields": { "ambient": [1, 1, 1] } }"""));
+        Assert.Equal(("limit", "Shapes", "shapes"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "exterior", "shapes": [{{nine}}] }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "shapes"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "fog", "shapes": [{ "shape": "puff_a" }] }"""));
+        Assert.Equal(("refused", "NotPatchable", "ref"),
+            Refusal(host, "scene_set_volume_section", """{ "ref": "nebula:Zone_cloud", "section": "nebula_light", "fields": { "ambient": [3, 3, 3] }, "confirm": true }"""));
+        Assert.Equal(("invalid_argument", "ValueKind", "action"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "exterior", "action": "remove", "fields": { "opacity": 1 } }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "distance"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "fog", "fields": { "distance": "far" } }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "distance"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "fog", "fields": { "distance": [[1], [2]] } }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "color"),
+            Refusal(host, "scene_set_volume_section", $$"""{ {{own}}, "section": "fog", "fields": { "color": [1, "a,b", 3] } }"""));
+        Assert.Equal(("invalid_value", "NotAVolume", "ref"),
+            Refusal(host, "scene_set_volume_section", """{ "ref": "zone:Zone_hole", "section": "fog", "fields": { "near": 1 } }"""));
+        Assert.Equal(0, session.Revision);
+    }
+
+    /// <summary>
+    /// The cube rows replace the asteroids of each cube and keep the rotations of the cubes. The moving rows replace the
+    /// moving asteroids. A mine with the kind rock gives a warning. Moving rows without a moving asteroid on a field with
+    /// loot give the warning that no asteroid drops the loot.
+    /// </summary>
+    [Fact]
+    public void TheAsteroidRowsReplaceTheAsteroidsOfAField()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+
+        var own = Ok(host, "scene_set_field_asteroids", """
+            { "ref": "field:Zone_own_rocks", "cube": [
+                { "asteroid": "rock_b", "position": [0.5, -0.5, 1], "rotation": [0, 90, 0] },
+                { "asteroid": "mine_a", "position": [0, 0, 0], "kind": "mine" },
+                { "asteroid": "mine_a", "position": [0.1, 0, 0] } ] }
+            """);
+        var rocks = Ok(host, "scene_set_field_asteroids", """{ "ref": "field:Zone_cloud", "dynamic": [] }""");
+
+        Assert.Equal(["xaxis_rotation = 0, 90, 180, 270", "asteroid = rock_b, 0.5, -0.5, 1, 0, 90, 0",
+            "asteroid = mine_a, 0, 0, 0, 0, 0, 0, mine", "asteroid = mine_a, 0.1, 0, 0, 0, 0, 0"],
+            SectionWorkspace.Lines(session, OwnRocksPath, "Cube"));
+        Assert.Contains(own["warnings"]!.AsArray(), w => ((string)w!["message"]!).StartsWith("cube[2]: mine_a is a mine"));
+        Assert.Equal(("field:Zone_own_rocks", OwnRocksPath), ((string?)own["volume"], (string?)own["file"]));
+        Assert.DoesNotContain("DynamicAsteroids", SectionWorkspace.Types(session, RocksPath));
+        Assert.Contains(rocks["warnings"]!.AsArray(), w => ((string)w!["message"]!).Contains("scene_set_field_asteroids"));
+    }
+
+    /// <summary>Each refusal of the asteroid tool has its error kind, its detail and its argument, and nothing changes. A
+    /// name that its list does not have names the member of its row.</summary>
+    [Fact]
+    public void EachRefusalOfTheAsteroidToolNamesItsArgument()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+        const string own = """ "ref": "field:Zone_own_rocks" """;
+
+        Assert.Equal(("invalid_value", "FieldValue", "cube[1].asteroid"), Refusal(host, "scene_set_field_asteroids",
+            $$"""{ {{own}}, "cube": [{ "asteroid": "rock_a", "position": [0, 0, 0] }, { "asteroid": "rock_x", "position": [0, 0, 0] }] }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "dynamic[0].asteroid"), Refusal(host, "scene_set_field_asteroids",
+            $$"""{ {{own}}, "dynamic": [{ "asteroid": "rock_a", "count": 2 }] }"""));
+        Assert.Equal(("invalid_value", "RepeatedNickname", "dynamic[1]"), Refusal(host, "scene_set_field_asteroids",
+            $$"""{ {{own}}, "dynamic": [{ "asteroid": "mover", "count": 2 }, { "asteroid": "mover", "count": 3 }] }"""));
+        Assert.Equal(("invalid_argument", "ValueMissing", "cube"), Refusal(host, "scene_set_field_asteroids", $$"""{ {{own}} }"""));
+        Assert.Equal(("invalid_value", "KindMismatch", "ref"), Refusal(host, "scene_set_field_asteroids",
+            """{ "ref": "nebula:Zone_own_cloud", "dynamic": [] }"""));
+        Assert.Equal(("invalid_argument", "BadArgument", "cube[0].position"), Refusal(host, "scene_set_field_asteroids",
+            $$"""{ {{own}}, "cube": [{ "asteroid": "rock_a", "position": [2, 0, 0] }] }"""));
+        Assert.Equal(0, session.Revision);
+    }
+
+    /// <summary>
+    /// The loot rows replace the loot of the field, the zone loot first. Each result has the note that OpenLancer Play
+    /// drops no loot. A field without moving asteroids gives the warning that no asteroid drops the loot.
+    /// </summary>
+    [Fact]
+    public void TheLootRowsReplaceTheLootOfAField()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+
+        var result = Ok(host, "scene_set_field_loot", """
+            { "ref": "field:Zone_own_rocks", "loot": [
+                { "zone": "zone:Zone_hole", "commodity": "ore_b", "container": "crate_b", "count": [2, 4], "difficulty": 10 },
+                { "commodity": "ore_a", "container": "crate_a" } ] }
+            """);
+
+        Assert.Equal(["zone = Zone_hole", "dynamic_loot_container = crate_b", "dynamic_loot_commodity = ore_b",
+            "dynamic_loot_count = 2, 4", "dynamic_loot_difficulty = 10"], SectionWorkspace.Lines(session, OwnRocksPath, "LootableZone"));
+        Assert.Equal(["dynamic_loot_container = crate_a", "dynamic_loot_commodity = ore_a", "dynamic_loot_count = 1, 1",
+            "dynamic_loot_difficulty = 1"], SectionWorkspace.Lines(session, OwnRocksPath, "LootableZone", 1));
+        Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("OpenLancer Play drops no loot"));
+        Assert.Contains(result["warnings"]!.AsArray(), w => ((string)w!["message"]!).Contains("scene_set_field_asteroids"));
+        var removed = Ok(host, "scene_set_field_loot", """{ "ref": "field:Zone_own_rocks", "loot": [] }""");
+        Assert.DoesNotContain("LootableZone", SectionWorkspace.Types(session, OwnRocksPath));
+        Assert.Contains(removed["notes"]!.AsArray(), n => ((string)n!).StartsWith("OpenLancer Play drops no loot"));
+    }
+
+    /// <summary>Each refusal of the loot tool has its error kind, its detail and its argument, and nothing changes. A loot
+    /// zone in a file of two systems refuses, because a zone is a zone of one system.</summary>
+    [Fact]
+    public void EachRefusalOfTheLootToolNamesItsArgument()
+    {
+        var (ws, session, host) = Volumes(SceneWorkspace.Li02Text + """
+
+            [zone]
+            nickname = Zone_li02_rocks
+            pos = 0, 0, 0
+            shape = SPHERE
+            size = 1000
+            [Asteroids]
+            file = solar\asteroids\rocks.ini
+            zone = Zone_li02_rocks
+            """);
+        using var _ = ws;
+        const string own = """ "ref": "field:Zone_own_rocks" """;
+        const string row = """ "commodity": "ore_a", "container": "crate_a" """;
+
+        Assert.Equal(("invalid_value", "TwoFieldRows", "loot"), Refusal(host, "scene_set_field_loot",
+            $$"""{ {{own}}, "loot": [{ {{row}} }, { {{row}} }] }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "loot[0].commodity"), Refusal(host, "scene_set_field_loot",
+            $$"""{ {{own}}, "loot": [{ "commodity": "ore_x", "container": "crate_a" }] }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "loot[0].container"), Refusal(host, "scene_set_field_loot",
+            $$"""{ {{own}}, "loot": [{ "commodity": "ore_a", "container": "ore_a" }] }"""));
+        Assert.Equal(("not_found", "ItemNotFound", "loot[0]"), Refusal(host, "scene_set_field_loot",
+            $$"""{ {{own}}, "loot": [{ "zone": "zone:Zone_li02", {{row}} }] }"""));
+        Assert.Equal(("invalid_value", "RepeatedNickname", "loot[1]"), Refusal(host, "scene_set_field_loot",
+            $$"""{ {{own}}, "loot": [{ "zone": "zone:Zone_hole", {{row}} }, { "zone": "zone:Zone_hole", {{row}} }] }"""));
+        Assert.Equal(("refused", "SharedAcrossSystems", "ref"), Refusal(host, "scene_set_field_loot",
+            """{ "ref": "field:Zone_cloud", "loot": [{ "zone": "zone:Zone_hole", "commodity": "ore_a", "container": "crate_a" }], "confirm": true }"""));
+        Assert.Equal(("invalid_argument", "BadArgument", "loot[0].difficulty"), Refusal(host, "scene_set_field_loot",
+            $$"""{ {{own}}, "loot": [{ {{row}}, "difficulty": 101 }] }"""));
+        Assert.Equal(("invalid_value", "KindMismatch", "ref"), Refusal(host, "scene_set_field_loot",
+            """{ "ref": "nebula:Zone_own_cloud", "loot": [] }"""));
+        Assert.Equal(0, session.Revision);
     }
 }

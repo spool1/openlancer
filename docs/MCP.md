@@ -298,7 +298,7 @@ Each edit tool takes these arguments:
 | `preview` | Runs the edit and gives its result, then changes nothing. The revision, the history and the unsaved state stay the same. The views do not change. |
 | `with_patch` | With `preview`: also gives the text that a save writes for each INI file and each cutscene that the edit changes. This is the patch, or the whole file when the mod has one. |
 | `if_revision` | Refuses the edit with `stale_revision` when the edit view changed after this revision. Each result gives the revision as `rev`. A save does not change it. |
-| `confirm` | `rename_item`, `delete_items` and `mission_edit`: applies an edit that changes more than its targets. `trade_lane_delete`: applies the delete of the whole lane, which always asks. `set_fields`, `scene_cut_hole` and `scene_set_hole`: apply a change of a nebula file or an asteroid field file that other nebulae or asteroid fields also use. The prop group writes: writes the files. |
+| `confirm` | `rename_item`, `delete_items` and `mission_edit`: applies an edit that changes more than its targets. `trade_lane_delete`: applies the delete of the whole lane, which always asks. `set_fields`, `scene_cut_hole`, `scene_set_hole`, `scene_set_volume_section`, `scene_set_field_asteroids` and `scene_set_field_loot`: apply a change of a nebula or field file that other nebulae or asteroid fields also use. The prop group writes: writes the files. |
 
 When you would see a dialog for a delete or a rename, the tool gives `needs_confirmation`, and nothing changes. A delete or a rename that leaves "Missing" lines also needs it. The text of the question gives the reasons first. The new links of a trade lane and the gate lock lines of a jump connection come last, because these parts alone do not ask. The server tells the agent to show the changes to you and to ask you first. When you agree, the agent calls the tool again with `confirm: true`. A preview tells it in `needs_confirmation`, and the warnings of the preview tell why.
 
@@ -648,7 +648,7 @@ A delete and a rename warn about save games. A save game that ended at the base 
 
 ### The nebula and field tools
 
-These tools make nebulae and asteroid fields, give one its own file and delete an unused file. They also cut and change holes, and set the nav map look of an area. They work in both hosts. They are in the group Scene. Each tool is one Undo step, also when it changes a system file, a nebula or field file and the text of the mod. Each one can be a step of `edit_batch`. A later step names the new item by the nickname of its zone.
+These tools make nebulae and asteroid fields, give one its own file and delete an unused file. They also cut and change holes, and change the sections, the asteroids and the mining loot of a file. They set the nav map look of an area too. They work in both hosts. They are in the group Scene. Each tool is one Undo step, also when it changes a system file, a nebula or field file and the text of the mod. Each one can be a step of `edit_batch`. A later step names the new item by the nickname of its zone.
 
 A nebula or an asteroid field is a `[Nebula]` or an `[Asteroids]` section of a system file. Its zone holds its place, its shape and its size, as a Transform does in Unity. Its file holds its look and its holes. Two or more items can use one file, as Unity renderers share a material.
 
@@ -658,6 +658,9 @@ A nebula or an asteroid field is a `[Nebula]` or an `[Asteroids]` section of a s
 | `scene_make_volume_unique` | Gives one nebula or asteroid field its own file in the active mod. The other items keep the old file. |
 | `scene_cut_hole` | Cuts a hole in nebulae and asteroid fields of one system. Each file gets one hole line for a new zone or a zone of the system. |
 | `scene_set_hole` | Changes the values of one hole, or removes the hole and keeps its zone. |
+| `scene_set_volume_section` | Sets, adds or removes one section of the file of a nebula or an asteroid field. |
+| `scene_set_field_asteroids` | Sets the asteroids in each cube of an asteroid field and its moving asteroids. |
+| `scene_set_field_loot` | Sets the mining loot of an asteroid field. |
 | `scene_set_map_look` | Sets how the nav map shows a zone, a nebula or an asteroid field. |
 | `scene_delete_volume_file` | Deletes a nebula or field file of the active mod that no nebula or asteroid field uses. |
 
@@ -709,6 +712,14 @@ The result gives `volume`, `zone`, `file` and `new_file`. `adds` names the new z
 A file of the active mod that only the item uses gives `no_change` with a note. The result gives `volume`, `file` and `new_file`. `NotAVolume` and `TemplateIncomplete` give `invalid_value`, and `NameTaken` gives `name_taken`.
 
 `scene_delete_volume_file` takes `file`, the install path of a nebula or field file of the active mod. One Undo gives the file back, and the save removes the file. The result names the file in `file` and in `files`. `deletes` holds item references only, so it does not name the file. A deleted file has no patch text, so `patch` of a preview with `with_patch` does not show it. A file that an item uses gives `refused` with the detail `FileInUse`, and the message names the items. Another file gives `invalid_value` with the detail `NotOwnFile`. The editor deletes only the nebula and field files that the active mod makes.
+
+The other tools take nebulae and asteroid fields too:
+
+- `duplicate_items` takes `volume_files`: `share`, the default, or `copy`. With `share`, a warning names the file that each copy uses, and a note names the ways to a separate file. With `copy`, each copy gets its own file, and a note names the new files. A plain hole zone of the system gets a copy with only the keys of a hole, and the offset moves it too. A hole of a zone with another role leaves the new file, and a warning names it. Another role is a trade lane, a nebula, an asteroid field, encounters or damage. `volume_files` without a nebula or a field to copy gives `invalid_argument`.
+- `delete_items` deletes the section of a nebula or a field, and its zone stays. A note names the nav map look that the zone keeps, and `scene_set_map_look`. A file of the active mod that no item uses after the delete stays, as Unity keeps a material asset when its last user goes. A note names the file and `scene_delete_volume_file`. The save warns about such a file too.
+- `scene_transform` takes a `nebula:` or `field:` reference and moves, turns and sizes its zone. An item whose system has no such zone gives `invalid_value` with the detail `VolumeNoZone`. The message names the item by its `sec:` reference.
+- `set_text` with a `nebula:` or `field:` reference sets a text of the zone, for example with the field `name`, `info` or `ids_name`. A nebula or an asteroid field has no text of its own. An item whose system has no such zone gives `VolumeNoZone`.
+- `rename_item` with a `nebula:` or `field:` reference renames the zone, and each line that names the zone changes too.
 
 #### Holes and the nav map look
 
@@ -767,13 +778,59 @@ The refusals of `scene_cut_hole` and `scene_set_hole` are:
 
 `color` sets the nav map color of the nebula look, `property_fog_color`. A color without the nebula look gives `invalid_argument` with the detail `ColorNeedsNebula`. A call without `look` and `color` gives `invalid_argument` with the detail `ValueMissing`. The tool changes only the system file, so it does not ask. The result gives the zone in `changes` and in `select`.
 
-The other tools take nebulae and asteroid fields too:
+#### Sections, asteroids and mining loot
 
-- `duplicate_items` takes `volume_files`: `share`, the default, or `copy`. With `share`, a warning names the file that each copy uses, and a note names the ways to a separate file. With `copy`, each copy gets its own file, and a note names the new files. A plain hole zone of the system gets a copy with only the keys of a hole, and the offset moves it too. A hole of a zone with another role leaves the new file, and a warning names it. Another role is a trade lane, a nebula, an asteroid field, encounters or damage. `volume_files` without a nebula or a field to copy gives `invalid_argument`.
-- `delete_items` deletes the section of a nebula or a field, and its zone stays. A note names the nav map look that the zone keeps, and `scene_set_map_look`. A file of the active mod that no item uses after the delete stays, as Unity keeps a material asset when its last user goes. A note names the file and `scene_delete_volume_file`. The save warns about such a file too.
-- `scene_transform` takes a `nebula:` or `field:` reference and moves, turns and sizes its zone. An item whose system has no such zone gives `invalid_value` with the detail `VolumeNoZone`. The message names the item by its `sec:` reference.
-- `set_text` with a `nebula:` or `field:` reference sets a text of the zone, for example with the field `name`, `info` or `ids_name`. A nebula or an asteroid field has no text of its own. An item whose system has no such zone gives `VolumeNoZone`.
-- `rename_item` with a `nebula:` or `field:` reference renames the zone, and each line that names the zone changes too.
+`scene_set_volume_section` takes `ref`, `section` and `action`. The section ids are the ids that `get_item` gives:
+
+| Kind | Ids |
+|---|---|
+| nebula | `fog`, `exterior`, `clouds`, `nebula_light`, `background_lightning`, `dynamic_lightning`, `lightning`, `texture_panels` |
+| asteroid field | `field`, `cube_rotation`, `band`, `asteroid_billboards`, `texture_panels` |
+
+The holes, the moving asteroids and the mining loot have tools of their own. No game reads `[properties]`, and OpenLancer Play does not read the band of a hole. So `set_fields` changes these sections.
+
+`set`, the default, changes the keys of `fields` and adds the section when the file does not have it. `fields` takes the value forms of `set_fields`, one line for each key, and `null` removes a key. The schema of each key checks its value, as for `set_fields`. A value that a list check refuses still applies, and the result gives the problem in `new_problems`.
+
+`shapes` gives the shapes of `exterior` or `clouds` with their weights, at most 8. The tool writes one shape line for each row and one weights line in the order of the shapes. `files` gives the shape files of `texture_panels`. `index` picks one of two sections of a type, from 0. Only a whole file of the active mod can have two.
+
+A new section gets each key that OpenLancer Play needs, unless `fields` gives it. Without such a key, OpenLancer Play drops the nebula or the field. The value is the retail default, or the most frequent retail value when the retail games have no default. `defaults_written` names these keys. A change that gives a section the line that makes such a key necessary also writes the key. An example is the first outer puff shape.
+
+In a whole file of the active mod, a new section goes to its retail place. In a patch of a lower file, it goes at the end of the file. The retail games look up a shape while they read its section. They also tint the band and the far asteroids with the colors of `[Field]` while they read them. So each section that must come after the new section moves after it, as a delete and a new section. A section before `[TexturePanels]` that gets its first shape moves after the panels too. `fixes` tells each move.
+
+`remove` removes the section. The tool keeps a section that the file needs, as Unity keeps a component that another component needs. These are the fog of a nebula, `[Field]` while cube asteroids or far asteroids need it, and `[TexturePanels]` while a section names a shape. A remove of a section that the file does not have gives `no_change` with a note.
+
+A new fog color also sets the nav map color of the zone of the item, in the same Undo step. `map_color: false` keeps the nav map color. A warning names the zones of the other users of the file, which keep their color. A set of `lightning` gives a note: with a gap above 0, the retail games show no bolt. OpenLancer Play does not read `[Lightning]`.
+
+The refusals of `scene_set_volume_section` are:
+
+| Detail | Error | Cause |
+|---|---|---|
+| `SectionOfOtherKind` | `invalid_value` | The section belongs to the other kind of file. |
+| `FogRequired`, `FieldRequired`, `PanelsRequired` | `invalid_value` | A remove of a section that the file needs. |
+| `KeyUnknown` | `invalid_argument` | The section has no such key. The message names its keys. |
+| `UseRows` | `invalid_argument` | A key of the shapes, the weights, the shape files or the cube asteroids in `fields`. Use `shapes`, `files` or `scene_set_field_asteroids`. |
+| `NoSuchIndex` | `invalid_value` | The file has no section of the type at `index`. |
+| `Shapes` | `limit` | More than 8 shapes. The retail games keep 8. |
+| `NotPatchable` | `refused` | The file has two sections of the type, and the edit goes into a patch. Call `scene_make_volume_unique` first. |
+| `ValueKind` | `invalid_argument` | A remove with values, shapes or files, or a key that `fields` gives two times. |
+| `FieldValue` | `invalid_value` | A value that the schema of its key refuses, or a key with more than one line. Also shapes for a section without shapes, or files for another section. |
+
+`scene_set_field_asteroids` takes `ref` of an asteroid field, with `cube`, `dynamic` or both:
+
+- `cube` rows replace the `asteroid` lines of `[Cube]`, and the rotation lines of the cubes stay. Each row has `asteroid`, `position`, `rotation` and `kind`. Each position value is from -1 to 1, a share of half the cube size. The retail games clamp a larger value. `kind` is `rock`, `mine` or `instant_kill`. A mine with the kind `rock` gives a warning, because each retail mine has the kind `mine`.
+- `dynamic` rows replace the `[DynamicAsteroids]` sections, one section for each row. Each row has `asteroid`, `count`, `placement_radius`, `placement_offset`, `max_velocity`, `max_angular_velocity` and `color_shift`. A row of an asteroid that the file has already changes that section, so a patch writes only the changed lines. Only these moving asteroids drop mining loot. A field with loot and no working moving asteroid gives a warning.
+
+Each asteroid must be in its list: `asteroid` or `asteroid_mine` for a cube row, and `dynamic_asteroid` for a moving row. Another name gives `invalid_value` with the detail `FieldValue`, and the argument names the row, for example `cube[2].asteroid`. Two moving rows of one asteroid give `RepeatedNickname`. A call without `cube` and `dynamic` gives `invalid_argument` with `ValueMissing`. A nebula gives `invalid_value` with `KindMismatch`. A patch of a file with two `[Cube]` sections gives `refused` with `NotPatchable`.
+
+`scene_set_field_loot` takes `ref` of an asteroid field and `loot`, the rows that replace its `[LootableZone]` sections. An empty list removes the loot. Each row has `zone`, `commodity`, `container`, `count` and `difficulty`. A row without `zone` is the loot of the whole field, and at most one row has no zone. Without `count` and `difficulty`, a row writes one unit and the difficulty 1.
+
+Only a shot of the player that hits a moving asteroid can drop loot in the retail games. Each hit drops with the chance 1 in `difficulty`. The game picks the loot of the first zone in file order that holds the player, else the loot of the whole field. So the zone loot sections follow the order of the rows. A section out of that order moves as a delete and a new section. The retail games do not read the `asteroid_loot_*` keys, but a row of a zone that the file has already keeps them.
+
+OpenLancer Play drops no loot from asteroids, so each result has a note. Check the loot in a retail game. A field without a working moving asteroid gives a warning. The commodity must be in the list `commodity`, and the crate in the list `loot_crate`. Another name gives `invalid_value`, and the argument names the member, for example `loot[0].commodity`.
+
+Two rows without a zone give `invalid_value` with `TwoFieldRows`. A zone of another system gives `not_found`, and two rows of one zone give `RepeatedNickname`. A loot zone in a file with users in two systems gives `refused` with `SharedAcrossSystems`, because a zone is a zone of one system.
+
+These three tools edit a file that other items can use, so they ask as the hole tools do. `shared_by` names the other users. Each result gives `volume` and `file`, and `changes` names each nebula and field that uses the changed file.
 
 ### The mission tools
 

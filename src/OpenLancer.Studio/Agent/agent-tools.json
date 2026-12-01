@@ -472,6 +472,58 @@
         "confirm": "Apply a change of a file that other nebulae or asteroid fields also use. Without it, such a change gives needs_confirmation and changes nothing."
       }
     },
+    "scene_set_volume_section": {
+      "title": "Set a section of a nebula or field file",
+      "description": "Sets, adds or removes one section of the file of a nebula or an asteroid field, as the Inspector sections do. A new section also gets each key that OpenLancer Play needs. The tool makes one Undo step. A change of a file that other items also use asks for confirm: true.",
+      "fields": {
+        "ref": "The nebula: or field: reference of the item.",
+        "section": "The id of the section, as get_item gives it. A nebula takes fog, exterior, clouds, nebula_light, background_lightning, dynamic_lightning, lightning and texture_panels. An asteroid field takes field, cube_rotation, band, asteroid_billboards and texture_panels.",
+        "index": "The section when the file has two sections of the type, from 0. The default is 0. Only a file of the active mod can have two.",
+        "action": "set changes the keys and adds the section when the file does not have it. remove removes the section. The default is set.",
+        "fields": "The new values by INI key, as get_item gives the keys. A text, a number or true or false is one value, and an array of values is one line. A color is [red, green, blue], each from 0 to 255. null removes a key. Use shapes for the shapes and their weights, and files for the shape files.",
+        "shapes": "The shapes of exterior or clouds, in order, at most 8. They replace the shape lines and the weights. An empty list removes them.",
+        "shape": "A shape of the shape files of the file. Get the values from list_values with the list texture_shape and the argument file.",
+        "weight": "How often the shape shows, from 0. A larger weight shows the shape more often. The default is 1.",
+        "files": "The shape files of texture_panels, in order. Get the values from list_values with the list texture_panel_file. An empty list removes them.",
+        "map_color": "Only for a new fog color. True also sets the nav map color of the zone of this item. The default is true.",
+        "confirm": "Apply a change of a file that other nebulae or asteroid fields also use. Without it, such a change gives needs_confirmation and changes nothing."
+      }
+    },
+    "scene_set_field_asteroids": {
+      "title": "Set the asteroids of an asteroid field",
+      "description": "Sets the asteroids of an asteroid field: the asteroids in each cube of the field, and the small moving asteroids. Give cube, dynamic or both. The tool makes one Undo step. A change of a file that other items also use asks for confirm: true.",
+      "fields": {
+        "ref": "The field: reference of the asteroid field.",
+        "cube": "The asteroids in each cube of the field, in order. They replace the asteroids of the cube, and the rotations of the cubes stay. An empty list removes them.",
+        "cube.asteroid": "An asteroid or a mine. Get the values from list_values with the lists asteroid and asteroid_mine.",
+        "position": "The position in the cube. Each value is from -1 to 1, a share of half the cube size.",
+        "rotation": "The rotation in degrees about X, Y and Z. The default is no rotation.",
+        "kind": "What the asteroid does: rock, mine or instant_kill. Each retail mine has the kind mine. The default is rock.",
+        "dynamic": "The small moving asteroids near the player, one row for each kind of asteroid. Only they drop mining loot. They replace the moving asteroids of the field. An empty list removes them.",
+        "dynamic.asteroid": "A moving asteroid. Get the values from list_values with the list dynamic_asteroid.",
+        "count": "The number of moving asteroids near the player.",
+        "placement_radius": "The distance in meters from the player in which they appear.",
+        "placement_offset": "The distance in meters from the player at which they start. Only OpenLancer Play reads it.",
+        "max_velocity": "The highest speed in meters a second.",
+        "max_angular_velocity": "The highest spin.",
+        "color_shift": "Three multipliers for the red, the green and the blue of the asteroids, each from 0.",
+        "confirm": "Apply a change of a file that other nebulae or asteroid fields also use. Without it, such a change gives needs_confirmation and changes nothing."
+      }
+    },
+    "scene_set_field_loot": {
+      "title": "Set the mining loot of an asteroid field",
+      "description": "Sets what the player gets from mining. Only the small moving asteroids of the field drop loot, and only when a shot of the player hits them. Each hit drops loot with the chance 1 in difficulty, so a higher difficulty gives fewer drops. The game picks the loot row of the first zone that holds the player, else the row of the whole field. The tool makes one Undo step.",
+      "fields": {
+        "ref": "The field: reference of the asteroid field.",
+        "loot": "The loot rows, the first zone first. They replace the loot of the field. An empty list removes the loot.",
+        "zone": "A zone: reference of the system of the field. Without it, the row is for the whole field. At most one row has no zone.",
+        "commodity": "The commodity that a hit drops. Get the values from list_values with the list commodity.",
+        "container": "The loot crate that holds the commodity. Get the values from list_values with the list loot_crate.",
+        "count": "The least and the most units of one drop, each from 1. The default is [1, 1].",
+        "difficulty": "The chance of a drop for each hit is 1 in this value, from 1 to 100. The default is 1.",
+        "confirm": "Apply a change of a file that other nebulae or asteroid fields also use. Without it, such a change gives needs_confirmation and changes nothing."
+      }
+    },
     "scene_set_map_look": {
       "title": "Set the nav map look of an area",
       "description": "Sets how the nav map shows a zone, a nebula or an asteroid field. A nebula or an asteroid field gives its zone. The tool changes only the system file. It makes one Undo step.",
@@ -1865,6 +1917,7 @@
     "delete_volume_file": "No nebula or asteroid field uses the file {file} of the active mod now. The export still copies it. Delete it with scene_delete_volume_file.",
     "hole_remove_values": "action remove takes no hole values and no clear. Remove {argument}, or use action set.",
     "hole_set_nothing": "Give one or more hole values or clear. To remove the hole, give action remove.",
+    "volume_key_one_line": "The tool writes one line of the key {key}. Give one value, or one array of values.",
     "component_value": "An add needs the value of the component, for example the nickname of a loadout.",
     "component_no_value": "A remove takes no value.",
     "component_value_text": "The value of a component is one nickname. It cannot hold a comma, a semicolon or a line break.",
@@ -2926,6 +2979,7 @@
     "VolumeChangeResult.zone": "The zone: reference of the hole, or none for a tool that changes no hole.",
     "VolumeChangeResult.file": "The install path of the file of the item, or none for scene_cut_hole. files gives each changed file.",
     "VolumeChangeResult.shared_by": "The other nebulae and asteroid fields that use a changed file, with their systems. The change changes them too.",
+    "VolumeChangeResult.defaults_written": "The keys that scene_set_volume_section writes with a default, because OpenLancer Play needs them. Empty for the other tools.",
     "VolumeView.ref": "The nebula: or field: reference of the item.",
     "VolumeView.kind": "nebula or asteroid_field.",
     "VolumeView.name": "The name of the zone that the game shows, or an empty text.",

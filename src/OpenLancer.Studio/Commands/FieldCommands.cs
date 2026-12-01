@@ -246,8 +246,11 @@ public static class FieldCommands
             ? " Use scene_set_encounters to change the encounters of the zone."
             : "");
 
-    /// <summary>The value text of each line of a JSON value of <see cref="SetFields"/>.</summary>
-    private static List<string> LineTexts(string field, JsonNode? value)
+    /// <summary>The value text of each line of a JSON value of <see cref="SetFields"/>. The tool
+    /// <c>scene_set_volume_section</c> takes the same value forms.</summary>
+    /// <exception cref="EditException">The value has a form that the tool does not take, or a text value is empty or
+    /// holds ',' or a line break.</exception>
+    internal static List<string> LineTexts(string field, JsonNode? value)
     {
         if (value is not JsonArray array)
             return value == null ? [] : [ValueText(field, value)];

@@ -308,6 +308,27 @@ public static class AgentTools
                 new ChoicesParam("clear", VolumeTools.HoleValueNames),
             ]),
             VolumeTools.SetHole, ToolGroup.Scene, typeof(VolumeChangeResult)),
+        // The values are absolute values, so a second call changes nothing.
+        Edit("scene_set_volume_section", ToolHints.ChangingIdempotent, EditTools.Input(true,
+                Text("ref", true),
+                new TextParam("section", true, VolumeTools.SectionIds, null),
+                new WholeParam("index", 0, 0),
+                new TextParam("action", false, VolumeTools.Actions, VolumeTools.Actions[0]),
+                new FieldsParam("fields", false),
+                new RowsParam("shapes", false, VolumeTools.ShapeRow, 0),
+                new TextListParam("files", false, 0),
+                new FlagParam("map_color", true)),
+            VolumeTools.SetSection, ToolGroup.Scene, typeof(VolumeChangeResult)),
+        // The rows replace the asteroids, so a second call changes nothing.
+        Edit("scene_set_field_asteroids", ToolHints.ChangingIdempotent, EditTools.Input(true,
+                Text("ref", true),
+                new RowsParam("cube", false, VolumeTools.CubeRow, 0),
+                new RowsParam("dynamic", false, VolumeTools.MovingRow, 0)),
+            VolumeTools.SetAsteroids, ToolGroup.Scene, typeof(VolumeChangeResult)),
+        // The rows replace the loot, so a second call changes nothing.
+        Edit("scene_set_field_loot", ToolHints.ChangingIdempotent, EditTools.Input(true,
+                Text("ref", true), new RowsParam("loot", true, VolumeTools.LootRow, 0)),
+            VolumeTools.SetLoot, ToolGroup.Scene, typeof(VolumeChangeResult)),
         // The look and the color are absolute values. The tool changes only the system file, so it does not ask.
         Edit("scene_set_map_look", ToolHints.ChangingIdempotent, EditTools.Input(false,
                 Text("ref", true),
