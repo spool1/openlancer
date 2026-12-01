@@ -334,4 +334,59 @@ public sealed class FieldPageTests
         Assert.Equal(["Zone_hole", "Zone_Tradelane_a"], after.Select(h => h.Zone));
         Assert.Equal(["Zone_hole"], FieldPage.ViewOf(session, @"solar\asteroids\rocks.ini", false).Holes.Select(h => h.Zone));
     }
+
+    /// <summary>
+    /// The decision of the Inspector rows before an edit of a key. A key of a file with one user gets the live edit. A
+    /// key of a shared file gets an edit that holds its text and asks at its end. Yes runs the edit, and then the next
+    /// edit of the same selection is live. A button, a checkbox and the raw INI block run at once for a file with one
+    /// user. For a shared file they ask first, and Cancel runs nothing. When the editor cannot ask, the edit keeps
+    /// nothing. Without an open profile, each edit runs at once.
+    /// </summary>
+    [Fact]
+    public void TheRowsOfASharedFileGetAnEditThatAsksFirst()
+    {
+        using var ws = SceneWorkspace.Create();
+        ws.WriteBase(SceneWorkspace.Li01Path, FiveUsers);
+        var session = ws.Session("act");
+        var fog = Section(session, SceneWorkspace.CloudPath, "Fog");
+        var field = Section(session, SceneWorkspace.RocksPath, "Field");
+        object? selection = Nebula;
+        var shown = new List<IReadOnlyList<Choice>>();
+        var question = new SharedFileQuestion(() => selection, item => item as SectionRef,
+            (_, _, choices, _) => shown.Add(choices));
+        var warnings = new List<string>();
+        var near = Bind(session, fog, "near");
+        var fill = Bind(session, field, "fill_dist");
+        FieldGesture Sentinel(FieldBinding binding) => new CommitGesture(binding.FieldKey, binding.Text, (_, _) => null);
+
+        var live = Sentinel(fill);
+        Assert.Same(live, question.Gesture(session, fill, fill.Text, () => live, warnings.Add));
+        var held = Assert.IsType<AskFirstGesture>(question.Gesture(session, near, near.Text,
+            () => TestGestures.Line(session, Bind(session, fog, "near")), warnings.Add));
+        held.Change("25");
+        Assert.Null(held.End(keep: true, interactive: true));
+        Assert.Null(Line(session, fog, "near"));
+        Assert.Single(shown)[0].Action();
+        Assert.Equal("25", Line(session, fog, "near"));
+        var after = Sentinel(near);
+        Assert.Same(after, question.Gesture(session, near, near.Text, () => after, warnings.Add));
+        Assert.Empty(warnings);
+
+        selection = SceneWorkspace.Li01("Nebula", "Zone_more_1");
+        var runs = 0;
+        Assert.Null(question.Run(session, field, interactive: true, () => runs++));
+        Assert.Equal(1, runs);
+        Assert.Equal(AskFirstGesture.NoQuestion, question.Run(session, fog, interactive: false, () => runs++));
+        Assert.Null(question.Run(session, fog, interactive: true, () => runs++));
+        Assert.Equal((1, 2), (runs, shown.Count));
+        shown[^1][1].Action();
+        Assert.Equal(1, runs);
+        Assert.Null(question.Run(session, fog, interactive: true, () => runs++));
+        shown[^1][0].Action();
+        Assert.Equal(2, runs);
+        Assert.Null(question.Run(session, fog, interactive: true, () => runs++));
+        Assert.Equal((3, 3), (runs, shown.Count));
+        Assert.Null(question.Run(null, fog, interactive: true, () => runs++));
+        Assert.Equal(4, runs);
+    }
 }

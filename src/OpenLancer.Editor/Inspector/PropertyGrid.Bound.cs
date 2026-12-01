@@ -713,17 +713,13 @@ internal sealed partial class PropertyGrid
         Route(field.FieldKey, changed, Begin(field, field.Text, () => LineGesture.Open(window.Commands, field)), text);
 
     /// <summary>
-    /// Starts the edit of a field of a bound key. The key can be in a file that other items use (see
-    /// <see cref="SharedFileQuestion"/>). When the user did not agree to change that file in this selection, the edit
-    /// holds its text and asks when the field ends. Else it is the live edit, which shows each change at once.
+    /// Starts the edit of a field of a bound key. The key can be in a file that other items use. Then the edit can hold
+    /// its text and ask when the field ends (see <see cref="SharedFileQuestion.Gesture"/>).
     /// </summary>
     /// <param name="startText">The text of the field at the start, as the live edit gives it.</param>
     /// <param name="live">Opens the live edit.</param>
     private Func<FieldGesture> Begin(FieldBinding field, string startText, Func<FieldGesture> live) => () =>
-        window.Session is { } session && sharedFiles.QuestionOf(session.Edits, field.Section) is { } question
-            ? new AskFirstGesture(field.FieldKey, startText, live,
-                apply => sharedFiles.Show(field.Section, question, apply), Warn)
-            : live();
+        sharedFiles.Gesture(window.Session?.Edits, field, startText, live, Warn);
 
     /// <summary>Runs an edit of a bound key at once, or after the question of a shared file (see
     /// <see cref="RunConfirmed"/>).</summary>
@@ -732,28 +728,14 @@ internal sealed partial class PropertyGrid
 
     /// <summary>
     /// Runs an edit of a section at once, or after the question when the section is in a file that other items use
-    /// (see <see cref="SharedFileQuestion"/>). The raw INI block of a section uses it too.
+    /// (see <see cref="SharedFileQuestion.Run"/>). The raw INI block of a section uses it too.
     /// </summary>
     /// <param name="interactive">False when the editor cannot ask a question, for example when the window closes. Then
     /// an edit that must ask keeps nothing.</param>
     /// <param name="apply">Runs the edit.</param>
     /// <returns>Why the edit keeps nothing, or null when it ran or asked.</returns>
-    public string? RunConfirmed(SectionRef section, bool interactive, Action apply)
-    {
-        if (window.Session is not { } session || sharedFiles.QuestionOf(session.Edits, section) is not { } question)
-        {
-            apply();
-            return null;
-        }
-
-        if (!interactive)
-        {
-            return AskFirstGesture.NoQuestion;
-        }
-
-        sharedFiles.Show(section, question, apply);
-        return null;
-    }
+    public string? RunConfirmed(SectionRef section, bool interactive, Action apply) =>
+        sharedFiles.Run(window.Session?.Edits, section, interactive, apply);
 
     private void Warn(string message) => window.Log.Add(Logs.ConsoleSeverity.Warning, EditController.Source, message);
 
