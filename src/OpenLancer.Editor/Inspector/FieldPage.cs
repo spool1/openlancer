@@ -6,6 +6,7 @@ using ImGuiNET;
 using LibreLancer.Data.GameData.World;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Fields;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Scene;
 using OpenLancer.Editor.Ui;
@@ -31,7 +32,8 @@ namespace OpenLancer.Editor.Inspector;
 /// </list>
 /// The panel adds the loaded values and the raw INI blocks of the item section, the zone section and the sections of
 /// the file. The first edit of a file that other items use asks first, once in each selection (see
-/// <see cref="SharedFileQuestion"/>).
+/// <see cref="SharedFileQuestion"/>). A section of the file that the user selects alone shows the same rows (see
+/// <see cref="DrawSection"/>).
 /// </summary>
 internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
 {
@@ -89,6 +91,46 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
             usedBy.Draw(section, item.GetType().Name);
             extras.Draw([section], item.GetType().Name, moreKeys: true);
         }
+    }
+
+    /// <summary>
+    /// True for a section that <see cref="DrawSection"/> shows: a section of a nebula file or an asteroid field file in
+    /// W.
+    /// </summary>
+    internal static bool ShowsSection(EditSession edits, SectionRef section) => SectionViewOf(edits, section) != null;
+
+    /// <summary>
+    /// The model of one section of a nebula file or an asteroid field file that the user selects alone, or null for a
+    /// section of another file (see <see cref="VolumeCommands.SectionOf"/>). It has the state of the file, and the
+    /// section with its plain labels, or the holes of an <c>[Exclusion Zones]</c> section.
+    /// </summary>
+    internal static FileView? SectionViewOf(EditSession edits, SectionRef section) =>
+        VolumeCommands.SectionOf(edits, section) is { } view
+            ? new FileView(null, VolumeCommands.FileState(edits, section.Path), view.Sections, view.Holes)
+            : null;
+
+    /// <summary>
+    /// The page of one section of a nebula file or an asteroid field file that the user selects alone. Examples are a
+    /// click on a problem in the Console and the follow mode of an agent edit. The page has the same rows with plain
+    /// labels as the page of the nebula or the field (AGENTS.md UI rules 1, 9 and 10). An <c>[Exclusion Zones]</c>
+    /// section shows its holes. The panel adds the raw INI block.
+    /// </summary>
+    public void DrawSection(SectionRef section)
+    {
+        if (window.Session is not { } session)
+        {
+            return;
+        }
+
+        if (SectionViewOf(session.Edits, section) is not { } view)
+        {
+            PanelStates.Message(SchemaPage.NoSection);
+            return;
+        }
+
+        Holes(view);
+        Sections(view);
+        NotRead(view);
     }
 
     /// <summary>The sections of the file of the item in W, for the raw INI blocks of the panel.</summary>
@@ -268,7 +310,10 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
             return;
         }
 
-        var zones = window.Scene.Index?.System.Zones ?? [];
+        var system = window.Scene.Index?.System;
+        var zones = system?.Zones ?? [];
+        // A hole names a zone of a system that uses the file. So only such a system can miss the zone of a hole.
+        var usesFile = UsesFile(file, system == null ? null : window.Session?.Edits.SystemPath(system.Nickname));
         var number = 0;
         foreach (var hole in file.Holes)
         {
@@ -281,7 +326,7 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
             }
             else
             {
-                grid.ReferenceTo("Zone", kind, hole.Zone, null, null, missing: true);
+                grid.ReferenceTo("Zone", kind, hole.Zone, null, null, missing: usesFile);
             }
 
             foreach (var value in hole.Values)
@@ -293,6 +338,14 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
 
         grid.EndSection();
     }
+
+    /// <summary>
+    /// True when a system file has a user of the file of a view. The holes of the file name zones of the systems that
+    /// use it. So a hole zone that such a system does not have is missing, and another system cannot tell.
+    /// </summary>
+    /// <param name="systemPath">The install path of the system file, or null.</param>
+    internal static bool UsesFile(FileView file, string? systemPath) =>
+        systemPath != null && file.State?.Users.Any(u => VfsPath.Comparer.Equals(u.Path, systemPath)) == true;
 
     /// <summary>A section for each section of the file, with a bound row for each key that a game reads.</summary>
     private void Sections(FileView file)

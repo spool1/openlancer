@@ -389,4 +389,44 @@ public sealed class FieldPageTests
         Assert.Null(question.Run(null, fog, interactive: true, () => runs++));
         Assert.Equal(4, runs);
     }
+
+    /// <summary>
+    /// A section of a nebula file or an asteroid field file that the user selects alone shows the plain rows of the page
+    /// of its volume, not the raw keys. Examples are a click on a problem in the Console and the follow mode of an agent
+    /// edit of a <c>sec:</c> reference. A repeated section keeps its number, and the keys that no game reads go into the
+    /// closed section. An <c>[Exclusion Zones]</c> section shows its holes. A section of another file shows the plain
+    /// section page. Only a system that uses the file can miss the zone of a hole.
+    /// </summary>
+    [Fact]
+    public void ASelectedSectionOfAVolumeFileHasPlainLabels()
+    {
+        using var ws = SceneWorkspace.Create();
+        var session = ws.Session("act");
+        var fog = Section(session, SceneWorkspace.CloudPath, "Fog");
+        var holes = Section(session, SceneWorkspace.CloudPath, ExclusionHoles.SectionType);
+        var loot = session.Sections(SceneWorkspace.RocksPath).Last(s => s.Id.Type == VolumeSections.LootType);
+
+        var fogView = FieldPage.SectionViewOf(session, fog)!;
+        var lootView = FieldPage.SectionViewOf(session, loot)!;
+        var holesView = FieldPage.SectionViewOf(session, holes)!;
+
+        var section = Assert.Single(fogView.Sections);
+        Assert.Equal(fog, section.Section);
+        Assert.Equal(VolumeSections.Find(true, "Fog")!.Label, section.Label);
+        Assert.Contains(section.Keys, k => k.Key == VolumeSections.FogSwitch);
+        Assert.All(section.Keys, k => Assert.NotEqual(k.Key, k.Label, StringComparer.OrdinalIgnoreCase));
+        Assert.Empty(fogView.Holes);
+        Assert.Equal(VolumeFileKind.Patch, fogView.State!.Kind);
+        Assert.Equal("Mining loot 2", Assert.Single(lootView.Sections).Label);
+        Assert.Contains(lootView.Sections[0].NotRead, k => k.Key == "asteroid_loot_count");
+        Assert.Empty(holesView.Sections);
+        Assert.Equal(["Zone_hole", "Zone_ring", "Zone_hole"], holesView.Holes.Select(h => h.Zone));
+        Assert.True(FieldPage.ShowsSection(session, fog));
+        Assert.False(FieldPage.ShowsSection(session, SceneWorkspace.Zone("Zone_cloud")));
+        Assert.False(FieldPage.ShowsSection(session,
+            new SectionRef(SceneWorkspace.CloudPath, new SectionIdentity("Clouds", null))));
+        Assert.True(FieldPage.UsesFile(holesView, SceneWorkspace.Li01Path));
+        Assert.False(FieldPage.UsesFile(holesView, SceneWorkspace.Li02Path));
+        Assert.False(FieldPage.UsesFile(holesView, null));
+    }
 }

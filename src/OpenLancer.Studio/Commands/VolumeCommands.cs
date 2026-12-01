@@ -103,28 +103,58 @@ internal static class VolumeCommands
     /// </summary>
     /// <param name="path">The install path of the file.</param>
     /// <param name="nebula">True for a nebula file, false for an asteroid field file.</param>
-    internal static IReadOnlyList<VolumeHoleView> Holes(EditSession session, string path, bool nebula)
+    internal static IReadOnlyList<VolumeHoleView> Holes(EditSession session, string path, bool nebula) =>
+        session.Sections(path).Where(s => SceneSections.Is(s.Id.Type, ExclusionHoles.SectionType))
+            .SelectMany(s => HolesOf(session, s, nebula)).ToList();
+
+    /// <summary>The holes of one <c>[Exclusion Zones]</c> section in W, in file order (see
+    /// <see cref="Holes"/>).</summary>
+    /// <param name="nebula">True for a nebula file, false for an asteroid field file.</param>
+    private static IReadOnlyList<VolumeHoleView> HolesOf(EditSession session, SectionRef section, bool nebula)
     {
+        if (session.WorkingSection(section) is not { } working)
+            return [];
         var info = VolumeSections.Find(nebula, ExclusionHoles.SectionType);
-        var holes = new List<VolumeHoleView>();
-        foreach (var section in session.Sections(path).Where(s => SceneSections.Is(s.Id.Type, ExclusionHoles.SectionType)))
+        var lines = SectionRuns.Lines(working);
+        return ExclusionHoles.All(lines).Select(hole =>
         {
-            if (session.WorkingSection(section) is not { } working)
-                continue;
-            var lines = SectionRuns.Lines(working);
-            foreach (var (first, count, zone) in ExclusionHoles.All(lines))
+            var values = lines.Skip(hole.First + 1).Take(hole.Count - 1).Select(line =>
             {
-                var values = lines.Skip(first + 1).Take(count - 1).Select(line =>
-                {
-                    var text = FieldEdit.FormatLine(line.ToList());
-                    return info?.Key(line.Name) is { } key
-                        ? new VolumeValueRow(key.Label, key.Tooltip, text)
-                        : new VolumeValueRow(OtherLineLabel, OtherLineTooltip, $"{line.Name} = {text}");
-                }).ToList();
-                holes.Add(new VolumeHoleView(zone, values));
-            }
-        }
-        return holes;
+                var text = FieldEdit.FormatLine(line.ToList());
+                return info?.Key(line.Name) is { } key
+                    ? new VolumeValueRow(key.Label, key.Tooltip, text)
+                    : new VolumeValueRow(OtherLineLabel, OtherLineTooltip, $"{line.Name} = {text}");
+            }).ToList();
+            return new VolumeHoleView(hole.Zone, values);
+        }).ToList();
+    }
+
+    /// <summary>
+    /// The kind of a file: true for a nebula file, false for an asteroid field file, and null for another file. A file
+    /// that a <c>[Nebula]</c> names is a nebula file, also when an <c>[Asteroids]</c> names it too. The rule data of the
+    /// file has the same order (see <see cref="FieldFiles.SchemaOf"/>).
+    /// </summary>
+    /// <param name="path">The install path of the file.</param>
+    internal static bool? KindOfFile(EditSession session, string path)
+    {
+        var users = session.FieldFiles.UsersOf(path);
+        return users.Count == 0 ? null : users.Any(u => VolumeChecks.KindOf(u.Id.Type) == true);
+    }
+
+    /// <summary>
+    /// One section of a nebula file or an asteroid field file in W, as the Inspector shows a section that the user
+    /// selects alone. Examples are a click on a problem in the Console and the follow mode of an agent edit. The section
+    /// has the same plain labels as on the page of its nebula or field. An <c>[Exclusion Zones]</c> section gives its
+    /// holes. Null for a section of another file, or a section that the edit view does not have.
+    /// </summary>
+    internal static VolumeSectionView? SectionOf(EditSession session, SectionRef section)
+    {
+        if (KindOfFile(session, section.Path) is not { } nebula || session.Get(section) == null)
+            return null;
+        return SceneSections.Is(section.Id.Type, ExclusionHoles.SectionType)
+            ? new VolumeSectionView([], HolesOf(session, section, nebula))
+            : new VolumeSectionView(
+                FileSections(session, section.Path, nebula).Where(s => s.Section.Equals(section)).ToList(), []);
     }
 
     /// <summary>
@@ -189,6 +219,12 @@ internal static class VolumeCommands
     internal static bool AgentChangedFileOrHoles(EditSession session, VolumeMarkSources sources) =>
         session.AgentFiles.Contains(sources.File) || sources.HoleZones.Any(session.AgentSections.Contains);
 }
+
+/// <summary>One section of a volume file that the user selects alone (see
+/// <see cref="VolumeCommands.SectionOf"/>).</summary>
+/// <param name="Sections">The section with its plain labels, or empty for an <c>[Exclusion Zones]</c> section.</param>
+/// <param name="Holes">The holes of an <c>[Exclusion Zones]</c> section, or empty for another section.</param>
+internal sealed record VolumeSectionView(IReadOnlyList<VolumeFileSection> Sections, IReadOnlyList<VolumeHoleView> Holes);
 
 /// <summary>What the row of a volume shows a change of, next to its own section (see
 /// <see cref="VolumeCommands.MarkSourcesOf"/>).</summary>

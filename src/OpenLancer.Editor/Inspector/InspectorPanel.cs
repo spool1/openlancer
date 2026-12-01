@@ -227,6 +227,10 @@ internal sealed class InspectorPanel : IDisposable
                 case BaseMarket market:
                     basePage.DrawMarket(market);
                     break;
+                // A section of a nebula file or an asteroid field file has the plain rows of the nebula page.
+                case SectionRef section when window.Session is { } owner && FieldPage.ShowsSection(owner.Edits, section):
+                    fieldPage.DrawSection(section);
+                    break;
                 case SectionRef section:
                     schemaPage.Draw(section);
                     break;
