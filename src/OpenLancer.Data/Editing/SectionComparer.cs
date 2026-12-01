@@ -20,9 +20,10 @@ internal static class SectionComparer
     /// A unit is the lines of one name, or the lines of all names of one linked group (see
     /// <see cref="SectionKeys.LinkedGroups"/>), because the engine attaches each line of a group to the line before
     /// it. So is a group whose order the retail games read (see <see cref="SectionKeys.OrderedGroups"/>), for example
-    /// the two puff colors of a nebula cloud. The order of the units does not count. For a type whose line order counts in the file (see
-    /// <see cref="SectionKeys.IsOrderSensitive(string, string)"/>), the whole section is one unit. Each item list (see
-    /// <see cref="SectionKeys.ItemListsOf"/>) compares by its items: the engine reads them as a set.
+    /// the two puff colors of a nebula cloud. The order of the units does not count. For a type whose line order
+    /// counts in the file (see <see cref="SectionKeys.IsOrderSensitive(string, string)"/>), the whole section is one
+    /// unit. Each item list (see <see cref="SectionKeys.ItemListsOf"/>) compares by its items: the engine reads them as
+    /// a set.
     /// </remarks>
     /// <param name="path">The install path of the file of the sections.</param>
     public static bool Equivalent(Section a, Section b, bool binary, string path)
@@ -95,7 +96,8 @@ internal static class SectionComparer
         return true;
     }
 
-    /// <summary>The unit of a name: the first name of its linked group or of its order group, or the name itself.</summary>
+    /// <summary>The unit of a name: the first name of its linked group or of its order group, or the name
+    /// itself.</summary>
     private static string Unit(string sectionName, string entryName) =>
         SectionKeys.LinkedGroups(sectionName).Concat(SectionKeys.OrderedGroups(sectionName))
             .FirstOrDefault(g => g.Contains(entryName, StringComparer.OrdinalIgnoreCase))?[0] ?? entryName;

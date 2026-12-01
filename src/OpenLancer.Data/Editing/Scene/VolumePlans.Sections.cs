@@ -60,12 +60,13 @@ public static partial class VolumePlans
     /// <summary>The warning of the asteroid plan and of the loot plan for loot without moving asteroids. It names the
     /// agent tool, where the save check names the section.</summary>
     internal const string LootWithoutMovingRows =
-        $"{VolumeChecks.LootWithoutRocksStart} Add moving asteroids with the dynamic rows of scene_set_field_asteroids.";
+        $"{VolumeChecks.LootWithoutRocksStart} Add moving asteroids with the dynamic rows of " +
+        "scene_set_field_asteroids.";
 
-    /// <summary>The note of a set of the lightning bolts. With a gap above 0, the retail games start the first bolt after
-    /// a countdown that never ends.</summary>
-    private const string NoBoltsShown = "With a gap above 0, the retail games show no lightning bolt. OpenLancer Play " +
-                                        "does not read [Lightning].";
+    /// <summary>The note of a set of the lightning bolts. With a gap above 0, the retail games start the first bolt
+    /// after a countdown that never ends.</summary>
+    private const string NoBoltsShown =
+        "With a gap above 0, the retail games show no lightning bolt. OpenLancer Play does not read [Lightning].";
 
     /// <summary>The ids of the sections that <see cref="SetSection"/> changes. The holes, the moving asteroids and the
     /// mining loot have plans of their own. OpenLancer Play does not read the band of a hole, and no game reads the
@@ -285,8 +286,8 @@ public static partial class VolumePlans
         {
             if (MovingTexts(moving, out refusal) is not { } rows)
                 return plan.Refuse(file, refusal!.Message, field, refusal.Detail);
-            if (ReplaceKeyed(session, file, whole, binary, VolumeSections.MovingType, rows, MovingKeys, commands) is
-                { } problem)
+            if (ReplaceKeyed(session, file, whole, binary, VolumeSections.MovingType, rows, MovingKeys, false,
+                    commands) is { } problem)
                 return plan.Refuse(file, problem.Message, field, problem.Detail);
             var loot = all.Any(s => SceneSections.Is(s.Id.Type, VolumeSections.LootType));
             if (loot && !moving.Any(r => r.Count > 0 && IsMovingAsteroid(session, r.Asteroid)))
@@ -303,14 +304,17 @@ public static partial class VolumePlans
     /// </summary>
     /// <remarks>
     /// <para>Retail facts: only a shot of the player that hits a moving asteroid can drop loot. The game picks the loot
-    /// of the first zone that holds the player, else the loot of the whole field. The retail games do not read the
-    /// <c>asteroid_loot_*</c> keys, but a lower mod can. So a row of a zone that the file has already keeps them.</para>
+    /// of the first zone in file order that holds the player, else the loot of the whole field. So the zone loot
+    /// sections follow the order of the rows, and a section out of that order moves as a delete and a new section. The
+    /// retail games do not read the <c>asteroid_loot_*</c> keys, but a lower mod can. So a row of a zone that the file
+    /// has already keeps them.</para>
     /// <para>OpenLancer Play drops no loot from asteroids, so each result has a note. Loot without a moving asteroid gives
     /// a warning. A zone names a zone of one system, so a file with owners in two systems refuses a loot zone. A change of
     /// a file that other items use asks first. Without a change, the plan changes nothing.</para>
     /// </remarks>
     /// <param name="field">The <c>[Asteroids]</c> section.</param>
-    /// <param name="rows">The loot rows. At most one row has no zone. An empty list removes the loot.</param>
+    /// <param name="rows">The loot rows, the first zone first. At most one row has no zone. An empty list removes the
+    /// loot.</param>
     public static VolumePlan SetLoot(EditSession session, SectionRef field, IReadOnlyList<LootRow> rows)
     {
         var plan = new VolumePlan("Set the loot");
@@ -325,9 +329,9 @@ public static partial class VolumePlans
             return plan.Refuse(file, shared.Message, field, shared.Detail);
         var commands = new List<EditCommand>();
         var whole = session.OpenDocument(file)?.IsWholeFile == true;
-        // A loot section keeps the lines of the cube asteroid loot (see the remarks).
+        // A loot section keeps the lines of the cube asteroid loot. The zone loot follows the rows (see the remarks).
         if (ReplaceKeyed(session, file, whole, session.IsBinaryFile(file), VolumeSections.LootType, lines,
-                [ZoneKey, .. LootKeys], commands) is { } problem)
+                [ZoneKey, .. LootKeys], true, commands) is { } problem)
             return plan.Refuse(file, problem.Message, field, problem.Detail);
         var warnings = new List<Diagnostic>();
         var moves = session.Sections(file).Where(s => SceneSections.Is(s.Id.Type, VolumeSections.MovingType))
@@ -641,26 +645,45 @@ public static partial class VolumePlans
     /// <param name="rows">The key of each row, and the value text of each of its lines, with its key line first when it
     /// has one.</param>
     /// <param name="keys">The keys that the rows set, with the key line first.</param>
+    /// <param name="ordered">True when the sections with a key line must follow the order of their rows. A section that
+    /// is out of that order moves after the others, as a delete and a new section with the same other lines.</param>
     /// <returns>Why a section cannot change, or why a line is not valid, or null.</returns>
     private static Refusal? ReplaceKeyed(EditSession session, string file, bool whole, bool binary, string type,
         IReadOnlyList<(string? Key, List<(string Name, string Text)> Lines)> rows, IReadOnlyList<string> keys,
-        List<EditCommand> commands)
+        bool ordered, List<EditCommand> commands)
     {
         var existing = session.Sections(file).Where(s => SceneSections.Is(s.Id.Type, type)).ToList();
         var news = new List<List<EntryView>>();
         var kept = new HashSet<SectionRef>();
+        // The place among the existing sections of the last section with a key that stays at its place.
+        var last = -1;
+        var moving = false;
         foreach (var (key, lines) in rows)
         {
             if (ScenePlans.Entries(lines, binary, out var error) is not { } entries)
                 return new Refusal(error!, MissionErrors.FieldValue);
-            if (existing.FirstOrDefault(s => !kept.Contains(s) && string.Equals(s.Id.Key, key,
-                    StringComparison.OrdinalIgnoreCase)) is not { } section)
+            var place = existing.FindIndex(s => !kept.Contains(s) &&
+                                                string.Equals(s.Id.Key, key, StringComparison.OrdinalIgnoreCase));
+            if (place < 0)
             {
                 news.Add(entries);
+                moving |= ordered && key != null;
                 continue;
             }
+            var section = existing[place];
             kept.Add(section);
             var view = session.Get(section)!;
+            if (ordered && key != null && (moving || place < last))
+            {
+                if (view.ReadOnlyReason is { } locked)
+                    return new Refusal($"{section.Id}: {locked}");
+                commands.Add(EditCommand.DeleteSection(section));
+                news.Add(WithRowLines(type, view.Entries, keys, entries));
+                moving = true;
+                continue;
+            }
+            if (key != null)
+                last = place;
             var changed = new List<EditCommand>();
             foreach (var name in keys.Skip(1))
             {
@@ -684,6 +707,17 @@ public static partial class VolumePlans
         foreach (var entries in news)
             commands.AddRange(AddSectionCommands(session, file, false, whole, type, entries, [], out _));
         return null;
+    }
+
+    /// <summary>The lines of a section in which each key of <paramref name="keys"/> has the lines of a row, at the
+    /// first line of the key or at the end. The other lines stay.</summary>
+    private static List<EntryView> WithRowLines(string type, IReadOnlyList<EntryView> entries,
+        IReadOnlyList<string> keys, IReadOnlyList<EntryView> row)
+    {
+        var section = SectionEdits.Build(type, entries);
+        foreach (var key in keys)
+            section = SectionEdits.WithBlock(section, [key], row.Where(l => SceneSections.Is(l.Name, key)).ToList());
+        return section.Select(e => new EntryView(e.Name, e.ToArray())).ToList();
     }
 
     /// <summary>

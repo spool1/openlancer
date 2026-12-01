@@ -124,13 +124,14 @@ internal static class SectionKeys
     };
 
     /// <summary>
-    /// Entry names whose order among each other the retail games read, in the order of the group. Unlike a linked group,
-    /// an edit can set the lines of one name alone. So the patch writer writes the other names of the group only when
-    /// the merge would change the order of the group.
+    /// Entry names whose order among each other the retail games read, in the order of the group. Unlike a linked
+    /// group, an edit can set the lines of one name alone. So the patch writer writes the other names of the group only
+    /// when the merge would change the order of the group.
     /// </summary>
     /// <remarks>Retail facts: the cloud reader of a nebula fills the first puff color from the first puff_colora or
-    /// puff_colorb line, and the second color from the next one. It reads a weights line only for the shape lines before
-    /// it. The retail files always have puff_colora before puff_colorb, and the shapes before their weights.</remarks>
+    /// puff_colorb line, and the second color from the next one. It reads a weights line only for the shape lines
+    /// before it. The retail files always have puff_colora before puff_colorb, and the shapes before their
+    /// weights.</remarks>
     private static readonly Dictionary<string, string[][]> OrderedEntries = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Clouds"] = [["puff_colora", "puff_colorb"], ["puff_shape", "puff_weights"]],

@@ -236,6 +236,49 @@ public sealed class VolumeAsteroidLootTests
             "dynamic_loot_difficulty = 1"], SectionWorkspace.Lines(session, OwnRocksPath, "LootableZone"));
     }
 
+    /// <summary>
+    /// The retail games pick the loot of the first zone in file order that holds the player. So the zone loot follows
+    /// the order of the rows. A new zone before an existing zone moves the existing section after it, with its loot
+    /// lines of the cube asteroids. Two rows in a new order move the section that is out of order. The merge of the
+    /// patch gives the same order.
+    /// </summary>
+    [Fact]
+    public void TheZoneLootFollowsTheOrderOfTheRows()
+    {
+        using var ws = SectionWorkspace.Create();
+        var session = ws.Session("act");
+        var twin = SceneWorkspace.Zone("Zone_twin");
+        List<string?> Zones(EditSession s, string path) => s.WorkingSections(path)!
+            .Where(x => x.Name == "LootableZone").Select(x => x["zone"]?[0].ToString()).ToList();
+
+        var first = VolumePlans.SetLoot(session, RocksField,
+            [new LootRow(twin, "ore_b", "crate_b"), new LootRow(Hole, "ore_a", "crate_a", (1, 2), 4)]);
+        session.Execute(first.Command!);
+
+        Assert.Equal(["Zone_twin", "Zone_hole"], Zones(session, RocksPath));
+        Assert.Equal(HoleLoot, All(session, RocksPath, "LootableZone")[1]);
+
+        var swapped = VolumePlans.SetLoot(session, RocksField,
+            [new LootRow(Hole, "ore_a", "crate_a", (1, 2), 4), new LootRow(twin, "ore_b", "crate_b")]);
+        session.Execute(swapped.Command!);
+        Assert.Equal(["Zone_hole", "Zone_twin"], Zones(session, RocksPath));
+        Assert.Equal(HoleLoot, All(session, RocksPath, "LootableZone")[0]);
+        session.Undo();
+        Assert.Equal(["Zone_twin", "Zone_hole"], Zones(session, RocksPath));
+
+        // A row of the whole field does not count for the order.
+        var field = VolumePlans.SetLoot(session, RocksField,
+        [
+            new LootRow(null, "ore_a", "crate_a"), new LootRow(twin, "ore_b", "crate_b"),
+            new LootRow(Hole, "ore_a", "crate_a", (1, 2), 4),
+        ]);
+        session.Execute(field.Command!);
+        Assert.Equal(["Zone_twin", "Zone_hole", null], Zones(session, RocksPath));
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join(", ", saved.Problems));
+        Assert.Equal(["Zone_twin", "Zone_hole", null], Zones(ws.SecondSession("act"), RocksPath));
+    }
+
     /// <summary>One loot row at most is for the whole field. A zone of another system, two rows of one zone, a count
     /// below 1 and a difficulty above 100 refuse. A nebula refuses both plans, and so does an asteroid plan without
     /// rows.</summary>

@@ -72,9 +72,9 @@ internal sealed record PatchText(
 /// <item>Changed: the key line, then the lines of each name that changed, in the order of W, then
 /// <c>ol.remove</c> with the names that W does not have. A name of a linked group adds the whole group and each line
 /// between its lines (see <c>AddLinked</c>). A name of an order group adds the whole group when the merge would change
-/// the order of the group (see <c>AddOrdered</c>). In an order-sensitive section, a change writes all lines, also a change of
-/// the order of lines with different names. A pinned name is a name that the loaded patch sets or removes, and that no
-/// edit touched. The writer always writes it, so the mod keeps it when a lower mod changes.</item>
+/// the order of the group (see <c>AddOrdered</c>). In an order-sensitive section, a change writes all lines, also a
+/// change of the order of lines with different names. A pinned name is a name that the loaded patch sets or removes,
+/// and that no edit touched. The writer always writes it, so the mod keeps it when a lower mod changes.</item>
 /// <item>Item lists (see <see cref="SectionKeys.ItemListsOf"/>, issue #94): an edit of an item list writes only the
 /// lines that it adds, with <c>ol.append</c>, and the lines that it removes, with <c>ol.remove_line</c>. So the lines
 /// of the lower layers stay, also on another game. A pinned item list of the loaded patch keeps its added and removed
@@ -227,8 +227,8 @@ internal static class PatchWriter
     /// <param name="present">True for a name that B or W has.</param>
     private static void AddOrdered(Section original, Section edited, HashSet<string> names, Func<string, bool> present)
     {
-        var groups = SectionKeys.OrderedGroups(edited.Name).Select(g => g.Where(present).ToList()).Where(g => g.Count > 1)
-            .ToList();
+        var groups = SectionKeys.OrderedGroups(edited.Name).Select(g => g.Where(present).ToList())
+            .Where(g => g.Count > 1).ToList();
         // A block with more names can take another place, so the step repeats until no name comes.
         for (var count = -1; count != names.Count;)
         {
@@ -236,8 +236,8 @@ internal static class PatchWriter
             foreach (var group in groups.Where(g => g.Any(names.Contains) && !g.All(names.Contains)))
             {
                 var inGroup = new HashSet<string>(group, StringComparer.OrdinalIgnoreCase);
-                if (!MergedNames(original, edited, names).Where(inGroup.Contains)
-                        .SequenceEqual(edited.Select(e => e.Name).Where(inGroup.Contains), StringComparer.OrdinalIgnoreCase))
+                var merged = MergedNames(original, edited, names).Where(inGroup.Contains);
+                if (!merged.SequenceEqual(edited.Select(e => e.Name).Where(inGroup.Contains), StringComparer.OrdinalIgnoreCase))
                     names.UnionWith(group);
             }
         }

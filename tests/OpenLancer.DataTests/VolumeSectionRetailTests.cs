@@ -17,11 +17,11 @@ namespace OpenLancer.DataTests;
 /// The plans of the sections and of the mining loot on the retail data (content phase C7, step 5). The fog of the
 /// Badlands nebula of Li01 gets a new color and a new distance, and its zone gets the new nav map color. Its inner
 /// clouds get a new puff distance, a new second color and new weights, and keep the order of lines that the retail
-/// games read. The gold field of Br05 gets new loot for the whole field. After the save, a new session reads the files with the new lines,
-/// and the loot keeps the loot lines of the cube asteroids. The data of OpenLancer Play has the new fog and the new
-/// loot. The tests also check each most frequent value of the rule data on the retail files. Each test writes its files
-/// in a <see cref="RetailWorkspace"/> below the temporary folder. The tests only read the game data, and they hold no
-/// retail text.
+/// games read. The gold field of Br05 gets new loot for the whole field. After the save, a new session reads the files
+/// with the new lines, and the loot keeps the loot lines of the cube asteroids. The data of OpenLancer Play has the new
+/// fog and the new loot. The tests also check each most frequent value of the rule data on the retail files. Each test
+/// writes its files in a <see cref="RetailWorkspace"/> below the temporary folder. The tests only read the game data,
+/// and they hold no retail text.
 /// </summary>
 public sealed class VolumeSectionRetailTests(ITestOutputHelper output)
 {
