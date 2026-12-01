@@ -39,14 +39,16 @@ public sealed class HoleTemplateRetailTests(ITestOutputHelper output)
     /// <summary>
     /// Result on vanilla 1.1: 96 nebula hole zones, 465 field hole zones and 27 hole zones of both. The most frequent
     /// values are the values of the templates (see the comment of <c>sceneBuilders</c> in the rule data). The 2 hole
-    /// zones of the stations of Li01 are spheres with the radius of a hole around an object.
+    /// zones of the stations of Li01 are spheres with the radius of a hole around an object. Each nebula hole zone with a
+    /// nav map color has the color of its nebula, and 3 nebula hole zones have no color.
     /// </summary>
     [Fact]
     public void EachKeyOfTheHoleTemplatesIsTheMostFrequentVanillaValue() =>
         Check(GameDataPaths.RequireBase(), "c7holetemplate", "vanilla 1.1", stationHoles: 2);
 
     /// <summary>Result on HD Edition 0.7.1: 93 nebula hole zones, 467 field hole zones and 30 hole zones of both,
-    /// with the same most frequent values as vanilla 1.1.</summary>
+    /// with the same most frequent values as vanilla 1.1. Three hole zones of both have a nav map color that is not the
+    /// color of their nebula.</summary>
     [Fact]
     public void EachKeyOfTheHoleTemplatesIsTheMostFrequentHdEditionValue() =>
         Check(GameDataPaths.RequireHde(), "c7holetemplatehd", "HD Edition 0.7.1", stationHoles: 2);

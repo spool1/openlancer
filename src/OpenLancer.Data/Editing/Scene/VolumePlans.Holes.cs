@@ -445,9 +445,9 @@ public static partial class VolumePlans
         var cleared = clear.Select(KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var givenKeys = given.Select(g => KeyOf(g.Value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // The wall values without a wall after the change: the values of the request, and the values that a hole keeps
-        // but loses the wall of. A value without a wall before the change stays as it was, and the save checks warn
-        // about it.
+        // The wall values without a wall after the change: the values of the request, and the old values of a hole whose
+        // wall the change removes. An old value that had no wall before the change stays as it was, and the save checks
+        // warn about it.
         var looseGiven = new SortedSet<HoleValue>();
         var looseKept = new SortedSet<HoleValue>();
         var holes = 0;
@@ -477,16 +477,16 @@ public static partial class VolumePlans
             if (command != null)
                 commands.Add(command);
         }
-        var hole = $"{(holes > 1 ? "a" : "the")} hole {zoneName} of {label}";
+        var holeText = $"{(holes > 1 ? "a" : "the")} hole {zoneName} of {label}";
         var wallCleared = clear.Contains(HoleValue.Wall);
         if (looseGiven.Select(NameOf).ToList() is [_, ..] givenNames)
-            return plan.Refuse(target.File, $"{NeedWall(givenNames)}, and {hole} has no wall. " +
+            return plan.Refuse(target.File, $"{NeedWall(givenNames)}, and {holeText} has no wall. " +
                                             $"{LooseWallRetail(givenNames.Count)} " +
                                             (wallCleared ? "Remove wall from clear" : "Give wall") +
                                             $", or remove {SceneSections.Join(givenNames)}.", volume, WallValueNeedsWall);
         // As Unity refuses to remove a component that another component requires, a clear keeps a needed wall.
         if (looseKept.Select(NameOf).ToList() is [_, ..] keptNames)
-            return plan.Refuse(target.File, $"{NeedWall(keptNames)}, and the change removes the wall of {hole}. " +
+            return plan.Refuse(target.File, $"{NeedWall(keptNames)}, and the change removes the wall of {holeText}. " +
                                             $"{LooseWallRetail(keptNames.Count)} Add {SceneSections.Join(keptNames)} to " +
                                             "clear, or keep the wall.", volume, WallValueNeedsWall);
         if (remove && commands.Count > 0 && session.Get(zone) is { } zoneView &&
