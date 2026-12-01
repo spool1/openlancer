@@ -688,8 +688,8 @@ public sealed class McpServerTests
     }
 
     /// <summary>
-    /// The prompt nebula_with_holes (section E.13 of the fields design) gives the steps of a new nebula with a hole
-    /// around each object inside it, in the system of its argument. The resource openlancer://guide/volumes gives the
+    /// The prompt nebula_with_holes (section E.13 of the fields design) gives the steps of a new nebula in the system of
+    /// its argument. The nebula gets a hole around each object inside it. The resource openlancer://guide/volumes gives the
     /// rules that the steps name. Neither needs a profile.
     /// </summary>
     [Fact]
