@@ -208,7 +208,7 @@ internal static partial class ItemEditTools
     /// <see cref="DuplicateCutsceneEvents"/>). The offset does not move these copies either, and the result warns about
     /// them too. A base refuses, because <c>base_create</c> makes a new base from a template base. With
     /// <c>volume_files: copy</c>, each copy of a nebula or a field gets its own file in the active mod (see
-    /// <see cref="VolumePlans.Copies"/>), and a note names the new files.
+    /// <see cref="VolumePlans.Copies"/>). A note names the new files.
     /// </summary>
     public static ToolStep DuplicateItems(ToolCall call) => EditTools.Apply(call, scope =>
     {

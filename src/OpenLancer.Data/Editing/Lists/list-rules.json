@@ -617,7 +617,7 @@
       }
     }
   },
-  "// volumeTemplates": "The template nebulae and asteroid fields of the agent tools (content phase C7, owner decision O34). scene_create_volume takes the ref of a row as its template, and the resource openlancer://catalog/volume-templates gives the rows. Each row has its kind, the shape of its zone and the extent of the zone in meters: the width (X), the height (Y) and the depth (Z) along the axes of the zone. The fields have the nav map looks rock, debris, ice, lava, mines and badlands. The shapes and the extents are the same in vanilla 1.1 and HD Edition 0.7.1.",
+  "// volumeTemplates": "The template nebulae and asteroid fields of the agent tools (content phase C7, owner decision O34). scene_create_volume takes the ref of a row as its template, and the resource openlancer://catalog/volume-templates gives the rows. Each row has its kind, the shape of its zone and the extent of the zone in meters. The extent is the width (X), the height (Y) and the depth (Z) along the axes of the zone. The fields have the nav map looks rock, debris, ice, lava, mines and badlands. The shapes and the extents are the same in vanilla 1.1 and HD Edition 0.7.1.",
   "volumeTemplates": [
     { "id": "crow_nebula", "label": "Blue gas nebula", "kind": "nebula", "ref": "nebula:Zone_Bw05_Crow_nebula", "look": "A large sphere of blue gas. The nav map shows the area in blue.", "shape": "sphere", "extent": [200000, 200000, 200000] },
     { "id": "walker_nebula", "label": "Orange gas nebula", "kind": "nebula", "ref": "nebula:Zone_Bw03_Walker_nebula", "look": "A large sphere of orange and brown gas.", "shape": "sphere", "extent": [160000, 160000, 160000] },

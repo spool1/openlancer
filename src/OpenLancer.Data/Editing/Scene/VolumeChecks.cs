@@ -300,8 +300,8 @@ internal static partial class VolumeChecks
             return new VolumeFinding(VolumeRule.CubeCount, false, system.Path, system.Ids[index], "file", -1, text);
         }
 
-        /// <summary>The cubes of a field near the player by the counter of the engine, or null without a counter, a
-        /// <c>[Field]</c>, a zone, cube asteroids or a model of each cube asteroid.</summary>
+        /// <summary>The cubes of a field near the player by the counter of the engine, or null. Null comes without a
+        /// counter, a <c>[Field]</c>, a zone, cube asteroids or a model of each cube asteroid.</summary>
         private FieldCubeCount? Cubes(VolumeSystem system, int index, VolumeFile file)
         {
             var fieldIndex = file.IndexOf(VolumeSections.FieldType);

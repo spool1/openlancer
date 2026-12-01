@@ -11,11 +11,12 @@ using static OpenLancer.Tests.AgentEditToolTests;
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The tools of the nebulae and the asteroid fields of content phase C7, part 1 (section E of the fields design): the
-/// volume view of <c>get_item</c>, the volume rows of <c>get_system</c>, the filter <c>contains</c> of
-/// <c>list_items</c>, <c>scene_create_volume</c>, <c>scene_make_volume_unique</c>, <c>duplicate_items</c> with
-/// <c>volume_files</c>, <c>scene_delete_volume_file</c>, the notes of <c>delete_items</c>, and the volume references of
-/// <c>scene_transform</c> and <c>set_text</c>. Each edit is one Undo step with the edit origin Agent.
+/// The tools of the nebulae and the asteroid fields of content phase C7, part 1 (section E of the fields design). The
+/// read parts are the volume view of <c>get_item</c>, the volume rows of <c>get_system</c> and the filter
+/// <c>contains</c> of <c>list_items</c>. The edit tools are <c>scene_create_volume</c>,
+/// <c>scene_make_volume_unique</c> and <c>scene_delete_volume_file</c>. The tests also cover <c>volume_files</c> of
+/// <c>duplicate_items</c>, the notes of <c>delete_items</c>, and the volume references of <c>scene_transform</c> and
+/// <c>set_text</c>. Each edit is one Undo step with the edit origin Agent.
 /// </summary>
 public sealed class AgentVolumeToolTests
 {
@@ -38,8 +39,8 @@ public sealed class AgentVolumeToolTests
     }
 
     /// <summary>
-    /// A new nebula with a copy of the file of the template, a new zone, a nickname, a name and a nav map look is one
-    /// Undo step. The result gives the item, its zone, the new file and new_file, and selects the item. A preview gives
+    /// A new nebula with a copy of the file of the template is one Undo step. The step also holds a new zone, a
+    /// nickname, a name and a nav map look. The result gives the item, its zone, the new file and new_file, and selects the item. A preview gives
     /// the same adds and changes nothing. One undo takes it all back.
     /// </summary>
     [Fact]
@@ -135,10 +136,11 @@ public sealed class AgentVolumeToolTests
     }
 
     /// <summary>
-    /// Each refusal of a create has its error kind, its detail and its argument, and nothing changes. A template that
-    /// is not a volume, a template of the other kind, a zone that holds a nebula, a shape that a nebula does not take, a
-    /// file name with a shared file, a new zone without a position, a part of a new zone with a zone of the system, a key
-    /// that the tool writes, a nickname of another item and a name of spaces only all refuse.
+    /// Each refusal of a create has its error kind, its detail and its argument, and nothing changes. The template can
+    /// be no volume or of the other kind. The zone can hold a nebula, or the shape can be one that a nebula does not
+    /// take. The request can give a file name with a shared file, a new zone without a position, or a part of a new zone
+    /// with a zone of the system. It can also give a key that the tool writes, a nickname of another item, or a name of
+    /// spaces only.
     /// </summary>
     [Fact]
     public void EachRefusalOfACreateNamesItsArgument()
@@ -188,7 +190,7 @@ public sealed class AgentVolumeToolTests
         Assert.Equal(0, session.Revision);
     }
 
-    /// <summary>A batch makes a nebula with a nickname, then names it in later steps: set_text sets the name of its
+    /// <summary>A batch makes a nebula with a nickname, then names it in later steps. set_text sets the infocard of its
     /// zone, and scene_transform sizes its zone. The batch is one Undo step.</summary>
     [Fact]
     public void ABatchNamesTheNewItemByTheNicknameOfItsZone()
@@ -271,7 +273,7 @@ public sealed class AgentVolumeToolTests
     }
 
     /// <summary>
-    /// A delete of a new nebula keeps its zone, and the notes name the nav map look of the zone and the file that no item
+    /// A delete of a new nebula keeps its zone. The notes name the nav map look of the zone and the file that no item
     /// uses now. scene_delete_volume_file then deletes the file as one Undo step, and the undo gives it back. A file that
     /// an item uses refuses with FileInUse, and a file of the game refuses with NotOwnFile.
     /// </summary>
@@ -303,8 +305,8 @@ public sealed class AgentVolumeToolTests
         Assert.NotNull(session.WorkingSections(NewMist));
     }
 
-    /// <summary>A delete of a field of a retail file names only the look of its zone, because the file is not a file of
-    /// the active mod. A delete of the zone too gives no note, and neither does a zone without a nav map look.</summary>
+    /// <summary>A delete of a field of a retail file names only the look of its zone. The file is not a file of the
+    /// active mod. A delete of the zone too gives no note, and neither does a zone without a nav map look.</summary>
     [Fact]
     public void ADeleteOfAVolumeOfAGameFileNamesOnlyTheLookOfItsZone()
     {
@@ -350,8 +352,9 @@ public sealed class AgentVolumeToolTests
     }
 
     /// <summary>
-    /// get_item of a nebula gives the volume view: the zone with its shape, its extent, its look and its color, the file
-    /// and its origin, the sections with plain labels, and the holes with their zones, their depth and their roles.
+    /// get_item of a nebula gives the volume view. The zone has its shape, its extent, its look and its color. The view
+    /// also gives the file and its origin, the sections with plain labels, and the holes with their depth and their
+    /// roles.
     /// include_raw gives the text of the section and of the file.
     /// </summary>
     [Fact]

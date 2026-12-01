@@ -14,8 +14,8 @@ namespace OpenLancer.DataTests;
 /// <summary>
 /// The template volumes of the rule data and the volume view of the agent tools on the retail data (content phase C7,
 /// step 6). Each template row names a nebula or an asteroid field of the retail data with the kind, the shape and the
-/// extent of the row. A new item of <c>scene_create_volume</c> from each row shows in the scene of the system at once,
-/// because the scene builds it from W (see <see cref="VolumeBuilder"/>). The
+/// extent of the row. A new item of <c>scene_create_volume</c> from each row shows in the scene of the system at once.
+/// The scene builds it from W (see <see cref="VolumeBuilder"/>). The
 /// copy of each retail file is in <see cref="VolumeCreateRetailTests"/>, so these tests do not check it again. The tests
 /// write their files in a <see cref="RetailWorkspace"/> and only read the game data.
 /// </summary>
@@ -57,7 +57,7 @@ public sealed class VolumeTemplateRetailTests(ITestOutputHelper output)
         AssertViews(GameDataPaths.RequireHde(), "c7viewshd", "HD Edition 0.7.1");
 
     /// <summary>
-    /// The holes of the Badlands nebula of Li01 in the view: each hole zone is in the system, and its center is in the
+    /// The holes of the Badlands nebula of Li01 in the view. Each hole zone is in the system, and its center is in the
     /// nebula zone. list_items with contains at the center of the nebula finds the nebula. Each hole zone in the rows of
     /// list_items names the nebula as an item whose hole it is.
     /// </summary>
@@ -131,7 +131,7 @@ public sealed class VolumeTemplateRetailTests(ITestOutputHelper output)
                              (problems.Count == 0 ? "built" : string.Join(" ", problems)));
             Assert.True(built != null && problems.Count == 0, $"{template.Id}: {string.Join(" ", problems)}");
             Assert.Equal(volume, scene.Applier.SectionOf(built!));
-            Assert.Empty(result["new_problems"]!.AsArray().Where(p => (string?)p!["severity"] == "error"));
+            Assert.DoesNotContain(result["new_problems"]!.AsArray(), p => (string?)p!["severity"] == "error");
         }
     }
 

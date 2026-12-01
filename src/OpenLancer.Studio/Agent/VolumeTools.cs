@@ -142,8 +142,8 @@ internal sealed record VolumeRenderView(int? CubePlaces, int? Billboards, int? O
 internal sealed record VolumeRawView(string Section, string? File);
 
 /// <summary>
-/// A nebula or an asteroid field with its zone, its file, the sections of the file, its holes, its asteroids, its loot
-/// and what OpenLancer Play draws (tool <c>get_item</c>, section E.1 of the fields design).
+/// A nebula or an asteroid field with its zone, its file and the sections, the holes, the asteroids and the loot of the
+/// file. It also gives what OpenLancer Play draws (tool <c>get_item</c>, section E.1 of the fields design).
 /// </summary>
 /// <param name="Ref">The <c>nebula:</c> or <c>field:</c> reference.</param>
 /// <param name="Name">The name of the zone, or an empty text.</param>
@@ -210,9 +210,9 @@ internal sealed record VolumeTemplateRow(string Id, string Label, VolumeKind Kin
 internal sealed record VolumeTemplatesView(IReadOnlyList<VolumeTemplateRow> Templates);
 
 /// <summary>
-/// The tools of the nebulae and the asteroid fields (content phase C7, section E of the fields design): the volume view
-/// of <c>get_item</c>, the volume rows of <c>get_system</c>, <c>scene_create_volume</c>,
-/// <c>scene_make_volume_unique</c> and <c>scene_delete_volume_file</c>. Each edit tool calls the plan through
+/// The tools of the nebulae and the asteroid fields (content phase C7, section E of the fields design). They give the
+/// volume view of <c>get_item</c> and the volume rows of <c>get_system</c>. The edit tools are
+/// <c>scene_create_volume</c>, <c>scene_make_volume_unique</c> and <c>scene_delete_volume_file</c>. Each edit tool calls the plan through
 /// <see cref="VolumeCommands"/> in the shared edit call of <see cref="EditTools"/>, so it is one Undo step.
 /// </summary>
 /// <remarks>A nebula or an asteroid field is a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file. Its
@@ -414,9 +414,9 @@ internal static class VolumeTools
     }
 
     /// <summary>
-    /// The volume view of a nebula or an asteroid field for <c>get_item</c>: the zone, the file and its other users, the
-    /// sections of the file with plain labels, the holes, the asteroids and the loot of a field, the shapes, and what
-    /// OpenLancer Play draws. With <paramref name="raw"/>, also the INI text of the section and of its file.
+    /// The volume view of a nebula or an asteroid field for <c>get_item</c>: the zone, the file and its other users, and
+    /// the sections of the file with plain labels. It also gives the holes, the asteroids and the loot of a field, the
+    /// shapes, and what OpenLancer Play draws. With <paramref name="raw"/>, also the INI text of the section and of its file.
     /// </summary>
     /// <param name="volume">A <c>[Nebula]</c> or <c>[Asteroids]</c> section of a system file.</param>
     internal static VolumeView View(ToolCall call, SectionRef volume, bool raw)
@@ -538,7 +538,7 @@ internal static class VolumeTools
 
     /// <summary>
     /// True when the zone of an item of <c>list_items</c> holds a point, as OpenLancer Play finds it (see
-    /// <see cref="ZoneShapes.Contains"/>): a zone, or the zone of a nebula or an asteroid field. False for another item,
+    /// <see cref="ZoneShapes.Contains"/>). The item is a zone, a nebula or an asteroid field. False for another item,
     /// and for a zone that the engine cannot read.
     /// </summary>
     internal static bool Holds(EditSession session, SectionRef section, SceneKind kind, Vector3 point)
@@ -553,9 +553,9 @@ internal static class VolumeTools
     }
 
     /// <summary>
-    /// The hole zones of the nebulae and the asteroid fields of a system file: for each zone nickname that a hole of a
-    /// file names, the <c>nebula:</c> and <c>field:</c> references of the items of the system with that file, in file
-    /// order. The nicknames compare without letter case.
+    /// The hole zones of the nebulae and the asteroid fields of a system file. The key is each zone nickname that a
+    /// hole of a file names. The value is the <c>nebula:</c> and <c>field:</c> references of the items of the system with
+    /// that file, in file order. The nicknames compare without letter case.
     /// </summary>
     internal static IReadOnlyDictionary<string, List<string>> HolesOfSystem(EditSession session, string path)
     {
@@ -606,8 +606,8 @@ internal static class VolumeTools
         }
     }
 
-    /// <summary>The install path of the file of a nebula or an asteroid field in the letter case of the session, or
-    /// null when it names no file that W has.</summary>
+    /// <summary>The install path of the file of a nebula or an asteroid field in the letter case of the session. Null
+    /// when the item names no file that W has.</summary>
     internal static string? FileOf(EditSession session, SectionRef volume) =>
         session.Get(volume) is { } view && SceneSections.Last(view, "file") is { } value &&
         session.DataPath(value) is { } path && VfsPath.Normalize(path) is { } normal &&

@@ -553,8 +553,8 @@ public sealed class ListRulesTests
 
     /// <summary>
     /// The template nebulae and asteroid fields of the agent tools (content phase C7): 12 rows with their kinds, their
-    /// references, their shapes and their extents. A row of another kind, a reference with the prefix of the other kind,
-    /// a shape that the kind does not take, an extent without three values above 0 and a repeated id do not load. The
+    /// references, their shapes and their extents. A row of another kind or a reference with the prefix of the other
+    /// kind does not load. Nor does a shape that the kind does not take, a bad extent or a repeated id. The
     /// labels and the look sentences pass the STE lint, because the agent reads them.
     /// </summary>
     [Fact]
