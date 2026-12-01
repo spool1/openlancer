@@ -104,7 +104,8 @@ public static partial class VolumePlans
     /// the first shape of the outer cloud. <see cref="VolumePlan.DefaultsWritten"/> names these keys.</para>
     /// <para>In a whole file of the active mod, a new section goes to its retail place. In a patch, it goes at the end
     /// of the file. Then each section that the retail games must read after it moves after it, as a delete and a new
-    /// section. A fix of the plan tells each move.</para>
+    /// section. A section before <c>[TexturePanels]</c> that gets its first shape also moves after the panels. A fix of
+    /// the plan tells each move.</para>
     /// <para>A remove keeps a section that the file needs, as Unity keeps a component that another component
     /// requires: the fog of a nebula, <c>[Field]</c> while cube asteroids or far asteroids need it, and
     /// <c>[TexturePanels]</c> while sections name shapes.</para>
@@ -166,7 +167,24 @@ public static partial class VolumePlans
                 commands.Add(EditCommand.DeleteSection(section));
             }
             else
-                commands.AddRange(KeyCommands(section, view, info, wanted, defaults));
+            {
+                var keyLines = new List<(string Key, List<EntryView> Lines)>();
+                var changed = KeyCommands(section, view, info, wanted, binary, defaults, keyLines);
+                if (changed.Count > 0 && MovedAfterPanels(nebula, sections, IndexOf(all, section), keyLines) is { } moved)
+                {
+                    // The change gives the section its first shape, so it must come after the shape files.
+                    commands.Add(EditCommand.DeleteSection(section));
+                    commands.AddRange(AddSectionCommands(session, file, nebula, whole, type, moved, fixes, out refusal));
+                    if (refusal != null)
+                        return plan.Refuse(file, refusal.Message, volume, refusal.Detail);
+                    fixes.Add(new PlannedFix(section,
+                        moved.First(e => info.Key(e.Name) is { NamesShape: true } && e.Values.Count > 0).Name,
+                        $"The edit moved [{type}] after [{VolumeSections.PanelsType}], so that the retail games find " +
+                        "its shape."));
+                }
+                else
+                    commands.AddRange(changed);
+            }
         }
         else if (edit.Remove)
             notes.Add($"The file {file} has no [{type}] section. The edit did not change {label}.");
@@ -524,16 +542,21 @@ public static partial class VolumePlans
     /// (see <see cref="VolumeKey.NeededWith"/>).
     /// </summary>
     /// <param name="defaults">Gets the keys that the commands write with a value of the rule data.</param>
+    /// <param name="changes">Gets the new lines of each key that the commands change, in the order of the commands. An
+    /// empty list removes the key.</param>
     private static List<EditCommand> KeyCommands(SectionRef section, SectionView view, VolumeSection info,
-        IReadOnlyList<(string Key, List<string> Texts, List<EntryView> Lines)> wanted, List<string> defaults)
+        IReadOnlyList<(string Key, List<string> Texts, List<EntryView> Lines)> wanted, bool binary, List<string> defaults,
+        List<(string Key, List<EntryView> Lines)> changes)
     {
         var commands = new List<EditCommand>();
         foreach (var (key, texts, lines) in wanted)
         {
-            if (!SameLines(view.Lines(key), lines))
-                commands.Add(texts.Count == 0
-                    ? EditCommand.RemoveName(section, key)
-                    : EditCommand.SetLinesFromText(section, key, texts));
+            if (SameLines(view.Lines(key), lines))
+                continue;
+            commands.Add(texts.Count == 0
+                ? EditCommand.RemoveName(section, key)
+                : EditCommand.SetLinesFromText(section, key, texts));
+            changes.Add((key, lines));
         }
         foreach (var key in info.Keys.Where(k => k.PlayNeeds && k.NeededWith != null && k.NewValue != null))
         {
@@ -547,9 +570,33 @@ public static partial class VolumePlans
             if (before || !after)
                 continue;
             commands.Add(EditCommand.SetLinesFromText(section, key.Name, [key.NewValue!]));
+            changes.Add((key.Name, ScenePlans.Entries([(key.Name, key.NewValue!)], binary, out _)!));
             defaults.Add(key.Name);
         }
         return commands;
+    }
+
+    /// <summary>
+    /// The lines of a section of a volume file after a change of its keys, when the change gives the section its first
+    /// line that names a shape and a <c>[TexturePanels]</c> section comes after it. The retail games look up a shape
+    /// while they read its section, so the section must move after the panels. Else null.
+    /// </summary>
+    /// <param name="sections">The sections of the file in W.</param>
+    /// <param name="index">The index of the section in <paramref name="sections"/>.</param>
+    /// <param name="changes">The new lines of each key that the change sets.</param>
+    private static List<EntryView>? MovedAfterPanels(bool nebula, IReadOnlyList<Section> sections, int index,
+        IReadOnlyList<(string Key, List<EntryView> Lines)> changes)
+    {
+        var old = sections[index];
+        if (VolumeSections.MustComeBefore(nebula, VolumeSections.PanelsType, old) ||
+            !sections.Skip(index + 1).Any(s => SceneSections.Is(s.Name, VolumeSections.PanelsType)))
+            return null;
+        var result = old;
+        foreach (var (key, lines) in changes)
+            result = SectionEdits.WithLines(result, key, lines.Select(l => l.Values).ToList());
+        return VolumeSections.MustComeBefore(nebula, VolumeSections.PanelsType, result)
+            ? result.Select(e => new EntryView(e.Name, e.ToArray())).ToList()
+            : null;
     }
 
     /// <summary>The lines of a new section of a volume file, in the order of its keys: the lines of the request, and

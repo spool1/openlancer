@@ -364,6 +364,47 @@ public sealed class VolumeSectionPlanTests
     }
 
     /// <summary>
+    /// A lower band without a shape stays before new texture panels at the end of a patch. When a later set gives the
+    /// band its first shape, the band moves after the panels as a delete and a new section, and a fix tells it. A set
+    /// that does not give a shape keeps the band at its place. The merge of the patch gives the same order.
+    /// </summary>
+    [Fact]
+    public void ABandThatGetsItsFirstShapeMovesAfterNewTexturePanels()
+    {
+        using var ws = SectionWorkspace.Create();
+        ws.WriteBase(RocksPath, SectionWorkspace.Rocks.Replace("[AsteroidBillboards]",
+            "[Band]\nrender_parts = 1\nheight = 1000\nfade = 1500, 2500, 100000, 130000\n[AsteroidBillboards]"));
+        var session = ws.Session("act");
+        session.Execute(VolumePlans.SetSection(session, SectionWorkspace.CloudField,
+            new VolumeSectionEdit("texture_panels") { Files = [@"solar\shapes.ini"] }).Command!);
+        var height = VolumePlans.SetSection(session, SectionWorkspace.CloudField, Set("band", ("height", "900")));
+        session.Execute(height.Command!);
+        Assert.Empty(height.Fixes);
+        Assert.Equal(["Field", "Cube", "Band", "Exclusion Zones", "DynamicAsteroids", "LootableZone", "LootableZone",
+            "TexturePanels", "AsteroidBillboards"], SectionWorkspace.Types(session, RocksPath));
+
+        var plan = VolumePlans.SetSection(session, SectionWorkspace.CloudField, Set("band", ("shape", "puff_b")));
+        session.Execute(plan.Command!);
+
+        List<string> types = ["Field", "Cube", "Exclusion Zones", "DynamicAsteroids", "LootableZone", "LootableZone",
+            "TexturePanels", "AsteroidBillboards", "Band"];
+        Assert.Equal(types, SectionWorkspace.Types(session, RocksPath));
+        Assert.Equal(["render_parts = 1", "height = 900", "fade = 1500, 2500, 100000, 130000", "shape = puff_b"],
+            SectionWorkspace.Lines(session, RocksPath, "Band"));
+        var fix = Assert.Single(plan.Fixes);
+        Assert.Equal((new SectionRef(RocksPath, new SectionIdentity("Band", null)), "shape",
+                "The edit moved [Band] after [TexturePanels], so that the retail games find its shape."),
+            (fix.Section, fix.Key, fix.Text));
+        session.Undo();
+        Assert.Equal("Band", SectionWorkspace.Types(session, RocksPath)[2]);
+        session.Redo();
+
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join(", ", saved.Problems));
+        Assert.Equal(types, SectionWorkspace.Types(ws.SecondSession("act"), RocksPath));
+    }
+
+    /// <summary>
     /// The shapes of the outer cloud give one shape line for each row and the weights line. A section that gets its
     /// first shape also gets the keys that the shapes make necessary. More than 8 shapes refuse, and so do shape lines in
     /// the values and shapes for a section without them.
