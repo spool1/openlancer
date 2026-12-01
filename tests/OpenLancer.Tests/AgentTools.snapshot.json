@@ -1638,7 +1638,6 @@
               },
               "required": [
                 "good",
-                "transaction",
                 "kept",
                 "can_change",
                 "file",
@@ -4138,7 +4137,6 @@
                   },
                   "required": [
                     "zone",
-                    "inside",
                     "roles",
                     "values"
                   ]

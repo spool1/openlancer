@@ -363,6 +363,40 @@ public sealed class AgentToolTableTests
         Assert.Equal(AgentTexts.MissionFields["row"], (string?)definitions["remove_line"]!["properties"]!["row"]!["description"]);
     }
 
+    /// <summary>The command layer leaves out a null value. So no output schema requires a property that can be null: a
+    /// property with null in its types, or a nullable enum with null in its values. An example is the depth of a hole
+    /// whose zone is missing.</summary>
+    [Fact]
+    public void NoOutputSchemaRequiresAPropertyThatCanBeNull()
+    {
+        var found = new List<string>();
+        void Walk(JsonNode? node, string path)
+        {
+            if (node is JsonArray array)
+            {
+                for (var i = 0; i < array.Count; i++)
+                    Walk(array[i], $"{path}[{i}]");
+                return;
+            }
+            if (node is not JsonObject obj)
+                return;
+            if (obj["required"] is JsonArray required && obj["properties"] is JsonObject properties)
+            {
+                found.AddRange(required.Select(r => (string)r!).Where(name =>
+                        properties[name]?["type"] is JsonArray types && types.Any(t => (string?)t == "null") ||
+                        properties[name]?["enum"] is JsonArray values && values.Any(v => v == null))
+                    .Select(name => $"{path}.{name}"));
+            }
+            foreach (var (name, child) in obj)
+                Walk(child, $"{path}.{name}");
+        }
+
+        foreach (var tool in AgentTools.All)
+            Walk(tool.OutputSchema, tool.Name);
+
+        Assert.Empty(found);
+    }
+
     /// <summary>The structured content of a tool error fits the output schema of each tool (section 5.7 of the MCP1
     /// design). A client that checks the structured content of each call then gets the message of the error.</summary>
     [Fact]

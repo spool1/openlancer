@@ -282,7 +282,7 @@ public sealed class StudioTool
                 {
                     foreach (var name in required.Select(r => (string)r!).ToList())
                     {
-                        if (properties[name]?["type"] is JsonArray types && types.Any(t => (string?)t == "null"))
+                        if (CanBeNull(properties[name]))
                             required.Remove(required.First(r => (string?)r == name));
                     }
                     if (required.Count == 0)
@@ -297,4 +297,10 @@ public sealed class StudioTool
                 break;
         }
     }
+
+    /// <summary>True when the schema of a property takes null: a list of types with null, or a list of values with
+    /// null. The exporter gives a nullable enum the second form.</summary>
+    private static bool CanBeNull(JsonNode? property) =>
+        property?["type"] is JsonArray types && types.Any(t => (string?)t == "null") ||
+        property?["enum"] is JsonArray values && values.Any(v => v == null);
 }
