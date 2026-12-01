@@ -295,6 +295,66 @@ public sealed class NebulaFieldPatchTests
         Assert.Contains("exclusion = Zone_plain", ws.ReadModPatch(SceneWorkspace.RocksPath));
     }
 
+    // The patches of the plans of the sections, the asteroids and the mining loot (content phase C7, step 5).
+
+    /// <summary>
+    /// The patches of the plans of the sections, the asteroids and the mining loot round trip through the merge. After
+    /// the save, a new session of the profile reads the system file and each changed volume file with the sections of W
+    /// in their order, and each section with the lines of W. The plans are a fog color with the map color and a removed
+    /// key, a new section at the end of a patch, new texture panels that move the lower far asteroids, the cube and
+    /// moving asteroids, the loot of a zone and of the whole field, and a new section of a whole file of the active mod.
+    /// </summary>
+    /// <remarks>The merge writes the changed lines of a patch section as one block at the first line that they replace.
+    /// So the lines of two keys of one section can change their order, for example the loot lines of the cube asteroids
+    /// after the changed loot lines. The games read these keys by name. So the test compares the lines of each key, in
+    /// the order of the key.</remarks>
+    [Fact]
+    public void ThePatchesOfTheSectionPlansRoundTripThroughTheMerge()
+    {
+        using var ws = SectionWorkspace.Create();
+        var session = ws.Session("act");
+        void Run(VolumePlan plan)
+        {
+            Assert.True(plan.CanRun, string.Join(", ", plan.Refusals.Select(r => r.Message)));
+            session.Execute(plan.Command!);
+        }
+        var nebula = SectionWorkspace.CloudNebula;
+        var field = SectionWorkspace.CloudField;
+        Run(VolumePlans.SetSection(session, nebula, SectionWorkspace.Set("fog", ("color", "200, 40, 10"), ("distance", null))));
+        Run(VolumePlans.SetSection(session, nebula, SectionWorkspace.Set("clouds", ("puff_count", "12"))));
+        Run(VolumePlans.SetSection(session, field, new VolumeSectionEdit("texture_panels") { Files = [@"solar\shapes.ini"] }));
+        Run(VolumePlans.SetSection(session, field, SectionWorkspace.Set("field", ("cube_size", "600"),
+            ("empty_cube_frequency", "0.2"))));
+        Run(VolumePlans.SetAsteroids(session, field,
+        [
+            new CubeRow("rock_b", new Vector3(0.2f, 0.3f, 0.4f), new Vector3(1, 2, 3)),
+            new CubeRow("mine_a", Vector3.Zero, Vector3.Zero, CubeAsteroidKind.Mine),
+        ], [new MovingRow("mover", 7) { PlacementRadius = 100 }, new MovingRow("mover_b", 2)]));
+        Run(VolumePlans.SetLoot(session, field,
+            [new LootRow(SceneWorkspace.Zone("Zone_hole"), "ore_b", "crate_b", (2, 4), 8), new LootRow(null, "ore_a", "crate_a")]));
+        Run(VolumePlans.SetSection(session, SectionWorkspace.OwnNebula, SectionWorkspace.Set("dynamic_lightning", ("gap", "3"))));
+        var files = new[]
+        {
+            SceneWorkspace.Li01Path, SectionWorkspace.CloudPath, SectionWorkspace.RocksPath, SectionWorkspace.OwnCloudPath,
+        };
+        var expected = files.Select(f => KeyLines(session.WorkingSections(f)!)).ToList();
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join(", ", saved.Problems));
+
+        var merged = ws.SecondSession("act");
+        Assert.Equal(expected, files.Select(f => KeyLines(merged.WorkingSections(f)!)));
+        Assert.Equal(["Field", "Cube", "Exclusion Zones", "DynamicAsteroids", "LootableZone", "LootableZone",
+            "TexturePanels", "AsteroidBillboards", "DynamicAsteroids"], SectionWorkspace.Types(merged, SectionWorkspace.RocksPath));
+        Assert.Contains("ol.delete = true", ws.ReadModPatch(SectionWorkspace.RocksPath));
+        Assert.Contains("property_fog_color = 200, 40, 10", ws.ReadModPatch(SceneWorkspace.Li01Path));
+    }
+
+    /// <summary>The sections of a file in their order, each with the lines of each key in key order, as text.</summary>
+    private static List<string> KeyLines(IReadOnlyList<Section> sections) =>
+        sections.Select(s => $"[{s.Name}] " + string.Join(" | ", s.Select(e => $"{e.Name} = {Values(e)}")
+            .OrderBy(l => l[..l.IndexOf(" = ", System.StringComparison.Ordinal)], System.StringComparer.OrdinalIgnoreCase)))
+            .ToList();
+
     private static string EditorPatch(string b, string w)
     {
         var result = PatchWriter.Write(FieldOrNebula(b), PatchWriterTests.Text(b), PatchWriterTests.Text(w).Sections, _ => []);
