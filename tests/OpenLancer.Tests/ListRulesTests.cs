@@ -15,6 +15,7 @@ using LibreLancer.Data.Schema.Solar;
 using LibreLancer.Data.Schema.Universe;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Lists;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Ini;
 using Xunit;
 
@@ -548,6 +549,49 @@ public sealed class ListRulesTests
                      """{ "around": 1, "nebula": { "help": "A.", "lines": [] }, "field": { "help": "A.", "lines": [] }, "both": { "help": "A.", "lines": [] } }""",
                  })
             Assert.Throws<InvalidDataException>(() => ListRules.Parse(With(bad)));
+    }
+
+    /// <summary>
+    /// The template nebulae and asteroid fields of the agent tools (content phase C7): 12 rows with their kinds, their
+    /// references, their shapes and their extents. A row of another kind, a reference with the prefix of the other kind,
+    /// a shape that the kind does not take, an extent without three values above 0 and a repeated id do not load. The
+    /// labels and the look sentences pass the STE lint, because the agent reads them.
+    /// </summary>
+    [Fact]
+    public void TheVolumeTemplatesParse()
+    {
+        var templates = Rules.VolumeTemplates;
+
+        Assert.Equal(["crow_nebula", "walker_nebula", "edge_cloud", "smog_cloud", "badlands_rocks", "rock_field",
+            "debris_field", "ice_field", "lava_field", "mine_field", "gas_pocket", "gold_field"], templates.Select(t => t.Id));
+        Assert.Equal(4, templates.Count(t => t.Kind == VolumeKind.Nebula));
+        Assert.All(templates, t => Assert.StartsWith(t.Kind == VolumeKind.Nebula ? "nebula:" : "field:", t.Ref));
+        Assert.Equal((LibreLancer.Data.Schema.Universe.ZoneShape.SPHERE, new System.Numerics.Vector3(200000)),
+            (templates[0].Shape, templates[0].Extent));
+        Assert.Empty(templates.SelectMany(t => new[] { t.Label, t.Look })
+            .SelectMany(text => SteLint.Problems(text).Select(p => $"{p}: {text}")));
+        Assert.Empty(ListRules.Parse(FilesRules("""{ "files": ".ini" }""", "")).VolumeTemplates);
+
+        string With(params string[] rows) => FilesRules("""{ "files": ".ini" }""", "")[..^1].TrimEnd() +
+                                             $$""", "volumeTemplates": [ {{string.Join(", ", rows)}} ] }""";
+        static string Row(string id = "a", string kind = "nebula", string reference = "nebula:Zone_a",
+            string shape = "sphere", string extent = "[1, 1, 1]") =>
+            $$"""{ "id": "{{id}}", "label": "A", "kind": "{{kind}}", "ref": "{{reference}}", "look": "A cloud.", "shape": "{{shape}}", "extent": {{extent}} }""";
+        var field = Assert.Single(ListRules.Parse(With(Row(kind: "asteroid_field", reference: "field:Zone_a", shape: "box")))
+            .VolumeTemplates);
+        Assert.Equal((VolumeKind.AsteroidField, LibreLancer.Data.Schema.Universe.ZoneShape.BOX), (field.Kind, field.Shape));
+        foreach (var bad in new[]
+                 {
+                     With(Row(kind: "planet")),
+                     With(Row(reference: "field:Zone_a")),
+                     With(Row(reference: "nebula:")),
+                     With(Row(shape: "box")),
+                     With(Row(kind: "asteroid_field", reference: "field:Zone_a", shape: "ring")),
+                     With(Row(extent: "[1, 1]")),
+                     With(Row(extent: "[1, 0, 1]")),
+                     With(Row(), Row()),
+                 })
+            Assert.Throws<InvalidDataException>(() => ListRules.Parse(bad));
     }
 
     [Fact]

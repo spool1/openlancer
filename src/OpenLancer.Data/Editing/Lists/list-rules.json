@@ -616,5 +616,20 @@
         ]
       }
     }
-  }
+  },
+  "// volumeTemplates": "The template nebulae and asteroid fields of the agent tools (content phase C7, owner decision O34). scene_create_volume takes the ref of a row as its template, and the resource openlancer://catalog/volume-templates gives the rows. Each row has its kind, the shape of its zone and the extent of the zone in meters: the width (X), the height (Y) and the depth (Z) along the axes of the zone. The fields have the nav map looks rock, debris, ice, lava, mines and badlands. The shapes and the extents are the same in vanilla 1.1 and HD Edition 0.7.1.",
+  "volumeTemplates": [
+    { "id": "crow_nebula", "label": "Blue gas nebula", "kind": "nebula", "ref": "nebula:Zone_Bw05_Crow_nebula", "look": "A large sphere of blue gas. The nav map shows the area in blue.", "shape": "sphere", "extent": [200000, 200000, 200000] },
+    { "id": "walker_nebula", "label": "Orange gas nebula", "kind": "nebula", "ref": "nebula:Zone_Bw03_Walker_nebula", "look": "A large sphere of orange and brown gas.", "shape": "sphere", "extent": [160000, 160000, 160000] },
+    { "id": "edge_cloud", "label": "Green edge cloud", "kind": "nebula", "ref": "nebula:Zone_Bw06_Kunashir_cloud", "look": "A small cloud of green gas that is twice as long as it is wide.", "shape": "ellipsoid", "extent": [20000, 20000, 40000] },
+    { "id": "smog_cloud", "label": "Brown smog cloud", "kind": "nebula", "ref": "nebula:Zone_Br04_West_Leeds_smog_cloud", "look": "A cloud of brown smog that is flatter than it is wide.", "shape": "ellipsoid", "extent": [60000, 30000, 50000] },
+    { "id": "badlands_rocks", "label": "Badlands rocks", "kind": "asteroid_field", "ref": "field:Zone_Li01_Badlands_Asteroids", "look": "A large field of dark rocks. The nav map shows the badlands look.", "shape": "ellipsoid", "extent": [108000, 38000, 68000] },
+    { "id": "rock_field", "label": "Rock field", "kind": "asteroid_field", "ref": "field:Zone_Br01_Cornwall_rock_asteroid_field", "look": "A field of plain rock asteroids. The nav map shows the rock look.", "shape": "ellipsoid", "extent": [60000, 20000, 60000] },
+    { "id": "debris_field", "label": "Debris field", "kind": "asteroid_field", "ref": "field:Zone_Li01_Detroit_debris_001", "look": "A field of wreck parts and junk. The nav map shows the debris look.", "shape": "ellipsoid", "extent": [34000, 18000, 52000] },
+    { "id": "ice_field", "label": "Ice field", "kind": "asteroid_field", "ref": "field:Zone_Iw03_Barrier_ice_asteroids", "look": "A large field of ice asteroids. The nav map shows the ice look.", "shape": "ellipsoid", "extent": [84000, 54000, 154000] },
+    { "id": "lava_field", "label": "Lava field", "kind": "asteroid_field", "ref": "field:Zone_Bw04_Riemen_Von_Rohe", "look": "A flat disk of lava rocks. The nav map shows the lava look.", "shape": "ellipsoid", "extent": [36000, 2000, 36000] },
+    { "id": "mine_field", "label": "Mine field", "kind": "asteroid_field", "ref": "field:Zone_Li01_zone21", "look": "A field of mines that explode near ships. The nav map shows the mines look.", "shape": "ellipsoid", "extent": [40000, 40000, 60000] },
+    { "id": "gas_pocket", "label": "Gas pockets", "kind": "asteroid_field", "ref": "field:Zone_Bw03_Fursten_gas", "look": "A small field of gas pockets that explode when a shot hits them.", "shape": "sphere", "extent": [10000, 10000, 10000] },
+    { "id": "gold_field", "label": "Gold mining field", "kind": "asteroid_field", "ref": "field:Zone_Br05_GSM_mineable_gold_field", "look": "A small field with moving rocks that drop gold when the player mines them in the retail games.", "shape": "sphere", "extent": [10000, 10000, 10000] }
+  ]
 }

@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text.Json;
 using LibreLancer.Data;
 using LibreLancer.Data.Ini;
+using OpenLancer.Data.Editing.Scene;
+using UniverseSchema = LibreLancer.Data.Schema.Universe;
 
 namespace OpenLancer.Data.Editing.Lists;
 
@@ -300,6 +303,21 @@ internal sealed record AssetCategoryDefinition(string Id, string Label, string? 
     public const string SplitFolder = "folder";
 }
 
+/// <summary>
+/// A template nebula or asteroid field of the agent tools (content phase C7, owner decision O34):
+/// <c>scene_create_volume</c> takes its reference as the template. The resource
+/// <c>openlancer://catalog/volume-templates</c> gives the rows.
+/// </summary>
+/// <param name="Id">The id, for example <c>crow_nebula</c>.</param>
+/// <param name="Label">The plain name, for example "Blue gas nebula".</param>
+/// <param name="Ref">The <c>nebula:</c> or <c>field:</c> reference of the retail item.</param>
+/// <param name="Look">One sentence about what the player sees.</param>
+/// <param name="Shape">The shape of the zone of the item.</param>
+/// <param name="Extent">The width (X), the height (Y) and the depth (Z) of the zone in meters, along the axes of the
+/// zone (see <see cref="ZoneShapes.Extent"/>).</param>
+internal sealed record VolumeTemplateDefinition(string Id, string Label, VolumeKind Kind, string Ref, string Look,
+    UniverseSchema.ZoneShape Shape, Vector3 Extent);
+
 /// <summary>One list of the rule data.</summary>
 /// <param name="Kind">The kind of the entries, for the glyph of the editor.</param>
 /// <param name="Hash">True when the engine adds the entries to a collection that throws when two names have one
@@ -332,13 +350,15 @@ internal sealed class ListRules
 
     private ListRules(IReadOnlyDictionary<string, RoleDefinition> roles, IReadOnlyList<ListDefinition> lists,
         IReadOnlyList<ListRule> rules, IReadOnlyList<string> connectionTypes, IReadOnlyList<SceneTemplateDefinition> templates,
-        IReadOnlyList<AssetCategoryDefinition> assetCategories, SceneBuilders builders)
+        IReadOnlyList<AssetCategoryDefinition> assetCategories, SceneBuilders builders,
+        IReadOnlyList<VolumeTemplateDefinition> volumeTemplates)
     {
         Roles = roles;
         ConnectionTypes = connectionTypes;
         SceneTemplates = templates;
         AssetCategories = assetCategories;
         Builders = builders;
+        VolumeTemplates = volumeTemplates;
         Lists = lists.ToDictionary(l => l.Id, StringComparer.OrdinalIgnoreCase);
         All = rules;
         byAddress = rules.GroupBy(r => (r.Role.ToLowerInvariant(), r.Section.ToLowerInvariant(), r.Key.ToLowerInvariant()))
@@ -370,6 +390,10 @@ internal sealed class ListRules
     /// <summary>The rules of the builders of the agent tools: the wreck and the route templates (milestone
     /// MCP1-2).</summary>
     public SceneBuilders Builders { get; }
+
+    /// <summary>The template nebulae and asteroid fields of the agent tools, in the order of the rule data (content
+    /// phase C7).</summary>
+    public IReadOnlyList<VolumeTemplateDefinition> VolumeTemplates { get; }
 
     /// <summary>The rules of each (role, section type) in lower case.</summary>
     public IReadOnlyDictionary<(string Role, string Section), IReadOnlyList<ListRule>> ByRoleAndSection { get; }
@@ -428,7 +452,13 @@ internal sealed class ListRules
             var builders = root.TryGetProperty("sceneBuilders", out var builder)
                 ? SceneBuilders.Read(builder, connections)
                 : SceneBuilders.None;
-            return new ListRules(roles, lists, rules, connections, templates, categories, builders);
+            var volumeTemplates = root.TryGetProperty("volumeTemplates", out var volumes)
+                ? volumes.EnumerateArray().Select(ReadVolumeTemplate).ToList()
+                : [];
+            if (volumeTemplates.GroupBy(v => v.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is
+                { } repeated)
+                throw new FormatException($"The volume template id '{repeated.Key}' repeats.");
+            return new ListRules(roles, lists, rules, connections, templates, categories, builders, volumeTemplates);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or
                                        FormatException or ArgumentException)
@@ -473,6 +503,36 @@ internal sealed class ListRules
     private static SceneTemplateDefinition ReadTemplate(JsonElement e) => new(e.GetProperty("id").GetString()!,
         e.GetProperty("label").GetString()!, Strings(e, "types").Select(t => t.ToLowerInvariant()).ToList(),
         String(e, "needs"), String(e, "then"));
+
+    /// <summary>
+    /// Reads a row of <c>volumeTemplates</c>. The kind is <c>nebula</c> or <c>asteroid_field</c>, and the reference has
+    /// the prefix of the kind. A nebula is a sphere or an ellipsoid, and a field also takes a box or a cylinder (owner
+    /// decision O31). The extent has three values above 0.
+    /// </summary>
+    private static VolumeTemplateDefinition ReadVolumeTemplate(JsonElement e)
+    {
+        var id = e.GetProperty("id").GetString()!;
+        var kind = e.GetProperty("kind").GetString() switch
+        {
+            "nebula" => VolumeKind.Nebula,
+            "asteroid_field" => VolumeKind.AsteroidField,
+            var other => throw new FormatException($"The volume template {id} has the kind '{other}'. Use nebula or " +
+                                                   "asteroid_field."),
+        };
+        var reference = e.GetProperty("ref").GetString()!;
+        var prefix = kind == VolumeKind.Nebula ? "nebula:" : "field:";
+        if (!reference.StartsWith(prefix, StringComparison.Ordinal) || reference.Length == prefix.Length)
+            throw new FormatException($"The volume template {id} needs a reference that starts with '{prefix}'.");
+        var shape = Enum.Parse<UniverseSchema.ZoneShape>(e.GetProperty("shape").GetString()!, ignoreCase: true);
+        if (shape == UniverseSchema.ZoneShape.RING ||
+            kind == VolumeKind.Nebula && shape is not (UniverseSchema.ZoneShape.SPHERE or UniverseSchema.ZoneShape.ELLIPSOID))
+            throw new FormatException($"The volume template {id} has a shape that its kind does not take.");
+        var extent = e.GetProperty("extent").EnumerateArray().Select(v => v.GetSingle()).ToList();
+        if (extent.Count != 3 || extent.Any(v => !(v > 0)))
+            throw new FormatException($"The volume template {id} needs an extent of three values above 0.");
+        return new VolumeTemplateDefinition(id, e.GetProperty("label").GetString()!, kind, reference,
+            e.GetProperty("look").GetString()!, shape, new Vector3(extent[0], extent[1], extent[2]));
+    }
 
     private static ListDefinition ReadList(JsonElement e)
     {
