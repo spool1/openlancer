@@ -71,6 +71,11 @@ public static partial class VolumePlans
     /// <summary>The key of the line of a hole value, for example <c>zone_shell</c> for the wall model.</summary>
     internal static string KeyOf(HoleValue value) => HoleKeys[(int)value].Key;
 
+    /// <summary>The name in a request of the hole value of a key, without letter case, for example <c>wall</c> for
+    /// <c>zone_shell</c>. Null for a key that is not a hole value.</summary>
+    internal static string? NameOfKey(string key) =>
+        HoleKeys.FirstOrDefault(k => SceneSections.Is(k.Key, key)) is { Name: { } name } ? name : null;
+
     /// <summary>
     /// Plans a hole in one or more nebulae and asteroid fields of one system, as one entry of the edit history. The
     /// entry is "Cut hole &lt;zone&gt;". It makes the hole zone, or uses a zone of the system, and adds one hole that

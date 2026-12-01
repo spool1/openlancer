@@ -422,7 +422,7 @@ public sealed class VolumeChecksTests
     /// <summary>The cube count comes from the counter of the session. A count above the largest retail count gives
     /// the warning to test the field. A count of cubes with asteroids above the array of the renderer gives the
     /// sentence of OpenLancer Play and the keys that lower the count. A session without a counter gives no
-    /// warning.</summary>
+    /// warning and no count.</summary>
     [Fact]
     public void TheCubeCountGivesAWarningAboveTheRetailCountOrTheRendererArray()
     {
@@ -454,6 +454,11 @@ public sealed class VolumeChecksTests
             Assert.Single(VolumeChecks.Check(session, VolumeWorkspace.Asteroids, onlyActiveMod: false)).Message);
         session.CubeCounter = new FakeCounter(new FieldCubeCount(VolumeChecks.RetailMaxCubePlaces, 4000));
         Assert.Empty(VolumeChecks.Check(session, VolumeWorkspace.Asteroids, onlyActiveMod: false));
+        // The agent view reads the same count (content phase C7).
+        Assert.Equal(new FieldCubeCount(VolumeChecks.RetailMaxCubePlaces, 4000),
+            session.VolumeCheckState.CubeCount(VolumeWorkspace.Asteroids));
+        session.CubeCounter = null;
+        Assert.Null(session.VolumeCheckState.CubeCount(VolumeWorkspace.Asteroids));
     }
 
     /// <summary>More than 1000 far asteroids give a warning.</summary>

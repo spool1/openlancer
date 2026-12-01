@@ -169,6 +169,22 @@ internal static partial class VolumeChecks
 
         public IReadOnlyList<Diagnostic> UnusedFiles() => unused ??= FindUnusedFiles();
 
+        /// <summary>
+        /// The cubes of a field near the player by the counter of the engine (see <see cref="IFieldCubeCounter"/>), or
+        /// null. Null also for a nebula, without a counter, and for a field without <c>[Field]</c>, without cube
+        /// asteroids or with an asteroid that names no model.
+        /// </summary>
+        public FieldCubeCount? CubeCount(SectionRef volume)
+        {
+            if (System(volume.Path) is not { } system)
+                return null;
+            var index = Array.IndexOf(system.Ids, volume.Id);
+            return index >= 0 && KindOf(system.Sections[index].Name) == false &&
+                   FileOf(system, index, false, session.WorkingSections) is { } file
+                ? Cubes(system, index, file)
+                : null;
+        }
+
         private IReadOnlyList<Diagnostic> Run(SectionRef volume)
         {
             if (System(volume.Path) is not { } system)
@@ -269,6 +285,25 @@ internal static partial class VolumeChecks
         /// </summary>
         private VolumeFinding? CubeFinding(VolumeSystem system, int index, VolumeFile file)
         {
+            if (counter == null || Cubes(system, index, file) is not { } count)
+                return null;
+            var most = counter.MaxDrawnCubes;
+            if (count.Places <= RetailMaxCubePlaces && count.Filled <= most)
+                return null;
+            var text = $"This field fills up to {count.Places} cubes near the player.";
+            if (count.Places > RetailMaxCubePlaces)
+                text += $" No retail field fills more than {RetailMaxCubePlaces}.";
+            text += count.Filled > most
+                ? $" Up to {count.Filled} of these cubes hold asteroids, and OpenLancer Play draws at most {most} cubes " +
+                  "near the player. Use a larger cube size, a smaller fill distance or a larger empty cube share."
+                : " Test the field in the retail games.";
+            return new VolumeFinding(VolumeRule.CubeCount, false, system.Path, system.Ids[index], "file", -1, text);
+        }
+
+        /// <summary>The cubes of a field near the player by the counter of the engine, or null without a counter, a
+        /// <c>[Field]</c>, a zone, cube asteroids or a model of each cube asteroid.</summary>
+        private FieldCubeCount? Cubes(VolumeSystem system, int index, VolumeFile file)
+        {
             var fieldIndex = file.IndexOf(VolumeSections.FieldType);
             if (counter == null || fieldIndex < 0 || system.Zone(Value(system.Sections[index], "zone")) is not { } zoneSection ||
                 ZoneShapes.Read(zoneSection) is not { } zone)
@@ -289,21 +324,10 @@ internal static partial class VolumeChecks
                 models.Add(new CubeModel(model, new(asteroid[1].ToSingle(), asteroid[2].ToSingle(), asteroid[3].ToSingle()),
                     new(asteroid[4].ToSingle(), asteroid[5].ToSingle(), asteroid[6].ToSingle())));
             }
-            if (models.Count == 0 ||
-                counter.Count(new FieldCubes(session.EditViewFiles, ZoneShapes.Build(zone), cubeSize, fillDist, empty, models))
-                    is not { } count)
-                return null;
-            var most = counter.MaxDrawnCubes;
-            if (count.Places <= RetailMaxCubePlaces && count.Filled <= most)
-                return null;
-            var text = $"This field fills up to {count.Places} cubes near the player.";
-            if (count.Places > RetailMaxCubePlaces)
-                text += $" No retail field fills more than {RetailMaxCubePlaces}.";
-            text += count.Filled > most
-                ? $" Up to {count.Filled} of these cubes hold asteroids, and OpenLancer Play draws at most {most} cubes " +
-                  "near the player. Use a larger cube size, a smaller fill distance or a larger empty cube share."
-                : " Test the field in the retail games.";
-            return new VolumeFinding(VolumeRule.CubeCount, false, system.Path, system.Ids[index], "file", -1, text);
+            return models.Count == 0
+                ? null
+                : counter.Count(new FieldCubes(session.EditViewFiles, ZoneShapes.Build(zone), cubeSize, fillDist, empty,
+                    models));
         }
 
         /// <summary>The install path of the model of a cube asteroid, or null when the lists have no such asteroid or
