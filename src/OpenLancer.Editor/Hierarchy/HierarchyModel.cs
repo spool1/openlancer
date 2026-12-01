@@ -79,15 +79,16 @@ internal sealed class HierarchyNode
     /// </summary>
     public bool IsCompound { get; init; }
 
-    /// <summary>
-    /// The other sections whose marks a row shows. A row without a section of its own shows the marks of these
-    /// sections, for example the <c>[BaseGood]</c> sections of the market of a base. A row with a section shows the
-    /// marks of its section, and the mark of a change of these sections (see
-    /// <see cref="HierarchyModel.MarkOf(Data.Editing.SectionView?, IEnumerable{Data.Editing.SectionView?})"/>). An
-    /// example is the row of a nebula with the sections of its file and its hole zones (section F of the fields
-    /// design).
-    /// </summary>
+    /// <summary>The sections whose marks a row shows when its item has no section of its own. An example is the
+    /// <c>[BaseGood]</c> sections of the market of a base. A row with a section shows the marks of its section.</summary>
     public IReadOnlyList<Data.Editing.SectionRef> MarkSections { get; init; } = [];
+
+    /// <summary>
+    /// The file and the hole zones of the nebula or the asteroid field of the row, or null for another row (section F of
+    /// the fields design). The row shows a change of them too, next to the marks of its own section (see
+    /// <see cref="HierarchyModel.RowMarkOf"/> and <see cref="HierarchyModel.AgentMarked"/>).
+    /// </summary>
+    public VolumeMarkSources? Volume { get; init; }
 
     /// <summary>True when the search text matches the row itself. The search sets it.</summary>
     internal bool SelfMatch { get; set; }
@@ -219,11 +220,11 @@ internal sealed partial class HierarchyModel
     /// <param name="previous">The tree before this one, or null. When it shows the same system, the new tree keeps its
     /// open groups and its search.</param>
     /// <param name="bases">The bases of the system from W (see <see cref="BasesOf"/>), or null for none.</param>
-    /// <param name="markSections">Gives the other sections whose marks the row of a nebula or a field shows (see
-    /// <see cref="HierarchyNode.MarkSections"/>), or null for none.</param>
+    /// <param name="volumes">Gives the file and the hole zones of a nebula or a field (see <see cref="VolumesOf"/> and
+    /// <see cref="HierarchyNode.Volume"/>), or null for rows without them.</param>
     public HierarchyModel(SystemIndex index, Func<object, string, string> text, HierarchyModel? previous = null,
-        IReadOnlyList<BaseView>? bases = null, Func<object, IReadOnlyList<Data.Editing.SectionRef>>? markSections = null)
-        : this(SystemTree(index, text, bases ?? [], markSections), index.System, Types, previous)
+        IReadOnlyList<BaseView>? bases = null, Func<object, VolumeMarkSources?>? volumes = null)
+        : this(SystemTree(index, text, bases ?? [], volumes), index.System, Types, previous)
     {
         Index = index;
     }
@@ -287,15 +288,15 @@ internal sealed partial class HierarchyModel
     /// it.</param>
     /// <param name="inGesture">True while a gesture of the command layer is open (see
     /// <see cref="Data.Editing.EditSession.InTransaction"/>).</param>
-    /// <param name="markSections">Gives the other sections whose marks the row of a nebula or a field shows, or null.
-    /// A new tree calls it.</param>
+    /// <param name="volumes">Gives the file and the hole zones of a nebula or a field (see <see cref="VolumesOf"/>), or
+    /// null for rows without them. A new tree calls it.</param>
     public static HierarchyModel For(SystemIndex index, int namesVersion, Func<object, string, string> text,
         HierarchyModel? previous, int editsVersion = 0, Func<IReadOnlyList<BaseView>>? bases = null,
-        bool inGesture = false, Func<object, IReadOnlyList<Data.Editing.SectionRef>>? markSections = null) =>
+        bool inGesture = false, Func<object, VolumeMarkSources?>? volumes = null) =>
         previous != null && ReferenceEquals(previous.Index, index) && previous.NamesVersion == namesVersion &&
         (previous.EditsVersion == editsVersion || inGesture)
             ? previous
-            : new HierarchyModel(index, text, previous, bases?.Invoke(), markSections)
+            : new HierarchyModel(index, text, previous, bases?.Invoke(), volumes)
             {
                 NamesVersion = namesVersion,
                 EditsVersion = editsVersion,
@@ -331,15 +332,49 @@ internal sealed partial class HierarchyModel
         views.Any(v => v?.IsChanged == true) ? RowMark.Changed : RowMark.None;
 
     /// <summary>
-    /// The mark of a row with a section of its own and other sections (see <see cref="HierarchyNode.MarkSections"/>).
-    /// It is the mark of its own section. Without such a mark, it is the mark of a change when the active mod adds or
-    /// changes one of the other sections. So the row of a new nebula has the "+", and the row of a nebula whose file
-    /// changes has the blue bar.
+    /// The mark of a row of the scene tree, as the panel draws it. A row with a section shows the mark of its section.
+    /// The row of a nebula or a field without such a mark gets the mark of a change when the active mod changes its file
+    /// or one of its hole zones (see <see cref="HierarchyNode.Volume"/>). So the row of a new nebula has the "+", and
+    /// the row of a nebula whose file changes has the blue bar. A row without a section shows the marks of
+    /// <see cref="HierarchyNode.MarkSections"/>.
     /// </summary>
-    /// <param name="view">The section of the row in W, or null.</param>
-    /// <param name="others">The other sections of the row in W.</param>
-    internal static RowMark MarkOf(Data.Editing.SectionView? view, IEnumerable<Data.Editing.SectionView?> others) =>
-        MarkOf(view) is var own and not RowMark.None ? own : MarkOfAll(others);
+    /// <param name="section">The section of the row, or null.</param>
+    /// <param name="edits">The edit view, or null without an open profile.</param>
+    internal static RowMark RowMarkOf(HierarchyNode node, Data.Editing.SectionRef? section,
+        Data.Editing.EditSession? edits)
+    {
+        if (section == null)
+            return MarkOfAll(node.MarkSections.Select(s => edits?.Get(s)));
+        if (MarkOf(edits?.Get(section)) is var own and not RowMark.None)
+            return own;
+        return edits != null && node.Volume is { } volume && VolumeCommands.ChangesFileOrHoles(edits, volume)
+            ? RowMark.Changed
+            : RowMark.None;
+    }
+
+    /// <summary>
+    /// True when the row shows the robot glyph of an agent edit after the last save (section 8.5 of the MCP1 design). A
+    /// row with a section shows it for its section, and the row of a mission for its section of the script. The row of
+    /// a nebula or a field also shows it for an agent edit of its file or of one of its hole zones. The row of a
+    /// cutscene shows it for its script. Another row shows it for <see cref="HierarchyNode.MarkSections"/>.
+    /// </summary>
+    /// <param name="section">The section of the row in the scene, or null.</param>
+    internal bool AgentMarked(HierarchyNode node, Data.Editing.SectionRef? section, Agent.AgentMarks marks)
+    {
+        var agentSection = section ?? SectionOfMissionRow(node.Item);
+        if (agentSection != null)
+            return marks.Marked(agentSection) || node.Volume is { } volume && marks.Marked(volume);
+        return node.Item is CutsceneRoot cutscene ? marks.Marked(cutscene) : node.MarkSections.Any(marks.Marked);
+    }
+
+    /// <summary>
+    /// Gives the file and the hole zones of a nebula or a field of the scene from W (see
+    /// <see cref="VolumeCommands.MarkSourcesOf"/>), or null for another item. The panel gives it to a new tree.
+    /// </summary>
+    /// <param name="sectionOf">Gives the section of an item of the scene, or null.</param>
+    internal static Func<object, VolumeMarkSources?> VolumesOf(Data.Editing.EditSession edits,
+        Func<object, Data.Editing.SectionRef?> sectionOf) =>
+        item => sectionOf(item) is { } section ? VolumeCommands.MarkSourcesOf(edits, section) : null;
 
     /// <summary>The index of the system that the tree shows, or null for the tree of a cutscene.</summary>
     public SystemIndex? Index { get; }
@@ -509,10 +544,9 @@ internal sealed partial class HierarchyModel
 
     /// <summary>The tree of a system: the system row and the groups of the objects, with the bases after the stations.
     /// Then come the nebulae, the asteroid fields, the zones by role and the lights.</summary>
-    /// <param name="markSections">Gives the other sections whose marks the row of a nebula or a field shows, or
-    /// null.</param>
+    /// <param name="volumes">Gives the file and the hole zones of a nebula or a field, or null.</param>
     private static HierarchyNode SystemTree(SystemIndex index, Func<object, string, string> text,
-        IReadOnlyList<BaseView> bases, Func<object, IReadOnlyList<Data.Editing.SectionRef>>? markSections)
+        IReadOnlyList<BaseView> bases, Func<object, VolumeMarkSources?>? volumes)
     {
         var system = index.System;
         var source = index.Source;
@@ -553,9 +587,8 @@ internal sealed partial class HierarchyModel
 
         // A nebula and a field are scene items with their own groups, also when they share a zone (decision D158 of the
         // M22 design).
-        AddGroup(root, VolumeGroup("nebulae", "Nebulae", ObjectKinds.Nebula, "n:", index, text, markSections));
-        AddGroup(root, VolumeGroup("fields", "Asteroid fields", ObjectKinds.AsteroidField, "f:", index, text,
-            markSections));
+        AddGroup(root, VolumeGroup("nebulae", "Nebulae", ObjectKinds.Nebula, "n:", index, text, volumes));
+        AddGroup(root, VolumeGroup("fields", "Asteroid fields", ObjectKinds.AsteroidField, "f:", index, text, volumes));
 
         var zones = new HierarchyNode("zones", ObjectKinds.Of(ZoneRole.Other), "Zones");
         foreach (var role in Enum.GetValues<ZoneRole>())
@@ -619,12 +652,11 @@ internal sealed partial class HierarchyModel
     /// <summary>
     /// The group of the nebulae or of the asteroid fields: one row for each item of that kind. The name of a row is the
     /// name of the zone, or else the file name without the extension. The detail is the zone nickname. The id is the
-    /// prefix and the zone nickname, with "#k" for the k-th repeat of a zone in the group. A row also shows the marks of
-    /// the sections that <paramref name="markSections"/> gives for its item.
+    /// prefix and the zone nickname, with "#k" for the k-th repeat of a zone in the group. A row also shows a change of
+    /// the file and the hole zones that <paramref name="volumes"/> gives for its item.
     /// </summary>
     private static HierarchyNode VolumeGroup(string id, string groupName, ObjectKind kind, string prefix,
-        SystemIndex index, Func<object, string, string> text,
-        Func<object, IReadOnlyList<Data.Editing.SectionRef>>? markSections)
+        SystemIndex index, Func<object, string, string> text, Func<object, VolumeMarkSources?>? volumes)
     {
         var group = new HierarchyNode(id, kind, groupName);
         var repeats = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -639,7 +671,7 @@ internal sealed partial class HierarchyModel
                 : SceneItems.FallbackName(volume.Item) ?? nickname;
             rows.Add(new HierarchyNode(rowId, kind, itemName, nickname, volume.Item)
             {
-                MarkSections = markSections?.Invoke(volume.Item) ?? [],
+                Volume = volumes?.Invoke(volume.Item),
             });
         }
 

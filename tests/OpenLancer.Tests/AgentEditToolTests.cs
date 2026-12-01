@@ -278,6 +278,28 @@ public sealed class AgentEditToolTests
         Assert.Equal((true, true), (Marked("nebula"), Marked("field")));
     }
 
+    /// <summary>An agent delete of a section of the lower file of a field marks the field too, as its Hierarchy row. The
+    /// section is not in W after the delete, so the mark comes from the file. An undo clears the mark.</summary>
+    [Fact]
+    public void ListItemsMarksAVolumeWhenAnAgentDeletesASectionOfItsFile()
+    {
+        var (ws, session, host) = Scene();
+        using var _ = ws;
+        var loot = session.Sections(SceneWorkspace.RocksPath).Last(s => s.Id.Type == "LootableZone");
+        bool Marked(string kind) => (bool)Ok(host, "list_items",
+            $$"""{ "system": "Li01", "kinds": ["{{kind}}"] }""")["rows"]![0]!["agent_changed"]!;
+
+        using (var batch = session.BeginBatch("Delete loot", EditOrigin.Agent))
+        {
+            batch.Run(EditCommand.DeleteSection(loot));
+            batch.Commit();
+        }
+
+        Assert.Equal((false, true), (Marked("nebula"), Marked("field")));
+        session.Undo();
+        Assert.Equal((false, false), (Marked("nebula"), Marked("field")));
+    }
+
     /// <summary>An agent create with a nickname first adds the zone under a free nickname. A later create of the user
     /// gets that free nickname, and its row has no agent mark (review finding of MCP1-2, step 8).</summary>
     [Fact]

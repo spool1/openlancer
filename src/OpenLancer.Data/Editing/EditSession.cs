@@ -156,7 +156,7 @@ public sealed partial class EditSession : IDisposable
     public long? RedoEntryId => history.RedoId;
 
     /// <summary>The agent entries since the last save, at the version of the history that it read.</summary>
-    private (long Version, int Count, HashSet<SectionRef> Sections, HashSet<string> Cutscenes)? agentEdits;
+    private AgentEditState? agentEdits;
 
     /// <summary>
     /// The sections that the entries of an agent changed since the last save, by their references now (section 8.5 of the
@@ -175,15 +175,29 @@ public sealed partial class EditSession : IDisposable
     /// </summary>
     public IReadOnlySet<string> AgentCutscenes => AgentEditsNow().Cutscenes;
 
+    /// <summary>
+    /// The install paths of the INI files that the entries of an agent changed since the last save, in normal form. A
+    /// file keeps its mark when an entry deletes one of its sections. So the row of a nebula or a field shows an agent
+    /// edit that deletes a section of its file. An undo of the entry removes its files, a redo puts them back, and a
+    /// save clears them.
+    /// </summary>
+    internal IReadOnlySet<string> AgentFiles => AgentEditsNow().Files;
+
     /// <summary>The number of agent entries since the last save. The status bar shows it.</summary>
     public int AgentEdits => AgentEditsNow().Count;
 
-    private (long Version, int Count, HashSet<SectionRef> Sections, HashSet<string> Cutscenes) AgentEditsNow()
+    /// <summary>The agent entries since the last save, at a version of the history (see <see cref="AgentSections"/>,
+    /// <see cref="AgentCutscenes"/> and <see cref="AgentFiles"/>).</summary>
+    private sealed record AgentEditState(long Version, int Count, HashSet<SectionRef> Sections,
+        HashSet<string> Cutscenes, HashSet<string> Files);
+
+    private AgentEditState AgentEditsNow()
     {
         if (agentEdits is { } known && known.Version == history.Version)
             return known;
         var sections = new HashSet<SectionRef>();
         var cutscenes = new HashSet<string>(VfsPath.Comparer);
+        var files = new HashSet<string>(VfsPath.Comparer);
         var count = 0;
         foreach (var entry in history.SinceSave)
         {
@@ -200,14 +214,15 @@ public sealed partial class EditSession : IDisposable
                 var change = entry.Change;
                 sections.UnionWith(change.Sections);
                 cutscenes.UnionWith(change.Cutscenes);
+                files.UnionWith(change.Files);
             }
             // The sections of an entry hold the deleted sections and the old reference of each rename. An example is a
             // create with a nickname: it adds the item under a free nickname, then renames it in the same entry. These
             // references name no item now, so they lose the mark (review finding of MCP1-2, step 8).
             sections.ExceptWith(entry.Removed);
         }
-        agentEdits = (history.Version, count, sections, cutscenes);
-        return agentEdits.Value;
+        agentEdits = new AgentEditState(history.Version, count, sections, cutscenes, files);
+        return agentEdits;
     }
 
     /// <summary>

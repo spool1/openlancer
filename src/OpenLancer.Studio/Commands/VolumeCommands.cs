@@ -4,6 +4,7 @@ using System.Linq;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Editing.Scene;
+using OpenLancer.Data.IO;
 
 namespace OpenLancer.Studio.Commands;
 
@@ -140,31 +141,62 @@ internal static class VolumeCommands
     internal static string UserName(SectionRef volume) => VolumePlans.Label(volume);
 
     /// <summary>
-    /// The other sections whose marks the Hierarchy row of a volume shows (section F of the fields design). These are
-    /// each section of its file in W, and the zones of its system that the holes of its file name. So the row shows a
-    /// change when only its file or one of its hole zones changes. Empty for a section that is not a nebula or an
-    /// asteroid field of a system file.
+    /// What the Hierarchy row and the <c>list_items</c> row of a volume show a change of, next to its own section
+    /// (section F of the fields design). These are its file and the zones of its system that the holes of its file name.
+    /// So the row shows a change when only its file or one of its hole zones changes. The zone of the volume is not in
+    /// the list, because it has its own row. Null for a section that is not a nebula or an asteroid field of a system
+    /// file, or that names no file.
     /// </summary>
-    internal static IReadOnlyList<SectionRef> MarkSections(EditSession session, SectionRef volume)
+    internal static VolumeMarkSources? MarkSourcesOf(EditSession session, SectionRef volume)
     {
         if (VolumeChecks.KindOf(volume.Id.Type) == null || !session.IsSystemFile(volume.Path) ||
             session.Get(volume) is not { } view || SceneSections.Last(view, "file") is not { } value ||
-            session.DataPath(value) is not { } path)
-            return [];
-        var file = session.Sections(path);
+            session.DataPath(value) is not { } path || VfsPath.Normalize(path) is not { } normal)
+            return null;
+        // The path of the document has the letter case of the files.
+        var file = session.OpenDocument(normal)?.Path ?? normal;
         var holes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var section in file.Where(s => SceneSections.Is(s.Id.Type, ExclusionHoles.SectionType)))
+        foreach (var section in session.Sections(file)
+                     .Where(s => SceneSections.Is(s.Id.Type, ExclusionHoles.SectionType)))
         {
             if (session.WorkingSection(section) is { } working)
                 holes.UnionWith(ExclusionHoles.All(SectionRuns.Lines(working)).Select(h => h.Zone));
         }
         var zones = holes.Count == 0
             ? []
-            : session.Sections(volume.Path).Where(s =>
-                SceneSections.Is(s.Id.Type, SceneSections.ZoneType) && s.Id.Key is { } zone && holes.Contains(zone));
-        return [.. file, .. zones];
+            : session.Sections(volume.Path)
+                .Where(s => SceneSections.Is(s.Id.Type, SceneSections.ZoneType) && s.Id.Key is { } zone &&
+                            holes.Contains(zone))
+                .ToList();
+        return new VolumeMarkSources(file, zones);
     }
+
+    /// <summary>
+    /// True when the active mod changes the file of a volume or one of its hole zones. A change of the file is a
+    /// changed, new, renamed or deleted section of it, or a whole file of the active mod. So the delete of a section of
+    /// a lower file counts too. The Hierarchy then gives the row of the volume the blue bar.
+    /// </summary>
+    internal static bool ChangesFileOrHoles(EditSession session, VolumeMarkSources sources) =>
+        session.OpenDocument(sources.File) is { } document && document.ChangesBase(document.State) ||
+        sources.HoleZones.Any(zone => session.Get(zone)?.IsChanged == true);
+
+    /// <summary>
+    /// True when an entry of an agent changed the file of a volume or one of its hole zones after the last save (see
+    /// <see cref="EditSession.AgentFiles"/> and <see cref="EditSession.AgentSections"/>). The delete of a section of the
+    /// file counts too. The Hierarchy then gives the row of the volume the robot glyph, and <c>list_items</c> gives
+    /// <c>agent_changed</c>.
+    /// </summary>
+    internal static bool AgentChangedFileOrHoles(EditSession session, VolumeMarkSources sources) =>
+        session.AgentFiles.Contains(sources.File) || sources.HoleZones.Any(session.AgentSections.Contains);
 }
+
+/// <summary>What the row of a volume shows a change of, next to its own section (see
+/// <see cref="VolumeCommands.MarkSourcesOf"/>).</summary>
+/// <param name="File">The install path of the file of the volume, in normal form and in the letter case of the
+/// files.</param>
+/// <param name="HoleZones">The zones of the system of the volume that the holes of its file name, in the order of the
+/// system file.</param>
+internal sealed record VolumeMarkSources(string File, IReadOnlyList<SectionRef> HoleZones);
 
 /// <summary>The state of a nebula file or an asteroid field file (see <see cref="VolumeCommands.FileState"/>).</summary>
 internal enum VolumeFileKind

@@ -195,9 +195,7 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
             // A new index or a new name builds the tree again. The tree of the same system keeps its open groups.
             tree = HierarchyModel.For(index, window.Scene.NamesVersion, session.TextOf, model, session.Version,
                 () => HierarchyModel.BasesOf(session.Edits, index.Source.Nickname), session.Edits.InTransaction,
-                item => window.SceneEdits.SectionOf(item) is { } volume
-                    ? VolumeCommands.MarkSections(session.Edits, volume)
-                    : []);
+                HierarchyModel.VolumesOf(session.Edits, window.SceneEdits.SectionOf));
             Show(tree, model);
             model = tree;
             tree.SetSearch(search);
@@ -445,19 +443,11 @@ internal sealed partial class HierarchyPanel(EditorWindow window)
         // The robot glyph of an agent edit takes the right end of the row, so the text and the problem glyph end before
         // it. A row of a mission shows it for its section, and the row of a cutscene for its script. They have no blue
         // mark (section 8.5 of the MCP1 design).
-        var agentSection = section ?? tree.SectionOfMissionRow(node.Item);
-        // The row of a nebula or a field also shows the glyph for an agent edit of its file or its hole zones.
-        var agentMarked = agentSection != null
-            ? window.AgentMarks.Marked(agentSection) || node.MarkSections.Any(window.AgentMarks.Marked)
-            : node.Item is CutsceneRoot cutscene ? window.AgentMarks.Marked(cutscene)
-            : node.MarkSections.Any(window.AgentMarks.Marked);
+        var agentMarked = tree.AgentMarked(node, section, window.AgentMarks);
         var textRight = agentMarked ? right - AgentMarkWidth() : right;
         ListRow.Text(start, textStart, textRight, node.Kind.Icon, node.Kind.Abgr, node.Name, node.Detail, node.CountText);
         ProblemMark(node.Problem, start, textRight);
-        var edits = window.Session?.Edits;
-        var others = node.MarkSections.Select(s => edits?.Get(s));
-        Mark(section != null ? HierarchyModel.MarkOf(edits?.Get(section), others) : HierarchyModel.MarkOfAll(others), start,
-            textStart);
+        Mark(HierarchyModel.RowMarkOf(node, section, window.Session?.Edits), start, textStart);
 
         if (agentMarked)
         {

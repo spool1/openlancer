@@ -116,8 +116,8 @@ internal sealed record SceneItemRow(string Ref, string? Nickname, string Name, S
 
     /// <summary>True when an agent entry changed the item after the last save (see
     /// <see cref="EditSession.AgentSections"/>). A nebula or an asteroid field also counts a change of its file or of
-    /// its hole zones (see <see cref="VolumeCommands.MarkSections"/>). The Hierarchy of the editor marks the same
-    /// rows.</summary>
+    /// its hole zones, also the delete of a section of its file (see
+    /// <see cref="VolumeCommands.AgentChangedFileOrHoles"/>). The Hierarchy of the editor marks the same rows.</summary>
     public bool AgentChanged { get; init; }
 }
 
@@ -218,7 +218,8 @@ internal static class SceneQueries
                 Origin = Origin(session, r.Section, view, r.Kind),
                 // A nebula or a field also counts an agent edit of its file or its hole zones, as its Hierarchy row.
                 AgentChanged = session.AgentSections.Contains(r.Section) ||
-                               VolumeCommands.MarkSections(session, r.Section).Any(session.AgentSections.Contains),
+                               VolumeCommands.MarkSourcesOf(session, r.Section) is { } volume &&
+                               VolumeCommands.AgentChangedFileOrHoles(session, volume),
             };
         }));
     }

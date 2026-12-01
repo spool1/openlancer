@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data.Editing;
 using OpenLancer.Editor.Cutscene;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor.Agent;
 
@@ -62,6 +63,13 @@ internal sealed class AgentMarks(Func<DateTime> clock)
     /// cutscene in the Hierarchy shows the robot glyph. The history records a cutscene change by the path of its script,
     /// so the rows of the entities have no glyph.</summary>
     public bool Marked(CutsceneRoot cutscene) => session?.AgentCutscenes.Contains(cutscene.Path) == true;
+
+    /// <summary>True when an agent entry changed the file or a hole zone of a nebula or an asteroid field after the last
+    /// save, also with the delete of a section of the file (see
+    /// <see cref="VolumeCommands.AgentChangedFileOrHoles"/>). So the row of the nebula or the field shows the robot
+    /// glyph.</summary>
+    public bool Marked(VolumeMarkSources volume) =>
+        session is { } edits && VolumeCommands.AgentChangedFileOrHoles(edits, volume);
 
     private void OnChanged(EditChange change)
     {
