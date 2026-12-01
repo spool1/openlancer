@@ -189,7 +189,8 @@ public static partial class VolumePlans
             if (leftHoles.Count > 0)
                 warnings.Add(Diagnostic.Warning(newPath, $"The new {Word(nebula)} starts without holes. The template has " +
                                                          $"{Plural.Count(leftHoles.Count, "hole")}, and each hole names a " +
-                                                         "zone at the place of the template.") with { Target = volume });
+                                                         "zone at the place of the template. Use scene_cut_hole to cut " +
+                                                         "holes in the new item.") with { Target = volume });
             if (leftLoot.Count > 0)
                 warnings.Add(Diagnostic.Warning(newPath, "The new asteroid field keeps only the loot of the whole field. " +
                                                          "The template also has loot for " +

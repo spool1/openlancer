@@ -219,10 +219,12 @@ public sealed class McpServerTests
             "openlancer://schema/mission-names", "openlancer://schema/mission-sections",
             "openlancer://schema/objlist-directives", "openlancer://catalog/prefabs", "openlancer://catalog/base-templates",
             "openlancer://catalog/volume-templates", "openlancer://catalog/lists", "openlancer://catalog/thn-events",
-            "openlancer://guide/rules", "openlancer://guide/refs", "openlancer://guide/workflows",
+            "openlancer://guide/rules", "openlancer://guide/refs", "openlancer://guide/volumes",
+            "openlancer://guide/workflows",
         ], resources.Select(r => r.Uri));
         Assert.Equal(["application/json", "application/json", "application/json", "application/json", "application/json",
-            "application/json", "application/json", "application/json", "text/plain", "text/plain", "text/plain"],
+            "application/json", "application/json", "application/json", "text/plain", "text/plain", "text/plain",
+            "text/plain"],
             resources.Select(r => r.MimeType));
         // Without a profile, the 12 template volumes of the retail rule data do not tell if the profile has them.
         var templates = JsonNode.Parse(Assert.IsType<TextResourceContents>(Assert.Single(volumes.Contents)).Text)!["templates"]!
@@ -460,7 +462,8 @@ public sealed class McpServerTests
         var result = await client.GetPromptAsync("two_trigger_mission",
             new Dictionary<string, object?> { ["script"] = script }, cancellationToken: Token);
 
-        Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost", "patrol_and_wreck"],
+        Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
+            "patrol_and_wreck", "nebula_with_holes"],
             prompts.Select(p => p.Name));
         var prompt = prompts[0].ProtocolPrompt;
         Assert.Equal(("two_trigger_mission", AgentTexts.Prompts["two_trigger_mission"].Title), (prompt.Name, prompt.Title));
@@ -535,7 +538,8 @@ public sealed class McpServerTests
             var result = await client.GetPromptAsync("short_cutscene",
                 new Dictionary<string, object?> { ["name"] = "my_intro" }, cancellationToken: Token);
 
-            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost", "patrol_and_wreck"],
+            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
+                "patrol_and_wreck", "nebula_with_holes"],
             prompts.Select(p => p.Name));
             var argument = Assert.Single(prompts[1].ProtocolPrompt.Arguments!);
             Assert.Equal(("name", true), (argument.Name, argument.Required));
@@ -556,7 +560,8 @@ public sealed class McpServerTests
         {
             await using var connection = new Connection(host);
             var client = await connection.Client();
-            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost", "patrol_and_wreck"],
+            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
+                "patrol_and_wreck", "nebula_with_holes"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
         }
     }
@@ -682,6 +687,47 @@ public sealed class McpServerTests
             new Dictionary<string, object?> { ["system"] = " " }, cancellationToken: Token).AsTask());
     }
 
+    /// <summary>
+    /// The prompt nebula_with_holes (section E.13 of the fields design) gives the steps of a new nebula with a hole
+    /// around each object inside it, in the system of its argument. The resource openlancer://guide/volumes gives the
+    /// rules that the steps name. Neither needs a profile.
+    /// </summary>
+    [Fact]
+    public async Task ThePromptOfANebulaWithHolesGivesItsStepsAndTheGuideGivesTheRules()
+    {
+        await using var connection = new Connection(new TestAgentHost(null));
+        var client = await connection.Client();
+
+        var prompts = await client.ListPromptsAsync(cancellationToken: Token);
+        var result = await client.GetPromptAsync("nebula_with_holes",
+            new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token);
+        var guide = await client.ReadResourceAsync("openlancer://guide/volumes", cancellationToken: Token);
+
+        var prompt = prompts.Single(p => p.Name == "nebula_with_holes").ProtocolPrompt;
+        Assert.Equal(AgentTexts.Prompts["nebula_with_holes"].Title, prompt.Title);
+        Assert.Equal([("system", true)], prompt.Arguments!.Select(a => (a.Name, a.Required)));
+        Assert.Equal(AgentTexts.Prompts["nebula_with_holes"].Description, result.Description);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Messages).Content).Text;
+        Assert.StartsWith("Make a new nebula in the system Li01, with a hole around each object inside it.", text);
+        Assert.Contains("3. Read the resource openlancer://catalog/volume-templates.", text);
+        Assert.Contains("5. Call scene_create_volume with the system Li01, the kind nebula, the template", text);
+        Assert.Contains("Give the nickname Zone_my_nebula", text);
+        Assert.Contains("call list_items with the system Li01 and contains with the position of the object.", text);
+        Assert.Contains("call scene_cut_hole with around and the obj: reference of the object.", text);
+        Assert.Contains("Ask the user before you give confirm: true.", text);
+        Assert.Contains("11. Call render_scene with the system Li01, zones true and nebula:Zone_my_nebula in frame.", text);
+        Assert.EndsWith("13. Tell the user what you added. Do not call save until the user asks for it.", text);
+        Assert.DoesNotContain("{system}", text);
+        var rules = Assert.IsType<TextResourceContents>(Assert.Single(guide.Contents));
+        Assert.Equal("text/plain", rules.MimeType);
+        Assert.StartsWith(AgentTexts.Resources["openlancer://guide/volumes"].Text[0], rules.Text);
+        Assert.Contains("Use list_items with contains to find each nebula and field at a place.", rules.Text);
+        Assert.Contains("A sphere has one size value, the radius.", rules.Text);
+        Assert.Equal(0, connection.Thread.Queue.Waiting);
+        await Assert.ThrowsAsync<McpProtocolException>(() =>
+            client.GetPromptAsync("nebula_with_holes", cancellationToken: Token).AsTask());
+    }
+
     /// <summary>A host lists a prompt only when it has each tool that the steps need (#70). A host without
     /// base_set_market does not list build_outpost, and a get of it is a protocol error. A host without save,
     /// render_scene and trade_lane_create lists it, because the steps tell what to do without them.</summary>
@@ -700,7 +746,8 @@ public sealed class McpServerTests
         await using (var connection = new Connection(noMarket))
         {
             var client = await connection.Client();
-            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "patrol_and_wreck"],
+            Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system",
+                "patrol_and_wreck", "nebula_with_holes"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
             await Assert.ThrowsAsync<McpProtocolException>(() => client.GetPromptAsync("build_outpost",
                 new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token).AsTask());
@@ -708,7 +755,8 @@ public sealed class McpServerTests
         await using (var connection = new Connection(noOptional))
         {
             var client = await connection.Client();
-            Assert.Equal(["two_trigger_mission", "short_cutscene", "build_outpost", "patrol_and_wreck"],
+            Assert.Equal(["two_trigger_mission", "short_cutscene", "build_outpost",
+                "patrol_and_wreck", "nebula_with_holes"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
             var result = await client.GetPromptAsync("build_outpost",
                 new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token);
@@ -734,7 +782,8 @@ public sealed class McpServerTests
         Assert.StartsWith(AgentTexts.Resources["openlancer://guide/workflows"].Text[0], text);
         var workflows = System.Text.RegularExpressions.Regex.Matches(text, @"^Workflow (\w+): ",
             System.Text.RegularExpressions.RegexOptions.Multiline).Select(m => m.Groups[1].Value);
-        Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost", "patrol_and_wreck"],
+        Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
+            "patrol_and_wreck", "nebula_with_holes"],
             workflows);
         foreach (var prompt in AgentPrompts.All)
         {

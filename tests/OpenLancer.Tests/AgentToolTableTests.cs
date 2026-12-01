@@ -262,20 +262,29 @@ public sealed class AgentToolTableTests
             "scene_place_wreck", "scene_place_patrol_route", "undo"], wreck.Tools);
         Assert.Equal(["render_scene", "save"], wreck.OptionalTools);
         Assert.Equal(["system"], wreck.Arguments.Select(a => a.Name));
-        Assert.Equal([mission, cutscene, system, outpost, wreck], AgentPrompts.All);
-        Assert.Equal([mission, cutscene, system, outpost, wreck], AgentPrompts.For(AgentTools.All));
-        Assert.Equal([mission, cutscene, system, outpost, wreck], AgentPrompts.For(AgentTools.All.Where(t =>
+        // The nebula of the fields design (section E.13): a template, the nebula, the objects inside it and their holes.
+        // The image and the save are optional, so the host without a window lists it.
+        var nebula = Assert.Single(AgentPrompts.All, p => p.Name == "nebula_with_holes");
+        Assert.Equal(["studio_status", "get_system", "list_items", "get_item", "check", "scene_create_volume",
+            "scene_cut_hole"], nebula.Tools);
+        Assert.Equal(["render_scene", "save"], nebula.OptionalTools);
+        Assert.Equal(["system"], nebula.Arguments.Select(a => a.Name));
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula], AgentPrompts.All);
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula], AgentPrompts.For(AgentTools.All));
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula], AgentPrompts.For(AgentTools.All.Where(t =>
             !HeadlessHost.SaveTools.Contains(t.Name) && t.Name is not ("render_cutscene" or "render_scene"))));
-        Assert.Equal([mission, system, outpost, wreck],
+        Assert.Equal([mission, system, outpost, wreck, nebula],
             AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("cutscene_"))));
-        Assert.Equal([mission, cutscene, outpost, wreck],
+        Assert.Equal([mission, cutscene, outpost, wreck, nebula],
             AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("trade_lane_"))));
-        Assert.Equal([mission, cutscene, outpost, wreck],
+        Assert.Equal([mission, cutscene, outpost, wreck, nebula],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "system_create")));
-        Assert.Equal([mission, cutscene, system, wreck],
+        Assert.Equal([mission, cutscene, system, wreck, nebula],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "base_set_market")));
-        Assert.Equal([mission, cutscene, system, outpost],
+        Assert.Equal([mission, cutscene, system, outpost, nebula],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "scene_place_wreck")));
+        Assert.Equal([mission, cutscene, system, outpost, wreck],
+            AgentPrompts.For(AgentTools.All.Where(t => t.Name != "scene_cut_hole")));
         Assert.Empty(AgentPrompts.For(AgentTools.ReadOnly));
         Assert.Contains(@"msn:DATA\MISSIONS\my_mission.ini 1", mission.Text(new Dictionary<string, string>
         {

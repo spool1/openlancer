@@ -182,7 +182,7 @@ public sealed class VolumePlansCreateTests
             VolumePlanWorkspace.FileLines(session, NewMist, "Fog"));
         var warning = Assert.Single(plan.Warnings);
         Assert.Equal("The new nebula starts without holes. The template has 2 holes, and each hole names a zone at the " +
-                     "place of the template.", warning.Message);
+                     "place of the template. Use scene_cut_hole to cut holes in the new item.", warning.Message);
         Assert.Equal(nebula, warning.Target);
         Assert.Equal([nebula], session.FieldFiles.UsersOf(NewMist));
         Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
@@ -240,7 +240,7 @@ public sealed class VolumePlansCreateTests
         Assert.Equal(
         [
             "The new asteroid field starts without holes. The template has 1 hole, and each hole names a zone at the " +
-            "place of the template.",
+            "place of the template. Use scene_cut_hole to cut holes in the new item.",
             "The new asteroid field keeps only the loot of the whole field. The template also has loot for 1 zone at the " +
             "place of the template.",
         ], plan.Warnings.Select(w => w.Message));
