@@ -20001,7 +20001,7 @@
             "type": "integer",
             "minimum": 0,
             "default": 0,
-            "description": "The section when the file has two sections of the type, from 0. The default is 0. Only a file of the active mod can have two."
+            "description": "The section when the file has two sections of the type, from 0. The default is 0. A lower file can also have two, for example two nebula_light sections. A patch cannot change one of them, so the tool gives NotPatchable. Call scene_make_volume_unique first, then give the index."
           },
           "action": {
             "type": "string",
@@ -21344,7 +21344,7 @@
     {
       "name": "scene_set_field_loot",
       "title": "Set the mining loot of an asteroid field",
-      "description": "Sets what the player gets from mining. Only the small moving asteroids of the field drop loot, and only when a shot of the player hits them. Each hit drops loot with the chance 1 in difficulty, so a higher difficulty gives fewer drops. The game picks the loot row of the first zone that holds the player, else the row of the whole field. The tool makes one Undo step.",
+      "description": "Sets what the player gets from mining. Only the small moving asteroids of the field drop loot, and only when a shot of the player hits them. Each hit drops loot with the chance 1 in difficulty, so a higher difficulty gives fewer drops. The game picks the loot row of the first zone that holds the player, else the row of the whole field. The tool makes one Undo step. A change of a file that other items also use asks for confirm: true.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -22013,7 +22013,7 @@
               "none",
               "hole"
             ],
-            "description": "The texture of the area on the nav map. crystal shows the ice texture. nebula shows the area in the nav map color. hole draws the area black. none removes the look. The other bits of the zone stay."
+            "description": "The texture of the area on the nav map. crystal shows the ice texture. nebula shows the area in the nav map color. hole draws the area black. none removes the look. The other bits of the zone stay. Each look other than hole, also none, removes the hole bits, so the nav map stops drawing the area black."
           },
           "color": {
             "type": "array",

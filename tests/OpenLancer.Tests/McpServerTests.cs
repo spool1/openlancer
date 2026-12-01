@@ -721,8 +721,27 @@ public sealed class McpServerTests
         var rules = Assert.IsType<TextResourceContents>(Assert.Single(guide.Contents));
         Assert.Equal("text/plain", rules.MimeType);
         Assert.StartsWith(AgentTexts.Resources["openlancer://guide/volumes"].Text[0], rules.Text);
-        Assert.Contains("Use list_items with contains to find each nebula and field at a place.", rules.Text);
-        Assert.Contains("A sphere has one size value, the radius.", rules.Text);
+        // The guide gives each rule of the volumes that the agent needs (section E.13 of the fields design).
+        string[] guideRules =
+        [
+            "The zone holds the place, the shape and the size",
+            "A sphere has one size value, the radius. An ellipsoid has three half-widths. A box has three full widths. " +
+            "A cylinder has the radius and the height.",
+            "For a sphere or an ellipsoid, the size is half the extent.",
+            "Use list_items with contains to find each nebula and field at a place.",
+            "give both to scene_cut_hole.",
+            "A hole of a nebula must be a sphere.",
+            "So a file with users in two systems refuses a hole. Call scene_make_volume_unique first.",
+            "The tools then give needs_confirmation, and shared_by names the other items.",
+            "call the tool again with confirm: true. For a separate file, call scene_make_volume_unique first.",
+            "So [TexturePanels] must come before each section that names a shape.",
+            "So [Field] must come before [Band] and [AsteroidBillboards].",
+            "Only the small moving asteroids of [DynamicAsteroids] drop mining loot",
+            "OpenLancer Play drops no loot from asteroids. Check the loot in a retail game.",
+            "Set them with map_look of scene_create_volume, or with scene_set_map_look.",
+            "The look nebula shows the area in the nav map color of the zone",
+        ];
+        Assert.All(guideRules, rule => Assert.Contains(rule, rules.Text));
         Assert.Equal(0, connection.Thread.Queue.Waiting);
         await Assert.ThrowsAsync<McpProtocolException>(() =>
             client.GetPromptAsync("nebula_with_holes", cancellationToken: Token).AsTask());

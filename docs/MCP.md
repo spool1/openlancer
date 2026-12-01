@@ -648,7 +648,9 @@ A delete and a rename warn about save games. A save game that ended at the base 
 
 ### The nebula and field tools
 
-These tools make nebulae and asteroid fields, give one its own file and delete an unused file. They also cut and change holes, and change the sections, the asteroids and the mining loot of a file. They set the nav map look of an area too. They work in both hosts. They are in the group Scene. Each tool is one Undo step, also when it changes a system file, a nebula or field file and the text of the mod. Each one can be a step of `edit_batch`. A later step names the new item by the nickname of its zone.
+These tools make nebulae and asteroid fields, give one its own file and delete an unused file. They also cut and change holes, and change the sections, the asteroids and the mining loot of a file. They set the nav map look of an area too.
+
+The tools work in both hosts. They are in the group Scene. Each tool is one Undo step, also when it changes a system file, a nebula or field file and the text of the mod. Each one can be a step of `edit_batch`. A later step names the new item by the nickname of its zone.
 
 A nebula or an asteroid field is a `[Nebula]` or an `[Asteroids]` section of a system file. Its zone holds its place, its shape and its size, as a Transform does in Unity. Its file holds its look and its holes. Two or more items can use one file, as Unity renderers share a material.
 
@@ -749,11 +751,15 @@ Each file gets one hole at the end of its `[Exclusion Zones]`, with the lines in
 
 An item whose file names the zone as a hole already does not change, and a note names `scene_set_hole`. When no item changes, the result is `no_change`. Two items with one file give one hole. The result gives the hole zone in `zone`, in `select` and in `adds` or `changes`. `changes` names each nebula and field that uses a changed file, also when only its file changed. `files` gives each changed file.
 
-`scene_set_hole` takes `ref`, the `zone:` reference of a hole and `action`. `set`, the default, changes the hole values that the call gives. A given value replaces its line, and a new line goes to its retail place. `clear` lists the values to remove, so that the game uses its default. A null value counts as a missing argument, so a value goes only through `clear`. A clear of `wall` also needs a clear of each wall value of the hole, as Unity keeps a component that another component needs. A file can name a zone in more than one hole, and each such hole gets the change.
+`scene_set_hole` takes `ref`, the `zone:` reference of a hole and `action`. `set`, the default, changes the hole values that the call gives. A given value replaces its line, and a new line goes to its retail place. `clear` lists the values to remove, so that the game uses its default. A null value counts as a missing argument, so a value goes only through `clear`.
+
+A clear of `wall` also needs a clear of each wall value of the hole, as Unity keeps a component that another component needs. A file can name a zone in more than one hole, and each such hole gets the change.
 
 `remove` removes each hole of the zone in the file of the item, and the zone stays. A zone that keeps a hole bit gives a note that names `scene_set_map_look`. The result of `scene_set_hole` gives `volume`, `zone` and `file`.
 
-The hole tools edit a file that other items can use. Such a change gives `needs_confirmation`, and the message names the file and the other items. A preview gives the same text in its warnings, and `shared_by` names the other items with their systems. When the user agrees, call the tool again with `confirm: true`. A hole names a zone of one system, so a file with users in two systems refuses. Call `scene_make_volume_unique` first.
+The hole tools edit a file that other items can use. Such a change gives `needs_confirmation`. The message names the file and the other items, and tells you to ask the user or to call `scene_make_volume_unique` first. A preview gives the same text in its warnings, and `shared_by` names the other items with their systems. When the user agrees, call the tool again with `confirm: true`.
+
+A hole names a zone of one system, so a file with users in two systems refuses. Call `scene_make_volume_unique` first.
 
 The refusals of `scene_cut_hole` and `scene_set_hole` are:
 
@@ -762,6 +768,7 @@ The refusals of `scene_cut_hole` and `scene_set_hole` are:
 | `NotAVolume` | `invalid_value` | A reference is not a nebula or an asteroid field. |
 | `TemplateIncomplete` | `invalid_value` | The item names no file that exists. |
 | `NebulaHoleShape` | `invalid_value` | A hole of a nebula is not a sphere. The retail games log a data error for another shape. |
+| `OwnZone` | `invalid_value` | `zone` is the zone of an item that uses a file of the hole. Such a hole covers the whole item. |
 | `OtherSystem` | `invalid_value` | An item and the place of the hole are in two systems. |
 | `NeedsPlace` | `invalid_argument` | The call gives no place or two places, a position without a size, or a zone with a part of a new zone. |
 | `WrongKindValue` | `invalid_argument` | A hole value of a nebula for an asteroid field, or the other way. The error names the value. |
@@ -774,7 +781,9 @@ The refusals of `scene_cut_hole` and `scene_set_hole` are:
 | `NameTaken`, `NameInvalid` | `name_taken`, `invalid_value` | The nickname of the new zone. |
 | `FieldValue` | `invalid_value` | A size that does not fit the shape. |
 
-`scene_set_map_look` takes `ref`: a `zone:`, `nebula:` or `field:` reference. A nebula or an asteroid field gives its zone. `look` sets the texture of the area on the nav map, and the other bits of the zone stay. The looks are `rock`, `debris`, `ice`, `lava`, `nomad`, `crystal`, `mines`, `badlands`, `nebula`, `none` and `hole`. `crystal` shows the ice texture. `hole` draws the area black. It sets the hole bit of each kind of item whose file names the zone as a hole. A zone that no hole names gets both bits. Each other look and `none` remove both hole bits.
+`scene_set_map_look` takes `ref`: a `zone:`, `nebula:` or `field:` reference. A nebula or an asteroid field gives its zone. `look` sets the texture of the area on the nav map, and the other bits of the zone stay. The looks are `rock`, `debris`, `ice`, `lava`, `nomad`, `crystal`, `mines`, `badlands`, `nebula`, `none` and `hole`. `crystal` shows the ice texture.
+
+`hole` draws the area black. It sets the hole bit of each kind of item whose file names the zone as a hole. A zone that no hole names gets both bits. Each other look and `none` remove both hole bits, so the nav map stops drawing the area black.
 
 `color` sets the nav map color of the nebula look, `property_fog_color`. A color without the nebula look gives `invalid_argument` with the detail `ColorNeedsNebula`. A call without `look` and `color` gives `invalid_argument` with the detail `ValueMissing`. The tool changes only the system file, so it does not ask. The result gives the zone in `changes` and in `select`.
 
@@ -791,11 +800,17 @@ The holes, the moving asteroids and the mining loot have tools of their own. No 
 
 `set`, the default, changes the keys of `fields` and adds the section when the file does not have it. `fields` takes the value forms of `set_fields`, one line for each key, and `null` removes a key. The schema of each key checks its value, as for `set_fields`. A value that a list check refuses still applies, and the result gives the problem in `new_problems`.
 
-`shapes` gives the shapes of `exterior` or `clouds` with their weights, at most 8. The tool writes one shape line for each row and one weights line in the order of the shapes. `files` gives the shape files of `texture_panels`. `index` picks one of two sections of a type, from 0. Only a whole file of the active mod can have two.
+OpenLancer has no schema for `[Lightning]`, because only the retail games read it. So the tool checks the values that the retail games read: one number for `gap`, `size` and `duration`, and three numbers for `color`. `set_fields` does not change these keys.
+
+`shapes` gives the shapes of `exterior` or `clouds` with their weights, at most 8. The tool writes one shape line for each row and one weights line in the order of the shapes. `files` gives the shape files of `texture_panels`.
+
+`index` picks one of two sections of a type, from 0. A lower file can also have two, for example two `[NebulaLight]` sections. A patch cannot change one of them, so the tool gives `NotPatchable`. Call `scene_make_volume_unique` first, then give the index.
 
 A new section gets each key that OpenLancer Play needs, unless `fields` gives it. Without such a key, OpenLancer Play drops the nebula or the field. The value is the retail default, or the most frequent retail value when the retail games have no default. `defaults_written` names these keys. A change that gives a section the line that makes such a key necessary also writes the key. An example is the first outer puff shape.
 
-In a whole file of the active mod, a new section goes to its retail place. In a patch of a lower file, it goes at the end of the file. The retail games look up a shape while they read its section. They also tint the band and the far asteroids with the colors of `[Field]` while they read them. So each section that must come after the new section moves after it, as a delete and a new section. A section before `[TexturePanels]` that gets its first shape moves after the panels too. `fixes` tells each move.
+In a whole file of the active mod, a new section goes to its retail place. In a patch of a lower file, it goes at the end of the file. The retail games look up a shape while they read its section. They also tint the band and the far asteroids with the colors of `[Field]` while they read them.
+
+So each section that must come after the new section moves after it, as a delete and a new section. A section before `[TexturePanels]` that gets its first shape moves after the panels too. `fixes` tells each move.
 
 `remove` removes the section. The tool keeps a section that the file needs, as Unity keeps a component that another component needs. These are the fog of a nebula, `[Field]` while cube asteroids or far asteroids need it, and `[TexturePanels]` while a section names a shape. A remove of a section that the file does not have gives `no_change` with a note.
 
@@ -813,7 +828,7 @@ The refusals of `scene_set_volume_section` are:
 | `Shapes` | `limit` | More than 8 shapes. The retail games keep 8. |
 | `NotPatchable` | `refused` | The file has two sections of the type, and the edit goes into a patch. Call `scene_make_volume_unique` first. |
 | `ValueKind` | `invalid_argument` | A remove with values, shapes or files, or a key that `fields` gives two times. |
-| `FieldValue` | `invalid_value` | A value that the schema of its key refuses, or a key with more than one line. Also shapes for a section without shapes, or files for another section. |
+| `FieldValue` | `invalid_value` | A value that the schema of its key refuses, or a key with more than one line. Also a value of `lightning` that the retail games cannot read, shapes for a section without shapes, or files for another section. |
 
 `scene_set_field_asteroids` takes `ref` of an asteroid field, with `cube`, `dynamic` or both:
 

@@ -478,7 +478,7 @@
       "fields": {
         "ref": "The nebula: or field: reference of the item.",
         "section": "The id of the section, as get_item gives it. A nebula takes fog, exterior, clouds, nebula_light, background_lightning, dynamic_lightning, lightning and texture_panels. An asteroid field takes field, cube_rotation, band, asteroid_billboards and texture_panels.",
-        "index": "The section when the file has two sections of the type, from 0. The default is 0. Only a file of the active mod can have two.",
+        "index": "The section when the file has two sections of the type, from 0. The default is 0. A lower file can also have two, for example two nebula_light sections. A patch cannot change one of them, so the tool gives NotPatchable. Call scene_make_volume_unique first, then give the index.",
         "action": "set changes the keys and adds the section when the file does not have it. remove removes the section. The default is set.",
         "fields": "The new values by INI key, as get_item gives the keys. A text, a number or true or false is one value, and an array of values is one line. A color is [red, green, blue], each from 0 to 255. null removes a key. Use shapes for the shapes and their weights, and files for the shape files.",
         "shapes": "The shapes of exterior or clouds, in order, at most 8. They replace the shape lines and the weights. An empty list removes them.",
@@ -512,7 +512,7 @@
     },
     "scene_set_field_loot": {
       "title": "Set the mining loot of an asteroid field",
-      "description": "Sets what the player gets from mining. Only the small moving asteroids of the field drop loot, and only when a shot of the player hits them. Each hit drops loot with the chance 1 in difficulty, so a higher difficulty gives fewer drops. The game picks the loot row of the first zone that holds the player, else the row of the whole field. The tool makes one Undo step.",
+      "description": "Sets what the player gets from mining. Only the small moving asteroids of the field drop loot, and only when a shot of the player hits them. Each hit drops loot with the chance 1 in difficulty, so a higher difficulty gives fewer drops. The game picks the loot row of the first zone that holds the player, else the row of the whole field. The tool makes one Undo step. A change of a file that other items also use asks for confirm: true.",
       "fields": {
         "ref": "The field: reference of the asteroid field.",
         "loot": "The loot rows, the first zone first. They replace the loot of the field. An empty list removes the loot.",
@@ -529,7 +529,7 @@
       "description": "Sets how the nav map shows a zone, a nebula or an asteroid field. A nebula or an asteroid field gives its zone. The tool changes only the system file. It makes one Undo step.",
       "fields": {
         "ref": "A zone:, nebula: or field: reference. A nebula or an asteroid field gives its zone.",
-        "look": "The texture of the area on the nav map. crystal shows the ice texture. nebula shows the area in the nav map color. hole draws the area black. none removes the look. The other bits of the zone stay.",
+        "look": "The texture of the area on the nav map. crystal shows the ice texture. nebula shows the area in the nav map color. hole draws the area black. none removes the look. The other bits of the zone stay. Each look other than hole, also none, removes the hole bits, so the nav map stops drawing the area black.",
         "color": "The nav map color of the nebula look: red, green and blue, each from 0 to 255. Only the nebula look uses it."
       }
     },
