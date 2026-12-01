@@ -101,18 +101,20 @@ public sealed class VolumeSectionsTests
             VolumeSections.Nebula.SelectMany(s => s.Keys).Select(k => k.Weights).OfType<string>().Order().ToArray());
     }
 
-    /// <summary>Some keys have no effect in OpenLancer Play. These are three keys of the outer cloud, each key of the hole
-    /// band and of the mining loot, and the flag of <c>[properties]</c>. Of them, the retail games do not read the loot
-    /// keys of the cube asteroids and the flag. So no game reads these five keys, and the Inspector puts them in a
-    /// closed section.</summary>
+    /// <summary>Some keys have no effect in OpenLancer Play. These are three keys of the outer cloud, each key of the
+    /// lightning bolts, of the hole band and of the mining loot, and the flag of <c>[properties]</c>. Of them, the retail
+    /// games do not read the loot keys of the cube asteroids and the flag. So no game reads these five keys, and the
+    /// Inspector puts them in a closed section.</summary>
     [Fact]
     public void TheKeysWithoutAnEffectInPlayAreKnown()
     {
         var keys = VolumeSections.Nebula.Concat(VolumeSections.Field)
             .SelectMany(s => s.Keys.Where(k => !k.PlayReads).Select(k => (s.Type, k.Name))).Distinct().ToList();
 
-        Assert.Equal(["Exterior", "properties", "ExclusionBand", "LootableZone"], keys.Select(k => k.Type).Distinct());
+        Assert.Equal(["Exterior", "Lightning", "properties", "ExclusionBand", "LootableZone"],
+            keys.Select(k => k.Type).Distinct());
         Assert.Equal(["plane_slices", "equator_bias", "opacity"], keys.Where(k => k.Type == "Exterior").Select(k => k.Name));
+        Assert.Equal(["gap", "color", "size", "duration"], keys.Where(k => k.Type == "Lightning").Select(k => k.Name));
         Assert.Equal(VolumeSections.Find(false, "ExclusionBand")!.Keys.Count, keys.Count(k => k.Type == "ExclusionBand"));
         Assert.Equal(VolumeSections.Find(false, VolumeSections.LootType)!.Keys.Count,
             keys.Count(k => k.Type == VolumeSections.LootType));
@@ -122,6 +124,42 @@ public sealed class VolumeSectionsTests
             .Select(k => k.Name).Distinct().ToList();
         Assert.Equal(["flag", "asteroid_loot_container", "asteroid_loot_commodity", "asteroid_loot_count",
             "asteroid_loot_difficulty"], noGame);
+    }
+
+    /// <summary>
+    /// Each key that OpenLancer Play needs has a value that a plan writes when a section needs the key: the value of
+    /// the fog switch, the retail default, or the most frequent retail value. Only the keys whose retail default is not
+    /// known have a most frequent value. The retail tests check each such value (see VolumeSectionRetailTests).
+    /// </summary>
+    [Fact]
+    public void EachKeyThatPlayNeedsHasANewValue()
+    {
+        var keys = VolumeSections.Nebula.Concat(VolumeSections.Field).SelectMany(s => s.Keys).ToList();
+
+        Assert.All(keys.Where(k => k.PlayNeeds || k.PlayValue != null), k => Assert.NotNull(k.NewValue));
+        Assert.All(keys.Where(k => k.CommonValue != null), k => Assert.Null(k.RetailDefault));
+        Assert.All(keys.Where(k => k.CommonValue != null), k => Assert.True(k.PlayNeeds, k.Name));
+        Assert.Equal("1", VolumeSections.Find(true, VolumeSections.FogType)!.Key(VolumeSections.FogSwitch)!.NewValue);
+        Assert.Equal("1500", VolumeSections.Find(true, "Clouds")!.Key("max_distance")!.NewValue);
+        Assert.Equal("10000", VolumeSections.Find(true, "Exterior")!.Key("bit_radius")!.NewValue);
+        Assert.Equal(9, keys.Count(k => k.CommonValue != null));
+    }
+
+    /// <summary>The retail order of each kind gives each section type its place. The panels come before each section
+    /// with a line that names a shape, and the field comes before each section that it tints.</summary>
+    [Fact]
+    public void TheOrderRulesNameTheSectionsThatComeFirst()
+    {
+        Assert.Equal(0, VolumeSections.OrderOf(true, "texturepanels"));
+        Assert.True(VolumeSections.OrderOf(true, "Fog") < VolumeSections.OrderOf(true, "Clouds"));
+        Assert.True(VolumeSections.OrderOf(false, "Field") < VolumeSections.OrderOf(false, "Band"));
+        Assert.Equal(-1, VolumeSections.OrderOf(false, "Fog"));
+
+        Assert.True(VolumeSections.MustComeBefore(true, "TexturePanels", Sections("[Exterior]\nfill_shape = puff\n")[0]));
+        Assert.False(VolumeSections.MustComeBefore(true, "TexturePanels", Sections("[Exterior]\nbit_radius = 10\n")[0]));
+        Assert.True(VolumeSections.MustComeBefore(false, "Field", Sections("[AsteroidBillboards]\ncount = 10\n")[0]));
+        Assert.False(VolumeSections.MustComeBefore(false, "Field", Sections("[Cube]\n")[0]));
+        Assert.False(VolumeSections.MustComeBefore(false, "Fog", Sections("[Band]\nshape = band\n")[0]));
     }
 
     /// <summary>A nebula file needs <c>[Fog]</c>. A field file needs <c>[Field]</c> while it has cube asteroids or far

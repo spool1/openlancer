@@ -33,6 +33,7 @@ public sealed class FieldPageTests
         [DynamicLightning]
         [Lightning]
         duration = 1
+        width = 2
         [properties]
         flag = rock_objects
         [Exclusion Zones]
@@ -79,8 +80,8 @@ public sealed class FieldPageTests
     /// Each section of a volume file has a plain label, a tooltip and the text of its info icon (UI rules 1, 9 and 10).
     /// Each key of the engine schema of a section has a row with a plain label and a tooltip. No label is its raw INI
     /// key. Each text is STE. The holes are not a section of the list, because the Holes section shows
-    /// them. A repeated section type gets its key or its number in its label. The lines of <c>[Lightning]</c> have no
-    /// row, because OpenLancer does not read them.
+    /// them. A repeated section type gets its key or its number in its label. <c>[Lightning]</c> has no schema, because
+    /// OpenLancer does not read it. So its rows are the keys of the rule data, and a line of another key has no row.
     /// </summary>
     [Theory]
     [InlineData(true)]
@@ -109,8 +110,10 @@ public sealed class FieldPageTests
             foreach (var text in new[] { section.Tooltip, section.Help.WhatItWrites })
                 Assert.True(SteLint.Problems(text).Count == 0, $"{text}: {string.Join(", ", SteLint.Problems(text))}");
             var rows = section.Keys.Concat(section.NotRead).ToList();
-            Assert.Equal(session.Schema(section.Section).Select(k => k.Name.ToLowerInvariant()).Order(),
-                rows.Select(r => r.Key.ToLowerInvariant()).Order());
+            var keys = VolumeSections.Find(nebula, type) is { RetailOnly: true } retailOnly
+                ? retailOnly.Keys.Select(k => k.Name)
+                : session.Schema(section.Section).Select(k => k.Name);
+            Assert.Equal(keys.Select(k => k.ToLowerInvariant()).Order(), rows.Select(r => r.Key.ToLowerInvariant()).Order());
             foreach (var row in rows)
             {
                 Assert.NotEqual(row.Key, row.Label, StringComparer.OrdinalIgnoreCase);
@@ -121,8 +124,7 @@ public sealed class FieldPageTests
             }
         }
 
-        Assert.Equal(nebula ? ["Lightning bolts"] : [],
-            sections.Where(s => s.Keys.Count + s.NotRead.Count == 0).Select(s => s.Label));
+        Assert.DoesNotContain(sections, s => s.Keys.Count + s.NotRead.Count == 0);
         Assert.Equal(nebula ? 1 : 0, sections.Sum(s => s.OtherLines));
         Assert.Equal(nebula ? [] : ["Mining loot: Zone_hole", "Mining loot 2"],
             sections.Where(s => s.Section.Id.Type == VolumeSections.LootType).Select(s => s.Label));

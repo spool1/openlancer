@@ -73,14 +73,14 @@ internal static class VolumeSections
             new("plane_slices", "Plane slices", "The number of planes of the outer cloud. OpenLancer Play does not use it.")
                 { PlayReads = false },
             new("bit_radius", "Outer puff radius", "The radius of an outer puff in meters.")
-                { PlayNeeds = true, NeededWith = "shape" },
+                { PlayNeeds = true, NeededWith = "shape", CommonValue = "10000" },
             new("bit_radius_random_variation", "Outer puff size variation",
                 "How much the size of an outer puff changes, from 0 to 0.9999. The value 0.2 gives sizes from 80 to " +
                 "120 percent."),
             new("min_bits", "Fewest outer puffs", "The fewest outer puffs in each of the three rings of the cloud.")
-                { PlayNeeds = true, NeededWith = "shape" },
+                { PlayNeeds = true, NeededWith = "shape", CommonValue = "5" },
             new("max_bits", "Most outer puffs", "The most outer puffs in each of the three rings of the cloud.")
-                { PlayNeeds = true, NeededWith = "shape" },
+                { PlayNeeds = true, NeededWith = "shape", CommonValue = "8" },
             new("move_bit_percent", "Outer puff height change",
                 "How far an outer puff can move up or down, as a share of the height of the zone."),
             new("equator_bias", "Equator bias", "How much the outer puffs gather at the middle of the zone. OpenLancer " +
@@ -104,9 +104,9 @@ internal static class VolumeSections
             new("puff_radius", "Puff radius", "The radius of a puff in meters.")
                 { PlayNeeds = true, NeededWith = "puff_shape", RetailDefault = "50" },
             new("puff_colora", "Puff color A", "The first color of the puffs, from 0 to 255 for red, green and blue.")
-                { PlayNeeds = true, NeededWith = "puff_shape" },
+                { PlayNeeds = true, NeededWith = "puff_shape", CommonValue = "100, 100, 100" },
             new("puff_colorb", "Puff color B", "The second color of the puffs, from 0 to 255 for red, green and blue.")
-                { PlayNeeds = true, NeededWith = "puff_shape" },
+                { PlayNeeds = true, NeededWith = "puff_shape", CommonValue = "20, 20, 20" },
             new("puff_max_alpha", "Puff opacity", "How solid a puff is, from 0 to 1."),
             Shapes("puff_shape", "Puff shapes", "The shapes of the puffs. Each line names one shape.", "puff_weights"),
             new("puff_weights", "Puff weights",
@@ -119,9 +119,9 @@ internal static class VolumeSections
             new("lightning_intensity", "Cloud flash brightness", "How bright a flash in the puffs is.")
                 { PlayNeeds = true, NeededWith = "lightning_duration", RetailDefault = "1" },
             new("lightning_color", "Cloud flash color", "The color of a flash in the puffs.")
-                { PlayNeeds = true, NeededWith = "lightning_duration" },
+                { PlayNeeds = true, NeededWith = "lightning_duration", CommonValue = "65, 25, 85" },
             new("lightning_gap", "Time between cloud flashes", "The seconds between two flashes in the puffs.")
-                { PlayNeeds = true, NeededWith = "lightning_duration" },
+                { PlayNeeds = true, NeededWith = "lightning_duration", CommonValue = "20" },
             new("lightning_duration", "Cloud flash duration",
                 "The seconds that a flash in the puffs lasts. With this key, the puffs flash."),
         ]),
@@ -142,8 +142,14 @@ internal static class VolumeSections
             new("intensity_increase", "Flash brightness increase", "How much brighter a flash gets."),
         ]),
         new("lightning", "Lightning", "Lightning bolts",
-            "Lightning bolts that only the retail games show. OpenLancer does not read this section.", [])
-            { RetailOnly = true },
+            "Lightning bolts that only the retail games show. OpenLancer does not read this section.",
+        NoPlay(
+        [
+            new("gap", "Time between bolts", "The seconds between two bolts."),
+            new("color", "Bolt color", "The color of a bolt, from 0 to 255 for red, green and blue."),
+            new("size", "Bolt size", "The size of a bolt."),
+            new("duration", "Bolt duration", "The seconds that a bolt lasts."),
+        ])) { RetailOnly = true },
         Properties("nebula"),
         new("holes", "Exclusion Zones", "Holes",
             "The holes of the nebula. Each hole starts with an exclusion line that names a zone of the system.",
@@ -203,14 +209,14 @@ internal static class VolumeSections
                 "The number of far asteroids around the player. Without this line, OpenLancer Play draws no far " +
                 "asteroids."),
             new("start_dist", "Start distance", "The distance in meters from the player at which far asteroids start.")
-                { PlayNeeds = true, NeededWith = "count" },
+                { PlayNeeds = true, NeededWith = "count", CommonValue = "1000" },
             new("fade_dist_percent", "Fade share", "The share of the distance in which a far asteroid fades in.")
                 { PlayNeeds = true, NeededWith = "count", RetailDefault = "0.3" },
             new("shape", "Far asteroid shape", "The shape of the far asteroids.") { NamesShape = true },
             new("color_shift", "Color shift", "Three multipliers for the red, green and blue of the far asteroids."),
             new("ambient_intensity", "Ambient brightness", "How bright the far asteroids are in the ambient light."),
             new("size", "Size range", "The smallest and the largest size of a far asteroid in meters.")
-                { PlayNeeds = true, NeededWith = "count", Values = 2 },
+                { PlayNeeds = true, NeededWith = "count", Values = 2, CommonValue = "40, 110" },
         ]) { TintedByField = true },
         new("dynamic_asteroids", MovingType, "Moving asteroids",
             "Small asteroids that move near the player. Only they drop mining loot in the retail games.",
@@ -266,6 +272,33 @@ internal static class VolumeSections
     /// <summary>The section of a type in a kind of volume file, without letter case, or null.</summary>
     public static VolumeSection? Find(bool nebula, string type) =>
         Of(nebula).FirstOrDefault(s => s.Type.Equals(type, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The place of a section type in the retail order of a kind of volume file, without letter case, or -1
+    /// when the kind has no such section.</summary>
+    public static int OrderOf(bool nebula, string type)
+    {
+        var sections = Of(nebula);
+        for (var i = 0; i < sections.Count; i++)
+        {
+            if (Is(sections[i].Type, type))
+                return i;
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// True when the retail games must read a section of type <paramref name="first"/> before
+    /// <paramref name="second"/>. <c>[TexturePanels]</c> comes before each section with a line that names a shape.
+    /// <c>[Field]</c> comes before each section that it tints.
+    /// </summary>
+    public static bool MustComeBefore(bool nebula, string first, Section second)
+    {
+        if (Find(nebula, second.Name) is not { } info)
+            return false;
+        if (Is(first, PanelsType))
+            return second.Any(e => info.Key(e.Name) is { NamesShape: true } && e.Count > 0);
+        return Is(first, FieldType) && info.TintedByField;
+    }
 
     /// <summary>
     /// True when a volume file needs a section of a type, by the sections that it holds. A nebula file needs
@@ -385,6 +418,20 @@ internal sealed record VolumeKey(string Name, string Label, string Tooltip)
 
     /// <summary>The value that the retail games use without the line, or null when it is not known.</summary>
     public string? RetailDefault { get; init; }
+
+    /// <summary>
+    /// The most frequent value of the key in the retail files that a system names, or null. A plan writes it for a key
+    /// that OpenLancer Play needs when the retail games have no known default (see <see cref="NewValue"/>). When the
+    /// two retail games differ, it is the value of vanilla 1.1.
+    /// </summary>
+    public string? CommonValue { get; init; }
+
+    /// <summary>
+    /// The value that a plan writes when a section needs the key and the request does not give it:
+    /// <see cref="PlayValue"/>, else <see cref="RetailDefault"/>, else <see cref="CommonValue"/>. A new section needs
+    /// each key with <see cref="PlayNeeds"/> or a <see cref="PlayValue"/>.
+    /// </summary>
+    public string? NewValue => PlayValue ?? RetailDefault ?? CommonValue;
 
     /// <summary>True when the lines of the key name shapes of the shape files.</summary>
     public bool NamesShape { get; init; }
