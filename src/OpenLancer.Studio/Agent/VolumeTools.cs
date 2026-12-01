@@ -219,13 +219,14 @@ internal sealed record VolumeTemplatesView(IReadOnlyList<VolumeTemplateRow> Temp
 /// <summary>
 /// The tools of the nebulae and the asteroid fields (content phase C7, section E of the fields design). They give the
 /// volume view of <c>get_item</c> and the volume rows of <c>get_system</c>. The edit tools are
-/// <c>scene_create_volume</c>, <c>scene_make_volume_unique</c> and <c>scene_delete_volume_file</c>. Each edit tool calls the plan through
+/// <c>scene_create_volume</c>, <c>scene_make_volume_unique</c> and <c>scene_delete_volume_file</c>. The tools of the
+/// holes and the nav map look are in <c>VolumeTools.Holes.cs</c>. Each edit tool calls the plan through
 /// <see cref="VolumeCommands"/> in the shared edit call of <see cref="EditTools"/>, so it is one Undo step.
 /// </summary>
 /// <remarks>A nebula or an asteroid field is a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of a system file. Its
 /// zone holds its place, its shape and its size, as a Transform. Its file is an asset that sections share, as a Unity
 /// material is an asset that renderers share.</remarks>
-internal static class VolumeTools
+internal static partial class VolumeTools
 {
     /// <summary>The words of <c>kind</c> of <c>scene_create_volume</c>, in the order of <see cref="VolumeKind"/>.</summary>
     public static readonly IReadOnlyList<string> Kinds = AgentTools.Names<VolumeKind>();
@@ -447,11 +448,7 @@ internal static class VolumeTools
             Zone = zone == null ? null : ZoneView(session, zone),
             File = file,
             FileOrigin = file == null ? null : session.FileOrigin(file).Origin,
-            SharedBy = file == null
-                ? []
-                : session.FieldFiles.UsersOf(file).Where(u => !u.Equals(volume))
-                    .Select(u => new VolumeUserRow(ItemRefs.Canonical(session, u),
-                        session.SystemNicknameOf(u.Path) ?? SceneSections.FileName(u.Path))).ToList(),
+            SharedBy = file == null ? [] : SharedBy(session, [file], [volume]),
             Sections = SectionRows(session, sections, nebula),
             Holes = Holes(session, volume, sections, parsedZone),
             Asteroids = nebula || working == null ? null : Asteroids(working),
@@ -469,6 +466,17 @@ internal static class VolumeTools
                 .Select(d => AgentRows.ProblemOf(session, d)).ToList(),
         };
     }
+
+    /// <summary>The nebulae and the asteroid fields that use files, without the items of a request. Each one comes once,
+    /// in the order of the files. A change of the files changes them too.</summary>
+    /// <param name="files">The install paths of the files.</param>
+    /// <param name="request">The items of the request, which the rows leave out.</param>
+    internal static IReadOnlyList<VolumeUserRow> SharedBy(EditSession session, IReadOnlyList<string> files,
+        IReadOnlyCollection<SectionRef> request) =>
+        files.SelectMany(f => session.FieldFiles.UsersOf(f)).Where(u => !request.Contains(u)).Distinct()
+            .Select(u => new VolumeUserRow(ItemRefs.Canonical(session, u),
+                session.SystemNicknameOf(u.Path) ?? SceneSections.FileName(u.Path)))
+            .ToList();
 
     /// <summary>The volume rows of a system for <c>get_system</c>: each nebula and asteroid field in file order.</summary>
     /// <param name="path">The install path of the system file.</param>

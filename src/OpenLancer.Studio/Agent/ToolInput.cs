@@ -87,11 +87,12 @@ internal sealed class TextParam(string name, bool required, IReadOnlyList<string
         form == null || form.Match(text) is { Success: true } match && match.Length == text.Length;
 }
 
-/// <summary>A whole number from a minimum.</summary>
+/// <summary>A whole number from a minimum, and up to a maximum when the argument has one.</summary>
 /// <param name="fallback">The value when the call does not give the argument, for the schema and the help, or
 /// null.</param>
 /// <param name="required">True when the call must give the argument.</param>
-internal sealed class WholeParam(string name, int minimum, int? fallback = null, bool required = false)
+/// <param name="maximum">The largest value, or null for no limit.</param>
+internal sealed class WholeParam(string name, int minimum, int? fallback = null, bool required = false, int? maximum = null)
     : ToolParam(name, required)
 {
     public int Minimum { get; } = minimum;
@@ -102,15 +103,20 @@ internal sealed class WholeParam(string name, int minimum, int? fallback = null,
     public override JsonObject Schema(string tool)
     {
         var schema = new JsonObject { ["type"] = "integer", ["minimum"] = Minimum };
+        if (maximum is { } most)
+            schema["maximum"] = most;
         if (Default is { } value)
             schema["default"] = value;
         return schema;
     }
 
-    public override string Expected => $"a whole number from {Minimum}";
+    public override string Expected => maximum is { } most
+        ? $"a whole number from {Minimum} to {most}"
+        : $"a whole number from {Minimum}";
 
     public override bool Fits(JsonNode value) =>
-        value.GetValueKind() == JsonValueKind.Number && value.AsValue().TryGetValue(out long number) && number >= Minimum;
+        value.GetValueKind() == JsonValueKind.Number && value.AsValue().TryGetValue(out long number) && number >= Minimum &&
+        number <= (maximum ?? long.MaxValue);
 }
 
 /// <summary>A number from a minimum, and up to a maximum when the argument has one. A minimum of
@@ -283,35 +289,57 @@ internal sealed class PointsParam(string name, bool required, int minItems, floa
         value is JsonArray array && array.Count >= minItems && array.All(p => p != null && point.Fits(p));
 }
 
-/// <summary>A list of numbers, for example the size of a zone. The list has a fixed range of counts, and each number fits
-/// a <see cref="float"/>. A list of whole numbers, for example a place on the nav map, takes only whole numbers that fit
-/// an <see cref="int"/>.</summary>
+/// <summary>A list of numbers, for example the size of a zone or a color. The list has a fixed range of counts, and each
+/// number fits a <see cref="float"/>. A list of whole numbers, for example a place on the nav map, takes only whole
+/// numbers that fit an <see cref="int"/>. The argument can give a range for each number, for example 0 to 255 for the
+/// red, the green and the blue of a color.</summary>
 /// <param name="whole">True for a list of whole numbers.</param>
-internal sealed class NumbersParam(string name, bool required, int minItems, int maxItems, bool whole = false)
+/// <param name="minimum">The smallest value of each number.</param>
+/// <param name="maximum">The largest value of each number.</param>
+internal sealed class NumbersParam(string name, bool required, int minItems, int maxItems, bool whole = false,
+    double minimum = double.NegativeInfinity, double maximum = double.PositiveInfinity)
     : ToolParam(name, required)
 {
-    public override JsonObject Schema(string tool) => new()
+    public override JsonObject Schema(string tool)
     {
-        ["type"] = "array",
-        ["items"] = new JsonObject { ["type"] = whole ? "integer" : "number" },
-        ["minItems"] = minItems,
-        ["maxItems"] = maxItems,
-    };
+        var item = new JsonObject { ["type"] = whole ? "integer" : "number" };
+        if (double.IsFinite(minimum))
+            item["minimum"] = minimum;
+        if (double.IsFinite(maximum))
+            item["maximum"] = maximum;
+        return new JsonObject
+        {
+            ["type"] = "array",
+            ["items"] = item,
+            ["minItems"] = minItems,
+            ["maxItems"] = maxItems,
+        };
+    }
 
     public override string Expected
     {
         get
         {
             var count = minItems == maxItems ? $"{minItems}" : $"{minItems} to {maxItems}";
-            return whole ? $"a list of {count} whole numbers" : $"a list of {count} numbers";
+            var list = whole ? $"a list of {count} whole numbers" : $"a list of {count} numbers";
+            return (double.IsFinite(minimum), double.IsFinite(maximum)) switch
+            {
+                (true, true) => $"{list}, each from {Text(minimum)} to {Text(maximum)}",
+                (true, false) => $"{list}, each from {Text(minimum)}",
+                (false, true) => $"{list}, each up to {Text(maximum)}",
+                _ => list,
+            };
         }
     }
 
     public override bool Fits(JsonNode value) =>
         value is JsonArray array && array.Count >= minItems && array.Count <= maxItems && array.All(n =>
             n?.GetValueKind() == JsonValueKind.Number && (whole
-                ? n.AsValue().TryGetValue(out int _)
-                : n.AsValue().TryGetValue(out double number) && float.IsFinite((float)number)));
+                ? n.AsValue().TryGetValue(out int item) && item >= minimum && item <= maximum
+                : n.AsValue().TryGetValue(out double number) && float.IsFinite((float)number) && number >= minimum &&
+                  number <= maximum));
+
+    private static string Text(double value) => value.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>

@@ -298,7 +298,7 @@ Each edit tool takes these arguments:
 | `preview` | Runs the edit and gives its result, then changes nothing. The revision, the history and the unsaved state stay the same. The views do not change. |
 | `with_patch` | With `preview`: also gives the text that a save writes for each INI file and each cutscene that the edit changes. This is the patch, or the whole file when the mod has one. |
 | `if_revision` | Refuses the edit with `stale_revision` when the edit view changed after this revision. Each result gives the revision as `rev`. A save does not change it. |
-| `confirm` | `rename_item`, `delete_items` and `mission_edit`: applies an edit that changes more than its targets. `trade_lane_delete`: applies the delete of the whole lane, which always asks. `set_fields`: applies a change of a nebula file or an asteroid field file that other nebulae or asteroid fields also use. The prop group writes: writes the files. |
+| `confirm` | `rename_item`, `delete_items` and `mission_edit`: applies an edit that changes more than its targets. `trade_lane_delete`: applies the delete of the whole lane, which always asks. `set_fields`, `scene_cut_hole` and `scene_set_hole`: apply a change of a nebula file or an asteroid field file that other nebulae or asteroid fields also use. The prop group writes: writes the files. |
 
 When you would see a dialog for a delete or a rename, the tool gives `needs_confirmation`, and nothing changes. A delete or a rename that leaves "Missing" lines also needs it. The text of the question gives the reasons first. The new links of a trade lane and the gate lock lines of a jump connection come last, because these parts alone do not ask. The server tells the agent to show the changes to you and to ask you first. When you agree, the agent calls the tool again with `confirm: true`. A preview tells it in `needs_confirmation`, and the warnings of the preview tell why.
 
@@ -356,7 +356,7 @@ A jump gate, a jump hole, an airlock gate and a trade lane ring need a partner o
 
 `scene_transform` takes rows with a reference and a position, a rotation or a size. The mode `absolute` sets the values, and `relative` adds each value to the value now. A relative rotation adds the degrees to the values of `rotate`. Each item moves alone, as with the gizmo, so the children do not move. An item without a position refuses. An object and a light have no size. A `nebula:` or `field:` reference moves, turns and sizes the zone of the item.
 
-The size values of a zone depend on its shape. A sphere takes the radius, an ellipsoid the three half-widths and a box the three full widths. A cylinder takes the radius and the height, and a ring the outer radius, the inner radius and the height. All values are in meters. `scene_create_zone`, `scene_transform` and `scene_create_volume` take the same values.
+The size values of a zone depend on its shape. A sphere takes the radius, an ellipsoid the three half-widths and a box the three full widths. A cylinder takes the radius and the height, and a ring the outer radius, the inner radius and the height. All values are in meters. `scene_create_zone`, `scene_transform`, `scene_create_volume` and `scene_cut_hole` take the same values.
 
 `scene_set_component` adds only a component that "Add component" of the Inspector offers. For example, Dockable station needs an archetype with a docking sphere. The value of an added component must be an entry of its list, as in the picker of the Inspector. Another value gives `invalid_value` with the closest names. The component Solar cannot go, as Unity keeps a component that another component needs.
 
@@ -648,7 +648,7 @@ A delete and a rename warn about save games. A save game that ended at the base 
 
 ### The nebula and field tools
 
-These tools make nebulae and asteroid fields, give one its own file and delete an unused file. They work in both hosts. They are in the group Scene. Each tool is one Undo step, also when it changes a system file, a nebula or field file and the text of the mod. Each one can be a step of `edit_batch`. A later step names the new item by the nickname of its zone.
+These tools make nebulae and asteroid fields, give one its own file and delete an unused file. They also cut and change holes, and set the nav map look of an area. They work in both hosts. They are in the group Scene. Each tool is one Undo step, also when it changes a system file, a nebula or field file and the text of the mod. Each one can be a step of `edit_batch`. A later step names the new item by the nickname of its zone.
 
 A nebula or an asteroid field is a `[Nebula]` or an `[Asteroids]` section of a system file. Its zone holds its place, its shape and its size, as a Transform does in Unity. Its file holds its look and its holes. Two or more items can use one file, as Unity renderers share a material.
 
@@ -656,6 +656,9 @@ A nebula or an asteroid field is a `[Nebula]` or an `[Asteroids]` section of a s
 |---|---|
 | `scene_create_volume` | Makes a nebula or an asteroid field in a system from a template, with its zone and its file. |
 | `scene_make_volume_unique` | Gives one nebula or asteroid field its own file in the active mod. The other items keep the old file. |
+| `scene_cut_hole` | Cuts a hole in nebulae and asteroid fields of one system. Each file gets one hole line for a new zone or a zone of the system. |
+| `scene_set_hole` | Changes the values of one hole, or removes the hole and keeps its zone. |
+| `scene_set_map_look` | Sets how the nav map shows a zone, a nebula or an asteroid field. |
 | `scene_delete_volume_file` | Deletes a nebula or field file of the active mod that no nebula or asteroid field uses. |
 
 `get_item` with a `nebula:` or `field:` reference gives the volume view (`volume`):
@@ -706,6 +709,63 @@ The result gives `volume`, `zone`, `file` and `new_file`. `adds` names the new z
 A file of the active mod that only the item uses gives `no_change` with a note. The result gives `volume`, `file` and `new_file`. `NotAVolume` and `TemplateIncomplete` give `invalid_value`, and `NameTaken` gives `name_taken`.
 
 `scene_delete_volume_file` takes `file`, the install path of a nebula or field file of the active mod. One Undo gives the file back, and the save removes the file. The result names the file in `file` and in `files`. `deletes` holds item references only, so it does not name the file. A deleted file has no patch text, so `patch` of a preview with `with_patch` does not show it. A file that an item uses gives `refused` with the detail `FileInUse`, and the message names the items. Another file gives `invalid_value` with the detail `NotOwnFile`. The editor deletes only the nebula and field files that the active mod makes.
+
+#### Holes and the nav map look
+
+A hole is a zone of the system that the file of a nebula or an asteroid field names in its `[Exclusion Zones]` section. Each hole starts with an `exclusion` line, and the lines after it give its values. A file with two or more users gives the hole to each of them.
+
+`scene_cut_hole` takes `refs`, the `nebula:` and `field:` references of one system. `list_items` with `contains` gives each nebula and field at a point. Give both when a nebula and a field cover the place. The tool takes one place for the hole:
+
+- `zone`: a zone of the system. Give no part of a new zone with it. A zone without a nav map look gets the hole bit of each kind of item, and keeps its other bits. A zone with a look keeps its bits, and a note names `scene_set_map_look`.
+- `around`: an object of the system. The new zone has its center at the object. Without `size`, it is a sphere with a radius of 3000 m, as the station holes of Li01.
+- `position` and `size`: the center and the size of a new zone. `shape` and `rotation` give its other parts. The default shape is a sphere.
+
+A new zone gets the nickname `Zone_<system>_hole_<n>`, or `nickname`. It gets the lines of the hole template of the rule data after its place: the hole bits, `visit` and `sort`. A nebula hole also gets `edge_fraction` and the nav map color of the nebula. The hole values are:
+
+| Argument | Line | Kind | What it does |
+|---|---|---|---|
+| `fog_far` | `fog_far` | nebula | The fog distance in meters inside the hole. A larger value gives clearer space. |
+| `wall` | `zone_shell` | nebula | The model of the visible wall at the edge of the hole, from `list_values` with the list `zone_shell`. |
+| `wall_scale` | `shell_scalar` | nebula | The size of the wall as a share of the size of the hole, from 1. |
+| `wall_opacity` | `max_alpha` | nebula | The highest opacity of the wall, from 0 to 1. |
+| `wall_tint` | `exclusion_tint` | nebula | The color of the wall, each value from 0 to 255. |
+| `remove_billboards` | `exclude_billboards` | asteroid field | True removes the far asteroids in the hole. |
+| `remove_dynamic_asteroids` | `exclude_dynamic_asteroids` | asteroid field | True removes the moving asteroids in the hole. The retail games read it only for a sphere or an ellipsoid hole. |
+| `empty_cubes` | `empty_cube_frequency` | asteroid field | The share of empty cubes in the hole, from 0 to 1. |
+| `billboard_count` | `billboard_count` | asteroid field | The number of far asteroids in the hole. |
+
+Each file gets one hole at the end of its `[Exclusion Zones]`, with the lines in the retail order. A file without the section gets it. The wall values need `wall` in the same hole. The retail games give a wall value without a wall to the wall of an earlier hole in the file, or ignore it.
+
+An item whose file names the zone as a hole already does not change, and a note names `scene_set_hole`. When no item changes, the result is `no_change`. Two items with one file give one hole. The result gives the hole zone in `zone`, in `select` and in `adds` or `changes`. `changes` names each nebula and field that uses a changed file, also when only its file changed. `files` gives each changed file.
+
+`scene_set_hole` takes `ref`, the `zone:` reference of a hole and `action`. `set`, the default, changes the hole values that the call gives. A given value replaces its line, and a new line goes to its retail place. `clear` lists the values to remove, so that the game uses its default. A null value counts as a missing argument, so a value goes only through `clear`. A clear of `wall` also needs a clear of each wall value of the hole, as Unity keeps a component that another component needs. A file can name a zone in more than one hole, and each such hole gets the change.
+
+`remove` removes each hole of the zone in the file of the item, and the zone stays. A zone that keeps a hole bit gives a note that names `scene_set_map_look`. The result of `scene_set_hole` gives `volume`, `zone` and `file`.
+
+The hole tools edit a file that other items can use. Such a change gives `needs_confirmation`, and the message names the file and the other items. A preview gives the same text in its warnings, and `shared_by` names the other items with their systems. When the user agrees, call the tool again with `confirm: true`. A hole names a zone of one system, so a file with users in two systems refuses. Call `scene_make_volume_unique` first.
+
+The refusals of `scene_cut_hole` and `scene_set_hole` are:
+
+| Detail | Error | Cause |
+|---|---|---|
+| `NotAVolume` | `invalid_value` | A reference is not a nebula or an asteroid field. |
+| `TemplateIncomplete` | `invalid_value` | The item names no file that exists. |
+| `NebulaHoleShape` | `invalid_value` | A hole of a nebula is not a sphere. The retail games log a data error for another shape. |
+| `OtherSystem` | `invalid_value` | An item and the place of the hole are in two systems. |
+| `NeedsPlace` | `invalid_argument` | The call gives no place or two places, a position without a size, or a zone with a part of a new zone. |
+| `WrongKindValue` | `invalid_argument` | A hole value of a nebula for an asteroid field, or the other way. The error names the value. |
+| `WallValueNeedsWall` | `invalid_argument` | A wall value without a wall in its hole, or a clear of the wall that leaves wall values. |
+| `SharedAcrossSystems` | `refused` | The file has users in two systems. |
+| `NotAHole` | `invalid_value` | `scene_set_hole`: the file of the item does not name the zone as a hole. |
+| `SetAndClear` | `invalid_argument` | `scene_set_hole`: a value has a value and is in `clear`. |
+| `ValueMissing` | `invalid_argument` | `scene_set_hole`: a set without a value and without `clear`. A remove with values gives `BadArgument`. |
+| `ItemNotFound` | `not_found` | `zone` or `around` names no zone or no object with a position of the system. |
+| `NameTaken`, `NameInvalid` | `name_taken`, `invalid_value` | The nickname of the new zone. |
+| `FieldValue` | `invalid_value` | A size that does not fit the shape. |
+
+`scene_set_map_look` takes `ref`: a `zone:`, `nebula:` or `field:` reference. A nebula or an asteroid field gives its zone. `look` sets the texture of the area on the nav map, and the other bits of the zone stay. The looks are `rock`, `debris`, `ice`, `lava`, `nomad`, `crystal`, `mines`, `badlands`, `nebula`, `none` and `hole`. `crystal` shows the ice texture. `hole` draws the area black. It sets the hole bit of each kind of item whose file names the zone as a hole. A zone that no hole names gets both bits. Each other look and `none` remove both hole bits.
+
+`color` sets the nav map color of the nebula look, `property_fog_color`. A color without the nebula look gives `invalid_argument` with the detail `ColorNeedsNebula`. A call without `look` and `color` gives `invalid_argument` with the detail `ValueMissing`. The tool changes only the system file, so it does not ask. The result gives the zone in `changes` and in `select`.
 
 The other tools take nebulae and asteroid fields too:
 

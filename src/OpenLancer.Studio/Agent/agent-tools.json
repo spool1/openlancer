@@ -428,6 +428,59 @@
         "file_name": "The name of the new file without .ini: letters, digits and _ only. Without it, the editor makes the next free name."
       }
     },
+    "scene_cut_hole": {
+      "title": "Cut a hole in nebulae and asteroid fields",
+      "description": "Cuts a hole in one or more nebulae and asteroid fields of one system. The hole is a new zone, a new zone around an object, or a zone of the system. Each file of the items gets one hole line. The tool makes one Undo step. A change of a file that other items also use asks for confirm: true.",
+      "fields": {
+        "refs": "The nebula: and field: references to cut the hole in, all in one system. Use list_items with contains to find each nebula and field at the place. Give both when a nebula and a field cover the place.",
+        "zone": "A zone of the system to use as the hole, as its zone: reference. Without it, the tool makes a new zone. Give no part of a new zone with it.",
+        "around": "An object to cut the hole around, as its obj: reference. The center of the new zone is the position of the object. Without size, the hole is a sphere with a radius of 3000 m.",
+        "position": "The center of the new hole zone in meters: X, Y and Z. A new zone without zone and around needs it and a size.",
+        "shape": "The shape of the new hole zone. A hole of a nebula must be a sphere. A hole of an asteroid field takes each shape. The default is sphere.",
+        "size": "The size values depend on the shape. A sphere: the radius. An ellipsoid: the three half-widths. A box: the three full widths. A cylinder: the radius and the height. All values are in meters.",
+        "rotation": "The rotation of the new hole zone in degrees about X, Y and Z.",
+        "nickname": "The nickname of the new hole zone. Without it, the editor makes the next free nickname Zone_<system>_hole_<n>.",
+        "fog_far": "Nebula: the fog distance in meters inside the hole. A larger value gives clearer space. Without it, the hole has the fog of the nebula.",
+        "wall": "Nebula: the model of the visible wall at the edge of the hole. Get the values from list_values with the list zone_shell. Without it, the hole has no wall.",
+        "wall_scale": "Nebula: the size of the wall as a share of the size of the hole, from 1. The retail games raise a value below 1 to 1. It needs wall.",
+        "wall_opacity": "Nebula: the highest opacity of the wall, from 0 to 1. It needs wall.",
+        "wall_tint": "Nebula: the color of the wall: red, green and blue, each from 0 to 255. It needs wall.",
+        "remove_billboards": "Asteroid field: true removes the far asteroids in the hole.",
+        "remove_dynamic_asteroids": "Asteroid field: true removes the moving asteroids in the hole. The retail games read it only for a sphere or an ellipsoid hole.",
+        "empty_cubes": "Asteroid field: the share of empty cubes in the hole, from 0 to 1. Without it, the hole has no cube asteroids.",
+        "billboard_count": "Asteroid field: the number of far asteroids in the hole.",
+        "confirm": "Apply a hole in a file that other nebulae or asteroid fields also use. Without it, such a change gives needs_confirmation and changes nothing."
+      }
+    },
+    "scene_set_hole": {
+      "title": "Change or remove a hole",
+      "description": "Changes the values of one hole of a nebula or an asteroid field, or removes the hole. A remove keeps the zone. The tool makes one Undo step. A change of a file that other items also use asks for confirm: true.",
+      "fields": {
+        "ref": "The nebula: or field: reference of the item.",
+        "zone": "The zone: reference of the hole. get_item of the item gives its holes.",
+        "action": "set changes the values of the hole. remove removes the hole lines of this item and keeps the zone. The default is set.",
+        "fog_far": "Nebula: the fog distance in meters inside the hole. Without it, the hole keeps its value.",
+        "wall": "Nebula: the model of the wall at the edge of the hole, from list_values with the list zone_shell. Without it, the hole keeps its wall.",
+        "wall_scale": "Nebula: the size of the wall as a share of the size of the hole, from 1. It needs a wall in the hole.",
+        "wall_opacity": "Nebula: the highest opacity of the wall, from 0 to 1. It needs a wall in the hole.",
+        "wall_tint": "Nebula: the color of the wall: red, green and blue, each from 0 to 255. It needs a wall in the hole.",
+        "remove_billboards": "Asteroid field: true removes the far asteroids in the hole. Without it, the hole keeps its value.",
+        "remove_dynamic_asteroids": "Asteroid field: true removes the moving asteroids in the hole. Without it, the hole keeps its value.",
+        "empty_cubes": "Asteroid field: the share of empty cubes in the hole, from 0 to 1. Without it, the hole keeps its value.",
+        "billboard_count": "Asteroid field: the number of far asteroids in the hole. Without it, the hole keeps its value.",
+        "clear": "The hole values to remove. The game then uses its default. A null value counts as a missing argument, so a value goes only through this list.",
+        "confirm": "Apply a change of a file that other nebulae or asteroid fields also use. Without it, such a change gives needs_confirmation and changes nothing."
+      }
+    },
+    "scene_set_map_look": {
+      "title": "Set the nav map look of an area",
+      "description": "Sets how the nav map shows a zone, a nebula or an asteroid field. A nebula or an asteroid field gives its zone. The tool changes only the system file. It makes one Undo step.",
+      "fields": {
+        "ref": "A zone:, nebula: or field: reference. A nebula or an asteroid field gives its zone.",
+        "look": "The texture of the area on the nav map. crystal shows the ice texture. nebula shows the area in the nav map color. hole draws the area black. none removes the look. The other bits of the zone stay.",
+        "color": "The nav map color of the nebula look: red, green and blue, each from 0 to 255. Only the nebula look uses it."
+      }
+    },
     "scene_delete_volume_file": {
       "title": "Delete an unused nebula or field file",
       "description": "Deletes a nebula file or an asteroid field file of the active mod that no nebula or asteroid field uses. The tool makes one Undo step. The save removes the file. The result names the file in file and in files. A deleted file has no patch text, so the patch of a preview does not show it.",
@@ -1810,6 +1863,8 @@
     "copy_shared_files": "The copies of the nebulae and the asteroid fields use the files of their originals. For a separate file, use volume_files: copy, or call scene_make_volume_unique on the copy.",
     "delete_volume_look": "The zone {zone} stays, and the nav map still shows its look {look}. Use scene_set_map_look to change the look, or delete the zone too.",
     "delete_volume_file": "No nebula or asteroid field uses the file {file} of the active mod now. The export still copies it. Delete it with scene_delete_volume_file.",
+    "hole_remove_values": "action remove takes no hole values and no clear. Remove {argument}, or use action set.",
+    "hole_set_nothing": "Give one or more hole values or clear. To remove the hole, give action remove.",
     "component_value": "An add needs the value of the component, for example the nickname of a loadout.",
     "component_no_value": "A remove takes no value.",
     "component_value_text": "The value of a component is one nickname. It cannot hold a comma, a semicolon or a line break.",
@@ -2867,6 +2922,10 @@
     "VolumeEditResult.zone": "The zone: reference of the zone of the item, or none.",
     "VolumeEditResult.file": "The install path of the file of the item, or of the file that the call deletes.",
     "VolumeEditResult.new_file": "True when the call made the file as a new file of the active mod.",
+    "VolumeChangeResult.volume": "The nebula: or field: reference of the item, or none for scene_cut_hole.",
+    "VolumeChangeResult.zone": "The zone: reference of the hole, or none for a tool that changes no hole.",
+    "VolumeChangeResult.file": "The install path of the file of the item, or none for scene_cut_hole. files gives each changed file.",
+    "VolumeChangeResult.shared_by": "The other nebulae and asteroid fields that use a changed file, with their systems. The change changes them too.",
     "VolumeView.ref": "The nebula: or field: reference of the item.",
     "VolumeView.kind": "nebula or asteroid_field.",
     "VolumeView.name": "The name of the zone that the game shows, or an empty text.",

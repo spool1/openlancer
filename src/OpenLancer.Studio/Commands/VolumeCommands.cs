@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Editing.Scene;
@@ -58,6 +59,44 @@ internal static class VolumeCommands
     /// <summary>Plans the delete of a nebula file or an asteroid field file of the active mod that no item uses. See
     /// <see cref="VolumePlans.DeleteFile"/>. The tool <c>scene_delete_volume_file</c> calls it.</summary>
     internal static VolumePlan DeleteFile(EditSession session, string path) => VolumePlans.DeleteFile(session, path);
+
+    /// <summary>Plans a hole in nebulae and asteroid fields of one system. The hole is a new zone or a zone of the
+    /// system, and each file gets one hole line. See <see cref="VolumePlans.CutHole"/>. The tool <c>scene_cut_hole</c> calls it.</summary>
+    internal static VolumePlan CutHole(EditSession session, IReadOnlyList<SectionRef> volumes, HoleZone zone,
+        HoleValues values) =>
+        VolumePlans.CutHole(session, volumes, zone, values);
+
+    /// <summary>Plans new values of a hole of a nebula or an asteroid field. See <see cref="VolumePlans.SetHole"/>. The
+    /// tool <c>scene_set_hole</c> calls it.</summary>
+    internal static VolumePlan SetHole(EditSession session, SectionRef volume, SectionRef zone, HoleValues values,
+        IReadOnlyCollection<HoleValue> clear) =>
+        VolumePlans.SetHole(session, volume, zone, values, clear);
+
+    /// <summary>Plans the remove of a hole of a nebula or an asteroid field. The zone stays. See
+    /// <see cref="VolumePlans.RemoveHole"/>. The tool <c>scene_set_hole</c> calls it.</summary>
+    internal static VolumePlan RemoveHole(EditSession session, SectionRef volume, SectionRef zone) =>
+        VolumePlans.RemoveHole(session, volume, zone);
+
+    /// <summary>Plans the nav map look and color of a zone, of a nebula or of an asteroid field. See
+    /// <see cref="VolumePlans.SetMapLook"/>. The tool <c>scene_set_map_look</c> calls it.</summary>
+    internal static VolumePlan SetMapLook(EditSession session, SectionRef target, string? look, Vector3? color) =>
+        VolumePlans.SetMapLook(session, target, look, color);
+
+    /// <summary>Plans a change of one section of the file of a nebula or an asteroid field. See
+    /// <see cref="VolumePlans.SetSection"/>. The tool <c>scene_set_volume_section</c> calls it.</summary>
+    internal static VolumePlan SetSection(EditSession session, SectionRef volume, VolumeSectionEdit edit) =>
+        VolumePlans.SetSection(session, volume, edit);
+
+    /// <summary>Plans the cube asteroids and the moving asteroids of an asteroid field. See
+    /// <see cref="VolumePlans.SetAsteroids"/>. The tool <c>scene_set_field_asteroids</c> calls it.</summary>
+    internal static VolumePlan SetAsteroids(EditSession session, SectionRef field, IReadOnlyList<CubeRow>? cube,
+        IReadOnlyList<MovingRow>? moving) =>
+        VolumePlans.SetAsteroids(session, field, cube, moving);
+
+    /// <summary>Plans the mining loot of an asteroid field. See <see cref="VolumePlans.SetLoot"/>. The tool
+    /// <c>scene_set_field_loot</c> calls it.</summary>
+    internal static VolumePlan SetLoot(EditSession session, SectionRef field, IReadOnlyList<LootRow> rows) =>
+        VolumePlans.SetLoot(session, field, rows);
 
     /// <summary>
     /// The state of a nebula file or an asteroid field file. A file is shared by two or more items, an own file of the

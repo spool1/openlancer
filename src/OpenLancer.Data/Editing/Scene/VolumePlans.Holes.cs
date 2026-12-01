@@ -68,6 +68,9 @@ public static partial class VolumePlans
     /// <summary>The name of a hole value in a request, for example <c>wall</c> for the wall model.</summary>
     internal static string NameOf(HoleValue value) => HoleKeys[(int)value].Name;
 
+    /// <summary>True for a hole value of a nebula, false for a hole value of an asteroid field.</summary>
+    internal static bool ForNebula(HoleValue value) => HoleKeys[(int)value].Nebula;
+
     /// <summary>The key of the line of a hole value, for example <c>zone_shell</c> for the wall model.</summary>
     internal static string KeyOf(HoleValue value) => HoleKeys[(int)value].Key;
 
