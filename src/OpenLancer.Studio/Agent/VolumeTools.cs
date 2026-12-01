@@ -128,6 +128,8 @@ internal sealed record LootRowView(string? Zone, string? Commodity, string? Cont
 internal sealed record VolumeLootView(IReadOnlyList<LootRowView> Rows, bool DropsLoot);
 
 /// <summary>A shape of the shape files of a volume file, with its texture (tool <c>get_item</c>).</summary>
+/// <param name="Texture">The texture lines of the shape in its shape file, as the shape picker shows them, for example
+/// <c>texture_name = puffs</c>.</param>
 internal sealed record VolumeShapeRow(string Shape, string Texture);
 
 /// <summary>What OpenLancer Play draws of a volume (tool <c>get_item</c>).</summary>
@@ -156,6 +158,10 @@ internal sealed record VolumeView(string Ref, VolumeKind Kind, string Name)
 
     /// <summary>Why the editor cannot change the section, or null.</summary>
     public string? ReadOnlyReason { get; init; }
+
+    /// <summary>The keys of the <c>[Nebula]</c> or <c>[Asteroids]</c> section, for example its zone line and its file
+    /// line, with their origins and their problems.</summary>
+    public IReadOnlyList<FieldRow> Fields { get; init; } = [];
 
     /// <summary>The zone of the item, or null when the system has no such zone.</summary>
     public VolumeZoneView? Zone { get; init; }
@@ -186,8 +192,9 @@ internal sealed record VolumeView(string Ref, VolumeKind Kind, string Name)
     /// <summary>The INI text, on request.</summary>
     public VolumeRawView? Raw { get; init; }
 
-    /// <summary>The problems of the section of the item and of the holes of its file. The rows of
-    /// <see cref="Sections"/> give the problems of the other sections of the file.</summary>
+    /// <summary>The problems of the section of the item that name no key, and the problems of the holes of its file.
+    /// The rows of <see cref="Fields"/> give the problems of the keys of the section. The rows of <see cref="Sections"/>
+    /// give the problems of the other sections of the file.</summary>
     public IReadOnlyList<Problem> Problems { get; init; } = [];
 }
 
@@ -436,6 +443,7 @@ internal static class VolumeTools
             Info = zone == null ? "" : call.Texts.TextOf(zone, "ids_info"),
             Origin = AgentRows.OriginOf(session, volume, view, "zone"),
             ReadOnlyReason = view.ReadOnlyReason,
+            Fields = ItemQueries.Fields(session, volume, view, diagnostics.Where(d => volume.Equals(d.Target)).ToList()),
             Zone = zone == null ? null : ZoneView(session, zone),
             File = file,
             FileOrigin = file == null ? null : session.FileOrigin(file).Origin,
@@ -454,9 +462,10 @@ internal static class VolumeTools
                     .ToList() ?? [],
             Render = Render(session, volume, nebula, working, parsedZone),
             Raw = raw ? new VolumeRawView(RawSectionEdit.Format(view), file == null ? null : FileText(session, file)) : null,
-            // The rows of the sections give the problems of their keys. The holes have no rows of their own.
-            Problems = diagnostics.Where(d => d.Target is not { } target || target.Equals(volume) ||
-                                              SceneSections.Is(target.Id.Type, ExclusionHoles.SectionType))
+            // The rows of the fields and of the sections give the problems of their keys. The holes have no rows of
+            // their own.
+            Problems = diagnostics.Where(d => volume.Equals(d.Target) ? d.Key == null
+                    : d.Target is { } target && SceneSections.Is(target.Id.Type, ExclusionHoles.SectionType))
                 .Select(d => AgentRows.ProblemOf(session, d)).ToList(),
         };
     }
@@ -464,7 +473,7 @@ internal static class VolumeTools
     /// <summary>The volume rows of a system for <c>get_system</c>: each nebula and asteroid field in file order.</summary>
     /// <param name="path">The install path of the system file.</param>
     internal static IReadOnlyList<VolumeRow> Rows(EditSession session, string path) =>
-        SceneQueries.Items(session, path).Where(i => i.Kind is SceneKind.Nebula or SceneKind.Asteroids).Select(i =>
+        SceneQueries.Items(session, path).Where(i => SceneSections.IsVolume(i.Kind)).Select(i =>
         {
             var file = FileOf(session, i.Section);
             return new VolumeRow(ItemRefs.Canonical(session, i.Section),
@@ -475,19 +484,21 @@ internal static class VolumeTools
         }).ToList();
 
     /// <summary>
-    /// The zone of a nebula or an asteroid field, or the section itself for another section. The zone is the Transform of
-    /// the item, and it holds its name and its infocard (section C.1 of the fields design). So <c>scene_transform</c> and
+    /// The zone of a nebula or an asteroid field, or the section itself for another section, as
+    /// <see cref="ScenePlans.RenameTarget"/> finds it for <c>rename_item</c>. The zone is the Transform of the item, and
+    /// it holds its name and its infocard (section C.1 of the fields design). So <c>scene_transform</c> and
     /// <c>set_text</c> change the zone.
     /// </summary>
     /// <param name="field">The argument of the reference, for the error.</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidValue"/> with the detail
-    /// <see cref="VolumeNoZone"/> when the system has no zone of the item.</exception>
+    /// <see cref="VolumeNoZone"/> when the system has no zone of the item. The error names the item by its
+    /// <c>sec:</c> reference, because a <c>nebula:</c> or <c>field:</c> reference finds the item through its
+    /// zone.</exception>
     internal static SectionRef ZoneOrSelf(EditSession session, SectionRef section, string field)
     {
-        if (!session.IsSystemFile(section.Path) || SceneSections.KindOf(session, section) is not (SceneKind.Nebula or SceneKind.Asteroids))
-            return section;
-        if (ScenePlans.ZoneOf(session, section) is { } zone)
-            return zone;
+        var item = ScenePlans.RenameTarget(session, section);
+        if (!item.Equals(section) || !SceneSections.IsVolume(session, section))
+            return item;
         var reference = ItemRefs.Canonical(session, section);
         throw new EditException(new EditError(EditErrorKind.InvalidValue, VolumeNoZone,
             AgentTexts.Error("volume_no_zone", ("ref", reference), ("zone", section.Id.Key ?? ""))) { Field = field, Target = reference });
@@ -509,7 +520,7 @@ internal static class VolumeTools
         if (!plan.CanRun)
             return () => [];
         var deleted = plan.Deletes.Select(d => d.Section)
-            .Where(s => session.IsSystemFile(s.Path) && SceneSections.KindOf(session, s) is SceneKind.Nebula or SceneKind.Asteroids)
+            .Where(s => SceneSections.IsVolume(session, s))
             .Select(s => (Ref: ItemRefs.Canonical(session, s), Zone: ScenePlans.ZoneOf(session, s), File: FileOf(session, s)))
             .ToList();
         if (deleted.Count == 0)
@@ -560,8 +571,7 @@ internal static class VolumeTools
     internal static IReadOnlyDictionary<string, List<string>> HolesOfSystem(EditSession session, string path)
     {
         var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (section, _) in SceneQueries.Items(session, path)
-                     .Where(i => i.Kind is SceneKind.Nebula or SceneKind.Asteroids))
+        foreach (var (section, _) in SceneQueries.Items(session, path).Where(i => SceneSections.IsVolume(i.Kind)))
         {
             if (FileOf(session, section) is not { } file || session.WorkingSections(file) is not { } sections)
                 continue;

@@ -2392,7 +2392,7 @@
           "include_used_by": {
             "type": "boolean",
             "default": false,
-            "description": "Also give the lines that name the item and the files that name it as text."
+            "description": "Also give the lines that name the item and the files that name it as text. A nebula or an asteroid field ignores it, because no line names the item. Get the zone of the item for the lines that name the zone."
           }
         },
         "additionalProperties": false,
@@ -3799,6 +3799,13 @@
                 ],
                 "description": "Why the editor cannot change the section, or none."
               },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/properties/section/properties/fields/items"
+                },
+                "description": "The keys of the [Nebula] or [Asteroids] section, for example its zone line and its file line, with their origins and their problems."
+              },
               "zone": {
                 "type": [
                   "object",
@@ -4333,7 +4340,7 @@
                     },
                     "texture": {
                       "type": "string",
-                      "description": "The texture of the shape."
+                      "description": "The texture lines of the shape in its shape file, as the shape picker shows them, for example texture_name = puffs."
                     }
                   },
                   "required": [
@@ -4398,7 +4405,7 @@
                 "items": {
                   "$ref": "#/properties/section/properties/fields/items/properties/problems/items"
                 },
-                "description": "The problems of the section of the item and of the holes of its file. The rows of sections give the problems of the other sections."
+                "description": "The problems of the section of the item that name no key, and the problems of the holes of its file. The rows of fields and of sections give the problems of the keys."
               }
             },
             "required": [
@@ -9411,7 +9418,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The reference of the item, for example obj:my_station_1. A nebula: or field: reference with name or info sets the text of its zone. A mission item takes a line: reference, a trg: reference or its sec: reference. A cutscene item refuses. Use set_fields for its texts."
+            "description": "The reference of the item, for example obj:my_station_1. A nebula: or field: reference sets a text of its zone, because a nebula or an asteroid field has no text of its own. A mission item takes a line: reference, a trg: reference or its sec: reference. A cutscene item refuses. Use set_fields for its texts."
           },
           "field": {
             "type": "string",
@@ -18570,7 +18577,7 @@
     {
       "name": "scene_delete_volume_file",
       "title": "Delete an unused nebula or field file",
-      "description": "Deletes a nebula file or an asteroid field file of the active mod that no nebula or asteroid field uses. The tool makes one Undo step. The save removes the file.",
+      "description": "Deletes a nebula file or an asteroid field file of the active mod that no nebula or asteroid field uses. The tool makes one Undo step. The save removes the file. The result names the file in file and in files. A deleted file has no patch text, so the patch of a preview does not show it.",
       "inputSchema": {
         "type": "object",
         "properties": {

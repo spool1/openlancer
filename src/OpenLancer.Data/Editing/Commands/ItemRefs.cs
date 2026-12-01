@@ -213,8 +213,10 @@ public static class ItemRefs
     /// of <c>universe.ini</c>, <c>trg:</c> for a <c>[Trigger]</c> of a mission file, else <c>sec:</c>. It also works for
     /// a section that a delete removed.
     /// </summary>
-    /// <remarks>A <c>trg:</c> reference names the first trigger with its nickname. So the second trigger with a repeated
-    /// nickname keeps the <c>sec:</c> form with its ordinal. A trigger of the template of a prefab in prefab mode
+    /// <remarks>An <c>obj:</c>, <c>zone:</c>, <c>nebula:</c> or <c>field:</c> form names the section only when it
+    /// resolves to it. So a nebula whose system file has no zone of its key keeps the <c>sec:</c> form. A <c>trg:</c>
+    /// reference names the first trigger with its nickname. So the second trigger with a repeated nickname keeps the
+    /// <c>sec:</c> form with its ordinal. A trigger of the template of a prefab in prefab mode
     /// (<c>prefab:mod:&lt;id&gt;</c>) also gets the <c>trg:</c> form.</remarks>
     public static string Canonical(EditSession session, SectionRef section)
     {
@@ -239,8 +241,8 @@ public static class ItemRefs
                 };
                 if (kind == ItemRefKind.Light && session.SystemNicknameOf(section.Path) is { } system)
                     return Format(new ItemReference(ItemRefKind.Light, key) { Scope = system });
-                if (kind is ItemRefKind.Nebula or ItemRefKind.Field ||
-                    kind is ItemRefKind.Object or ItemRefKind.Zone && ResolvesTo(session, kind.Value, key, section))
+                if (kind is ItemRefKind.Object or ItemRefKind.Zone or ItemRefKind.Nebula or ItemRefKind.Field &&
+                    ResolvesTo(session, kind.Value, key, section))
                     return Format(new ItemReference(kind.Value, key));
             }
             else if (session.UniversePath is { } universe && IO.VfsPath.Comparer.Equals(universe, section.Path))
@@ -291,8 +293,7 @@ public static class ItemRefs
             case ItemRefKind.Nebula or ItemRefKind.Field:
             {
                 var type = reference.Kind == ItemRefKind.Nebula ? "Nebula" : "Asteroids";
-                var zone = session.Nicknames.All.FirstOrDefault(n =>
-                    n.IsZone && n.Name.Equals(reference.Name, StringComparison.OrdinalIgnoreCase));
+                var zone = session.Nicknames.Find(reference.Name, zone: true);
                 var found = zone == null ? null : Existing(session, zone.Section.Path, type, reference.Name);
                 return found ?? throw Missing(text, reference.Kind == ItemRefKind.Nebula ? "nebula" : "asteroid field",
                     reference.Name, session.Systems.Files.SelectMany(f => Keys(session, f, type)));
@@ -445,13 +446,17 @@ public static class ItemRefs
     /// <summary>A time in seconds without rounding to the 1 ms grid, so a guard below the grid shows as it is.</summary>
     private static string Seconds(float? time) => time?.ToString("0.#######", CultureInfo.InvariantCulture) ?? "?";
 
-    /// <summary>True when the <c>obj:</c> or <c>zone:</c> form of a key resolves to this section, or when W does not
-    /// have the section any more, for example after a delete. Another system can have an object with the same nickname,
-    /// and then the form names the first one.</summary>
+    /// <summary>True when the <c>obj:</c>, <c>zone:</c>, <c>nebula:</c> or <c>field:</c> form of a key resolves to this
+    /// section, or when W does not have the section any more, for example after a delete. Another system can have an
+    /// object with the same nickname, and then the form names the first one. A <c>nebula:</c> or <c>field:</c> form
+    /// finds the section through the first zone with the key. So the form resolves only while the file of the section
+    /// has that zone.</summary>
     private static bool ResolvesTo(EditSession session, ItemRefKind kind, string key, SectionRef section)
     {
         if (session.Get(section) == null)
             return true;
+        if (kind is ItemRefKind.Nebula or ItemRefKind.Field)
+            return session.Nicknames.Find(key, zone: true) is { } zone && IO.VfsPath.Comparer.Equals(zone.Section.Path, section.Path);
         return session.Nicknames.Find(key, kind == ItemRefKind.Zone)?.Section.Equals(section) == true;
     }
 

@@ -128,6 +128,27 @@ public sealed class ItemRefsTests
         }
     }
 
+    /// <summary>A nebula: or field: reference finds the section through the zone of its key. So a nebula without a zone
+    /// of its key and a field whose zone is in another system keep the sec: form, and that form resolves. A section that
+    /// W does not have, for example after a delete, keeps the nebula: form.</summary>
+    [Fact]
+    public void AVolumeWithoutTheZoneOfItsKeyKeepsTheSectionForm()
+    {
+        using var ws = SceneWorkspace.Create();
+        ws.WriteBase(SceneWorkspace.Li01Path, SceneWorkspace.Li01Text +
+                                              "\n[Nebula]\nfile = solar\\nebula\\cloud.ini\nzone = Zone_gone\n" +
+                                              "[Asteroids]\nfile = solar\\asteroids\\rocks.ini\nzone = Zone_li02\n");
+        var session = ws.Session("act");
+
+        foreach (var section in new[] { SceneWorkspace.Li01("Nebula", "Zone_gone"), SceneWorkspace.Li01("Asteroids", "Zone_li02") })
+        {
+            var reference = ItemRefs.Canonical(session, section);
+            Assert.Equal(ItemRefs.Of(section), reference, ignoreCase: true);
+            Assert.Equal(section, ItemRefs.ResolveSection(session, ItemRefs.Parse(reference)));
+        }
+        Assert.Equal("nebula:Zone_never", ItemRefs.Canonical(session, SceneWorkspace.Li01("Nebula", "Zone_never")));
+    }
+
     [Fact]
     public void AListEntryResolvesToItsSectionAndAResultGivesTheCanonicalForm()
     {

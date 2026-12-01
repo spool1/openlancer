@@ -65,8 +65,9 @@ internal static partial class ItemEditTools
     /// <see cref="Data.Editing.Bases.BasePlans.SharedName"/>). So these sections get the new text too, and the result
     /// names each of them in a warning. When no object shows the name of a base of the active mod, the objects of
     /// <see cref="Data.Editing.Bases.BasePlans.UnlinkedObjects"/> get the new name of the base too, and the same
-    /// warning names them. The name and the infocard of a nebula or an asteroid field are the texts of its zone (section
-    /// C.5 of the fields design).</remarks>
+    /// warning names them. A <c>[Nebula]</c> or an <c>[Asteroids]</c> section has no text key. So each text of a nebula
+    /// or an asteroid field is a text of its zone, for example its name and its infocard (section C.5 of the fields
+    /// design).</remarks>
     public static ToolStep SetText(ToolCall call) => EditTools.Apply(call, scope =>
     {
         var session = scope.Session;
@@ -76,9 +77,7 @@ internal static partial class ItemEditTools
             SetMissionText(call, scope, mission, call.Args.Text("field")!, call.Args.Text("text")!);
             return;
         }
-        var section = target.Section!;
-        if (call.Args.Text("field")!.ToLowerInvariant() is "name" or "info")
-            section = VolumeTools.ZoneOrSelf(session, section, "ref");
+        var section = VolumeTools.ZoneOrSelf(session, target.Section!, "ref");
         var name = TextKey(session, section, call.Args.Text("field")!);
         // The shared sections keep the old text, so the check reads them before the edit.
         var linked = Data.Editing.Bases.BasePlans.SharedName(session, section, name)
@@ -281,7 +280,8 @@ internal static partial class ItemEditTools
 
     /// <summary>Copies items of a system, then moves the copies with a position by the offset. A copy of a nebula or a
     /// field has no position, but it moves with the copy of its zone, so the result does not warn about it. A note names
-    /// each new file of a copy of a nebula or a field.</summary>
+    /// each new file of a copy of a nebula or a field. A copy that uses the file of its original gets a note that names
+    /// the ways to a separate file.</summary>
     /// <param name="files">How a copy of a nebula or a field gets its file.</param>
     /// <returns>True when the call copies a nebula or an asteroid field.</returns>
     private static bool DuplicateSceneItems(EditScope scope, IReadOnlyList<SectionRef> targets, Vector3? offset,
@@ -290,30 +290,31 @@ internal static partial class ItemEditTools
         var session = scope.Session;
         var plan = VolumeCommands.Duplicate(session, targets, files);
         scope.Run(plan, targets);
-        var volumes = plan.Adds.Any(s => SceneSections.KindOf(session, s) is SceneKind.Nebula or SceneKind.Asteroids);
+        var volumes = plan.Adds.Where(s => SceneSections.IsVolume(session, s)).ToList();
+        var notes = new List<string>();
         if (plan.NewFiles.Count > 0)
-        {
-            scope.Report(new EditResult(EditStatus.Applied)
-            {
-                Notes = [AgentTexts.Error("copy_new_files", ("files", string.Join(", ", plan.NewFiles)))],
-            });
-        }
+            notes.Add(AgentTexts.Error("copy_new_files", ("files", string.Join(", ", plan.NewFiles))));
+        // The share warning of the plan is also the text of the Scene, so it does not name the agent tools.
+        if (files == VolumeFileMode.Share && volumes.Any(v => VolumeTools.FileOf(session, v) != null))
+            notes.Add(AgentTexts.Error("copy_shared_files"));
+        if (notes.Count > 0)
+            scope.Report(new EditResult(EditStatus.Applied) { Notes = notes });
         if (offset == null)
-            return volumes;
-        var placed = plan.Adds.Where(s => SceneSections.KindOf(session, s) is not (SceneKind.Nebula or SceneKind.Asteroids))
+            return volumes.Count > 0;
+        var placed = plan.Adds.Where(s => !SceneSections.IsVolume(session, s))
             .ToLookup(s => session.Get(s)?.Lines("pos").Count > 0);
         var moves = placed[true].Select(s => new TransformMove(s, new TransformChange(Position: offset))).ToList();
         if (moves.Count > 0)
             scope.Run(SceneCommands.Transform(session, moves, TransformMode.Relative), moves.Select(m => m.Item));
         if (!placed[false].Any())
-            return volumes;
+            return volumes.Count > 0;
         scope.Report(new EditResult(EditStatus.Applied)
         {
             Warnings = placed[false].Select(s => ItemRefs.Canonical(session, s)).Select(copy =>
                 new Problem(DiagnosticSeverity.Warning, AgentTexts.Error("copy_not_moved", ("ref", copy))) { Ref = copy })
                 .ToList(),
         });
-        return volumes;
+        return volumes.Count > 0;
     }
 
     /// <summary>

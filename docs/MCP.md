@@ -661,6 +661,7 @@ A nebula or an asteroid field is a `[Nebula]` or an `[Asteroids]` section of a s
 `get_item` with a `nebula:` or `field:` reference gives the volume view (`volume`):
 
 - `kind`, `name`, `info`, `origin` and `read_only_reason`. The name and the infocard are the texts of the zone.
+- `fields`: the keys of the `[Nebula]` or `[Asteroids]` section, for example its `zone` line and its `file` line, with their origins and their problems. So a `file` line that names no file shows here.
 - `zone`: the `zone:` reference, the shape, the size line and the `extent` in meters. The extent is the width, the height and the depth along the axes of the zone. The zone also gives its position, its rotation, its edge fraction, its nav map look by name (`map_look`) and its nav map color (`map_color`). A zone with a hole bit has the look `hole`.
 - `file`, `file_origin` (`base`, `lower_mod` or `active_mod`) and `shared_by`: the other items that use the file, with their systems. A patch of the active mod does not give the file, so a patched retail file has the origin `base`.
 - `sections`: each section of the file without the holes, in file order. Each section has its `sec:` reference for `set_fields`, its id, its plain label and the keys that have lines. Each key has its plain label, its lines, its origin, `retail_reads`, `play_reads` and its problems. `index` gives the place of a section when the file has two sections of its type.
@@ -668,8 +669,10 @@ A nebula or an asteroid field is a `[Nebula]` or an `[Asteroids]` section of a s
 - An asteroid field also gives `asteroids` with the `cube` rows and the `dynamic` rows, and `loot` with its rows and `drops_loot`. `drops_loot` is false when the field has no moving asteroids, because only they drop loot.
 - `shapes` gives the shapes of the shape files with their textures. `render` gives what OpenLancer Play draws: the most cube places and the far asteroids of a field, or the most outer puffs of a nebula. `cube_places` is none when the host cannot count the cubes.
 - With `include_raw`, `raw` gives the INI text of the section and of its file.
+- `problems` gives the problems of the section that name no key, and the problems of the holes.
+- `include_used_by` has no effect, because no line names a nebula or a field. Get the zone of the item for the lines that name the zone.
 
-`get_system` gives `volumes`: one row for each nebula and asteroid field with its zone, its file, `shared` and `own_file`. `list_items` takes `contains`, a point in meters. It gives the zones, nebulae and asteroid fields whose zone holds the point, as OpenLancer Play finds it. The row of a zone that is a hole gives `hole_of`: the nebulae and fields whose file names the zone as a hole.
+`get_system` gives `volumes`: one row for each nebula and asteroid field with its zone, its file, `shared` and `own_file`. A `nebula:` or `field:` reference finds the item through its zone. So an item whose system file has no zone of its key has its `sec:` reference. `list_items` takes `contains`, a point in meters. It gives the zones, nebulae and asteroid fields whose zone holds the point, as OpenLancer Play finds it. The row of a zone that is a hole gives `hole_of`: the nebulae and fields whose file names the zone as a hole.
 
 `scene_create_volume` takes `system`, `kind` and `template`. The template is a `nebula:` or `field:` reference of any system. `openlancer://catalog/volume-templates` gives good templates.
 
@@ -702,14 +705,14 @@ The result gives `volume`, `zone`, `file` and `new_file`. `adds` names the new z
 
 A file of the active mod that only the item uses gives `no_change` with a note. The result gives `volume`, `file` and `new_file`. `NotAVolume` and `TemplateIncomplete` give `invalid_value`, and `NameTaken` gives `name_taken`.
 
-`scene_delete_volume_file` takes `file`, the install path of a nebula or field file of the active mod. One Undo gives the file back, and the save removes the file. The result gives `file`. A file that an item uses gives `refused` with the detail `FileInUse`, and the message names the items. Another file gives `invalid_value` with the detail `NotOwnFile`. The editor deletes only the nebula and field files that the active mod makes.
+`scene_delete_volume_file` takes `file`, the install path of a nebula or field file of the active mod. One Undo gives the file back, and the save removes the file. The result names the file in `file` and in `files`. `deletes` holds item references only, so it does not name the file. A deleted file has no patch text, so `patch` of a preview with `with_patch` does not show it. A file that an item uses gives `refused` with the detail `FileInUse`, and the message names the items. Another file gives `invalid_value` with the detail `NotOwnFile`. The editor deletes only the nebula and field files that the active mod makes.
 
 The other tools take nebulae and asteroid fields too:
 
-- `duplicate_items` takes `volume_files`: `share`, the default, or `copy`. With `copy`, each copy gets its own file, and a note names the new files. A plain hole zone of the system gets a copy with only the keys of a hole, and the offset moves it too. A hole of a zone with another role leaves the new file, and a warning names it. Another role is a trade lane, a nebula, an asteroid field, encounters or damage. `volume_files` without a nebula or a field to copy gives `invalid_argument`.
+- `duplicate_items` takes `volume_files`: `share`, the default, or `copy`. With `share`, a warning names the file that each copy uses, and a note names the ways to a separate file. With `copy`, each copy gets its own file, and a note names the new files. A plain hole zone of the system gets a copy with only the keys of a hole, and the offset moves it too. A hole of a zone with another role leaves the new file, and a warning names it. Another role is a trade lane, a nebula, an asteroid field, encounters or damage. `volume_files` without a nebula or a field to copy gives `invalid_argument`.
 - `delete_items` deletes the section of a nebula or a field, and its zone stays. A note names the nav map look that the zone keeps, and `scene_set_map_look`. A file of the active mod that no item uses after the delete stays, as Unity keeps a material asset when its last user goes. A note names the file and `scene_delete_volume_file`. The save warns about such a file too.
-- `scene_transform` takes a `nebula:` or `field:` reference and moves, turns and sizes its zone. An item whose system has no such zone gives `invalid_value` with the detail `VolumeNoZone`.
-- `set_text` with the field `name` or `info` and a `nebula:` or `field:` reference sets the text of the zone.
+- `scene_transform` takes a `nebula:` or `field:` reference and moves, turns and sizes its zone. An item whose system has no such zone gives `invalid_value` with the detail `VolumeNoZone`. The message names the item by its `sec:` reference.
+- `set_text` with a `nebula:` or `field:` reference sets a text of the zone, for example with the field `name`, `info` or `ids_name`. A nebula or an asteroid field has no text of its own. An item whose system has no such zone gives `VolumeNoZone`.
 - `rename_item` with a `nebula:` or `field:` reference renames the zone, and each line that names the zone changes too.
 
 ### The mission tools

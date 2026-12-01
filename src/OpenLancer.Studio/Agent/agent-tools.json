@@ -100,7 +100,7 @@
       "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. A nebula: or field: reference gives its zone, its file, and the sections, holes, asteroids and loot of the file. It also gives what OpenLancer Play draws. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
       "fields": {
         "include_raw": "Also give the INI text of the section. A nebula or an asteroid field also gives the INI text of its file.",
-        "include_used_by": "Also give the lines that name the item and the files that name it as text."
+        "include_used_by": "Also give the lines that name the item and the files that name it as text. A nebula or an asteroid field ignores it, because no line names the item. Get the zone of the item for the lines that name the zone."
       }
     },
     "find_references": {
@@ -234,7 +234,7 @@
       "title": "Set a text of an item",
       "description": "Sets the name, the infocard or another text of one section, or a text id of a mission line. The text goes into the strings.json of the active mod. The name of a base and the name of its dock objects keep one key. The game links a base to its object only when both have the same name id. So both get the new text, and the result names the other sections. The tool makes one Undo step.",
       "fields": {
-        "ref": "The reference of the item, for example obj:my_station_1. A nebula: or field: reference with name or info sets the text of its zone. A mission item takes a line: reference, a trg: reference or its sec: reference. A cutscene item refuses. Use set_fields for its texts.",
+        "ref": "The reference of the item, for example obj:my_station_1. A nebula: or field: reference sets a text of its zone, because a nebula or an asteroid field has no text of its own. A mission item takes a line: reference, a trg: reference or its sec: reference. A cutscene item refuses. Use set_fields for its texts.",
         "field": "name for the name, info for the infocard, or the INI key of another text, for example ids_short_name. With a line: reference, the name of the value, for example text. With a trigger or another mission item, the key of the line, for example individual_name.",
         "text": "The plain text. An infocard gets one paragraph for each line."
       }
@@ -430,7 +430,7 @@
     },
     "scene_delete_volume_file": {
       "title": "Delete an unused nebula or field file",
-      "description": "Deletes a nebula file or an asteroid field file of the active mod that no nebula or asteroid field uses. The tool makes one Undo step. The save removes the file.",
+      "description": "Deletes a nebula file or an asteroid field file of the active mod that no nebula or asteroid field uses. The tool makes one Undo step. The save removes the file. The result names the file in file and in files. A deleted file has no patch text, so the patch of a preview does not show it.",
       "fields": {
         "file": "The install path of the file, as get_item and the notes of delete_items give it, for example DATA\\MODS\\my_mod\\SOLAR\\NEBULA\\li01_blue_cloud_1.ini."
       }
@@ -1807,6 +1807,7 @@
     "volume_no_zone": "The system of {ref} has no zone {zone}. Give the item a zone of its system with set_fields first.",
     "copy_volume_files": "volume_files works only for a copy of a nebula or an asteroid field. Remove volume_files, or add such an item to refs.",
     "copy_new_files": "The copies of the nebulae and the asteroid fields have the new files {files} in the active mod.",
+    "copy_shared_files": "The copies of the nebulae and the asteroid fields use the files of their originals. For a separate file, use volume_files: copy, or call scene_make_volume_unique on the copy.",
     "delete_volume_look": "The zone {zone} stays, and the nav map still shows its look {look}. Use scene_set_map_look to change the look, or delete the zone too.",
     "delete_volume_file": "No nebula or asteroid field uses the file {file} of the active mod now. The export still copies it. Delete it with scene_delete_volume_file.",
     "component_value": "An add needs the value of the component, for example the nickname of a loadout.",
@@ -2872,6 +2873,7 @@
     "VolumeView.info": "The infocard of the zone as plain text, or an empty text.",
     "VolumeView.origin": "The layer that gives the [Nebula] or [Asteroids] section, and if it has an edit that is not saved.",
     "VolumeView.read_only_reason": "Why the editor cannot change the section, or none.",
+    "VolumeView.fields": "The keys of the [Nebula] or [Asteroids] section, for example its zone line and its file line, with their origins and their problems.",
     "VolumeView.zone": "The zone of the item: its place, its shape and its size. None when the system has no such zone.",
     "VolumeView.file": "The install path of the file of the item, or none when the item names no file that exists.",
     "VolumeView.file_origin": "The layer that gives the file: base, lower_mod or active_mod. A patch of the active mod does not give the file. None without a file.",
@@ -2883,7 +2885,7 @@
     "VolumeView.shapes": "The shapes of the shape files of the file, with their textures.",
     "VolumeView.render": "What OpenLancer Play draws of the item.",
     "VolumeView.raw": "With include_raw: the INI text of the section and of its file.",
-    "VolumeView.problems": "The problems of the section of the item and of the holes of its file. The rows of sections give the problems of the other sections.",
+    "VolumeView.problems": "The problems of the section of the item that name no key, and the problems of the holes of its file. The rows of fields and of sections give the problems of the keys.",
     "VolumeZoneView.ref": "The zone: reference of the zone.",
     "VolumeZoneView.shape": "The shape of the zone: sphere, ellipsoid, box, cylinder or ring.",
     "VolumeZoneView.size": "The values of the size line of the zone, or none.",
@@ -2941,7 +2943,7 @@
     "LootRowView.count": "The least and the most units of one drop, or none.",
     "LootRowView.difficulty": "The chance of a drop for each hit is 1 in this value, or none.",
     "VolumeShapeRow.shape": "The name of the shape.",
-    "VolumeShapeRow.texture": "The texture of the shape.",
+    "VolumeShapeRow.texture": "The texture lines of the shape in its shape file, as the shape picker shows them, for example texture_name = puffs.",
     "VolumeRenderView.cube_places": "The most cube places of an asteroid field near the player, or none when the host cannot count them.",
     "VolumeRenderView.billboards": "The far asteroids of an asteroid field around the player, or none for a nebula.",
     "VolumeRenderView.outer_puffs": "The most outer puffs of a nebula, or none for an asteroid field.",

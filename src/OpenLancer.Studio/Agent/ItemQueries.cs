@@ -209,7 +209,7 @@ internal static class ItemQueries
         }
         // A nebula or an asteroid field gives its zone, its file and the parts of the file (section E.1 of the fields
         // design).
-        if (session.IsSystemFile(section.Path) && SceneSections.KindOf(session, section) is SceneKind.Nebula or SceneKind.Asteroids)
+        if (SceneSections.IsVolume(session, section))
         {
             return ToolResult.Of(new ItemView(ItemViewKind.Volume)
             {

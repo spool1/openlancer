@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Lists;
@@ -23,8 +24,8 @@ public sealed class VolumeTemplateRetailTests(ITestOutputHelper output)
 {
     private const string Li01 = "Li01";
 
-    /// <summary>Each template of vanilla 1.1 exists with its kind, its shape and its extent, and a new item from it in
-    /// Li01 builds.</summary>
+    /// <summary>Each template of vanilla 1.1 exists with its kind, its shape and its extent, and the resource of the
+    /// templates tells that it exists. A new item from it in Li01 builds.</summary>
     [Fact]
     public void EachTemplateIsAVanillaVolumeAndANewItemFromItBuilds()
     {
@@ -104,6 +105,11 @@ public sealed class VolumeTemplateRetailTests(ITestOutputHelper output)
         using var scene = new HeadlessScene(session, Li01, game.Data, game.Resources);
         var templates = ListRules.Retail.VolumeTemplates;
         Assert.Equal(12, templates.Count);
+        // The resource tells that the profile has each template.
+        var rows = JsonNode.Parse(AgentResources.Find("openlancer://catalog/volume-templates")!.Read(host))!["templates"]!
+            .AsArray();
+        Assert.Equal(templates.Select(r => r.Id), rows.Select(r => (string?)r!["id"]));
+        Assert.All(rows, r => Assert.True((bool?)r!["exists"], (string?)r["id"]));
         var x = 0;
         foreach (var template in templates)
         {

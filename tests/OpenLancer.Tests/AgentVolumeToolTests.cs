@@ -1,5 +1,8 @@
+using System;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
+using LibreLancer.Data.GameData.World;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
@@ -78,9 +81,10 @@ public sealed class AgentVolumeToolTests
     }
 
     /// <summary>
-    /// Each volume tool previews without a change and gives the adds and the changes of the real call. The real call is
-    /// one entry with the edit origin Agent, and one undo puts back the files. The delete of a file runs on a file that
-    /// the first calls of the test make unused.
+    /// Each volume tool previews without a change and gives the adds and the changes of the real call. With with_patch,
+    /// the patch of the preview has the text of the system file and of the new file. A deleted file has no patch text,
+    /// so file and files name it. The real call is one entry with the edit origin Agent, and one undo puts back the
+    /// files. The delete of a file runs on a file that the first calls of the test make unused.
     /// </summary>
     [Fact]
     public void EachVolumeToolPreviewsAndIsOneAgentEntryThatOneUndoReverses()
@@ -89,21 +93,34 @@ public sealed class AgentVolumeToolTests
         using var _ = ws;
         Ok(host, "scene_create_volume", $$"""{ {{Create}}, "file_name": "spare" }""");
         Ok(host, "delete_items", """{ "refs": ["nebula:Zone_Li01_blue"] }""");
-        (string Tool, string Arguments)[] calls =
+        (string Tool, string Arguments, string? System)[] calls =
         [
-            ("scene_create_volume", """{ "system": "Li02", "kind": "nebula", "template": "nebula:Zone_cloud", "position": [9000, 0, 0] }"""),
-            ("scene_make_volume_unique", """{ "ref": "field:Zone_cloud" }"""),
-            ("scene_delete_volume_file", """{ "file": "DATA\\MODS\\act\\SOLAR\\NEBULA\\spare.ini" }"""),
+            ("scene_create_volume", """{ "system": "Li02", "kind": "nebula", "template": "nebula:Zone_cloud", "position": [9000, 0, 0] }""",
+                SceneWorkspace.Li02Path),
+            ("scene_make_volume_unique", """{ "ref": "field:Zone_cloud" }""", SceneWorkspace.Li01Path),
+            ("scene_delete_volume_file", """{ "file": "DATA\\MODS\\act\\SOLAR\\NEBULA\\spare.ini" }""", null),
         ];
         Assert.Equal(Tools, calls.Select(c => c.Tool));
         Assert.All(Tools, t => Assert.Equal(ToolGroup.Scene, AgentTools.Find(t)!.Group));
 
-        foreach (var (tool, arguments) in calls)
+        foreach (var (tool, arguments, system) in calls)
         {
             var before = session.Revision;
             var label = session.UndoLabel;
-            var preview = Ok(host, tool, arguments.Replace("{ ", "{ \"preview\": true, "));
+            var preview = Ok(host, tool, arguments.Replace("{ ", "{ \"preview\": true, \"with_patch\": true, "));
             Assert.Equal(before, session.Revision);
+            var file = (string)preview["file"]!;
+            var patch = preview["patch"]!.AsObject().Select(p => p.Key).ToList();
+            if (system == null)
+            {
+                Assert.Empty(patch);
+                Assert.Contains(file, Texts(preview["files"]));
+            }
+            else
+            {
+                Assert.Contains(system, patch, StringComparer.OrdinalIgnoreCase);
+                Assert.Contains(file, patch, StringComparer.OrdinalIgnoreCase);
+            }
             var result = Ok(host, tool, arguments);
             Assert.Equal(("previewed", "applied"), ((string?)preview["status"], (string?)result["status"]));
             Assert.Equal(Texts(preview["adds"]), Texts(result["adds"]));
@@ -113,6 +130,33 @@ public sealed class AgentVolumeToolTests
             session.Undo();
             Assert.Equal(label, session.UndoLabel);
         }
+    }
+
+    /// <summary>
+    /// map_look gives the new zone another look than the zone of the template, and fields gives it more keys. The rock
+    /// field becomes a lava field, and the other keys of the template zone stay. get_system then gives the new field with
+    /// its own file.
+    /// </summary>
+    [Fact]
+    public void ACreateSetsTheMapLookAndTheFieldsOfTheNewZone()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+
+        var result = Ok(host, "scene_create_volume", """
+            { "system": "Li01", "kind": "asteroid_field", "template": "field:Zone_Li02_stones", "position": [0, 0, 30000],
+              "nickname": "Zone_Li01_lava", "map_look": "lava", "fields": { "sort": 42 } }
+            """);
+        var row = Ok(host, "get_system", """{ "system": "Li01" }""")["volumes"]!.AsArray()
+            .Single(r => (string?)r!["ref"] == "field:Zone_Li01_lava")!;
+
+        var zone = SceneWorkspace.Zone("Zone_Li01_lava");
+        Assert.Equal(((int)ZonePropFlags.Lava).ToString(CultureInfo.InvariantCulture), Line(session, zone, "property_flags"));
+        Assert.Equal("42", Line(session, zone, "sort"));
+        Assert.Equal("3000, 1000, 3000", Line(session, zone, "size"));
+        Assert.Equal(((string?)result["file"], "zone:Zone_Li01_lava", false, true),
+            ((string?)row["file"], (string?)row["zone"], (bool)row["shared"]!, (bool)row["own_file"]!));
+        Assert.True((bool?)result["new_file"]);
     }
 
     /// <summary>A new field that shares the file of its template in a zone of the system makes no file and no zone.
@@ -216,8 +260,12 @@ public sealed class AgentVolumeToolTests
         Assert.Null(session.Get(zone));
     }
 
-    /// <summary>scene_transform and set_text change the zone of a nebula or a field. A volume whose system has no such
-    /// zone refuses with the detail VolumeNoZone.</summary>
+    /// <summary>
+    /// scene_transform and set_text change the zone of a nebula or a field. A volume whose system has no such zone
+    /// refuses with the detail VolumeNoZone. Such a volume has no nebula: reference, because the reference finds the
+    /// volume through its zone. So the error, get_system and get_item name it by its sec: reference. The fields of the
+    /// view show its zone line.
+    /// </summary>
     [Fact]
     public void TransformAndTextOfAVolumeChangeItsZone()
     {
@@ -236,13 +284,45 @@ public sealed class AgentVolumeToolTests
         // A nebula without its zone has no nebula: reference, so the call names its section.
         var section = ItemRefs.Of(SceneWorkspace.Li01("Nebula", "Zone_gone"));
         var gone = Error(host, "scene_transform", $$"""{ "moves": [ { "ref": {{Json(section)}}, "position": [0, 0, 0] } ] }""");
+        var noText = Error(host, "set_text", $$"""{ "ref": {{Json(section)}}, "field": "ids_name", "text": "Lost" }""");
+        var row = Ok(host, "get_system", """{ "system": "Li01" }""")["volumes"]!.AsArray().Last()!;
+        var view = Ok(host, "get_item", $$"""{ "ref": {{Json((string)row["ref"]!)}} }""")["volume"]!;
 
         Assert.Equal(["zone:Zone_Li02_stones"], Texts(moved["changes"]));
         Assert.Equal("-6000, 0, 0", Line(session, SceneWorkspace.Li02("zone", "Zone_Li02_stones"), "pos"));
         Assert.Equal(["zone:Zone_Li02_mist"], Texts(named["changes"]));
         Assert.Equal(("invalid_value", VolumeTools.VolumeNoZone), (gone.Code, gone.Detail));
-        Assert.Equal("The system of nebula:Zone_gone has no zone Zone_gone. Give the item a zone of its system with " +
-                     "set_fields first.", gone.Message);
+        Assert.Equal($"The system of {section} has no zone Zone_gone. Give the item a zone of its system with " +
+                     "set_fields first.", gone.Message, ignoreCase: true);
+        Assert.Equal(("invalid_value", VolumeTools.VolumeNoZone), (noText.Code, noText.Detail));
+        Assert.Equal(section, (string?)row["ref"], ignoreCase: true);
+        Assert.Null(row["zone"]);
+        Assert.Equal(section, (string?)view["ref"], ignoreCase: true);
+        Assert.Null(view["zone"]);
+        Assert.Equal("[\"Zone_gone\"]",
+            view["fields"]!.AsArray().Single(f => (string?)f!["key"] == "zone")!["lines"]![0]!.ToJsonString());
+        Assert.Empty(session.Get(SceneWorkspace.Li01("Nebula", "Zone_gone"))!.Lines("ids_name"));
+    }
+
+    /// <summary>A [Nebula] or an [Asteroids] section has no text key. So set_text with each text key of a nebula: or
+    /// field: reference sets the text of the zone, also with the INI key ids_name or ids_info.</summary>
+    [Fact]
+    public void EachTextKeyOfAVolumeIsATextOfItsZone()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+
+        var name = Ok(host, "set_text", """{ "ref": "nebula:Zone_Li02_mist", "field": "ids_name", "text": "Grey Mist" }""");
+        var info = Ok(host, "set_text", """{ "ref": "field:Zone_Li02_stones", "field": "ids_info", "text": "Small rocks." }""");
+
+        Assert.Equal(["zone:Zone_Li02_mist"], Texts(name["changes"]));
+        Assert.Equal(["zone:Zone_Li02_stones"], Texts(info["changes"]));
+        Assert.Empty(name["warnings"]!.AsArray());
+        Assert.Empty(info["warnings"]!.AsArray());
+        Assert.NotEqual("261001", Line(session, SceneWorkspace.Li02("zone", "Zone_Li02_mist"), "ids_name"));
+        Assert.NotNull(Line(session, SceneWorkspace.Li02("zone", "Zone_Li02_stones"), "ids_info"));
+        Assert.Empty(session.Get(VolumePlanWorkspace.MistNebula)!.Lines("ids_name"));
+        Assert.Empty(session.Get(VolumePlanWorkspace.StonesField)!.Lines("ids_info"));
     }
 
     /// <summary>
@@ -259,6 +339,7 @@ public sealed class AgentVolumeToolTests
         var result = Ok(host, "scene_make_volume_unique", """{ "ref": "nebula:Zone_Li02_mist", "file_name": "grey_mist" }""");
         var again = Ok(host, "scene_make_volume_unique", """{ "ref": "nebula:Zone_Li02_mist" }""");
         var notVolume = Error(host, "scene_make_volume_unique", """{ "ref": "zone:Zone_Li02_mist" }""");
+        var taken = Call(host, "scene_make_volume_unique", """{ "ref": "nebula:Zone_cloud", "file_name": "grey_mist" }""");
 
         const string own = @"DATA\MODS\act\SOLAR\NEBULA\grey_mist.ini";
         Assert.Equal(("nebula:Zone_Li02_mist", own, true),
@@ -269,6 +350,9 @@ public sealed class AgentVolumeToolTests
         Assert.Equal([$"The file {own} is already a separate file of the active mod."], Texts(again["notes"]));
         Assert.Equal((own, false), ((string?)again["file"], (bool?)again["new_file"]));
         Assert.Equal(("invalid_value", VolumePlans.NotAVolume), (notVolume.Code, notVolume.Detail));
+        // The active mod has the file of the first call, so the same name refuses.
+        Assert.True(taken.IsError, taken.Text);
+        Assert.Equal(("name_taken", "file_name"), ((string?)taken.Content["code"], (string?)taken.Content["field"]));
         Assert.Equal(1, session.Revision);
     }
 
@@ -303,6 +387,25 @@ public sealed class AgentVolumeToolTests
         Assert.Equal(("invalid_value", VolumePlans.NotOwnFile), (game.Code, game.Detail));
         session.Undo();
         Assert.NotNull(session.WorkingSections(NewMist));
+    }
+
+    /// <summary>A zone that still holds the other volume of its pair gets no look note. The delete of the last volume
+    /// of the zone names the look. A zone with only a hole bit has the look hole.</summary>
+    [Theory]
+    [InlineData((int)ZonePropFlags.Cloud, "nebula")]
+    [InlineData((int)ZonePropFlags.Exclusion1, "hole")]
+    public void TheLookNoteWaitsForTheLastVolumeOfTheZone(int flags, string look)
+    {
+        using var ws = VolumePlanWorkspace.Create(SceneWorkspace.Li01Text.Replace("size = 5000", $"size = 5000\nproperty_flags = {flags}"));
+        var session = ws.Session("act");
+        var host = new TestAgentHost(session);
+
+        var first = Ok(host, "delete_items", """{ "refs": ["nebula:Zone_cloud"] }""");
+        var last = Ok(host, "delete_items", """{ "refs": ["field:Zone_cloud"] }""");
+
+        Assert.Empty(first["notes"]!.AsArray());
+        Assert.Equal([$"The zone zone:Zone_cloud stays, and the nav map still shows its look {look}. Use " +
+                      "scene_set_map_look to change the look, or delete the zone too."], Texts(last["notes"]));
     }
 
     /// <summary>A delete of a field of a retail file names only the look of its zone. The file is not a file of the
@@ -352,6 +455,31 @@ public sealed class AgentVolumeToolTests
     }
 
     /// <summary>
+    /// duplicate_items without volume_files gives the copy of a field the file of its original. The plan warns about the
+    /// shared file, and a note names the ways to a separate file. get_item of each of the two names the other in
+    /// shared_by.
+    /// </summary>
+    [Fact]
+    public void DuplicateWithASharedFileNamesTheWaysToASeparateFile()
+    {
+        var (ws, _, host) = Volumes();
+        using var _ = ws;
+
+        var copied = Ok(host, "duplicate_items", """{ "refs": ["field:Zone_Li02_stones"], "offset": [0, 0, 5000] }""");
+        var copy = Ok(host, "get_item", """{ "ref": "field:Zone_Li02_stones_1" }""")["volume"]!;
+        var original = Ok(host, "get_item", """{ "ref": "field:Zone_Li02_stones" }""")["volume"]!;
+
+        Assert.Contains(copied["warnings"]!.AsArray(), w => ((string?)w!["message"])!.EndsWith("A change of the file changes both."));
+        Assert.Equal(["The copies of the nebulae and the asteroid fields use the files of their originals. For a separate " +
+                      "file, use volume_files: copy, or call scene_make_volume_unique on the copy."], Texts(copied["notes"]));
+        Assert.Equal(VolumePlanWorkspace.StonesPath, (string?)copy["file"]);
+        Assert.Equal([("field:Zone_Li02_stones", "Li02")],
+            copy["shared_by"]!.AsArray().Select(u => ((string?)u!["ref"], (string?)u["system"])));
+        Assert.Equal([("field:Zone_Li02_stones_1", "Li02")],
+            original["shared_by"]!.AsArray().Select(u => ((string?)u!["ref"], (string?)u["system"])));
+    }
+
+    /// <summary>
     /// get_item of a nebula gives the volume view. The zone has its shape, its extent, its look and its color. The view
     /// also gives the file and its origin, the sections with plain labels, and the holes with their depth and their
     /// roles.
@@ -375,6 +503,8 @@ public sealed class AgentVolumeToolTests
             ((string?)zone["ref"], (string?)zone["shape"], zone["extent"]!.ToJsonString(),
                 (string?)zone["map_look"], zone["map_color"]!.ToJsonString(), (float?)zone["edge_fraction"]));
         Assert.Equal((VolumePlanWorkspace.MistPath, "base"), ((string?)view["file"], (string?)view["file_origin"]));
+        Assert.Equal([("file", "base"), ("zone", "base")],
+            view["fields"]!.AsArray().Select(f => ((string?)f!["key"], (string?)f["origin"]!["layer"])));
         Assert.Empty(view["shared_by"]!.AsArray());
         var sections = view["sections"]!.AsArray();
         Assert.Equal([("fog", "Fog"), ("exterior", "Outer cloud")],
@@ -434,6 +564,30 @@ public sealed class AgentVolumeToolTests
         Assert.Equal((300, null), ((int?)view["render"]!["billboards"], (int?)view["render"]!["cube_places"]));
         // The hole zone is at the nebula of Li02, far from the field.
         Assert.Equal("outside", (string?)view["holes"]![0]!["inside"]);
+    }
+
+    /// <summary>
+    /// get_item gives the shapes of the shape files with their textures. A nebula with outer puff shapes in a sphere
+    /// draws three rings of max_bits outer puffs. A hole whose center is in the fade band of the nebula zone is in the
+    /// fade band. A field with a moving asteroid of the lists drops its loot.
+    /// </summary>
+    [Fact]
+    public void GetItemGivesTheShapesTheOuterPuffsTheFadeBandAndTheLootDrop()
+    {
+        var li01 = VolumeWorkspace.Li01Volumes.Replace("size = 10000", "size = 10000\nedge_fraction = 0.2")
+            .Replace("pos = 1000, 0, 0", "pos = 9500, 0, 0");
+        using var ws = VolumeWorkspace.Create(li01: li01);
+        var host = new TestAgentHost(ws.Session("act"));
+
+        var nebula = Ok(host, "get_item", """{ "ref": "nebula:Zone_neb" }""")["volume"]!;
+        var field = Ok(host, "get_item", """{ "ref": "field:Zone_rocks" }""")["volume"]!;
+
+        Assert.Equal([("puff_a", "texture_name = puffs"), ("puff_b", "texture_name = puffs")],
+            nebula["shapes"]!.AsArray().Select(s => ((string?)s!["shape"], (string?)s["texture"])));
+        Assert.Equal(3 * 6, (int?)nebula["render"]!["outer_puffs"]);
+        Assert.Equal("fade_band", (string?)nebula["holes"]![0]!["inside"]);
+        Assert.Equal(["puff_a", "puff_b"], field["shapes"]!.AsArray().Select(s => (string?)s!["shape"]));
+        Assert.True((bool?)field["loot"]!["drops_loot"]);
     }
 
     /// <summary>get_system gives the volume rows with their zones, their files and their file states. A field that uses
