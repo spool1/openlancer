@@ -15,8 +15,9 @@ namespace OpenLancer.DataTests;
 /// Retail proof of the save checks of the nebulae and the asteroid fields (content phase C6, step 4). The checks run on
 /// each volume section and each section of each volume file of the retail data. The retail data gives no volume error.
 /// The known problems of the base game stay warnings: the nebula holes without an edge fraction, the shared wall values
-/// of the Crow nebula and the loot of the Pittsburgh field without moving asteroids. The output lists each warning
-/// with its count, and the largest cube count of the rule of the product.
+/// of the Crow nebula, the wall values before the wall models of the Tahoe cloud and the loot of the Pittsburgh field
+/// without moving asteroids. The output lists each warning with its count, and the largest cube count of the rule of
+/// the product.
 /// </summary>
 public sealed class VolumeChecksRetailTests(ITestOutputHelper output)
 {
@@ -26,16 +27,17 @@ public sealed class VolumeChecksRetailTests(ITestOutputHelper output)
         "The cube size", "The zone name", "[AsteroidBillboards] needs [Field]",
     ];
 
-    /// <summary>Result on vanilla 1.1: no volume error and 13 warnings. Three holes of the Crow nebula have no edge
-    /// fraction. The largest cube count is 766, as the spike counts it, and the most cubes with asteroids are 399.
-    /// </summary>
+    /// <summary>Result on vanilla 1.1: no volume error and 19 warnings. Three holes of the Crow nebula have no edge
+    /// fraction. Six holes of the Tahoe cloud have a wall value before their wall model. The largest cube count is 766,
+    /// as the spike counts it, and the most cubes with asteroids are 399.</summary>
     [Fact]
     public void TheRetailVolumesOfVanillaHaveNoVolumeError() =>
         CheckAll(GameDataPaths.RequireBase(), "c6checks", 766, holesWithoutEdge: 3);
 
-    /// <summary>Result on HD Edition 0.7.1: no volume error and 10 warnings. HD Edition gives the three holes of the
-    /// Crow nebula an edge fraction. The largest cube count is 4896, the largest retail count of the check, and the
-    /// most cubes with asteroids are 2573. So no retail field passes the array of the renderer.</summary>
+    /// <summary>Result on HD Edition 0.7.1: no volume error and 16 warnings. HD Edition gives the three holes of the
+    /// Crow nebula an edge fraction, and it keeps the six holes of the Tahoe cloud with a wall value before their wall
+    /// model. The largest cube count is 4896, the largest retail count of the check, and the most cubes with asteroids
+    /// are 2573. So no retail field passes the array of the renderer.</summary>
     [Fact]
     public void TheRetailVolumesOfHdEditionHaveNoVolumeError() =>
         CheckAll(GameDataPaths.RequireHde(), "c6checkshd", VolumeChecks.RetailMaxCubePlaces, holesWithoutEdge: 0);
@@ -94,6 +96,9 @@ public sealed class VolumeChecksRetailTests(ITestOutputHelper output)
         Assert.Equal(holesWithoutEdge, problems.Count(p => p.Message.Contains("has no edge fraction", StringComparison.Ordinal)));
         Assert.Contains(problems, p => p.Message.Contains("use the wall", StringComparison.Ordinal) &&
                                        p.Target!.Path.Contains("Bw05_Crow_nebula", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(6, problems.Count(p => p.Message.Contains("has max_alpha before its wall model.", StringComparison.Ordinal) &&
+                                            p.Target!.Path.Contains("Li02_Tahoe", StringComparison.OrdinalIgnoreCase)));
+        Assert.DoesNotContain(problems, p => p.Message.Contains("but no wall model.", StringComparison.Ordinal));
         Assert.Contains(problems, p => p.Message.StartsWith("This field has loot but no moving asteroids.", StringComparison.Ordinal) &&
                                        p.Target!.Path.Contains("Li01_Pittsburgh", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(largestPlaces, counter.Places);

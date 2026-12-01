@@ -16,8 +16,9 @@ namespace OpenLancer.DataTests;
 /// The hole plans on the retail data (content phase C7, step 4). A hole with a wall goes into the Crow nebula of Bw05,
 /// and a hole around Buffalo Base goes into the nebula and the field of the Badlands of Li01. After the save, a new
 /// session reads each file with its old holes and the new hole at the end. The data of OpenLancer Play has the same
-/// holes. Each test writes its files in a <see cref="RetailWorkspace"/> below the temporary folder. The tests only read
-/// the game data, and they hold no retail text.
+/// holes. A wall opacity without a wall refuses, because the retail games give it to the wall of an earlier hole of the
+/// Crow nebula. Each test writes its files in a <see cref="RetailWorkspace"/> below the temporary folder. The tests only
+/// read the game data, and they hold no retail text.
 /// </summary>
 public sealed class VolumeHoleRetailTests(ITestOutputHelper output)
 {
@@ -54,8 +55,10 @@ public sealed class VolumeHoleRetailTests(ITestOutputHelper output)
             .First(e => Is(e.Name, "zone_shell"))[0].ToString()!;
         var center = SceneSections.Position(session.Get(ScenePlans.ZoneOf(session, crow)!)!)!.Value;
 
-        var crowHole = VolumePlans.CutHole(session, [crow],
-            new HoleZone(Position: center + new Vector3(0, 0, 20000), Size: [2000]),
+        var place = new HoleZone(Position: center + new Vector3(0, 0, 20000), Size: [2000]);
+        var loose = VolumePlans.CutHole(session, [crow], place, new HoleValues(WallOpacity: 0.2f));
+        Assert.Equal(VolumePlans.WallValueNeedsWall, Assert.Single(loose.Refusals).Rule);
+        var crowHole = VolumePlans.CutHole(session, [crow], place,
             new HoleValues(FogFar: 4000, Wall: wall, WallScale: 1, WallOpacity: 0.5f));
         Assert.True(crowHole.CanRun, string.Join("\n", crowHole.Refusals.Select(r => r.Message)));
         session.Execute(crowHole.Command!);
