@@ -1,0 +1,406 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using LibreLancer.ContentEdit;
+using LibreLancer.Media;
+using OpenLancer.Data.Audio;
+using OpenLancer.Data.Editing.Commands;
+
+namespace OpenLancer.Runtime.Audio;
+
+/// <summary>
+/// Makes the audio of a new line from a file of the user. The engine decoder reads WAV (PCM or MP3 data), MP3, Ogg
+/// Vorbis, FLAC and Opus. The import mixes the channels to mono, changes the sample rate to 22,050 Hz, removes the
+/// silence at the start and the end, sets the level and writes a 16-bit PCM WAV file. Both retail games play such a
+/// file in a voice bank, so the import needs no encoder. It never uses the MP3 encoder of the engine, because the
+/// OpenLancer builds do not have it.
+/// <para>The engine decoder must be able to load, so a program calls <c>AppHandler.ConsoleInit</c> first.</para>
+/// </summary>
+public static class AudioImport
+{
+    /// <summary>The sample rate of an imported line, in Hz.</summary>
+    public const int SampleRate = 22050;
+
+    /// <summary>The largest input file in bytes (50 MB).</summary>
+    public const long MaxInputBytes = 50L * 1024 * 1024;
+
+    /// <summary>The default largest length of a line in seconds.</summary>
+    public const double DefaultMaxSeconds = 60;
+
+    /// <summary>The RMS level that the level step sets: the median level of 200 retail voice lines in each game.</summary>
+    public const double TargetRmsDb = -11.1;
+
+    /// <summary>The highest peak that the level step allows.</summary>
+    public const double PeakLimitDb = -1;
+
+    /// <summary>The trim removes each part of 10 ms at the start and the end whose RMS level is at or below this
+    /// level.</summary>
+    public const double SilenceDb = -50;
+
+    /// <summary>The trim keeps this much of the silence before and after the sound.</summary>
+    public const int KeepMs = 50;
+
+    /// <summary>The detail code of a file that the decoder cannot read.</summary>
+    public const string Unreadable = "AudioUnreadable";
+
+    /// <summary>The detail code of a file with no sound.</summary>
+    public const string Silent = "AudioSilent";
+
+    /// <summary>The detail code of audio that is longer than the limit.</summary>
+    public const string TooLong = "AudioTooLong";
+
+    /// <summary>The detail code of a file that is larger than <see cref="MaxInputBytes"/>.</summary>
+    public const string TooLarge = "AudioTooLarge";
+
+    private const int FrameMs = 10;
+
+    /// <summary>
+    /// The audio of a new line, or null with the refusal: <see cref="TooLarge"/> and <see cref="TooLong"/> have the
+    /// kind <see cref="EditErrorKind.Limit"/>, <see cref="Unreadable"/> and <see cref="Silent"/> have the kind
+    /// <see cref="EditErrorKind.InvalidValue"/>.
+    /// </summary>
+    /// <param name="source">The input file.</param>
+    /// <param name="refusal">Why the import refuses the file, or null.</param>
+    /// <param name="trimSilence">Remove the silence at the start and the end, and keep <see cref="KeepMs"/> of
+    /// it.</param>
+    /// <param name="normalize">Set the RMS level to <see cref="TargetRmsDb"/>, with the peak at most
+    /// <see cref="PeakLimitDb"/>.</param>
+    /// <param name="maxSeconds">The largest length of the line after the trim.</param>
+    public static ImportedAudio? Import(AudioSource source, out EditError? refusal, bool trimSilence = true,
+        bool normalize = true, double maxSeconds = DefaultMaxSeconds)
+    {
+        refusal = SizeProblem(source.Name, source.Size);
+        if (refusal != null)
+            return null;
+        AudioDecoder decoder;
+        try
+        {
+            decoder = new AudioDecoder(new MemoryStream(source.Bytes, false));
+        }
+        catch (Exception e)
+        {
+            refusal = UnreadableError(source.Name, DecoderReason(e.Message));
+            return null;
+        }
+        Collected collected;
+        int rate, channels;
+        using (decoder)
+        {
+            rate = decoder.Frequency;
+            channels = decoder.Format is LdFormat.Mono8 or LdFormat.Mono16 ? 1 : 2;
+            if (decoder.Format is not (LdFormat.Mono8 or LdFormat.Mono16 or LdFormat.Stereo8 or LdFormat.Stereo16))
+            {
+                refusal = UnreadableError(source.Name,
+                    "the file does not have 8-bit or 16-bit samples with 1 or 2 channels");
+                return null;
+            }
+            if (rate <= 0)
+            {
+                refusal = UnreadableError(source.Name, "the file has no sample rate");
+                return null;
+            }
+            var collector = new Collector(rate, trimSilence, maxSeconds);
+            Decode(decoder, collector);
+            collected = collector.Finish();
+        }
+        if (collected.TooLong)
+        {
+            var max = maxSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            refusal = new EditError(EditErrorKind.Limit, TooLong, trimSilence
+                ? $"The audio of {source.Name} is longer than {max} s after the trim. A line can have at most {max} s. Cut the audio into shorter lines."
+                : $"The audio of {source.Name} is longer than {max} s. A line can have at most {max} s. Cut the audio into shorter lines.");
+            return null;
+        }
+        if (collected.Samples == null)
+        {
+            refusal = new EditError(EditErrorKind.InvalidValue, Silent, trimSilence
+                ? $"The audio of {source.Name} is silent after the trim."
+                : $"The audio of {source.Name} is silent.");
+            return null;
+        }
+
+        var samples = Resampler.To(collected.Samples, rate, SampleRate);
+        var gain = normalize ? LevelGain(samples) : 1;
+        var pcm = new byte[samples.Length * 2];
+        var clipped = collected.Clipped;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var value = Math.Round(samples[i] * gain * 32768);
+            if (value > short.MaxValue || value < short.MinValue)
+            {
+                clipped = true;
+                value = Math.Clamp(value, short.MinValue, short.MaxValue);
+            }
+            BitConverter.TryWriteBytes(pcm.AsSpan(i * 2), (short)value);
+        }
+        var (peak, rms) = Levels(pcm);
+        using var wav = new MemoryStream();
+        AudioImporter.WritePcmWav(LdFormat.Mono16, SampleRate, pcm, wav);
+        return new ImportedAudio(wav.ToArray(), samples.Length / (double)SampleRate, peak, rms, clipped,
+            (int)Math.Round(collected.TrimmedSamples * 1000.0 / rate), rate, channels, source.Name, source.Sha256,
+            source.Size);
+    }
+
+    /// <summary>The refusal of a file that is larger than <see cref="MaxInputBytes"/>, or null.</summary>
+    public static EditError? SizeProblem(string name, long size) =>
+        size <= MaxInputBytes
+            ? null
+            : new EditError(EditErrorKind.Limit, TooLarge,
+                $"The file {name} has {(size / (1024.0 * 1024)).ToString("0.0", CultureInfo.InvariantCulture)} MB. An audio file can have at most {MaxInputBytes / (1024 * 1024)} MB.");
+
+    /// <summary>The refusal of a file that OpenLancer cannot read, with the reason.</summary>
+    /// <param name="name">The name of the file.</param>
+    /// <param name="reason">The reason, which starts with a lowercase letter and has no period at the end.</param>
+    public static EditError UnreadableError(string name, string reason) =>
+        new(EditErrorKind.InvalidValue, Unreadable,
+            $"OpenLancer cannot read {name}: {reason}. Give a WAV, MP3, Ogg, FLAC or Opus file.");
+
+    /// <summary>The reason of the engine decoder without its prefix, with a lowercase first letter.</summary>
+    private static string DecoderReason(string message)
+    {
+        const string prefix = "ld_pcmstream_open failed: ";
+        var reason = (message.StartsWith(prefix, StringComparison.Ordinal) ? message[prefix.Length..] : message)
+            .Trim().TrimEnd('.', '!');
+        if (reason.Length == 0)
+            return "the decoder gives no reason";
+        return char.ToLowerInvariant(reason[0]) + reason[1..];
+    }
+
+    /// <summary>Reads all samples of the decoder into the collector, as mono values from -1 to 1.</summary>
+    private static void Decode(AudioDecoder decoder, Collector collector)
+    {
+        var sixteen = decoder.Format is LdFormat.Mono16 or LdFormat.Stereo16;
+        var channels = decoder.Format is LdFormat.Mono8 or LdFormat.Mono16 ? 1 : 2;
+        var frameBytes = (sixteen ? 2 : 1) * channels;
+        var buffer = new byte[64 * 1024];
+        var runs = new int[channels];
+        var filled = 0;
+        while (!collector.Done)
+        {
+            var read = decoder.Read(buffer, filled, buffer.Length - filled);
+            if (read <= 0)
+                break;
+            filled += read;
+            var frames = filled / frameBytes;
+            for (var f = 0; f < frames && !collector.Done; f++)
+            {
+                double sum = 0;
+                for (var c = 0; c < channels; c++)
+                {
+                    var at = f * frameBytes + c * (sixteen ? 2 : 1);
+                    int raw = sixteen ? BitConverter.ToInt16(buffer, at) : buffer[at] - 128;
+                    var full = sixteen ? raw is short.MaxValue or short.MinValue : raw is 127 or -128;
+                    runs[c] = full ? runs[c] + 1 : 0;
+                    if (runs[c] >= 3)
+                        collector.Clipped = true;
+                    sum += sixteen ? raw / 32768.0 : raw / 128.0;
+                }
+                collector.Add((float)(sum / channels));
+            }
+            var rest = filled - frames * frameBytes;
+            Array.Copy(buffer, frames * frameBytes, buffer, 0, rest);
+            filled = rest;
+        }
+    }
+
+    /// <summary>The gain that sets the RMS level to <see cref="TargetRmsDb"/>, with the peak at most
+    /// <see cref="PeakLimitDb"/>.</summary>
+    private static double LevelGain(float[] samples)
+    {
+        double sum = 0, peak = 0;
+        foreach (var s in samples)
+        {
+            sum += (double)s * s;
+            peak = Math.Max(peak, Math.Abs(s));
+        }
+        var rms = Math.Sqrt(sum / samples.Length);
+        if (rms <= 0 || peak <= 0)
+            return 1;
+        return Math.Min(Math.Pow(10, TargetRmsDb / 20) / rms, Math.Pow(10, PeakLimitDb / 20) / peak);
+    }
+
+    /// <summary>The peak and the RMS level of 16-bit mono samples, in dB of full scale.</summary>
+    internal static (double Peak, double Rms) Levels(ReadOnlySpan<byte> pcm)
+    {
+        double sum = 0, peak = 0;
+        var count = pcm.Length / 2;
+        for (var i = 0; i < count; i++)
+        {
+            var s = BitConverter.ToInt16(pcm.Slice(i * 2, 2)) / 32768.0;
+            sum += s * s;
+            peak = Math.Max(peak, Math.Abs(s));
+        }
+        return (Db(peak), Db(count == 0 ? 0 : Math.Sqrt(sum / count)));
+    }
+
+    /// <summary>A level in dB of full scale. Silence gives -200 dB, so the value always has a number.</summary>
+    private static double Db(double level) => level > 0 ? Math.Max(-200, 20 * Math.Log10(level)) : -200;
+
+    /// <summary>
+    /// Changes the sample rate with a windowed sinc filter (a Kaiser window). The filter stops at 95 percent of the
+    /// lower of the two Nyquist frequencies, so a lower rate gets no alias tones.
+    /// </summary>
+    private static class Resampler
+    {
+        private const int Zeros = 16;
+        private const int Steps = 512;
+        private const double Beta = 8;
+        private static readonly double[] Kernel = MakeKernel();
+
+        public static float[] To(float[] input, int from, int to)
+        {
+            if (from == to)
+                return input;
+            var output = new float[(int)Math.Round(input.LongLength * (double)to / from)];
+            var step = (double)from / to;
+            var cutoff = 0.95 * Math.Min(1, (double)to / from);
+            var reach = Zeros / cutoff;
+            for (var n = 0; n < output.Length; n++)
+            {
+                var center = n * step;
+                var first = Math.Max(0, (int)Math.Ceiling(center - reach));
+                var last = Math.Min(input.Length - 1, (int)Math.Floor(center + reach));
+                double sum = 0;
+                for (var k = first; k <= last; k++)
+                {
+                    var at = Math.Abs(k - center) * cutoff * Steps;
+                    var i = (int)at;
+                    if (i < Kernel.Length - 1)
+                        sum += input[k] * (Kernel[i] + (Kernel[i + 1] - Kernel[i]) * (at - i));
+                }
+                output[n] = (float)(sum * cutoff);
+            }
+            return output;
+        }
+
+        /// <summary>The kernel from 0 to <see cref="Zeros"/> zero crossings, in <see cref="Steps"/> steps for each
+        /// crossing.</summary>
+        private static double[] MakeKernel()
+        {
+            var kernel = new double[Zeros * Steps + 1];
+            var scale = BesselI0(Beta);
+            for (var i = 0; i < kernel.Length; i++)
+            {
+                var x = (double)i / Steps;
+                var sinc = i == 0 ? 1 : Math.Sin(Math.PI * x) / (Math.PI * x);
+                var r = x / Zeros;
+                kernel[i] = sinc * BesselI0(Beta * Math.Sqrt(Math.Max(0, 1 - r * r))) / scale;
+            }
+            kernel[^1] = 0;
+            return kernel;
+        }
+
+        private static double BesselI0(double x)
+        {
+            double sum = 1, term = 1;
+            for (var k = 1; term > 1e-12 * sum; k++)
+            {
+                term *= x / (2 * k) * (x / (2 * k));
+                sum += term;
+            }
+            return sum;
+        }
+    }
+
+    /// <summary>The kept mono samples at the input rate, or null when no part is louder than
+    /// <see cref="SilenceDb"/>.</summary>
+    private sealed record Collected(float[]? Samples, long TrimmedSamples, bool Clipped, bool TooLong);
+
+    /// <summary>
+    /// Collects the mono samples in parts of 10 ms and finds the sound between the silence at the start and the end.
+    /// It keeps only the samples that the result can use, so a long input does not fill the memory: the last
+    /// <see cref="KeepMs"/> before the first loud part, and at most the limit plus <see cref="KeepMs"/> after it. A loud
+    /// part after the limit proves that the line is too long, and the decode then stops.
+    /// </summary>
+    private sealed class Collector(int rate, bool trim, double maxSeconds)
+    {
+        private readonly int frameLength = Math.Max(1, rate * FrameMs / 1000);
+        private readonly int keep = trim ? rate * KeepMs / 1000 : 0;
+        private readonly long max = (long)Math.Floor(maxSeconds * rate);
+        private readonly double threshold = Math.Pow(10, SilenceDb / 20) * Math.Pow(10, SilenceDb / 20);
+        private readonly List<float> kept = [];
+        private readonly float[] frame = new float[Math.Max(1, rate * FrameMs / 1000)];
+        private readonly Queue<float> before = new();
+        private int frameCount;
+        private long total;
+        private long firstLoud = -1;
+        private long lastLoudEnd = -1;
+        private long keptStart;
+
+        public bool Clipped { get; set; }
+
+        public bool Done { get; private set; }
+
+        public void Add(float sample)
+        {
+            frame[frameCount++] = sample;
+            if (frameCount == frameLength)
+                EndFrame();
+        }
+
+        public Collected Finish()
+        {
+            if (frameCount > 0 && !Done)
+                EndFrame();
+            if (Done)
+                return new Collected(null, 0, Clipped, true);
+            if (firstLoud < 0)
+                return new Collected(null, 0, Clipped, false);
+            var end = trim ? Math.Min(total, lastLoudEnd + keep) : total;
+            var count = (int)(end - keptStart);
+            return new Collected(kept.GetRange(0, count).ToArray(), total - count, Clipped, false);
+        }
+
+        private void EndFrame()
+        {
+            var start = total;
+            double sum = 0;
+            for (var i = 0; i < frameCount; i++)
+                sum += (double)frame[i] * frame[i];
+            var loud = sum / frameCount > threshold;
+            total += frameCount;
+            if (loud)
+            {
+                if (firstLoud < 0)
+                {
+                    firstLoud = start;
+                    keptStart = start - before.Count;
+                    kept.AddRange(before);
+                    before.Clear();
+                }
+                lastLoudEnd = total;
+            }
+            if (!trim)
+            {
+                Append(0);
+                Done = total > max;
+            }
+            else if (firstLoud < 0)
+            {
+                for (var i = 0; i < frameCount; i++)
+                {
+                    before.Enqueue(frame[i]);
+                    if (before.Count > keep)
+                        before.Dequeue();
+                }
+            }
+            else
+            {
+                Done = lastLoudEnd - firstLoud > max;
+                // The result ends at most KeepMs after the limit, so the samples after that point are silence that the
+                // trim removes.
+                var room = (int)Math.Clamp(firstLoud + max + keep - start, 0, frameCount);
+                Append(frameCount - room);
+            }
+            frameCount = 0;
+        }
+
+        /// <summary>Adds the samples of the frame, without the last <paramref name="skip"/> samples.</summary>
+        private void Append(int skip)
+        {
+            for (var i = 0; i < frameCount - skip; i++)
+                kept.Add(frame[i]);
+        }
+    }
+}
