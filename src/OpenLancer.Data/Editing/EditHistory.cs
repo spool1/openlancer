@@ -11,13 +11,14 @@ internal interface IFileState;
 
 /// <summary>
 /// A file of a session whose state the edit history keeps: an INI file (see <see cref="EditDocument"/>), a cutscene
-/// script (see <see cref="ThnDocument"/>) or an editor file of the mod (see <see cref="ModFileDocument"/>). So one
-/// entry of the history can change each kind.
+/// script (see <see cref="ThnDocument"/>), an editor file of the mod (see <see cref="ModFileDocument"/>) or the
+/// <c>[Data]</c> lines of the mod (see <see cref="FreelancerIniData"/>). So one entry of the history can change each
+/// kind.
 /// </summary>
 internal interface IEditFile
 {
-    /// <summary>The key of the file in the session: the install path in <see cref="VfsPath.Normalize"/> form, or the
-    /// key of an editor file of the mod (see <see cref="ModFileDocument"/>).</summary>
+    /// <summary>The key of the file in the session: the install path in <see cref="VfsPath.Normalize"/> form, or a key
+    /// with a prefix (see <see cref="EditFileKeys"/>).</summary>
     string Path { get; }
 
     /// <summary>The state now. <see cref="Restore"/> puts back a state that this property gave.</summary>
@@ -26,6 +27,15 @@ internal interface IEditFile
     /// <summary>Puts back a state that <see cref="State"/> gave, to undo or redo an edit.</summary>
     /// <exception cref="InvalidCastException">The state is a state of another kind of file.</exception>
     void Restore(IFileState state);
+}
+
+/// <summary>The keys of the files of a session (see <see cref="IEditFile.Path"/>).</summary>
+internal static class EditFileKeys
+{
+    /// <summary>True for the key of an INI file or a cutscene: an install path. The key of an editor file of the mod
+    /// and the key of the <c>[Data]</c> lines start with a prefix with a <c>:</c>. An install path cannot hold a
+    /// <c>:</c>.</summary>
+    public static bool IsInstallPath(string key) => !key.Contains(':');
 }
 
 /// <summary>
@@ -92,7 +102,7 @@ internal sealed class ChangeSet(string label, EditOrigin origin = EditOrigin.Use
             ModFiles = files.Keys.Where(ModFileDocument.IsKey).Select(k => k[ModFileDocument.KeyPrefix.Length..])
                 .Order(StringComparer.OrdinalIgnoreCase).ToList(),
             // A file that a command only read through the scope has the same state before and after.
-            Files = files.Where(f => !ModFileDocument.IsKey(f.Key) && !cutscenes.Contains(f.Key, VfsPath.Comparer) &&
+            Files = files.Where(f => EditFileKeys.IsInstallPath(f.Key) && !cutscenes.Contains(f.Key, VfsPath.Comparer) &&
                                      f.Key.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) &&
                                      !f.Value.Before.Equals(f.Value.After))
                 .Select(f => f.Key).Order(StringComparer.OrdinalIgnoreCase).ToList(),

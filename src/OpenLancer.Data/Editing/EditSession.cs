@@ -49,6 +49,10 @@ public sealed partial class EditSession : IDisposable
     /// <summary>The paths that a command changed, also when an undo took the change back (rule P1).</summary>
     private readonly HashSet<string> touched = new(VfsPath.Comparer);
 
+    /// <summary>True when a command changed the <c>[Data]</c> lines of the active mod, also when an undo took the change
+    /// back (see <see cref="FreelancerIniData"/>).</summary>
+    private bool touchedDataLines;
+
     private ModText text;
     private ChangeSet? transaction;
     private EditBatch? batch;
@@ -265,12 +269,14 @@ public sealed partial class EditSession : IDisposable
 
     /// <summary>
     /// The files that a command of the session changed, also when an undo took the change back: the install paths of
-    /// the INI files and the cutscenes, and the keys of the editor files of the mod (<c>mod:</c> and the path in the mod
-    /// folder, see <see cref="ModFileDocument"/>). A save writes these files. The session opened each of them, so a
-    /// read of W of such a file opens no new file.
+    /// the INI files and the cutscenes, the keys of the editor files of the mod (<c>mod:</c> and the path in the mod
+    /// folder, see <see cref="ModFileDocument"/>), and the key of the <c>[Data]</c> lines of the mod (see
+    /// <see cref="FreelancerIniData.Key"/>). A save writes these files. The session opened each of them, so a read of W
+    /// of such a file opens no new file.
     /// </summary>
     public IReadOnlyList<string> EditedPaths =>
-        touched.Concat(touchedModFiles).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        touched.Concat(touchedModFiles).Concat(touchedDataLines ? [FreelancerIniData.Key] : [])
+            .Order(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Tells what an edit, an undo or a redo changed.</summary>
     public event Action<EditChange>? Changed;
@@ -720,28 +726,34 @@ public sealed partial class EditSession : IDisposable
 
     /// <summary>
     /// A number that grows at each change of W of a file that can give names to the mission checks: each INI file
-    /// except the mission scripts. The mission editor makes a new mission world when it changed (section 7 of the M6b
-    /// design). A file that a command only reads through the scope does not change it.
+    /// except the mission scripts, and the <c>[Data]</c> lines of the mod, which name the files of the lists. The mission
+    /// editor makes a new mission world when it changed (section 7 of the M6b design). A file that a command only reads
+    /// through the scope does not change it.
     /// </summary>
     internal long WorldRevision { get; private set; }
 
     /// <summary>The state of each such file at the last growth of <see cref="WorldRevision"/>. A file that is not in it
     /// has its state of the open.</summary>
-    private readonly Dictionary<string, DocumentState> worldStates = new(VfsPath.Comparer);
+    private readonly Dictionary<string, IFileState> worldStates = new(VfsPath.Comparer);
 
-    /// <summary>Grows <see cref="WorldRevision"/> when W of an INI file of a change set that is not a mission script
-    /// has another state than at the last growth.</summary>
+    /// <summary>Grows <see cref="WorldRevision"/> when W of an INI file of a change set that is not a mission script,
+    /// or the <c>[Data]</c> lines of the mod, has another state than at the last growth.</summary>
     private void NoteWorld(ChangeSet change)
     {
         var grew = false;
         foreach (var path in change.Paths)
         {
-            if (!documents.TryGetValue(path, out var document) || document.HoldsScript)
+            IFileState state, initial;
+            if (documents.TryGetValue(path, out var document) && !document.HoldsScript)
+                (state, initial) = (document.State, document.Initial);
+            else if (FreelancerIniData.IsKey(path) && dataLines != null)
+                (state, initial) = (dataLines.State, dataLines.Initial);
+            else
                 continue;
-            var seen = worldStates.GetValueOrDefault(path) ?? document.Initial;
-            if (ReferenceEquals(seen, document.State))
+            var seen = worldStates.GetValueOrDefault(path) ?? initial;
+            if (ReferenceEquals(seen, state))
                 continue;
-            worldStates[path] = document.State;
+            worldStates[path] = state;
             grew = true;
         }
         if (grew)
@@ -762,7 +774,14 @@ public sealed partial class EditSession : IDisposable
         Revision++;
         history.Push(change);
         foreach (var path in change.Paths)
-            (ModFileDocument.IsKey(path) ? touchedModFiles : touched).Add(path);
+        {
+            if (ModFileDocument.IsKey(path))
+                touchedModFiles.Add(path);
+            else if (FreelancerIniData.IsKey(path))
+                touchedDataLines = true;
+            else
+                touched.Add(path);
+        }
         Changed?.Invoke(change.Change);
     }
 
@@ -775,10 +794,12 @@ public sealed partial class EditSession : IDisposable
             throw new InvalidOperationException("A batch is open. Commit or cancel it first.");
     }
 
-    /// <summary>The INI document, the cutscene or the editor file of a key that the session opened.</summary>
+    /// <summary>The INI document, the cutscene, the editor file or the <c>[Data]</c> lines of a key that the session
+    /// opened.</summary>
     private IEditFile FileAt(string path) =>
         documents.TryGetValue(path, out var document) ? document
         : cutscenes.TryGetValue(path, out var cutscene) ? cutscene
+        : FreelancerIniData.IsKey(path) ? dataLines!
         : modFiles[path];
 
     /// <summary>The section of a reference.</summary>
@@ -1097,6 +1118,22 @@ public sealed partial class EditSession : IDisposable
                            throw new InvalidOperationException("There is no active mod. Select a mod to edit.");
             change.Capture(document);
             return document;
+        }
+
+        /// <summary>The <c>[Data]</c> lines that the active mod adds to <c>freelancer.ini</c>, to change them (see
+        /// <see cref="FreelancerIniData"/>). The session reads them at the first use.</summary>
+        /// <exception cref="EditException">The editor cannot change the lines (see
+        /// <see cref="FreelancerIniData.Refusal"/>). For a mod of format version 1, the detail is
+        /// <see cref="FreelancerIniData.FormatTooOld"/>.</exception>
+        /// <exception cref="InvalidOperationException">The session is read-only, or it has no active mod.</exception>
+        public FreelancerIniData DataLines()
+        {
+            session.ThrowIfReadOnly();
+            var data = session.DataLines ?? throw new InvalidOperationException(NoActiveModForFile);
+            if (data.Refusal is { } refusal)
+                throw new EditException(refusal);
+            change.Capture(data);
+            return data;
         }
 
         /// <summary>Refuses a mission file outside a mission plan command (decision D660). The restore of unsaved edits

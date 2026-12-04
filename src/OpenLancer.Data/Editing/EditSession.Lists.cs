@@ -28,9 +28,17 @@ public sealed partial class EditSession
     /// <summary>The shared index of the sections of the edit view (decision D121).</summary>
     internal SectionTable Table => table ??= new SectionTable(OpenDocument);
 
-    /// <summary>The files of each role of the rule data.</summary>
-    internal DataFiles DataFiles => dataFiles ??= new DataFiles(FreelancerIni, ruleData, Systems, Bases, FieldFiles,
-        () => MissionScriptPaths, () => MissionShipPaths);
+    /// <summary>The files of each role of the rule data. A change of the <c>[Data]</c> lines of the active mod makes
+    /// them again (see <see cref="RefreshFreelancerIni"/>).</summary>
+    internal DataFiles DataFiles
+    {
+        get
+        {
+            var freelancerIni = FreelancerIni;
+            return dataFiles ??= new DataFiles(freelancerIni, ruleData, Systems, Bases, FieldFiles,
+                () => MissionScriptPaths, () => MissionShipPaths);
+        }
+    }
 
     /// <summary>The rule data of the lists: the retail rules, or the rules of a test.</summary>
     private ListRules ruleData = ListRules.Retail;
@@ -47,8 +55,16 @@ public sealed partial class EditSession
     /// <summary>The nebula and field files of the edit view, and the system files that name them (milestone M3).</summary>
     internal FieldFiles FieldFiles => fieldFiles ??= new FieldFiles(this, () => FreelancerIni);
 
-    /// <summary>The data lists of the edit view, and the reverse index of their references (milestone M21).</summary>
-    public DataLists Lists => lists ??= new DataLists(this, ruleData);
+    /// <summary>The data lists of the edit view, and the reverse index of their references (milestone M21). A change of
+    /// the <c>[Data]</c> lines of the active mod makes them again (see <see cref="RefreshFreelancerIni"/>).</summary>
+    public DataLists Lists
+    {
+        get
+        {
+            RefreshFreelancerIni();
+            return lists ??= new DataLists(this, ruleData);
+        }
+    }
 
     /// <summary>
     /// The list checks of a section (layer 2 of the checks): values outside their lists, values that name an entry
@@ -154,10 +170,10 @@ public sealed partial class EditSession
         return ActiveMod == null || open.Count == 0 ? changed : IniPaths(changed.Concat(open)).ToList();
     }
 
-    /// <summary>The files of the open transaction or the open batch, without the editor files of the mod. Empty when
-    /// neither is open.</summary>
+    /// <summary>The install paths of the files of the open transaction or the open batch, without the editor files of
+    /// the mod and the <c>[Data]</c> lines (see <see cref="EditFileKeys"/>). Empty when neither is open.</summary>
     private IReadOnlyCollection<string> OpenPaths =>
-        (transaction?.Paths ?? batch?.Paths)?.Where(p => !ModFileDocument.IsKey(p)).ToList() ?? [];
+        (transaction?.Paths ?? batch?.Paths)?.Where(EditFileKeys.IsInstallPath).ToList() ?? [];
 
     /// <summary>The INI files of some paths, in normal form, each one time, in the order of the paths.</summary>
     private static IEnumerable<string> IniPaths(IEnumerable<string> paths) =>

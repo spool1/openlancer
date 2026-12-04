@@ -235,8 +235,13 @@ internal sealed class EditDocument : IEditFile
         SectionKeys.IsMissionFile(path) ||
         path.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && ContentPaths.IsOwnFile(path, modId);
 
+    /// <summary>Why the document of <c>freelancer.ini</c> is read-only. The editor changes its <c>[Data]</c> lines
+    /// through <see cref="FreelancerIniData"/>.</summary>
+    internal const string FreelancerIniRefusal = "The editor changes only the [Data] lines of the mod in freelancer.ini.";
+
     /// <summary>
     /// Opens a file for editing. W is B with the patch of <paramref name="activeMod"/> for this path applied.
+    /// The document of <c>freelancer.ini</c> is read-only (see <see cref="FreelancerIniRefusal"/>).
     /// </summary>
     /// <param name="path">The install path, in <see cref="VfsPath.Normalize"/> form.</param>
     /// <param name="b">The document that the merge gives to the active mod's patch, or null when the lower layer does
@@ -263,11 +268,9 @@ internal sealed class EditDocument : IEditFile
             throw new ArgumentNullException(nameof(b), $"The lower layer has no file {path}.");
         if (activeMod == null)
             return Load(path, b, "", null, null, diagnostics);
+        // A patch of freelancer.ini holds only [Data] lines, and FreelancerIniData edits them.
         if (VfsPath.Comparer.Equals(path, ModOverlay.FreelancerIniPath))
-        {
-            return Refused(path, b, diagnostics, Diagnostic.Error(path,
-                $"{ModOverlay.FreelancerIniPath} cannot be patched in format v1."));
-        }
+            return Refused(path, b, diagnostics, Diagnostic.Error(path, FreelancerIniRefusal));
         if (!activeMod.Patches.TryGetValue(path, out var patchFile))
             return Load(path, b, activeMod.Id, null, null, diagnostics);
         byte[] bytes;

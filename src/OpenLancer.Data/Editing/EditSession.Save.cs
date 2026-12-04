@@ -9,6 +9,7 @@ using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Mods;
+using OpenLancer.Data.Overlay;
 using OpenLancer.Data.Strings;
 using OpenLancer.Data.Thn;
 
@@ -135,8 +136,14 @@ public sealed partial class EditSession
         {
             // An editor file of the mod and a whole file of the mod that the editor edits do not depend on the lower
             // layer.
-            var stale = inputs.Changed(plan.Where(p => p.Source is EditDocument { IsWholeFile: false } or ThnDocument)
-                .Select(p => p.Source!.Path), profileNow, active);
+            var stale = inputs.Changed(plan.Select(p => p.Source switch
+            {
+                EditDocument { IsWholeFile: false } document => document.Path,
+                ThnDocument cutscene => cutscene.Path,
+                // The [Data] lines go into the freelancer.ini of the lower layer.
+                FreelancerIniData => ModOverlay.FreelancerIniPath,
+                _ => null,
+            }).OfType<string>(), profileNow, active);
             if (stale.Count > 0)
                 return Stale(stale, problems);
         }
@@ -215,6 +222,8 @@ public sealed partial class EditSession
     /// cube size below 1, a zone name of a volume section with more than 63 characters, and far asteroids without
     /// <c>[Field]</c> with a fill distance of 1 or more (see <see cref="Scene.VolumeChecks"/>). A warning for each
     /// volume file of the active mod that no section names. It does not block the save.</item>
+    /// <item>An error for each <c>[Data]</c> line of the active mod whose file W does not have, for example after the
+    /// delete of the file (see <see cref="FreelancerIniData"/>). The merge refuses such a line at the next load.</item>
     /// </list>
     /// <para>Each list error tells what the game does with the data, for example "The game stops loading with this
     /// value."</para>
@@ -326,6 +335,8 @@ public sealed partial class EditSession
             Add(problem);
         foreach (var problem in VolumeChecks.SaveErrors(this))
             Add(problem);
+        foreach (var problem in DataLineErrors())
+            Add(problem);
         foreach (var warning in VolumeChecks.UnusedFiles(this))
         {
             if (seen.Add((warning.Target, null, warning.Message, null)))
@@ -376,6 +387,8 @@ public sealed partial class EditSession
             }
             plan.Add(new PlannedFile(new FileChange(target, modFile.Bytes), modFile.SourceHash, modFile));
         }
+        if (dataLines is { HasChanges: true } data && PlanDataLines(data, active, activeNow, problems) is { } lines)
+            plan.Add(lines);
         foreach (var path in touched.Order(StringComparer.OrdinalIgnoreCase))
         {
             if (cutscenes.TryGetValue(path, out var cutscene))
@@ -434,6 +447,52 @@ public sealed partial class EditSession
             }
         }
         return plan;
+    }
+
+    /// <summary>
+    /// The patch of <c>freelancer.ini</c> that the <c>[Data]</c> lines of the active mod give, or null when the save
+    /// cannot write it. A problem then tells why. Without lines, the save deletes the patch. The merge check applies the
+    /// new patch text to the <c>freelancer.ini</c> of the lower layer. It must give the <c>[Data]</c> lines of W with no
+    /// error, as the merge of the next load does.
+    /// </summary>
+    /// <param name="activeNow">The active mod as it is on disk now.</param>
+    private PlannedFile? PlanDataLines(FreelancerIniData data, Mod active, Mod activeNow, List<Diagnostic> problems)
+    {
+        const string path = ModOverlay.FreelancerIniPath;
+        if (activeNow.Files.ContainsKey(path))
+        {
+            problems.Add(Diagnostic.Error(path, $"The active mod now replaces {path} with a whole file. Open the " +
+                                                "profile again."));
+            return null;
+        }
+        var patches = Path.Combine(active.Folder, Mod.PatchesFolder);
+        var target = activeNow.Patches.GetValueOrDefault(path) ?? Path.Combine(patches, LocalPath(path));
+        if (!PathRules.IsInside(target, patches))
+        {
+            problems.Add(Diagnostic.Error(path, $"The patch file {target} is not in the folder {patches}."));
+            return null;
+        }
+        if (LowerFreelancerIni?.Clone() is not { } merged)
+        {
+            problems.Add(Diagnostic.Error(path, $"The game data has no {path}, so the save cannot add [Data] lines."));
+            return null;
+        }
+        var bytes = data.Bytes;
+        var errors = new List<Diagnostic>();
+        if (bytes != null)
+        {
+            IniPatcher.ApplyDataAppend(merged, IniDocument.Parse(target, bytes).Sections,
+                new PatchContext(active.Id, target, path, null, new PatchLedger(), errors), DataLineFileExists);
+        }
+        errors.RemoveAll(d => !IsError(d));
+        if (errors.Count == 0 && !DataPaths.Entries(merged.Sections).SequenceEqual(DataPaths.Entries(FreelancerIni)))
+            errors.Add(Diagnostic.Error(target, "The patch text does not give the [Data] lines of the edits."));
+        if (errors.Count > 0)
+        {
+            problems.AddRange(errors);
+            return null;
+        }
+        return new PlannedFile(new FileChange(target, bytes), data.SourceHash, data);
     }
 
     /// <summary>
@@ -592,6 +651,9 @@ public sealed partial class EditSession
                 case ModFileDocument modFile:
                     modFiles[modFile.Path] = modFile.Reopen(file.Change.Content);
                     break;
+                case FreelancerIniData data:
+                    dataLines = data.Reopen(file.Change.Content);
+                    break;
             }
         }
         savedText = text;
@@ -709,7 +771,8 @@ public sealed partial class EditSession
 
     /// <summary>One file of a save.</summary>
     /// <param name="KnownHash">The hash of the file when the session read it, or null when it did not exist.</param>
-    /// <param name="Source">The INI document, the cutscene or the editor file, or null for strings.json.</param>
+    /// <param name="Source">The INI document, the cutscene, the editor file or the <c>[Data]</c> lines, or null for
+    /// strings.json.</param>
     private sealed record PlannedFile(FileChange Change, string? KnownHash, IEditFile? Source)
     {
         /// <summary>True when the file on disk already has the new content, so it needs no write.</summary>

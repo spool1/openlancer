@@ -233,7 +233,7 @@ public sealed class EditBatch : IDisposable
 
     /// <summary>The install paths of the INI files and the cutscenes that the steps changed until now, in normal
     /// form.</summary>
-    public IReadOnlyCollection<string> Paths => change.Paths.Where(p => !ModFileDocument.IsKey(p)).ToList();
+    public IReadOnlyCollection<string> Paths => change.Paths.Where(EditFileKeys.IsInstallPath).ToList();
 
     /// <summary>The number of different sections that the steps changed, added or removed until now. The agent tools
     /// compare it with the limit of one call (section 8.4 of the MCP1 design).</summary>
