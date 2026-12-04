@@ -17,14 +17,14 @@ namespace OpenLancer.Tests;
 /// </summary>
 public sealed class ModAssetDocumentTests
 {
-    private const string Bank = @"DATA\AUDIO\act_voice.utf";
-    private const string Sound = @"DATA\MODS\act\AUDIO\act_hello.wav";
-    private const string SavedBank = @"DATA\AUDIO\act_saved.utf";
+    internal const string Bank = @"DATA\AUDIO\act_voice.utf";
+    internal const string Sound = @"DATA\MODS\act\AUDIO\act_hello.wav";
+    internal const string SavedBank = @"DATA\AUDIO\act_saved.utf";
     private const string VoicesPath = @"DATA\MODS\act\AUDIO\voices.ini";
 
-    private static readonly byte[] BankBytes = [0x55, 0x54, 0x46, 0x20, 0x01, 0x01, 0x00, 0x00, 0x2A];
-    private static readonly byte[] OtherBankBytes = [0x55, 0x54, 0x46, 0x20, 0x01, 0x01, 0x00, 0x00, 0x2B, 0x2C];
-    private static readonly byte[] SoundBytes = [0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00];
+    internal static readonly byte[] BankBytes = [0x55, 0x54, 0x46, 0x20, 0x01, 0x01, 0x00, 0x00, 0x2A];
+    internal static readonly byte[] OtherBankBytes = [0x55, 0x54, 0x46, 0x20, 0x01, 0x01, 0x00, 0x00, 0x2B, 0x2C];
+    internal static readonly byte[] SoundBytes = [0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00];
 
     /// <summary>A new file, a change and a delete are three steps of the history. The bytes of W follow each undo and
     /// redo, and each change names the file and no section.</summary>

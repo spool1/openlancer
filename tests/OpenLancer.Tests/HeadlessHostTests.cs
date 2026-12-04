@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Games;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Mods;
 using OpenLancer.Studio.Agent;
 using Xunit;
@@ -84,6 +85,37 @@ public sealed class HeadlessHostTests
         Assert.False(early);
         Assert.Null(written);
         Assert.True(File.Exists(Recovery(ws)));
+    }
+
+    /// <summary>The recovery file of the host also keeps the unsaved [Data] lines and binary files of the mod, 2 seconds
+    /// after the last edit and at the close. A new session restores them.</summary>
+    [Fact]
+    public void TheRecoveryFileKeepsTheDataLinesAndTheBinaryFilesOfTheMod()
+    {
+        using var ws = FreelancerIniDataTests.Workspace();
+        var clock = new FakeClock();
+        var copy = RecoveryFile.AssetPathOf(ws.ModFolder("act"), ContentHash.Of(ModAssetDocumentTests.BankBytes));
+        JsonNode json;
+
+        using (var host = HeadlessHost.Open(ws.ProfilePath, "act", new HeadlessOptions { Clock = clock }))
+        {
+            host.Session.Execute(FreelancerIniDataTests.NewVoices());
+            host.Session.Execute(EditCommand.NewAsset(ModAssetDocumentTests.Bank, ModAssetDocumentTests.BankBytes));
+            clock.Advance(HeadlessHost.RecoveryDelay);
+            Assert.Null(host.Idle());
+            json = JsonNode.Parse(File.ReadAllText(Recovery(ws)))!;
+            Assert.True(File.Exists(copy));
+            host.Session.Execute(EditCommand.SetAsset(ModAssetDocumentTests.Bank, ModAssetDocumentTests.OtherBankBytes));
+        }
+        var session = ws.Session("act");
+        var restored = session.RestoreRecovery();
+
+        Assert.Equal(4, (int)json["formatVersion"]!);
+        Assert.Contains(json["files"]!.AsArray(), f => (string)f!["path"]! == @"EXE\freelancer.ini");
+        Assert.False(File.Exists(copy));
+        Assert.Empty(restored);
+        Assert.Equal(new[] { new DataLine("voices", FreelancerIniDataTests.VoicesValue) }, session.DataLines!.Lines);
+        Assert.Equal(ModAssetDocumentTests.OtherBankBytes, session.AssetBytes(ModAssetDocumentTests.Bank));
     }
 
     /// <summary>A replay keeps no unsaved edits, so its host writes no recovery file.</summary>

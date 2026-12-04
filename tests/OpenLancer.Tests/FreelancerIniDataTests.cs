@@ -19,7 +19,7 @@ namespace OpenLancer.Tests;
 public sealed class FreelancerIniDataTests
 {
     private static readonly string VoicesFile = ContentPaths.VoicesFile("act");
-    private static readonly string VoicesValue = ContentPaths.DataValue(VoicesFile)!;
+    internal static readonly string VoicesValue = ContentPaths.DataValue(VoicesFile)!;
 
     private const string VoicesText = """
         [Voice]
@@ -30,7 +30,7 @@ public sealed class FreelancerIniDataTests
         $"[Data]\r\nol.append = true\r\nvoices = {VoicesValue}\r\n";
 
     /// <summary>A workspace of <see cref="ListWorkspace"/> whose mods have format version 2.</summary>
-    private static TestWorkspace Workspace(Dictionary<string, string>? lowerFiles = null,
+    internal static TestWorkspace Workspace(Dictionary<string, string>? lowerFiles = null,
         Dictionary<string, string>? activeFiles = null)
     {
         var ws = ListWorkspace.Create(lowerFiles, activeFiles);
@@ -44,15 +44,15 @@ public sealed class FreelancerIniDataTests
             $$"""{ "id": "{{id}}", "formatVersion": 2 }""");
 
     /// <summary>The new voices file of the mod and its line, as one edit.</summary>
-    private static EditCommand NewVoices() => EditCommand.Group("New voices",
+    internal static EditCommand NewVoices() => EditCommand.Group("New voices",
     [
         EditCommand.NewFile(VoicesFile, ContentPathsTests.Sections(VoicesText)),
         FreelancerIniData.AddLine("voices", VoicesValue),
     ]);
 
-    private static bool HasVoice(EditSession session, string name) => session.Lists.List("voice")!.Find(name) != null;
+    internal static bool HasVoice(EditSession session, string name) => session.Lists.List("voice")!.Find(name) != null;
 
-    private static string PatchFile(TestWorkspace ws) =>
+    internal static string PatchFile(TestWorkspace ws) =>
         Path.Combine(ws.ModFolder("act"), Mod.PatchesFolder, ModOverlay.FreelancerIniPath);
 
     private static void AssertSaved(SaveResult result)
