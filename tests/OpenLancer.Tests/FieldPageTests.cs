@@ -131,9 +131,33 @@ public sealed class FieldPageTests
         Assert.Equal("1 line has a key that OpenLancer does not read. The Raw INI section shows it.",
             FieldPage.OtherLinesNote(1));
         string[] texts = [FieldPage.HolesHelp.WhatItIs, FieldPage.HolesHelp.WhatItWrites, FieldPage.NotReadHelp.WhatItIs,
-            FieldPage.NotReadHelp.WhatItWrites, FieldPage.FileStateTip, FieldPage.OtherLinesNote(2),
+            FieldPage.NotReadHelp.WhatItWrites, FieldPage.FileStateTip, FieldPage.OtherLinesNote(2), FieldPage.NoHolesNote,
+            FieldPage.LowerFileText,
             VolumeCommands.OtherLineTooltip, VolumeCommands.OtherSectionTooltip, AskFirstGesture.NoQuestion];
         Assert.All(texts, t => Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}"));
+    }
+
+    /// <summary>
+    /// A section whose keys no game reads has no section of its own on the page, because its rows show only in the
+    /// closed section "Not read by the games" (UI rule 4). An example is <c>[properties]</c>, whose only key is the flag.
+    /// A section with a line of a key that OpenLancer does not read keeps its section for the note of the line.
+    /// </summary>
+    [Fact]
+    public void ASectionWhoseKeysNoGameReadsHasNoMainSection()
+    {
+        using var ws = SceneWorkspace.Create();
+        ws.WriteBase(SceneWorkspace.CloudPath, AllNebulaSections + "\n[properties]\nflag = x\nother = 1\n");
+        var session = ws.Session("act");
+
+        var sections = VolumeCommands.FileSections(session, SceneWorkspace.CloudPath, true);
+        var main = FieldPage.MainSections(sections).ToList();
+
+        Assert.Equal(2, sections.Count(s => s.Section.Id.Type == "properties"));
+        var shown = Assert.Single(main, s => s.Section.Id.Type == "properties");
+        Assert.Equal(1, shown.OtherLines);
+        Assert.Empty(shown.Keys);
+        Assert.Equal(sections.Count - 1, main.Count);
+        Assert.Contains(main, s => s.Section.Id.Type == "Fog");
     }
 
     /// <summary>
@@ -167,10 +191,10 @@ public sealed class FieldPageTests
     }
 
     /// <summary>
-    /// The row of the state of the file says "Patch of {file}" for a file of the base game with one user. It says
-    /// "Shared by {n} items" for a file with more users. It says "Own file of the active mod" for a new file of the
-    /// active mod. A file
-    /// that the edit view does not have gives no row.
+    /// The row of the state of the file says that an edit goes into a patch for a file of the base game with one user.
+    /// The text is true before the first edit, when no patch exists. It says "Shared by {n} items" for a file with more
+    /// users. It says "Own file of the active mod" for a new file of the active mod. A file that the edit view does not
+    /// have gives no row. The info icon of a section of a lower file says that the rows write a patch in the active mod.
     /// </summary>
     [Fact]
     public void TheStateOfTheFileIsAPatchAnOwnFileOrShared()
@@ -188,17 +212,22 @@ public sealed class FieldPageTests
         var shared = FieldPage.ViewOf(session, @"solar\nebula\Li02_mist.ini", true);
         var own = FieldPage.ViewOf(session, @"MODS\act\SOLAR\NEBULA\li01_li02_mist_1.ini", true);
 
-        Assert.Equal((VolumeFileKind.Patch, "Patch of solar\\nebula\\cloud.ini"),
-            (patch.State!.Kind, FieldPage.FileStateText(patch.State, patch.Value!)));
+        Assert.Equal((VolumeFileKind.Patch, "File of the base game or of a lower mod. An edit goes into a patch."),
+            (patch.State!.Kind, FieldPage.FileStateText(patch.State)));
+        Assert.False(session.HasUnsavedEdits(SceneWorkspace.CloudPath));
+        Assert.Equal("The rows write a patch of the [Fog] section of the file cloud.ini in the active mod.",
+            patch.Sections.Single(s => s.Section.Id.Type == "Fog").Help.WhatItWrites);
         Assert.Equal((VolumeFileKind.Shared, "Shared by 2 items"),
-            (shared.State!.Kind, FieldPage.FileStateText(shared.State, shared.Value!)));
+            (shared.State!.Kind, FieldPage.FileStateText(shared.State)));
         Assert.Equal([share.Volume!, VolumePlanWorkspace.MistNebula], shared.State.Users);
         Assert.Equal("the nebula of Zone_Li01_nebula_1", VolumeCommands.UserName(share.Volume!));
         Assert.Equal((VolumeFileKind.Own, "Own file of the active mod"),
-            (own.State!.Kind, FieldPage.FileStateText(own.State, own.Value!)));
+            (own.State!.Kind, FieldPage.FileStateText(own.State)));
+        Assert.Equal("The rows write the lines of the [Fog] section of the file li01_li02_mist_1.ini.",
+            own.Sections.Single(s => s.Section.Id.Type == "Fog").Help.WhatItWrites);
         Assert.Equal(["Fog", "Exterior"], own.Sections.Select(s => s.Section.Id.Type));
         Assert.Null(FieldPage.ViewOf(session, @"solar\nebula\nothing.ini", true).State);
-        Assert.Null(FieldPage.FileStateText(null, "x.ini"));
+        Assert.Null(FieldPage.FileStateText(null));
         Assert.Same(FieldPage.FileView.None, FieldPage.ViewOf(session, null, true));
     }
 

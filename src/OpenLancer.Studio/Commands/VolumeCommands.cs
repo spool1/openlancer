@@ -131,6 +131,8 @@ internal static class VolumeCommands
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
         var numbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var fileName = SceneSections.FileName(path);
+        // The rows of a file of the base game or of a lower mod write a patch of it in the active mod.
+        var own = session.FieldFiles.IsOwnFile(path);
         var result = new List<VolumeFileSection>();
         foreach (var section in sections)
         {
@@ -153,7 +155,9 @@ internal static class VolumeCommands
                     .Add(row);
             }
             var tooltip = info?.Tooltip ?? OtherSectionTooltip;
-            var help = new HelpText(label, tooltip, $"The rows write the lines of the [{type}] section of the file {fileName}.");
+            var help = new HelpText(label, tooltip, own
+                ? $"The rows write the lines of the [{type}] section of the file {fileName}."
+                : $"The rows write a patch of the [{type}] section of the file {fileName} in the active mod.");
             result.Add(new VolumeFileSection(section, label, tooltip, help, rows, notRead,
                 view.Entries.Count(e => info?.Key(e.Name) == null)));
         }

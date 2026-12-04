@@ -206,8 +206,8 @@ internal static class VolumeSections
             new("zaxis_rotation", "Rotations about Z",
                 "Four angles in degrees. The game turns each cube about the Z axis by one of them."),
             new("asteroid", "Cube asteroid",
-                "One asteroid in each cube: the asteroid, its position as a share of half the cube size, and its " +
-                "rotation in degrees."),
+                "One asteroid in each cube: the asteroid, its position and its rotation in degrees. Each position value " +
+                "is a share of half the cube size, from -1 to 1."),
         ]),
         Band("band", "Band", "Band", "A flat ring of asteroids at the edge of the field."),
         Band("exclusion_band", "ExclusionBand", "Hole band",

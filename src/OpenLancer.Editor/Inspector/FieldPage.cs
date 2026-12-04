@@ -20,14 +20,15 @@ namespace OpenLancer.Editor.Inspector;
 /// Transform. Its file is an asset that items share, as a Unity material. The page has these sections:
 /// <list type="bullet">
 /// <item>The item section: the zone and the file with its list picker. The zone is a key entry, so its row is read-only,
-/// with a button that selects the zone. A row tells the state of the file: an own file of the active mod, a patch of a
-/// lower file, or shared.</item>
+/// with a button that selects the zone. A row tells the state of the file: an own file of the active mod, a lower file
+/// that an edit patches, or shared.</item>
 /// <item>Area: the transform, the shape and the size of the zone, bound to the section of the zone.</item>
 /// <item>Holes: the holes of the file in W, with the values of each hole. The rows are read-only (owner decision K9),
-/// because the lines of a hole belong together. The agent tools change the holes.</item>
-/// <item>One section for each section of the file (UI rules 1, 9 and 10). It has an info icon, and each row has a plain
-/// label and a tooltip. The rows take edits. A multi-line key keeps its text field with one line for each line of the
-/// key.</item>
+/// because the lines of a hole belong together. The agent tools change the holes. A file without holes shows a note
+/// that names the agent tool that cuts a hole.</item>
+/// <item>One section for each section of the file with a row (UI rules 1, 9 and 10). It has an info icon, and each row
+/// has a plain label and a tooltip. The rows take edits. A multi-line key keeps its text field with one line for each
+/// line of the key. A section whose keys no game reads shows only in the next section (UI rule 4).</item>
 /// <item>"Not read by the games": a closed section with the keys that no game reads (UI rule 4).</item>
 /// </list>
 /// The panel adds the loaded values and the raw INI blocks of the item section, the zone section and the sections of
@@ -37,12 +38,18 @@ namespace OpenLancer.Editor.Inspector;
 /// </summary>
 internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
 {
-    private const string FileNote = "The Scene shows another file at once, before the save.";
+    private const string FileNote = "When you pick another file, the Scene shows it at once.";
 
     /// <summary>The info icon of the Holes section.</summary>
     internal static readonly HelpText HolesHelp = new("Holes",
         "The holes of the nebula or the field. Each hole is a zone of the system with lines of its own in the file.",
-        "The rows are read-only, because the lines of a hole belong together. The agent tools change the holes.");
+        "The rows are read-only, because the lines of a hole belong together. The agent tools scene_cut_hole and " +
+        "scene_set_hole change the holes.");
+
+    /// <summary>The note of the Holes section of a file without holes. The editor has no hand tool that cuts a
+    /// hole.</summary>
+    internal const string NoHolesNote =
+        "No holes. The agent tool scene_cut_hole cuts a hole. Start the agent server with Agent > Start agent server.";
 
     /// <summary>The info icon of the section of the keys that no game reads.</summary>
     internal static readonly HelpText NotReadHelp = new("Not read by the games",
@@ -82,7 +89,7 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
             Area(item, zone, zoneSection);
         }
 
-        Holes(file);
+        Holes(file, emptyNote: file.State != null);
         Sections(file);
         NotRead(file);
         if (section != null)
@@ -128,7 +135,7 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
             return;
         }
 
-        Holes(view);
+        Holes(view, emptyNote: false);
         Sections(view);
         NotRead(view);
     }
@@ -161,17 +168,21 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>
     /// The text of the row of the state of the file (section F of the fields design). It is "Own file of the active
-    /// mod", "Patch of {file}" or "Shared by {n} items". Null without a state, for example for a file that does not exist.
+    /// mod", <see cref="LowerFileText"/> or "Shared by {n} items". Null without a state, for example for a file that does
+    /// not exist.
     /// </summary>
-    /// <param name="file">The <c>file</c> value of the item.</param>
-    internal static string? FileStateText(VolumeFileState? state, string file) => state == null
+    internal static string? FileStateText(VolumeFileState? state) => state == null
         ? null
         : state.Kind switch
         {
             VolumeFileKind.Own => "Own file of the active mod",
-            VolumeFileKind.Patch => $"Patch of {file}",
+            VolumeFileKind.Patch => LowerFileText,
             _ => $"Shared by {state.Users.Count} items",
         };
+
+    /// <summary>The state of a file of the base game or of a lower mod with one user. The text is true before the first
+    /// edit too, when the active mod has no patch of the file yet.</summary>
+    internal const string LowerFileText = "File of the base game or of a lower mod. An edit goes into a patch.";
 
     /// <summary>
     /// The model of the file of an item: the state of the file, its sections and its holes in W (see
@@ -221,7 +232,7 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
                 break;
             case AsteroidField field:
                 notes.Add(string.Create(CultureInfo.InvariantCulture,
-                    $"Asteroids draw only within {field.FillDist:0.###} of the camera."));
+                    $"Asteroids draw only within {field.FillDist:0.###} m of the camera."));
                 break;
         }
 
@@ -263,7 +274,7 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
             grid.Text("File", SceneItems.FileOf(item), "file");
         }
 
-        if (file.Value != null && FileStateText(file.State, file.Value) is { } state)
+        if (file.Value != null && FileStateText(file.State) is { } state)
         {
             grid.Help(file.State!.Kind == VolumeFileKind.Shared
                 ? $"{FileStateTip}\n\nItems that use it: {string.Join(", ", file.State.Users.Select(VolumeCommands.UserName))}."
@@ -303,10 +314,20 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>The holes of the file in W, each with its zone and the values of its lines. The rows are
     /// read-only.</summary>
-    private void Holes(FileView file)
+    /// <param name="emptyNote">True to show the section with <see cref="NoHolesNote"/> when the file has no
+    /// holes.</param>
+    private void Holes(FileView file, bool emptyNote)
     {
-        if (file.Holes.Count == 0 || !grid.BeginSection("Field.Holes", EditorIcons.Ban, "Holes", false, HolesHelp))
+        if (file.Holes.Count == 0 && !emptyNote ||
+            !grid.BeginSection("Field.Holes", EditorIcons.Ban, "Holes", false, HolesHelp))
         {
+            return;
+        }
+
+        if (file.Holes.Count == 0)
+        {
+            grid.NoteRow(NoHolesNote);
+            grid.EndSection();
             return;
         }
 
@@ -347,11 +368,20 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
     internal static bool UsesFile(FileView file, string? systemPath) =>
         systemPath != null && file.State?.Users.Any(u => VfsPath.Comparer.Equals(u.Path, systemPath)) == true;
 
-    /// <summary>A section for each section of the file, with a bound row for each key that a game reads.</summary>
+    /// <summary>
+    /// The sections of the file that have a section of the page: each section with a key that a game reads or with a
+    /// line of another key. The keys of a section whose keys no game reads show only in the closed section "Not read by
+    /// the games" (UI rule 4). An example is <c>[properties]</c>, whose only key is <c>flag</c>.
+    /// </summary>
+    internal static IEnumerable<VolumeFileSection> MainSections(IReadOnlyList<VolumeFileSection> sections) =>
+        sections.Where(s => s.Keys.Count > 0 || s.OtherLines > 0);
+
+    /// <summary>A section for each section of the file with a row, with a bound row for each key that a game
+    /// reads.</summary>
     private void Sections(FileView file)
     {
         var numbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var section in file.Sections)
+        foreach (var section in MainSections(file.Sections))
         {
             var type = section.Section.Id.Type;
             var number = numbers[type] = numbers.GetValueOrDefault(type) + 1;
