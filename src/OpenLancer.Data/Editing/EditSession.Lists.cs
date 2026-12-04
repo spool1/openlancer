@@ -77,14 +77,34 @@ public sealed partial class EditSession
 
     /// <summary>
     /// True when the editor knows the schema of the file: an item file, <c>universe.ini</c>, a star system file, a base
-    /// file, a room file (decision D135 of the M8b design), <c>mBases.ini</c>, or a nebula or asteroid field file that
-    /// a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of W names. The editor reads the other files only for the
-    /// lists, so the Inspector shows their sections read-only (decision D123).
+    /// file, a room file (decision D135 of the M8b design), <c>mBases.ini</c>, a nebula or asteroid field file that
+    /// a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of W names, or a voices or sounds file. The editor reads the
+    /// other files only for the lists, so the Inspector shows their sections read-only (decision D123).
     /// </summary>
     public bool KnowsSchema(string path) =>
         Items.KindOf(path) != null ||
         UniversePath is { } universe && VfsPath.Comparer.Equals(VfsPath.Normalize(path), universe) ||
-        IsSystemFile(path) || IsBaseFile(path) || IsRoomFile(path) || IsMBasesFile(path) || FieldFiles.IsVolumeFile(path);
+        IsSystemFile(path) || IsBaseFile(path) || IsRoomFile(path) || IsMBasesFile(path) || FieldFiles.IsVolumeFile(path) ||
+        IsVoicesFile(path) || IsSoundsFile(path);
+
+    /// <summary>The role of the voices files in the rule data: the files that the <c>voices</c> lines of the
+    /// <c>[Data]</c> section of <c>freelancer.ini</c> name.</summary>
+    internal const string VoicesRole = "voices";
+
+    /// <summary>The role of the sounds files in the rule data: the files that the <c>sounds</c> lines of the
+    /// <c>[Data]</c> section of <c>freelancer.ini</c> name.</summary>
+    internal const string SoundsRole = "sounds";
+
+    /// <summary>True when a <c>voices</c> line of <c>freelancer.ini</c> in W names the file. A line that the active mod
+    /// adds counts before the save.</summary>
+    internal bool IsVoicesFile(string path) => InRole(VoicesRole, path);
+
+    /// <summary>True when a <c>sounds</c> line of <c>freelancer.ini</c> in W names the file. A line that the active mod
+    /// adds counts before the save.</summary>
+    internal bool IsSoundsFile(string path) => InRole(SoundsRole, path);
+
+    private bool InRole(string role, string path) =>
+        VfsPath.Normalize(path) is { } normal && DataFiles.Paths(role).Contains(normal, VfsPath.Comparer);
 
     /// <summary>
     /// The layer that gives an entry of a list: the active mod when it adds the section, else the last lower mod that

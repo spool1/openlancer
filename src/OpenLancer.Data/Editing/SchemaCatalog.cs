@@ -125,6 +125,47 @@ internal static class SchemaCatalog
     /// </summary>
     public static SectionSchema SectionClass(Type type, string sectionName) => Schema(type, sectionName, []);
 
+    /// <summary>
+    /// The full name of the fork class of a <c>[Voice]</c> section. The class is internal, so the catalog finds it by its
+    /// name. <c>VoiceSchemaTests</c> fails when the fork renames it.
+    /// </summary>
+    internal const string VoiceSectionClass = "LibreLancer.Data.Schema.Voices.VoiceSection";
+
+    /// <summary>
+    /// The <c>file</c> key of a <c>[Sound]</c> of a voices file: a loose WAV file of the comm line. The retail games read
+    /// it when the voice has no bank in <c>DATA\AUDIO</c>. The fork reads only the bank, so its class has no such key.
+    /// </summary>
+    private static readonly KeySchema VoiceLineFile = new("file", typeof(string), false, false, 1, false, null);
+
+    private static readonly Lazy<SectionSchema?> VoiceSchema = new(() =>
+        typeof(ParsedIniAttribute).Assembly.GetType(VoiceSectionClass) is { } type ? SectionClass(type, "Voice") : null);
+
+    private static readonly Lazy<SectionSchema> VoiceLineSchema = new(() =>
+    {
+        var line = SectionClass(typeof(LibreLancer.Data.Schema.Voices.VoiceMessage), "Sound");
+        return new SectionSchema(line.Class, [.. line.Keys, VoiceLineFile]);
+    });
+
+    /// <summary>
+    /// The schema of a section type of a voices file (a file that a <c>voices</c> line of <c>freelancer.ini</c> names),
+    /// or null for another type. A <c>[Voice]</c> gets the keys of the fork class <see cref="VoiceSectionClass"/>. A
+    /// <c>[Sound]</c> is a comm line of the voice before it. It gets the keys of the fork class and the retail key
+    /// <c>file</c>. An <c>[mVoiceProp]</c> gives the roles and the gender of a voice. The retail voices files of the
+    /// pilots in space have such sections.
+    /// </summary>
+    public static SectionSchema? VoicesFileSection(string sectionName) =>
+        sectionName.Equals("Voice", StringComparison.OrdinalIgnoreCase) ? VoiceSchema.Value
+        : sectionName.Equals("Sound", StringComparison.OrdinalIgnoreCase) ? VoiceLineSchema.Value
+        : sectionName.Equals("mVoiceProp", StringComparison.OrdinalIgnoreCase)
+            ? SectionClass(typeof(LibreLancer.Data.Schema.Voices.VoiceProp), sectionName)
+            : null;
+
+    /// <summary>The schema of a section type of a sounds file (a file that a <c>sounds</c> line of
+    /// <c>freelancer.ini</c> names), or null for another type. A <c>[Sound]</c> gets the keys of the fork class of a
+    /// sound.</summary>
+    public static SectionSchema? SoundsFileSection(string sectionName) =>
+        Section(typeof(LibreLancer.Data.Schema.Audio.AudioIni), sectionName);
+
     /// <summary>The kind of text that a key of a section type holds the id of, or null when the key holds no text
     /// id.</summary>
     public static StringKind? TextKind(string sectionName, string name) =>

@@ -113,7 +113,14 @@ public sealed partial class EditSession
         Items.KindOf(target.Path) is { } kind
             ? SchemaCatalog.Section(ItemIndex.SchemaOf(kind), target.Id.Type)
             : Systems.SchemaOf(target.Path, target.Id.Type) ?? Bases.SchemaOf(target.Path, target.Id.Type) ??
-              FieldFiles.SchemaOf(target.Path, target.Id.Type);
+              FieldFiles.SchemaOf(target.Path, target.Id.Type) ?? AudioSchemaOf(target.Path, target.Id.Type);
+
+    /// <summary>The schema of a section type of a voices file or a sounds file, or null for another file or an unknown
+    /// type. A new file of the active mod gets its schema when its <c>[Data]</c> line is in W, before the save.</summary>
+    private SectionSchema? AudioSchemaOf(string path, string type) =>
+        IsVoicesFile(path) ? SchemaCatalog.VoicesFileSection(type)
+        : IsSoundsFile(path) ? SchemaCatalog.SoundsFileSection(type)
+        : null;
 
     /// <summary>True when a value of a line of the section is a text placeholder. Most sections have no placeholder,
     /// so the check of rule S8 can skip them. This is important for the catch-up of a system in the scene, which
