@@ -18,6 +18,8 @@ Format version 2 adds the tier and the targets of a mod to `mod.json`. The patch
   graphs/<install path>        the graph file of a mission script of the editor: node places, acts and prefab
                                instances (see "Editor files of missions"). The merge ignores it.
   prefabs/missions/<id>.ini    a mission prefab of the editor (see "Editor files of missions"). The merge ignores it.
+  audio/lines.json             the audio data of the editor: the transcript, the source and the import settings of
+                               each comm line and sound (see "Editor files of missions"). The merge ignores it.
   publish.json                 optional: the publish settings (see "Publish settings"). The merge ignores it.
   publish/screenshots/         the screenshots of the Nexus page. The merge ignores it.
   .olsave/                     the editor's save folder (see "The editor"). The merge ignores it.
@@ -498,6 +500,10 @@ A line of another file names such a file by its path. For example, the `file` li
 
 The nebula files and the asteroid field files of a mod go into two folders: `DATA/MODS/<mod id>/SOLAR/NEBULA/` and `DATA/MODS/<mod id>/SOLAR/ASTEROIDS/`. The `file` line of a `[Nebula]` or an `[Asteroids]` section names such a file relative to `DATA`, for example `file = MODS\my_mod\SOLAR\NEBULA\my_cloud.ini`. The agent tools `scene_create_volume`, `scene_make_volume_unique` and `duplicate_items` with `volume_files: copy` make such a file. `scene_delete_volume_file` deletes a file that no nebula or asteroid field uses (see "Nebulae, asteroid fields and holes"). The data lists of the `file` lines include a new file of these folders before the save. A shape file of the texture panels can be in these folders too.
 
+The voices file and the sounds file of a mod are `DATA/MODS/<mod id>/AUDIO/voices.ini` and `DATA/MODS/<mod id>/AUDIO/sounds.ini`. A `[Data]` line of `freelancer.ini` names each one (see "freelancer.ini").
+
+The editor knows the keys of each file that a `voices` or `sounds` line names. This is also true for a new file of the active mod before the save. A voices file has `[Voice]`, `[Sound]` and `[mVoiceProp]` sections, and a sounds file has `[Sound]` sections. So the Inspector rows, the raw INI block and `set_fields` of an agent use these keys, and the checks check them. A comm line can also have a `file` line with a loose WAV file. The retail games read it only for a voice without a bank in `DATA/AUDIO`.
+
 Each section of such a file is editable, also a section whose key another section has. The save writes the whole file as text into `files/`. A text file keeps its comments and the lines that do not change. A binary file becomes text, and the save tells it.
 
 A new file can use text placeholders, and the save checks that `strings.json` has their text.
@@ -511,6 +517,8 @@ When the active mod has a whole mission file and a patch for the same path, the 
 ### Editor files of missions
 
 The editor keeps the graph of each mission script in `graphs/<install path>`, and each mission prefab of the mod in `prefabs/missions/<id>.ini`. The game, the merge, `oltool deploy`, the validation and the packages ignore these folders. The editor writes them at the save of the mod, in the same save as the patches. Undo and the recovery file of unsaved edits cover them. A graph file without content is not written, and the save deletes an old one with the empty folders below `graphs/`. The editor files of the lower mods are read-only.
+
+The editor keeps the audio data of the mod in `audio/lines.json`. It holds the transcript, the source and the import settings of each comm line and sound. It is a JSON file in UTF-8 without a byte order mark. The game, the merge, `oltool deploy`, the validation and the packages ignore it, as they ignore `graphs/`. Undo, the save and the recovery file of unsaved edits cover it. It is not a mission file, so an edit outside the mission studio can change it.
 
 A graph file holds a `[Node]` record for each trigger node that you moved or placed. A linked prefab instance gets a `[Node]` record for each member trigger, and the graph places the frame of the instance around these nodes. The other nodes take the automatic layout. It holds the `[Act]` records after your first edit of an act. That edit writes all acts that the editor proposed, so you start from them. A proposed act has no `name` line, so its title stays "Act {n}: {system name}". A trigger is in one act. A trigger that no act names takes the act that the editor proposes for it. The collapse state of the frames and the lens are not in the file. The editor does not change a graph file of another format.
 
