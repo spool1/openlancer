@@ -74,6 +74,12 @@ public enum ItemRefKind
 
     /// <summary><c>asset:&lt;kind&gt;/&lt;id&gt;</c>, an asset of the Assets panel.</summary>
     Asset,
+
+    /// <summary><c>voice:&lt;nickname&gt;</c>, the <c>[Voice]</c> that defines a voice.</summary>
+    Voice,
+
+    /// <summary><c>comm:&lt;voice&gt;/&lt;line&gt;</c>, the <c>[Sound]</c> of a comm line of a voice.</summary>
+    CommLine,
 }
 
 /// <summary>
@@ -88,7 +94,8 @@ public sealed record ItemReference(ItemRefKind Kind, string Name)
     public string? Path { get; init; }
 
     /// <summary>The first part of a kind with two parts: the system of a light, the list of an entry, the source of a
-    /// prefab (<c>builtin</c> or <c>mod</c>), the mod of a prop group or the kind of an asset. Else null.</summary>
+    /// prefab (<c>builtin</c> or <c>mod</c>), the mod of a prop group, the kind of an asset or the voice of a comm line.
+    /// Else null.</summary>
     public string? Scope { get; init; }
 
     /// <summary>The section of a <c>sec:</c> or <c>line:</c> reference, else null.</summary>
@@ -132,7 +139,7 @@ public static class ItemRefs
         ("msn", ItemRefKind.Script), ("trg", ItemRefKind.Trigger), ("line", ItemRefKind.Line),
         ("label", ItemRefKind.Label), ("inst", ItemRefKind.Instance), ("act", ItemRefKind.Act),
         ("prefab", ItemRefKind.Prefab), ("thn", ItemRefKind.Cutscene), ("group", ItemRefKind.Group),
-        ("asset", ItemRefKind.Asset),
+        ("asset", ItemRefKind.Asset), ("voice", ItemRefKind.Voice), ("comm", ItemRefKind.CommLine),
     ];
 
     private const string PrefabScript = "prefab:";
@@ -155,8 +162,9 @@ public static class ItemRefs
         return kind.Value switch
         {
             ItemRefKind.System or ItemRefKind.Object or ItemRefKind.Zone or ItemRefKind.Nebula or ItemRefKind.Field or
-                ItemRefKind.Base => new ItemReference(kind.Value, Name(text, rest)),
-            ItemRefKind.Light or ItemRefKind.ListEntry or ItemRefKind.Asset => TwoParts(text, kind.Value, rest, true),
+                ItemRefKind.Base or ItemRefKind.Voice => new ItemReference(kind.Value, Name(text, rest)),
+            ItemRefKind.Light or ItemRefKind.ListEntry or ItemRefKind.Asset or ItemRefKind.CommLine =>
+                TwoParts(text, kind.Value, rest, true),
             ItemRefKind.Group => rest.Contains('/') ? TwoParts(text, kind.Value, rest, true)
                 : new ItemReference(kind.Value, Name(text, rest)),
             ItemRefKind.Prefab => Prefab(text, rest),
@@ -177,7 +185,7 @@ public static class ItemRefs
         var prefix = Prefixes.First(p => p.Kind == kind).Prefix;
         return reference.Kind switch
         {
-            ItemRefKind.Light or ItemRefKind.ListEntry or ItemRefKind.Asset =>
+            ItemRefKind.Light or ItemRefKind.ListEntry or ItemRefKind.Asset or ItemRefKind.CommLine =>
                 $"{prefix}:{reference.Scope}/{reference.Name}",
             ItemRefKind.Group => reference.Scope == null ? $"{prefix}:{reference.Name}"
                 : $"{prefix}:{reference.Scope}/{reference.Name}",
@@ -263,8 +271,9 @@ public static class ItemRefs
 
     /// <summary>
     /// The section of W that a reference names: a reference of the kinds <c>system:</c>, <c>obj:</c>, <c>zone:</c>,
-    /// <c>light:</c>, <c>nebula:</c>, <c>field:</c>, <c>base:</c>, <c>list:</c>, <c>sec:</c> or <c>trg:</c>, or the
-    /// section of a <c>line:</c>. A trigger with a repeated nickname is the first one.
+    /// <c>light:</c>, <c>nebula:</c>, <c>field:</c>, <c>base:</c>, <c>list:</c>, <c>sec:</c>, <c>trg:</c>,
+    /// <c>voice:</c> or <c>comm:</c>, or the section of a <c>line:</c>. A trigger with a repeated nickname is the first
+    /// one. A voice and a comm line resolve as the game finds them (see <see cref="Audio.VoiceIndex"/>).
     /// </summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.NotFound"/> with the closest names of the same kind, or
     /// <see cref="EditErrorKind.InvalidArgument"/> for a kind that names no section.</exception>
@@ -313,6 +322,14 @@ public static class ItemRefs
                 });
                 return list.Find(reference.Name)?.Section ?? throw Missing(text, "entry of " + reference.Scope,
                     reference.Name, list.Entries.Select(e => e.Value));
+            }
+            case ItemRefKind.Voice:
+                return Voice(session, text, reference.Name).Section;
+            case ItemRefKind.CommLine:
+            {
+                var voice = Voice(session, text, reference.Scope!);
+                return voice.Line(reference.Name)?.Section ?? throw Missing(text, "comm line of " + voice.Nickname,
+                    reference.Name, voice.Lines.Select(l => l.Name));
             }
             case ItemRefKind.Section or ItemRefKind.Line:
             {
@@ -472,6 +489,11 @@ public static class ItemRefs
     /// them.</summary>
     private static SectionRef Stored(EditSession session, SectionRef target) =>
         session.Sections(target.Path).First(s => s.Equals(target));
+
+    /// <summary>The voice with a nickname.</summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.NotFound"/> with the closest voice names.</exception>
+    private static Audio.Voice Voice(EditSession session, string text, string nickname) =>
+        session.Voices.Find(nickname) ?? throw Missing(text, "voice", nickname, session.Voices.Voices.Select(v => v.Nickname));
 
     private static IEnumerable<string> Keys(EditSession session, string path, string type) =>
         session.Sections(path).Where(s => s.Id.Type.Equals(type, StringComparison.OrdinalIgnoreCase) && s.Id.Key != null)

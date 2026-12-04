@@ -37,6 +37,10 @@ public static class VoiceBankFormat
 
     private const int IntermediateFlag = 0x10;
 
+    /// <summary>The path of the bank of a voice, <c>DATA\AUDIO\&lt;nickname&gt;.utf</c>. The games look for a bank
+    /// only there. The path is not in normal form, and a nickname can make a path that is not valid.</summary>
+    public static string BankPath(string nickname) => $@"DATA\AUDIO\{nickname}.utf";
+
     /// <summary>The name of the bank leaf that holds a line, as the retail banks name it.</summary>
     public static string LeafName(string line) => LeafName(FLHash.CreateID(line));
 

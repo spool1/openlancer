@@ -36,6 +36,10 @@ namespace OpenLancer.Data.Editing.Lists;
 /// </remarks>
 public sealed class DataLists
 {
+    /// <summary>The id of the list of the comm lines. The detail of an entry is its voice (see
+    /// <see cref="Audio.VoiceIndex.VoiceOf"/>).</summary>
+    private const string CommLineList = "comm_line";
+
     private readonly EditSession session;
     private readonly ListRules rules;
     private readonly Dictionary<(string Ids, string? Scope), CachedView> views = [];
@@ -892,7 +896,7 @@ public sealed class DataLists
         var (origin, mod, inW, unsaved) = session.EntryOrigin(table, index, keyName);
         var missing = definition.Requires.Where(k => !HasLine(section, k)).ToList();
         var entry = new ListEntry(name, inW ? new SectionRef(table.Path, id) : null, origin, mod,
-            Detail(table, index, definition, line))
+            EntryDetail(table, index, definition, line))
         {
             Usable = missing.Count == 0,
             Problem = missing.Count == 0 ? null : $"The [{section.Name}] '{name}' has no '{missing[0]}' line.",
@@ -954,6 +958,16 @@ public sealed class DataLists
             lowerSections[table.Path] = byId;
         }
         return byId.GetValueOrDefault(table.Ids[index]);
+    }
+
+    /// <summary>The detail text of an entry (see <see cref="Detail"/>). An entry of the comm lines also gives the voice
+    /// of its line: the <c>[Voice]</c> before its <c>[Sound]</c>.</summary>
+    private string EntryDetail(FileTable table, int index, ListDefinition definition, Entry? line)
+    {
+        var text = Detail(table, index, definition, line);
+        if (definition.Id != CommLineList || session.Voices.VoiceOf(table, index) is not { } voice)
+            return text;
+        return text.Length == 0 ? $"voice = {voice}" : $"{text}, voice = {voice}";
     }
 
     /// <summary>
