@@ -1929,11 +1929,13 @@ Outside the mission files, the editor writes all lines of such a section except 
 
 ### How a save writes the files
 
-A save writes all changed files of the mod, or none of them:
+A save writes all changed files of the mod, or none of them. These are the patches, the whole files, `strings.json`, the editor files and the binary files of the mod:
 
 1. The editor makes each patch and checks that the merge gives the edited data from it. Any problem stops the save before it writes a file.
 2. The editor writes the new files to the `.olsave/` folder of the mod. Then it writes the journal, `.olsave/journal`: each move and delete, the hash of each file before the save, and the hash of its new content.
 3. The editor moves each new file into place, deletes the files to delete, and then deletes the journal. Each move replaces its file in one step. oltool and the game of Play read mod files so that a move can replace a file while they read it. When another program writes a mod file in place at that moment, their read of the file fails, so they never read a part of it.
+
+A binary file of the mod is a voice bank, `DATA/AUDIO/<name>.utf`, or another file below `DATA/MODS/<mod id>/`, for example a sound file in WAV format. The save writes such a file into the `files/` folder of the mod with the same journal. It deletes a binary file that the edits removed. The editor does not replace a file of the game or of a lower mod at the same path.
 
 When the editor stops after step 2, it completes the moves when it opens the profile again. Do not delete `.olsave/` while the journal is in it. Open the profile in the editor once, so that the editor completes the save. Until then, `oltool build`, `validate` and `deploy` show a warning for the mod.
 
@@ -1948,6 +1950,8 @@ A save also stops in these cases:
 - A file that the save writes is a folder now, a folder of its path is a file, or the file is read-only.
 - The active mod is in the OpenLancer repo, and the save would write a whole cutscene file into it. The content scan cannot tell such a file from a copy of a retail script. A THN patch is allowed.
 - The save would write a whole mission file, or a whole INI file below `DATA/MODS/<mod id>/`, into a mod in the OpenLancer repo. The content scan cannot tell such a file from a copy of a retail file.
+- The save would write a binary file of the mod, for example a voice bank or a sound file, into a mod in the OpenLancer repo. The content scan cannot tell such a file from a copy of a retail file. A delete of a binary file is allowed.
+- The base data or a mod that loads before the active mod got a file at the path of a new binary file of the active mod. The binary file would replace that file. Open the profile again.
 - The save gate finds an error (see "The save gate"). For example, a light names an attenuation curve (`atten_curve`) that the engine cannot load: no FLOAT graph of `igraph.ini` has the name, more than one graph has it, or the graph has no points. The light can be a light of the active mod, or a light of any layer when the active mod removed the points of the curve. The game stops loading with such a light, so each later load of the profile would fail. The Console names the light, the curve and the file. The gate reads the curves from the edit view, so it needs no loaded game data.
 
 While the editor has unsaved edits, it keeps them in `.olsave/recovery.json`, a moment after each edit. When no unsaved edits remain, for example after an undo, the editor deletes the file. A close of the profile and a change of the active mod ask first: Save, Discard or Cancel. After a save, the action continues, also when the save needed your confirmation to overwrite a file.
