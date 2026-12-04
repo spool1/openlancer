@@ -492,6 +492,35 @@ public sealed class DataListsTests
         Assert.Equal(["lo_station", "lo_shared", "lo_solar"], lists.List("loadout")!.Entries.Select(e => e.Value));
     }
 
+    /// <summary>The detail of a comm line is its voice: the extend value or the nickname of the [Voice] before its
+    /// [Sound]. A line with one name in two voices gives one entry, from the first voice.</summary>
+    [Fact]
+    public void TheDetailOfACommLineIsItsVoice()
+    {
+        using var ws = ListWorkspace.Create();
+        ws.WriteBase(ListWorkspace.VoicesPath, """
+            [Voice]
+            nickname = ol_pilot
+            [Sound]
+            msg = ol_line_01
+            [Sound]
+            msg = ol_shared
+            [Voice]
+            nickname = ol_other
+            [Sound]
+            msg = ol_shared
+            [Voice]
+            extend = ol_pilot
+            [Sound]
+            msg = ol_line_02
+            """);
+        var lines = ws.Session("act").Lists.List("comm_line")!;
+
+        Assert.Equal(
+            [("ol_line_01", "voice = ol_pilot"), ("ol_shared", "voice = ol_pilot"), ("ol_line_02", "voice = ol_pilot")],
+            lines.Entries.Select(e => (e.Value, e.Detail)));
+    }
+
     [Fact]
     public void TheOtherSourceKindsGiveTheirEntries()
     {

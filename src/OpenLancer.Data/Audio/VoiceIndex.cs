@@ -154,7 +154,8 @@ internal sealed class Voice
 /// <c>extend</c> of an unknown voice drops its lines. The first line with a name in a voice wins.
 /// </summary>
 /// <remarks>The session makes one index for each <see cref="EditSession.CacheRevision"/>. The index merges the voices
-/// files at the first call that needs all voices. It reads a bank only when a caller asks for it.</remarks>
+/// files at the first call that needs all voices. It reads a bank only when a caller asks for it. So use an index only
+/// at its revision: get it again from <see cref="EditSession.Voices"/> after a change of W.</remarks>
 internal sealed class VoiceIndex
 {
     /// <summary>The voice of the player when <c>NewCharacter.ini</c> gives none, as in a new retail game.</summary>

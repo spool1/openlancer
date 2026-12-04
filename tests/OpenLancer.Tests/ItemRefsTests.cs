@@ -43,6 +43,8 @@ public sealed class ItemRefsTests
     [InlineData("group:ol_outpost")]
     [InlineData("group:ol_mod/ol_outpost")]
     [InlineData("asset:solar/ol_archetype")]
+    [InlineData("voice:ol_pilot")]
+    [InlineData("comm:ol_pilot/ol_line_01")]
     public void EachFormRoundTripsThroughItsParts(string text)
     {
         var reference = ItemRefs.Parse(text);
@@ -93,6 +95,9 @@ public sealed class ItemRefsTests
     [InlineData(@"sec:C:\DATA\x.ini#Good/g1")]
     [InlineData(@"msn:..\x.ini")]
     [InlineData(@"msn:DATA\x.ini:stream")]
+    [InlineData("voice:")]
+    [InlineData("comm:ol_pilot")]
+    [InlineData("comm:/ol_line_01")]
     public void AnInvalidReferenceGivesInvalidArgument(string text)
     {
         var error = Assert.Throws<EditException>(() => ItemRefs.Parse(text)).Error;
@@ -233,6 +238,47 @@ public sealed class ItemRefsTests
             ItemRefs.ResolveSection(session, ItemRefs.Parse("zone:Li01_child"))).Error.Kind);
         Assert.Equal(EditErrorKind.InvalidArgument, Assert.Throws<EditException>(() =>
             ItemRefs.ResolveSection(session, ItemRefs.Parse("group:ol_outpost"))).Error.Kind);
+    }
+
+    /// <summary>A voice: reference names the [Voice] that defines the voice, and a comm: reference the [Sound] of a line
+    /// of that voice, also of an extend. Both find the voice and the line without letter case, as the game finds them by
+    /// their FLHash. Until the agent tables name these forms, a result keeps the sec: form.</summary>
+    [Fact]
+    public void AVoiceAndACommLineResolveToTheirSections()
+    {
+        using var ws = ListWorkspace.Create();
+        ws.WriteBase(ListWorkspace.VoicesPath, """
+            [Voice]
+            nickname = ol_pilot
+            [Sound]
+            msg = ol_line_01
+            [Voice]
+            extend = ol_pilot
+            [Sound]
+            msg = ol_line_02
+            """);
+        var session = ws.Session("act");
+
+        var voice = ItemRefs.ResolveSection(session, ItemRefs.Parse("voice:OL_PILOT"));
+        Assert.Equal(new SectionRef(ListWorkspace.VoicesPath, new SectionIdentity("Voice", "ol_pilot")), voice);
+        var line = ItemRefs.ResolveSection(session, ItemRefs.Parse("comm:ol_pilot/OL_LINE_02"));
+        Assert.Equal(ListWorkspace.VoicesPath, line.Path, ignoreCase: true);
+        Assert.Equal("Sound", line.Id.Type);
+        Assert.Equal("ol_line_02", session.Voices.Find("ol_pilot")!.Lines[1].Name);
+        Assert.Equal(session.Voices.Find("ol_pilot")!.Lines[1].Section, line);
+        Assert.StartsWith("sec:", ItemRefs.Canonical(session, voice));
+
+        var noVoice = Assert.Throws<EditException>(() =>
+            ItemRefs.ResolveSection(session, ItemRefs.Parse("voice:ol_pilto"))).Error;
+        Assert.Equal((EditErrorKind.NotFound, "voice:ol_pilto"), (noVoice.Kind, noVoice.Target));
+        Assert.Equal("The edit view has no voice 'ol_pilto'. Use a name that the edit view has. The closest names are: " +
+                     "ol_pilot.", noVoice.Message);
+        var noLine = Assert.Throws<EditException>(() =>
+            ItemRefs.ResolveSection(session, ItemRefs.Parse("comm:ol_pilot/ol_line_03"))).Error;
+        Assert.Equal(EditErrorKind.NotFound, noLine.Kind);
+        Assert.StartsWith("The edit view has no comm line of ol_pilot 'ol_line_03'.", noLine.Message);
+        Assert.Equal(EditErrorKind.NotFound, Assert.Throws<EditException>(() =>
+            ItemRefs.ResolveSection(session, ItemRefs.Parse("comm:ol_other/ol_line_01"))).Error.Kind);
     }
 
     [Fact]
