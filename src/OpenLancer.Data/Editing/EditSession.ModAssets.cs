@@ -34,20 +34,31 @@ public sealed partial class EditSession
         return EditViewFiles.FileExists(normal) ? EditViewFiles.ReadAllBytes(normal) : null;
     }
 
+    /// <summary>What a command does with a binary file of the active mod (see <see cref="EditableAsset"/>).</summary>
+    private enum AssetUse
+    {
+        /// <summary>Makes a new file. W and the lower layer must have no file at the path.</summary>
+        New,
+
+        /// <summary>Changes or deletes a file of the active mod that W has.</summary>
+        Change,
+
+        /// <summary>Puts back the state of the recovery file. W can have a file at the path or not.</summary>
+        Restore,
+    }
+
     /// <summary>
     /// The document of a binary file of the active mod, to change it (see <see cref="CommandScope.NewAsset"/> and
     /// <see cref="CommandScope.Asset"/>). The session opens the document at the first use.
     /// </summary>
-    /// <param name="isNew">True for a new file: then W and the lower layer must have no file at the path. False for a
-    /// file of the active mod that W has.</param>
     /// <exception cref="ArgumentException">The path is not an install path or not the place of a binary file of the
-    /// active mod. For a file that is not new, W has no file at the path.</exception>
+    /// active mod. To change a file, W must have it.</exception>
     /// <exception cref="InvalidOperationException">The session is read-only or has no active mod. The call also throws
     /// it when the lower layer has a file at the path, or when the active mod is in the OpenLancer repo. For a new file,
     /// it also throws it when W has a file at the path.</exception>
     /// <exception cref="IOException">The file could not be read.</exception>
     /// <exception cref="UnauthorizedAccessException">The file could not be read.</exception>
-    private ModAssetDocument EditableAsset(string path, bool isNew)
+    private ModAssetDocument EditableAsset(string path, AssetUse use)
     {
         ThrowIfReadOnly();
         var mod = ActiveMod ?? throw new InvalidOperationException(NoActiveModForFile);
@@ -60,10 +71,10 @@ public sealed partial class EditSession
             throw new InvalidOperationException(inRepo);
         var document = ModAsset(normal, mod);
         // The open document tells if W has the file, also a file that a command made or deleted.
-        if (isNew && ContentPaths.Taken(this, normal))
+        if (use == AssetUse.New && ContentPaths.Taken(this, normal))
             throw new InvalidOperationException(
                 $"The game data, a mod or an unsaved edit has a file at {normal}. Use another path.");
-        if (!isNew && !document.State.Exists)
+        if (use == AssetUse.Change && !document.State.Exists)
             throw new ArgumentException($"The edit view has no file {normal}.", nameof(path));
         return document;
     }

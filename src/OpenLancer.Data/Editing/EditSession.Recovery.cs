@@ -6,6 +6,7 @@ using System.Text;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Mods;
+using OpenLancer.Data.Overlay;
 using OpenLancer.Data.Thn;
 
 namespace OpenLancer.Data.Editing;
@@ -26,6 +27,9 @@ public sealed partial class EditSession
     /// <see cref="HasRecovery"/> is true, because the file then holds the edits of the earlier session. Does nothing
     /// without the lock of the mod.
     /// </summary>
+    /// <remarks>The recovery file also keeps the <c>[Data]</c> lines of the mod and the binary files of the mod. The
+    /// unsaved bytes of each binary file go into a file of their own (see <see cref="RecoveryFile.AssetPathOf"/>). The
+    /// write deletes each such file that the recovery file does not name any more.</remarks>
     /// <returns>The problems: a file whose patch the writer cannot write is not in the recovery file.</returns>
     public IReadOnlyList<Diagnostic> WriteRecovery()
     {
@@ -70,6 +74,13 @@ public sealed partial class EditSession
             else
                 problems.AddRange(patch.Problems);
         }
+        var assets = touchedModAssets.Order(StringComparer.OrdinalIgnoreCase).Select(p => modAssets[p])
+            .Where(a => a.HasChanges).ToList();
+        files.AddRange(assets.Select(a =>
+            new RecoveredFile(a.Path, RecoveredKind.Asset, a.SourceHash, Text: null, BytesHash: a.State.Hash)));
+        if (touchedDataLines && dataLines is { HasChanges: true } data)
+            files.Add(new RecoveredFile(ModOverlay.FreelancerIniPath, RecoveredKind.Patch, data.SourceHash,
+                data.Lines.IsEmpty ? null : FreelancerIniData.TextOf(data.Lines)));
         var recoveredText = text.SameAs(savedText) ? null : new RecoveredText(textHash, text);
         var file = RecoveryFile.PathOf(ActiveMod.Folder);
         try
@@ -79,7 +90,11 @@ public sealed partial class EditSession
             else
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                // The bytes go first, so the recovery file never names bytes that are not on the disk.
+                var kept = assets.Select(a => WriteRecoveryAsset(a.State)).OfType<string>()
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 AtomicFile.WriteAllBytes(file, new RecoveryFile(files, recoveredText).ToBytes());
+                DeleteRecoveryAssets(kept);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -91,8 +106,9 @@ public sealed partial class EditSession
 
     /// <summary>
     /// Restores the edits of the recovery file as one entry of the edit history, then deletes the file. When a file
-    /// of the mod changed after the editor wrote the recovery file, this restores nothing and returns the problems.
-    /// The edits then do not apply, so <see cref="DiscardRecovery"/> is the next step.
+    /// of the mod changed after the editor wrote the recovery file, this restores nothing and returns the problems. It
+    /// also restores nothing when the copy of the unsaved bytes of a binary file is missing or has another hash. The
+    /// edits then do not apply, so <see cref="DiscardRecovery"/> is the next step.
     /// </summary>
     /// <exception cref="InvalidOperationException">A transaction or a batch is open.</exception>
     public IReadOnlyList<Diagnostic> RestoreRecovery()
@@ -114,16 +130,27 @@ public sealed partial class EditSession
         var problems = new List<Diagnostic>();
         var change = new ChangeSet("Restore unsaved edits", EditOrigin.Recovery);
         var scope = new CommandScope(this, change);
-        const string changed = "The mod changed after the editor wrote the recovery file, so the edits do not apply to it.";
         try
         {
             foreach (var recovered in recovery.Files)
             {
+                if (recovered.Kind == RecoveredKind.Asset)
+                {
+                    RestoreAsset(scope, recovered, problems);
+                    continue;
+                }
+                // The patch of freelancer.ini holds the [Data] lines of the mod. The session keeps them apart from the
+                // read-only document of the file (see FreelancerIniData).
+                if (VfsPath.Comparer.Equals(recovered.Path, ModOverlay.FreelancerIniPath))
+                {
+                    RestoreDataLines(scope, recovered, problems);
+                    continue;
+                }
                 if (recovered.Kind == RecoveredKind.ModFile)
                 {
                     var modFile = scope.ModFile(recovered.Path);
                     if (modFile.SourceHash != recovered.KnownHash)
-                        problems.Add(Diagnostic.Error(Path.Combine(ActiveMod.Folder, recovered.Path), changed));
+                        problems.Add(Diagnostic.Error(Path.Combine(ActiveMod.Folder, recovered.Path), ModChangedMessage));
                     else
                         modFile.SetText(recovered.Text);
                     continue;
@@ -143,7 +170,7 @@ public sealed partial class EditSession
                         cutscene.IsWholeFile != (recovered.Kind == RecoveredKind.WholeFile) ||
                         recovered is { Kind: RecoveredKind.WholeFile, Text: null } && cutscene.Kind != ThnFileKind.NewHere)
                     {
-                        problems.Add(Diagnostic.Error(recovered.Path, changed));
+                        problems.Add(Diagnostic.Error(recovered.Path, ModChangedMessage));
                         continue;
                     }
                     var reopened = cutscene.Reopen(recovered.Text == null ? null : Encoding.ASCII.GetBytes(recovered.Text), file);
@@ -162,7 +189,7 @@ public sealed partial class EditSession
                 if (document.SourceHash != recovered.KnownHash ||
                     recovered.Kind != (document.IsWholeFile ? RecoveredKind.WholeFile : RecoveredKind.Patch))
                 {
-                    problems.Add(Diagnostic.Error(recovered.Path, changed));
+                    problems.Add(Diagnostic.Error(recovered.Path, ModChangedMessage));
                     continue;
                 }
                 if (document.IsWholeFile)
@@ -190,7 +217,7 @@ public sealed partial class EditSession
             if (recovery.Text != null)
             {
                 if (recovery.Text.KnownHash != textHash)
-                    problems.Add(Diagnostic.Error(Path.Combine(ActiveMod.Folder, Mod.StringsFile), changed));
+                    problems.Add(Diagnostic.Error(Path.Combine(ActiveMod.Folder, Mod.StringsFile), ModChangedMessage));
                 else
                     scope.Text = recovery.Text.Text;
             }
@@ -212,6 +239,59 @@ public sealed partial class EditSession
         return [];
     }
 
+    /// <summary>Restores the unsaved bytes of a binary file of the mod, or its delete. The bytes come from the file that
+    /// the entry names, and their hash must be the hash of the entry.</summary>
+    private void RestoreAsset(CommandScope scope, RecoveredFile recovered, List<Diagnostic> problems)
+    {
+        var asset = scope.Asset(recovered.Path, absent: true);
+        if (asset.SourceHash != recovered.KnownHash)
+        {
+            problems.Add(Diagnostic.Error(recovered.Path, ModChangedMessage));
+            return;
+        }
+        if (recovered.BytesHash is not { } hash)
+        {
+            asset.Restore(AssetState.Gone);
+            return;
+        }
+        var copy = RecoveryFile.AssetPathOf(ActiveMod!.Folder, hash);
+        var bytes = File.Exists(copy) ? File.ReadAllBytes(copy) : null;
+        if (bytes == null || ContentHash.Of(bytes) != hash)
+        {
+            problems.Add(Diagnostic.Error(recovered.Path, "The recovery file has no valid copy of the unsaved bytes of " +
+                                                          "this file, so the edits do not apply to it."));
+            return;
+        }
+        asset.Restore(AssetState.Of(bytes));
+    }
+
+    /// <summary>Restores the <c>[Data]</c> lines of the mod from the text of their patch (see
+    /// <see cref="FreelancerIniData"/>).</summary>
+    private void RestoreDataLines(CommandScope scope, RecoveredFile recovered, List<Diagnostic> problems)
+    {
+        var data = DataLines!;
+        if (data.SourceHash != recovered.KnownHash)
+        {
+            problems.Add(Diagnostic.Error(recovered.Path, ModChangedMessage));
+            return;
+        }
+        if (data.Refusal is { } refusal)
+        {
+            problems.Add(Diagnostic.Error(recovered.Path, refusal.Message));
+            return;
+        }
+        var restored = recovered.Kind == RecoveredKind.Patch
+            ? data.Reopen(recovered.Text == null ? null : IniDocument.TextEncoding.GetBytes(recovered.Text))
+            : null;
+        if (restored is not { Refusal: null })
+        {
+            problems.Add(Diagnostic.Error(recovered.Path, "The recovery file has a text for freelancer.ini that is not a " +
+                                                          "patch of [Data] lines, so the edits do not apply to it."));
+            return;
+        }
+        scope.DataLines().Restore(restored.State);
+    }
+
     /// <summary>Deletes the recovery file of an earlier session. Does nothing without the lock of the mod.</summary>
     /// <exception cref="IOException">The file could not be deleted.</exception>
     public void DiscardRecovery()
@@ -222,13 +302,50 @@ public sealed partial class EditSession
         HasRecovery = false;
     }
 
+    /// <summary>Deletes the recovery file and the unsaved bytes of the binary files of the mod.</summary>
     private void DeleteRecoveryFile()
     {
         var file = RecoveryFile.PathOf(ActiveMod!.Folder);
         if (File.Exists(file))
             File.Delete(file);
+        DeleteRecoveryAssets(keep: new HashSet<string>());
         var folder = Path.GetDirectoryName(file)!;
         if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
             Directory.Delete(folder);
     }
+
+    /// <summary>Writes the unsaved bytes of a binary file of the mod for the recovery file, when they are not on the
+    /// disk yet.</summary>
+    /// <returns>The file of the bytes, or null for a file that does not exist in the state.</returns>
+    private string? WriteRecoveryAsset(AssetState state)
+    {
+        if (state.Hash is not { } hash)
+            return null;
+        // The name is the hash of the bytes, and an atomic write never leaves a part of a file. So a file with the name
+        // has the bytes.
+        var copy = RecoveryFile.AssetPathOf(ActiveMod!.Folder, hash);
+        if (!File.Exists(copy))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            AtomicFile.WriteAllBytes(copy, state.ToArray()!);
+        }
+        return copy;
+    }
+
+    /// <summary>Deletes the files of unsaved bytes that the recovery file does not name, and their folder when it is
+    /// empty.</summary>
+    /// <param name="keep">The full paths of the files that the recovery file names.</param>
+    private void DeleteRecoveryAssets(IReadOnlySet<string> keep)
+    {
+        var folder = RecoveryFile.AssetsFolderOf(ActiveMod!.Folder);
+        if (!Directory.Exists(folder))
+            return;
+        foreach (var copy in Directory.EnumerateFiles(folder).Where(f => !keep.Contains(f)).ToList())
+            File.Delete(copy);
+        if (!Directory.EnumerateFileSystemEntries(folder).Any())
+            Directory.Delete(folder);
+    }
+
+    private const string ModChangedMessage =
+        "The mod changed after the editor wrote the recovery file, so the edits do not apply to it.";
 }

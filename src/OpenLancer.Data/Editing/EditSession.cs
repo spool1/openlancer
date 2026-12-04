@@ -1090,7 +1090,7 @@ public sealed partial class EditSession : IDisposable
         /// <exception cref="IOException">The file could not be read.</exception>
         public ModAssetDocument NewAsset(string path)
         {
-            var document = session.EditableAsset(path, isNew: true);
+            var document = session.EditableAsset(path, AssetUse.New);
             change.Capture(document);
             return document;
         }
@@ -1099,15 +1099,18 @@ public sealed partial class EditSession : IDisposable
         /// The document of a binary file of the active mod that W has, to change or delete it (see
         /// <see cref="EditCommand.SetAsset"/> and <see cref="ModAssetDocument"/>).
         /// </summary>
+        /// <param name="absent">True to allow a file that W does not have, for the restore of the recovery
+        /// file.</param>
         /// <exception cref="ArgumentException">The path is not an install path, or not the place of a binary file of
-        /// the active mod. The call also throws it when W has no file at the path.</exception>
+        /// the active mod. The call also throws it when W has no file at the path and <paramref name="absent"/> is
+        /// false.</exception>
         /// <exception cref="InvalidOperationException">The session is read-only or has no active mod. The call also
         /// throws it when the lower layer has a file at the path, and when the active mod is in the OpenLancer
         /// repo.</exception>
         /// <exception cref="IOException">The file could not be read.</exception>
-        public ModAssetDocument Asset(string path)
+        public ModAssetDocument Asset(string path, bool absent = false)
         {
-            var document = session.EditableAsset(path, isNew: false);
+            var document = session.EditableAsset(path, absent ? AssetUse.Restore : AssetUse.Change);
             change.Capture(document);
             return document;
         }
