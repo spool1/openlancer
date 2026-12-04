@@ -11,9 +11,9 @@ internal interface IFileState;
 
 /// <summary>
 /// A file of a session whose state the edit history keeps: an INI file (see <see cref="EditDocument"/>), a cutscene
-/// script (see <see cref="ThnDocument"/>), an editor file of the mod (see <see cref="ModFileDocument"/>) or the
-/// <c>[Data]</c> lines of the mod (see <see cref="FreelancerIniData"/>). So one entry of the history can change each
-/// kind.
+/// script (see <see cref="ThnDocument"/>), a binary file of the mod (see <see cref="ModAssetDocument"/>), an editor file
+/// of the mod (see <see cref="ModFileDocument"/>) or the <c>[Data]</c> lines of the mod (see
+/// <see cref="FreelancerIniData"/>). So one entry of the history can change each kind.
 /// </summary>
 internal interface IEditFile
 {
@@ -32,9 +32,9 @@ internal interface IEditFile
 /// <summary>The keys of the files of a session (see <see cref="IEditFile.Path"/>).</summary>
 internal static class EditFileKeys
 {
-    /// <summary>True for the key of an INI file or a cutscene: an install path. The key of an editor file of the mod
-    /// and the key of the <c>[Data]</c> lines start with a prefix with a <c>:</c>. An install path cannot hold a
-    /// <c>:</c>.</summary>
+    /// <summary>True for the key of an INI file, a cutscene or a binary file of the mod: an install path. The key of an
+    /// editor file of the mod and the key of the <c>[Data]</c> lines start with a prefix with a <c>:</c>. An install path
+    /// cannot hold a <c>:</c>.</summary>
     public static bool IsInstallPath(string key) => !key.Contains(':');
 }
 
@@ -63,8 +63,8 @@ internal sealed class ChangeSet(string label, EditOrigin origin = EditOrigin.Use
     /// <summary>Who made the entry.</summary>
     public EditOrigin Origin { get; } = origin;
 
-    /// <summary>The keys of the files that the entry changed: install paths, and the keys of the editor files of the
-    /// mod.</summary>
+    /// <summary>The keys of the files that the entry changed: install paths, the keys of the editor files of the mod
+    /// and the key of the <c>[Data]</c> lines.</summary>
     public IReadOnlyCollection<string> Paths => files.Keys;
 
     /// <summary>True when a command of the entry set the text of the mod.</summary>
@@ -101,6 +101,8 @@ internal sealed class ChangeSet(string label, EditOrigin origin = EditOrigin.Use
             Renames = renames.ToList(),
             ModFiles = files.Keys.Where(ModFileDocument.IsKey).Select(k => k[ModFileDocument.KeyPrefix.Length..])
                 .Order(StringComparer.OrdinalIgnoreCase).ToList(),
+            ModAssets = files.Where(f => f.Value.Before is AssetState && !f.Value.Before.Equals(f.Value.After))
+                .Select(f => f.Key).Order(StringComparer.OrdinalIgnoreCase).ToList(),
             // A file that a command only read through the scope has the same state before and after.
             Files = files.Where(f => EditFileKeys.IsInstallPath(f.Key) && !cutscenes.Contains(f.Key, VfsPath.Comparer) &&
                                      f.Key.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) &&

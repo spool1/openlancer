@@ -269,13 +269,13 @@ public sealed partial class EditSession : IDisposable
 
     /// <summary>
     /// The files that a command of the session changed, also when an undo took the change back: the install paths of
-    /// the INI files and the cutscenes, the keys of the editor files of the mod (<c>mod:</c> and the path in the mod
-    /// folder, see <see cref="ModFileDocument"/>), and the key of the <c>[Data]</c> lines of the mod (see
-    /// <see cref="FreelancerIniData.Key"/>). A save writes these files. The session opened each of them, so a read of W
-    /// of such a file opens no new file.
+    /// the INI files, the cutscenes and the binary files of the mod (see <see cref="ModAssetDocument"/>), the keys of the
+    /// editor files of the mod (<c>mod:</c> and the path in the mod folder, see <see cref="ModFileDocument"/>), and the
+    /// key of the <c>[Data]</c> lines of the mod (see <see cref="FreelancerIniData.Key"/>). A save writes these files.
+    /// The session opened each of them, so a read of W of such a file opens no new file.
     /// </summary>
     public IReadOnlyList<string> EditedPaths =>
-        touched.Concat(touchedModFiles).Concat(touchedDataLines ? [FreelancerIniData.Key] : [])
+        touched.Concat(touchedModAssets).Concat(touchedModFiles).Concat(touchedDataLines ? [FreelancerIniData.Key] : [])
             .Order(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Tells what an edit, an undo or a redo changed.</summary>
@@ -779,6 +779,8 @@ public sealed partial class EditSession : IDisposable
                 touchedModFiles.Add(path);
             else if (FreelancerIniData.IsKey(path))
                 touchedDataLines = true;
+            else if (modAssets.ContainsKey(path))
+                touchedModAssets.Add(path);
             else
                 touched.Add(path);
         }
@@ -794,11 +796,12 @@ public sealed partial class EditSession : IDisposable
             throw new InvalidOperationException("A batch is open. Commit or cancel it first.");
     }
 
-    /// <summary>The INI document, the cutscene, the editor file or the <c>[Data]</c> lines of a key that the session
-    /// opened.</summary>
+    /// <summary>The INI document, the cutscene, the binary file, the editor file or the <c>[Data]</c> lines of a key
+    /// that the session opened.</summary>
     private IEditFile FileAt(string path) =>
         documents.TryGetValue(path, out var document) ? document
         : cutscenes.TryGetValue(path, out var cutscene) ? cutscene
+        : modAssets.TryGetValue(path, out var asset) ? asset
         : FreelancerIniData.IsKey(path) ? dataLines!
         : modFiles[path];
 
@@ -866,14 +869,18 @@ public sealed partial class EditSession : IDisposable
         }
     }
 
-    /// <summary>True when W has a file at an install path, in any letter case. The document of the file tells when the
-    /// session has one, else the edit view tells. So a whole file that W deleted is free again, also before the save. It
-    /// opens no document, so the live check of a typed file name records no file for the save.</summary>
-    /// <remarks>A delete takes only a whole file that the active mod adds (see <see cref="EditCommand.DeleteFile"/> and
-    /// <c>DeleteScript</c>). So the lower layer has no file at the path of a deleted document.</remarks>
+    /// <summary>True when W has a file at an install path, in any letter case. The document of the INI file or of the
+    /// binary file tells when the session has one, else the edit view tells. So a whole file or a binary file that W
+    /// deleted is free again, also before the save. A new binary file that the session did not save is taken. It opens
+    /// no document, so the live check of a typed file name records no file for the save.</summary>
+    /// <remarks>A delete takes only a whole file or a binary file that the active mod adds (see
+    /// <see cref="EditCommand.DeleteFile"/>, <see cref="EditCommand.SetAsset"/> and <c>DeleteScript</c>). So the lower
+    /// layer has no file at the path of a deleted document.</remarks>
     /// <param name="normal">An install path in normal form.</param>
     internal bool HasFile(string normal) =>
-        documents.TryGetValue(normal, out var document) ? document.State.Exists : EditViewFiles.FileExists(normal);
+        documents.TryGetValue(normal, out var document) ? document.State.Exists
+        : modAssets.TryGetValue(normal, out var asset) ? asset.State.Exists
+        : EditViewFiles.FileExists(normal);
 
     /// <summary>
     /// An install path with the letter case of the folders and the file of the edit view. A part that the edit view does
@@ -1070,8 +1077,40 @@ public sealed partial class EditSession : IDisposable
             return Editable(document);
         }
 
-        private const string NoActiveModForFile =
-            "Make a mod active first. The editor changes only the files of the active mod.";
+        /// <summary>
+        /// The document of a new binary file of the active mod, to give it its bytes (see
+        /// <see cref="EditCommand.NewAsset"/> and <see cref="ModAssetDocument"/>). The file is a voice bank in
+        /// <c>DATA\AUDIO</c>, or a file in the folder of the active mod.
+        /// </summary>
+        /// <exception cref="ArgumentException">The path is not an install path, or not the place of a binary file of
+        /// the active mod.</exception>
+        /// <exception cref="InvalidOperationException">The session is read-only or has no active mod. The call also
+        /// throws it when W or the lower layer has a file at the path (see <see cref="ContentPaths.Taken"/>), and when
+        /// the active mod is in the OpenLancer repo.</exception>
+        /// <exception cref="IOException">The file could not be read.</exception>
+        public ModAssetDocument NewAsset(string path)
+        {
+            var document = session.EditableAsset(path, isNew: true);
+            change.Capture(document);
+            return document;
+        }
+
+        /// <summary>
+        /// The document of a binary file of the active mod that W has, to change or delete it (see
+        /// <see cref="EditCommand.SetAsset"/> and <see cref="ModAssetDocument"/>).
+        /// </summary>
+        /// <exception cref="ArgumentException">The path is not an install path, or not the place of a binary file of
+        /// the active mod. The call also throws it when W has no file at the path.</exception>
+        /// <exception cref="InvalidOperationException">The session is read-only or has no active mod. The call also
+        /// throws it when the lower layer has a file at the path, and when the active mod is in the OpenLancer
+        /// repo.</exception>
+        /// <exception cref="IOException">The file could not be read.</exception>
+        public ModAssetDocument Asset(string path)
+        {
+            var document = session.EditableAsset(path, isNew: false);
+            change.Capture(document);
+            return document;
+        }
 
         private ThnDocument Captured(ThnDocument document)
         {
@@ -1159,6 +1198,9 @@ public sealed partial class EditSession : IDisposable
         if (ReadOnlyReason is { } reason)
             throw new InvalidOperationException(reason);
     }
+
+    private const string NoActiveModForFile =
+        "Make a mod active first. The editor changes only the files of the active mod.";
 
     /// <summary>Throws when the session is read-only. Unlike <see cref="ThrowIfNoEdits"/>, it allows the restore of a
     /// recovery file.</summary>

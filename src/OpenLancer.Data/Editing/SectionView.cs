@@ -95,6 +95,11 @@ public sealed record EditChange(IReadOnlyList<SectionRef> Sections, bool Structu
     /// no section.</summary>
     public IReadOnlyList<string> ModFiles { get; init; } = [];
 
+    /// <summary>The install paths of the binary files of the active mod whose content changed, in normal form, for
+    /// example a voice bank <c>DATA\AUDIO\my_voice.utf</c>. A change of a binary file alone lists no section. The views
+    /// and the readers of the files read them to refresh.</summary>
+    public IReadOnlyList<string> ModAssets { get; init; } = [];
+
     /// <summary>The install paths of the INI files that the change set holds, in normal form, also a file whose W did
     /// not change in the end. A restore of unsaved edits lists its files here and no section. The mission editor gives
     /// the new script versions from it (section 4.2 of the M6b design).</summary>

@@ -231,8 +231,8 @@ public sealed class EditBatch : IDisposable
 
     public void Dispose() => Cancel();
 
-    /// <summary>The install paths of the INI files and the cutscenes that the steps changed until now, in normal
-    /// form.</summary>
+    /// <summary>The install paths of the INI files, the cutscenes and the binary files of the mod that the steps changed
+    /// until now, in normal form.</summary>
     public IReadOnlyCollection<string> Paths => change.Paths.Where(EditFileKeys.IsInstallPath).ToList();
 
     /// <summary>The number of different sections that the steps changed, added or removed until now. The agent tools

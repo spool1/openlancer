@@ -59,8 +59,9 @@ public sealed partial class EditSession
     /// <item>For each file that a command changed, the writer makes the patch and checks it. A file whose patch
     /// does not change keeps its text (rule P2). A patch without sections deletes its file (P4). A cutscene gives a
     /// THN patch, or its whole file when the active mod has one. The save evaluates the text of each cutscene and
-    /// checks that it gives W. A whole file that the editor edits gives its whole text. The save writes no whole
-    /// cutscene file and no whole INI file into a mod in the OpenLancer repo (decision D70).</item>
+    /// checks that it gives W. A whole file that the editor edits gives its whole text. A binary file of the mod gives
+    /// its bytes (see <see cref="ModAssetDocument"/>). The save writes no whole cutscene file, no whole INI file and no
+    /// binary file into a mod in the OpenLancer repo (decision D70).</item>
     /// <item>Any problem stops the save: a patch that the writer cannot write, a text placeholder that the text of
     /// the mod does not have (S8), a patch line of a text key that holds the id of a text of a mod as a number (S8),
     /// a strings.json with comments (F13). When the text changes, the save checks the
@@ -140,6 +141,8 @@ public sealed partial class EditSession
             {
                 EditDocument { IsWholeFile: false } document => document.Path,
                 ThnDocument cutscene => cutscene.Path,
+                // A binary file of the mod must not replace a file of the lower layer.
+                ModAssetDocument asset => asset.Path,
                 // The [Data] lines go into the freelancer.ini of the lower layer.
                 FreelancerIniData => ModOverlay.FreelancerIniPath,
                 _ => null,
@@ -387,6 +390,11 @@ public sealed partial class EditSession
             }
             plan.Add(new PlannedFile(new FileChange(target, modFile.Bytes), modFile.SourceHash, modFile));
         }
+        foreach (var key in touchedModAssets.Order(StringComparer.OrdinalIgnoreCase))
+        {
+            if (PlanModAsset(modAssets[key], active, activeNow, problems) is { } asset)
+                plan.Add(asset);
+        }
         if (dataLines is { HasChanges: true } data && PlanDataLines(data, active, activeNow, problems) is { } lines)
             plan.Add(lines);
         foreach (var path in touched.Order(StringComparer.OrdinalIgnoreCase))
@@ -496,6 +504,33 @@ public sealed partial class EditSession
     }
 
     /// <summary>
+    /// The file in the <c>files</c> folder of the active mod that a binary file of the mod gives (see
+    /// <see cref="ModAssetDocument"/>), or null when the file does not change or the save cannot write it. A problem then
+    /// tells why. The save writes no binary file into a mod in the OpenLancer repo, but it deletes one.
+    /// </summary>
+    /// <param name="activeNow">The active mod as it is on disk now.</param>
+    private PlannedFile? PlanModAsset(ModAssetDocument asset, Mod active, Mod activeNow, List<Diagnostic> problems)
+    {
+        if (!asset.HasChanges)
+            return null;
+        var path = asset.Path;
+        var bytes = asset.Bytes;
+        if (bytes != null && AssetInRepo(active) is { } inRepo)
+        {
+            problems.Add(Diagnostic.Error(path, inRepo));
+            return null;
+        }
+        var root = Path.Combine(active.Folder, Mod.FilesFolder);
+        var target = activeNow.Files.GetValueOrDefault(path) ?? Path.Combine(root, LocalPath(path));
+        if (!PathRules.IsInside(target, root))
+        {
+            problems.Add(Diagnostic.Error(path, $"The file {target} is not in the folder {root}."));
+            return null;
+        }
+        return new PlannedFile(new FileChange(target, bytes), asset.SourceHash, asset);
+    }
+
+    /// <summary>
     /// The file that the edits of a cutscene change: the THN patch, or the whole file when the active mod replaces the
     /// cutscene with one. Null when the file does not change, or when the save cannot write it. A problem then tells
     /// why.
@@ -586,17 +621,21 @@ public sealed partial class EditSession
     /// <param name="path">The install path of a whole file that the editor edits (see
     /// <see cref="EditDocument.EditsWholeFile"/>).</param>
     internal static string? WholeIniFileInRepo(Mod mod, string path) => SectionKeys.IsMissionFile(path)
-        ? WholeFileInRepo(mod, "mission", "a copy of a retail script")
-        : WholeFileInRepo(mod, "INI", "a copy of a retail file");
+        ? FileInRepo(mod, "whole mission", "a copy of a retail script")
+        : FileInRepo(mod, "whole INI", "a copy of a retail file");
 
     /// <summary>Why the editor writes no whole cutscene file into a mod, or null: the mod is in the OpenLancer repo
     /// (decision D70).</summary>
-    internal static string? WholeCutsceneInRepo(Mod mod) => WholeFileInRepo(mod, "cutscene", "a copy of a retail script");
+    internal static string? WholeCutsceneInRepo(Mod mod) => FileInRepo(mod, "whole cutscene", "a copy of a retail script");
 
-    /// <param name="kind">The kind of the file, for example <c>mission</c>.</param>
+    /// <summary>Why the editor writes no binary file into a mod, for example a voice bank or a sound file, or null. The
+    /// editor writes none into a mod in the OpenLancer repo, as it writes no whole INI file there (decision D70).</summary>
+    internal static string? AssetInRepo(Mod mod) => FileInRepo(mod, "binary", "a copy of a retail file");
+
+    /// <param name="kind">The kind of the file, for example <c>whole mission</c>.</param>
     /// <param name="copy">What a file of the kind can be a copy of, for example <c>a copy of a retail script</c>.</param>
-    private static string? WholeFileInRepo(Mod mod, string kind, string copy) => RepoCheck.RepoRoot(mod.Folder) is { } repo
-        ? $"The mod '{mod.Id}' is in the OpenLancer repo {repo}. The editor writes no whole {kind} file into it, " +
+    private static string? FileInRepo(Mod mod, string kind, string copy) => RepoCheck.RepoRoot(mod.Folder) is { } repo
+        ? $"The mod '{mod.Id}' is in the OpenLancer repo {repo}. The editor writes no {kind} file into it, " +
           $"because the content scan cannot tell such a file from {copy}."
         : null;
 
@@ -650,6 +689,9 @@ public sealed partial class EditSession
                     break;
                 case ModFileDocument modFile:
                     modFiles[modFile.Path] = modFile.Reopen(file.Change.Content);
+                    break;
+                case ModAssetDocument asset:
+                    modAssets[asset.Path] = asset.Reopen(file.Change.Content);
                     break;
                 case FreelancerIniData data:
                     dataLines = data.Reopen(file.Change.Content);
@@ -771,8 +813,8 @@ public sealed partial class EditSession
 
     /// <summary>One file of a save.</summary>
     /// <param name="KnownHash">The hash of the file when the session read it, or null when it did not exist.</param>
-    /// <param name="Source">The INI document, the cutscene, the editor file or the <c>[Data]</c> lines, or null for
-    /// strings.json.</param>
+    /// <param name="Source">The INI document, the cutscene, the binary file, the editor file or the <c>[Data]</c> lines,
+    /// or null for strings.json.</param>
     private sealed record PlannedFile(FileChange Change, string? KnownHash, IEditFile? Source)
     {
         /// <summary>True when the file on disk already has the new content, so it needs no write.</summary>

@@ -274,6 +274,44 @@ public abstract class EditCommand
     internal static EditCommand SetModFile(string relativePath, string? text) =>
         new SetModFileCommand($"Set {relativePath}", relativePath, text);
 
+    /// <summary>
+    /// Makes a new binary file of the active mod with some bytes: a voice bank in <c>DATA\AUDIO</c>, or a file in the
+    /// folder of the mod, <c>DATA\MODS\&lt;mod id&gt;</c> (see <see cref="ModAssetDocument"/>). A save writes the file
+    /// into the <c>files</c> folder of the mod. An undo takes the file back, and a save after the undo deletes its
+    /// file.
+    /// </summary>
+    /// <remarks>When it runs, the command throws an <see cref="ArgumentException"/> for a path that is not the place of
+    /// a binary file of the active mod. It throws an <see cref="InvalidOperationException"/> when the session is
+    /// read-only, when W or the lower layer has a file at the path (see <see cref="ContentPaths.Taken"/>), and when the
+    /// active mod is in the OpenLancer repo.</remarks>
+    /// <param name="path">The install path of the new file.</param>
+    /// <param name="bytes">The content of the file. The command keeps a copy.</param>
+    internal static EditCommand NewAsset(string path, byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(bytes);
+        return new AssetCommand($"New file {Scene.SceneSections.FileName(path)}", path, AssetState.Of(bytes), isNew: true);
+    }
+
+    /// <summary>
+    /// Sets the bytes of a binary file of the active mod that W has, or deletes the file with null (see
+    /// <see cref="NewAsset"/>). A save writes or deletes the file. An undo gives the old bytes back.
+    /// </summary>
+    /// <remarks>When it runs, the command throws an <see cref="ArgumentException"/> for a path that is not the place of
+    /// a binary file of the active mod, and when W has no file at the path. It throws an
+    /// <see cref="InvalidOperationException"/> when the session is read-only, when the lower layer has a file at the
+    /// path, and when the active mod is in the OpenLancer repo.</remarks>
+    /// <param name="path">The install path of the file.</param>
+    /// <param name="bytes">The new content of the file, or null to delete it. The command keeps a copy.</param>
+    internal static EditCommand SetAsset(string path, byte[]? bytes)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var name = Scene.SceneSections.FileName(path);
+        return bytes == null
+            ? new AssetCommand($"Delete file {name}", path, AssetState.Gone, isNew: false)
+            : new AssetCommand($"Set file {name}", path, AssetState.Of(bytes), isNew: false);
+    }
+
     /// <summary>Runs commands in order, as one edit.</summary>
     public static EditCommand Group(string label, IReadOnlyList<EditCommand> commands) => new GroupCommand(label, commands, null);
 
@@ -300,6 +338,14 @@ public abstract class EditCommand
     private sealed class SetModFileCommand(string label, string relativePath, string? text) : EditCommand(label)
     {
         internal override void Run(EditSession.CommandScope scope) => scope.ModFile(relativePath).SetText(text);
+    }
+
+    /// <param name="isNew">True for a new file (see <see cref="EditSession.CommandScope.NewAsset"/>), false for a file
+    /// that W has (see <see cref="EditSession.CommandScope.Asset"/>).</param>
+    private sealed class AssetCommand(string label, string path, AssetState state, bool isNew) : EditCommand(label)
+    {
+        internal override void Run(EditSession.CommandScope scope) =>
+            (isNew ? scope.NewAsset(path) : scope.Asset(path)).Restore(state);
     }
 
     private sealed class SetLinesCommand(string label, SectionRef target, string name,
