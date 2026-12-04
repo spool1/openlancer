@@ -812,7 +812,7 @@ The holes, the moving asteroids and the mining loot have tools of their own. No 
 
 `set`, the default, changes the keys of `fields` and adds the section when the file does not have it. `fields` takes the value forms of `set_fields`, one line for each key, and `null` removes a key. The schema of each key checks its value, as for `set_fields`. A value that a list check refuses still applies, and the result gives the problem in `new_problems`.
 
-The engine has no schema for `[Lightning]`, because only the retail games read it. So the tool checks the values that the retail games read: one number for `gap`, `size` and `duration`, and three numbers for `color`. `set_fields`, the Inspector and the save checks use the same check.
+The engine has no schema for `[Lightning]`, because only the retail games read it. So the tool checks the values that the retail games read: one number for `gap`, `size` and `duration`, and three numbers for `color`. `set_fields`, the Inspector and the save checks use the same check. The retail games read one `[Lightning]` of a nebula file. So a patch of a lower file adds or changes that one section, as for the other sections.
 
 `shapes` gives the shapes of `exterior` or `clouds` with their weights, at most 8. The tool writes one shape line for each row and one weights line in the order of the shapes. `files` gives the shape files of `texture_panels`.
 

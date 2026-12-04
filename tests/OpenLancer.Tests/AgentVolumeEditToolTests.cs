@@ -645,6 +645,35 @@ public sealed class AgentVolumeEditToolTests
     }
 
     /// <summary>
+    /// No retail nebula file has [Lightning]. The retail games read one such section of a file. So a set of the lightning
+    /// bolts of a lower file adds the section in a patch. The preview gives the patch text. After the change, the save
+    /// checks give no error, and the save writes the patch.
+    /// </summary>
+    [Fact]
+    public void TheLightningBoltsOfALowerFileGoIntoAPatch()
+    {
+        var (ws, session, host) = Volumes();
+        using var _ = ws;
+        const string bolts = """
+            "ref": "nebula:Zone_cloud", "section": "lightning", "fields": { "gap": 1, "color": [200, 100, 50] }, "confirm": true
+            """;
+
+        var preview = Ok(host, "scene_set_volume_section", $$"""{ {{bolts}}, "preview": true, "with_patch": true }""");
+        Ok(host, "scene_set_volume_section", $$"""{ {{bolts}} }""");
+        var saved = Ok(host, "save");
+
+        var patch = (string?)preview["patch"]!.AsObject()
+            .Single(p => p.Key.Equals(CloudPath, StringComparison.OrdinalIgnoreCase)).Value;
+        Assert.Contains("[Lightning]", patch);
+        Assert.Contains("color = 200, 100, 50", patch);
+        Assert.Equal(["gap = 1", "color = 200, 100, 50"], SectionWorkspace.Lines(session, CloudPath, "Lightning"));
+        Assert.True((bool)saved["saved"]!, saved.ToJsonString());
+        var written = ws.ReadModPatch(CloudPath);
+        Assert.Contains("[Lightning]", written);
+        Assert.Contains("gap = 1", written);
+    }
+
+    /// <summary>
     /// The cube rows replace the asteroids of each cube and keep the rotations of the cubes. The moving rows replace the
     /// moving asteroids. A mine with the kind rock gives a warning. Moving rows without a moving asteroid on a field with
     /// loot give the warning that no asteroid drops the loot.

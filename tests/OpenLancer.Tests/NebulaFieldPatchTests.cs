@@ -101,6 +101,14 @@ public sealed class NebulaFieldPatchTests
     public void EachTypeThatTheEngineReadsOnceIsASingleton(string type) =>
         Assert.Equal(SectionMatchKind.Singleton, SectionKeys.For(type).Kind);
 
+    /// <summary>No section of a nebula or a field file has a nickname. So each section type of the rule data has its own
+    /// rule, and a patch can find and add each section. The engine does not read [Lightning], but the retail games read one
+    /// such section of a file.</summary>
+    [Fact]
+    public void EachSectionTypeOfTheRuleDataHasARule() =>
+        Assert.All(VolumeSections.Nebula.Concat(VolumeSections.Field),
+            s => Assert.NotEqual(SectionKeys.DefaultKey, SectionKeys.For(s.Type).KeyEntry));
+
     [Fact]
     public void TheRepeatedTypesHaveAKey()
     {

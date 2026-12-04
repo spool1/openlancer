@@ -73,6 +73,9 @@ internal static class SectionKeys
         ["Clouds"] = new(SectionMatchKind.Singleton, null),
         ["BackgroundLightning"] = new(SectionMatchKind.Singleton, null),
         ["DynamicLightning"] = new(SectionMatchKind.Singleton, null),
+        // The engine does not read [Lightning] of a nebula file. The retail games keep one lightning for each nebula,
+        // and each [Lightning] section changes the keys that it names. No retail file has the section.
+        ["Lightning"] = new(SectionMatchKind.Singleton, null),
         ["Cube"] = new(SectionMatchKind.Singleton, null),
         ["Field"] = new(SectionMatchKind.Singleton, null),
         ["Band"] = new(SectionMatchKind.Singleton, null),
