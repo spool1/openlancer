@@ -131,8 +131,8 @@ WHAT WORKS IN THIS VERSION
   F2 and Delete. A delete fixes or marks the references to the item. A
   rename changes each reference that the editor finds.
 - Duplicate and delete nebulae and asteroid fields. A copy of a nebula or
-  a field uses the file of its original. The Scene shows the copy after
-  the save.
+  a field uses the file of its original. The Scene shows the copy at
+  once.
 - Change the nebula and asteroid field files in the Inspector.
 - The Assets panel shows the assets of the game and of your mod, with
   images. Drag an asset into the Scene to place it. Ships and asteroids
@@ -168,9 +168,17 @@ WHAT WORKS IN THIS VERSION
   and market. The tools base_set_market, base_set_characters and
   base_set_rooms change the market, the characters and the rooms of a
   base. The agent also deletes and renames a base of your mod. A delete
-  of a system of your mod also deletes its bases. The prompts
-  build_outpost and patrol_and_wreck give an agent the steps of an
-  outpost and of a patrol with a wreck.
+  of a system of your mod also deletes its bases. The tool
+  scene_create_volume makes a nebula or an asteroid field from a
+  template, with its own file. The tools scene_cut_hole and
+  scene_set_hole cut and change holes. The tools
+  scene_set_volume_section, scene_set_field_asteroids,
+  scene_set_field_loot and scene_set_map_look change the sections, the
+  asteroids, the mining loot and the nav map look.
+  scene_make_volume_unique gives a nebula or a field its own file. The
+  prompts build_outpost, patrol_and_wreck and nebula_with_holes give an
+  agent the steps of an outpost, of a patrol with a wreck and of a nebula
+  with holes.
 - The Hierarchy shows the bases of a system in a Bases group, with their
   rooms, characters and market. The base page in the Inspector shows the
   completeness of a base, its rooms, its characters, its market and the
@@ -214,9 +222,10 @@ WHAT DOES NOT WORK YET
   trade lane rings. The agent tools make jump gate pairs, jump hole pairs
   and trade lanes. A delete of a jump gate or a jump hole deletes its
   pair. You cannot delete airlock gates yet.
-- You cannot make a nebula or an asteroid field from nothing yet.
-  Duplicate copies one, and the copy uses the same file. The editor has no
-  hand tools that make a base. The agent tool base_create makes one.
+- The editor has no hand tools that make a nebula or an asteroid field
+  or cut a hole. The agent tools scene_create_volume and scene_cut_hole
+  do it. The editor has no hand tools that make a base. The agent tool
+  base_create makes one.
 - You can select only one item at a time.
 - A Play start at a checkpoint restores only the triggers of the
   checkpoint. It does not restore the objective, the dock and lane rules

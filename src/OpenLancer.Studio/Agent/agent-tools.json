@@ -526,9 +526,9 @@
     },
     "scene_set_map_look": {
       "title": "Set the nav map look of an area",
-      "description": "Sets how the nav map shows a zone, a nebula or an asteroid field. A nebula or an asteroid field gives its zone. The tool changes only the system file. It makes one Undo step.",
+      "description": "Sets how the nav map shows a zone, a nebula or an asteroid field. With a nebula: or field: reference, the tool changes the zone of the item. The tool changes only the system file. It makes one Undo step.",
       "fields": {
-        "ref": "A zone:, nebula: or field: reference. A nebula or an asteroid field gives its zone.",
+        "ref": "A zone:, nebula: or field: reference. With a nebula: or field: reference, the tool changes the zone of the item.",
         "look": "The texture of the area on the nav map. crystal shows the ice texture. nebula shows the area in the nav map color. hole draws the area black. none removes the look. The other bits of the zone stay. Each look other than hole, also none, removes the hole bits, so the nav map stops drawing the area black.",
         "color": "The nav map color of the nebula look: red, green and blue, each from 0 to 255. Only the nebula look uses it."
       }

@@ -1507,7 +1507,7 @@ The pages of an object, a zone, a nebula and a field have a "Used by" section. I
 
 The page of an object has a "Behaviors" section. It shows the pilot, the behavior, the difficulty and the reputation of the object. It also shows the encounters of the zones that hold its position, and the mission lines that name the object. A click on a mission line opens the mission at that line. The other files that name the object as text follow, for example the cutscenes. The section is read-only, except the rows of its keys.
 
-The Hierarchy marks a row whose section the active mod changes with a blue bar at its left, as Unity marks a prefab override. A row whose section the active mod adds also gets a `+`. The row of a nebula or an asteroid field also gets the blue bar when the active mod changes its file or one of its hole zones. The delete of a section of the file is a change of the file too.
+The Hierarchy marks a row whose section the active mod changes with a blue bar at its left, as Unity marks a prefab override. A row whose section the active mod adds also gets a `+`. The row of a nebula or an asteroid field also gets the blue bar when the active mod changes its file. A change of one of its hole zones also gives the blue bar. The delete of a section of the file is a change of the file too.
 
 ### The Assets panel
 

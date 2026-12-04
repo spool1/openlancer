@@ -21988,7 +21988,7 @@
     {
       "name": "scene_set_map_look",
       "title": "Set the nav map look of an area",
-      "description": "Sets how the nav map shows a zone, a nebula or an asteroid field. A nebula or an asteroid field gives its zone. The tool changes only the system file. It makes one Undo step.",
+      "description": "Sets how the nav map shows a zone, a nebula or an asteroid field. With a nebula: or field: reference, the tool changes the zone of the item. The tool changes only the system file. It makes one Undo step.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -21996,7 +21996,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "A zone:, nebula: or field: reference. A nebula or an asteroid field gives its zone."
+            "description": "A zone:, nebula: or field: reference. With a nebula: or field: reference, the tool changes the zone of the item."
           },
           "look": {
             "type": "string",

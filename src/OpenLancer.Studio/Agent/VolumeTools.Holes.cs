@@ -182,8 +182,9 @@ internal static partial class VolumeTools
 
     /// <summary>
     /// Sets how the nav map shows a zone, a nebula or an asteroid field, as one Undo step (see
-    /// <see cref="VolumePlans.SetMapLook"/>). A nebula or an asteroid field gives its zone. The look <c>hole</c> draws the area black. A color applies to the nebula
-    /// look. The tool changes only the system file, so it does not ask.
+    /// <see cref="VolumePlans.SetMapLook"/>). With a nebula or an asteroid field, the tool changes the zone of the item.
+    /// The look <c>hole</c> draws the area black. A color applies to the nebula look. The tool changes only the system
+    /// file, so it does not ask.
     /// </summary>
     public static ToolStep SetMapLook(ToolCall call) => EditTools.Apply(call, scope =>
     {
