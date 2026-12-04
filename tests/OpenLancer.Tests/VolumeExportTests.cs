@@ -15,11 +15,12 @@ using Xunit;
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The export of nebula and asteroid field files (section G of the fields design). A mod adds a nebula file and an
-/// asteroid field file in the folders of the mod, names them from new sections of a system file, and patches a nebula
-/// file of the game. The files go into the build of a retail target, the play copy, the drop-in zip and the FLMM
-/// package. A volume file holds no text, so the FLMM package never refuses it. The game nebula file is binary, as the
-/// retail nebula files are. All data is invented, and each file is in the temporary folder of the test.
+/// <para>The export of nebula and asteroid field files (section G of the fields design). A mod adds a nebula file and
+/// an asteroid field file in its folders. New sections of a system file name them. The mod also patches a nebula file
+/// of the game. This file is binary, as the retail nebula files are.</para>
+/// <para>The files go into the build of a retail target, the play copy, the drop-in zip and the FLMM package. A volume
+/// file holds no text, so the FLMM package never refuses it. All data is invented, and each file is in the temporary
+/// folder of the test.</para>
 /// </summary>
 public sealed class VolumeExportTests
 {
@@ -216,8 +217,9 @@ public sealed class VolumeExportTests
     }
 
     /// <summary>
-    /// The install of Play in the game writes the new files at their install paths in the play copy, and the merged
-    /// files in place of the links to the game files. The files of the game keep their bytes, attributes and times.
+    /// The install of Play in the game writes the new files at their install paths in the play copy. It writes the
+    /// merged files in place of the links to the game files. The files of the game keep their bytes, attributes and
+    /// times.
     /// </summary>
     [Fact]
     public void APlayCopyGetsTheNewFilesAndTheMergedNebulaFile()
@@ -241,8 +243,8 @@ public sealed class VolumeExportTests
         Assert.Equal(before, PlayGame.Stamps(game.Root));
     }
 
-    /// <summary>The drop-in zip holds the two new files with the bytes of the mod, the merged nebula file and the
-    /// merged system file, each at its install path. The README lists each file.</summary>
+    /// <summary>The drop-in zip holds the two new files with the bytes of the mod. It also holds the merged nebula file
+    /// and the merged system file. Each file is at its install path, and the README lists it.</summary>
     [Fact]
     public void TheDropInZipHasTheNewFilesAndTheMergedFiles()
     {
