@@ -65,9 +65,8 @@ internal sealed class AgentMarks(Func<DateTime> clock)
     public bool Marked(CutsceneRoot cutscene) => session?.AgentCutscenes.Contains(cutscene.Path) == true;
 
     /// <summary>True when an agent entry changed the file or a hole zone of a nebula or an asteroid field after the last
-    /// save, also with the delete of a section of the file (see
-    /// <see cref="VolumeCommands.AgentChangedFileOrHoles"/>). So the row of the nebula or the field shows the robot
-    /// glyph.</summary>
+    /// save. The delete of a section of the file counts too (see <see cref="VolumeCommands.AgentChangedFileOrHoles"/>).
+    /// So the row of the nebula or the field shows the robot glyph.</summary>
     public bool Marked(VolumeMarkSources volume) =>
         session is { } edits && VolumeCommands.AgentChangedFileOrHoles(edits, volume);
 

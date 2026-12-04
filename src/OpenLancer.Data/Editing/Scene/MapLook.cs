@@ -50,8 +50,9 @@ internal static class MapLook
     /// <summary>The bits that choose a look: the texture bits and the nebula bit.</summary>
     private static readonly int LookBits = Textures.Aggregate(0, (all, t) => all | (int)t.Bit) | (int)ZonePropFlags.Cloud;
 
-    /// <summary>The names of the looks of a zone that is not a hole: the texture looks in the order of their bits, then
-    /// <see cref="Nebula"/> and <see cref="None"/>. A new nebula or asteroid field takes one of them.</summary>
+    /// <summary>The names of the looks of a zone that is not a hole. These are the texture looks in the order of their
+    /// bits, then <see cref="Nebula"/> and <see cref="None"/>. A new nebula or asteroid field takes one of
+    /// them.</summary>
     public static IReadOnlyList<string> Names { get; } = [.. Textures.Select(t => t.Name), Nebula, None];
 
     /// <summary>The names of all looks: the names of <see cref="Names"/>, then <see cref="Hole"/>.</summary>

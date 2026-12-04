@@ -19,12 +19,12 @@ namespace OpenLancer.Runtime.Scene;
 /// its zone, and its <c>file</c> line names its nebula file or asteroid field file. The builder takes the text of the
 /// file in W (see <see cref="EditSession.VolumeFileText"/>) and parses it with the generated parser of the engine.
 /// That parser keeps each hole of the chunked <c>[Exclusion Zones]</c>. The parse gets no file system, so it reads no
-/// other file. Then the builder sets the zone and the file, as the parse of a system file does, and the engine builds
+/// other file. Then the builder sets the zone and the file, as the parse of a system file does. Then the engine builds
 /// the item (<see cref="GameItemDb.GetNebula"/> and <see cref="GameItemDb.GetAsteroidField"/>).</para>
-/// <para>A check error of the section, or of a section of the file that the active mod adds or changes, gives a
-/// problem and no item. The scene then keeps the last valid state of the volume, as it does for an object. A new volume
-/// has no such state, so the Scene does not show it until the error is gone. A file that the engine cannot read or
-/// build also gives a problem, never an exception.</para>
+/// <para>A check error of the section gives a problem and no item. So does a check error of a section of the file that
+/// the active mod adds or changes. The scene then keeps the last valid state of the volume, as it does for an object.
+/// A new volume has no such state, so the Scene does not show it until the error is gone. A file that the engine cannot
+/// read or build also gives a problem, never an exception.</para>
 /// </remarks>
 public static class VolumeBuilder
 {
@@ -145,8 +145,8 @@ public static class VolumeBuilder
 
     /// <summary>
     /// Why the loaded game data cannot build a parsed volume, or null when it can. The engine reads the shape files and
-    /// the asteroids from the loaded data, and the renderer stops on a shape file or a cube asteroid that the data does
-    /// not have. A shape file or an asteroid that W has and the loaded data does not have yet shows after the save and
+    /// the asteroids from the loaded data. The renderer stops on a shape file or a cube asteroid that the data does not
+    /// have. W can have a shape file or an asteroid that the loaded data does not have yet. It shows after the save and
     /// the game data reload.
     /// </summary>
     private static string? Unloaded(EditSession session, GameItemDb items, Universe.ZoneReference parsed, string word)

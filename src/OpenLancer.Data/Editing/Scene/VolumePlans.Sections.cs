@@ -106,8 +106,8 @@ public static partial class VolumePlans
     /// of the file. Then each section that the retail games must read after it moves after it, as a delete and a new
     /// section. A section before <c>[TexturePanels]</c> that gets its first shape also moves after the panels. A fix of
     /// the plan tells each move.</para>
-    /// <para>A remove keeps a section that the file needs, as Unity keeps a component that another component
-    /// requires: the fog of a nebula, <c>[Field]</c> while cube asteroids or far asteroids need it, and
+    /// <para>A remove keeps a section that the file needs, as Unity keeps a component that another component requires.
+    /// These sections are the fog of a nebula, <c>[Field]</c> while cube asteroids or far asteroids need it, and
     /// <c>[TexturePanels]</c> while sections name shapes.</para>
     /// <para>A new fog color also sets the nav map color of the zone of the item, unless
     /// <see cref="VolumeSectionEdit.MapColor"/> is false. A change of a file that other items use asks first (see
@@ -323,7 +323,7 @@ public static partial class VolumePlans
     /// <remarks>
     /// <para>Retail facts: only a shot of the player that hits a moving asteroid can drop loot. The game picks the loot
     /// of the first zone in file order that holds the player, else the loot of the whole field. So the zone loot
-    /// sections follow the order of the rows, and a section out of that order moves as a delete and a new section. The
+    /// sections follow the order of the rows. A section out of that order moves as a delete and a new section. The
     /// retail games do not read the <c>asteroid_loot_*</c> keys, but a lower mod can. So a row of a zone that the file
     /// has already keeps them.</para>
     /// <para>OpenLancer Play drops no loot from asteroids, so each result has a note. Loot without a moving asteroid gives
@@ -435,9 +435,9 @@ public static partial class VolumePlans
     }
 
     /// <summary>
-    /// The lines of each key of a request, in the order of the keys of the section: the keys of the values, the shape
-    /// lines and their weights, and the shape files. An empty list removes the key. Null with the refusal when a key is
-    /// not valid, or when a value is not a line that a patch can hold.
+    /// The lines of each key of a request, in the order of the keys of the section. The keys of the values come first,
+    /// then the shape lines and their weights, and then the shape files. An empty list removes the key. Null with the
+    /// refusal when a key is not valid, or when a value is not a line that a patch can hold.
     /// </summary>
     private static List<(string Key, List<string> Texts, List<EntryView> Lines)>? RequestLines(VolumeSection info,
         VolumeSectionEdit edit, bool binary, out Refusal? refusal)
@@ -577,9 +577,9 @@ public static partial class VolumePlans
     }
 
     /// <summary>
-    /// The lines of a section of a volume file after a change of its keys, when the change gives the section its first
-    /// line that names a shape and a <c>[TexturePanels]</c> section comes after it. The retail games look up a shape
-    /// while they read its section, so the section must move after the panels. Else null.
+    /// The lines of a section of a volume file after a change of its keys, or null. The lines come only when the change
+    /// gives the section its first line that names a shape, and a <c>[TexturePanels]</c> section comes after it. The
+    /// retail games look up a shape while they read its section, so the section must move after the panels.
     /// </summary>
     /// <param name="sections">The sections of the file in W.</param>
     /// <param name="index">The index of the section in <paramref name="sections"/>.</param>
@@ -599,8 +599,8 @@ public static partial class VolumePlans
             : null;
     }
 
-    /// <summary>The lines of a new section of a volume file, in the order of its keys: the lines of the request, and
-    /// each key that OpenLancer Play needs with a value of the rule data.</summary>
+    /// <summary>The lines of a new section of a volume file, in the order of its keys. These are the lines of the
+    /// request, and each key that OpenLancer Play needs with a value of the rule data.</summary>
     /// <param name="defaults">Gets the keys that the lines hold with a value of the rule data.</param>
     private static List<EntryView> NewSectionLines(VolumeSection info,
         IReadOnlyList<(string Key, List<string> Texts, List<EntryView> Lines)> wanted, bool binary, List<string> defaults)
@@ -625,9 +625,9 @@ public static partial class VolumePlans
 
     /// <summary>
     /// The commands that add a new section to a volume file. In a whole file of the active mod, the section goes after
-    /// the sections of the retail order up to its own type, and after each section that the retail games must read
-    /// before it. In a patch, it goes at the end of the file. Then each section that the retail games must read after
-    /// it moves after it, as a delete and a new section, and gets a fix.
+    /// the sections of the retail order up to its own type. It also goes after each section that the retail games must
+    /// read before it. In a patch, it goes at the end of the file. Then each section that the retail games must read
+    /// after it moves after it, as a delete and a new section, and gets a fix.
     /// </summary>
     /// <param name="fixes">Gets a fix for each section that moves.</param>
     /// <param name="refusal">Why a section cannot move, or null.</param>
@@ -756,8 +756,8 @@ public static partial class VolumePlans
         return null;
     }
 
-    /// <summary>The lines of a section in which each key of <paramref name="keys"/> has the lines of a row, at the
-    /// first line of the key or at the end. The other lines stay.</summary>
+    /// <summary>The lines of a section in which each key of <paramref name="keys"/> has the lines of a row. The lines go
+    /// at the first line of the key or at the end. The other lines stay.</summary>
     private static List<EntryView> WithRowLines(string type, IReadOnlyList<EntryView> entries,
         IReadOnlyList<string> keys, IReadOnlyList<EntryView> row)
     {

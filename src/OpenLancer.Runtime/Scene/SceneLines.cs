@@ -23,8 +23,8 @@ internal static class SceneLines
         return null;
     }
 
-    /// <summary>The trimmed text of the first value of the last line of a key, or null when the section has no such
-    /// line or the value has no text.</summary>
+    /// <summary>The trimmed text of the first value of the last line of a key. Null when the section has no such line or
+    /// the value has no text.</summary>
     public static string? LastText(SectionView view, string key) =>
         Last(view, key) is [var value, ..] && value.ToString()?.Trim() is { Length: > 0 } text ? text : null;
 

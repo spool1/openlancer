@@ -167,8 +167,8 @@ internal static partial class VolumeChecks
 
         /// <summary>
         /// The cubes of a field near the player by the counter of the engine (see <see cref="IFieldCubeCounter"/>), or
-        /// null. Null also for a nebula, without a counter, and for a field without <c>[Field]</c>, without cube
-        /// asteroids or with an asteroid that names no model.
+        /// null. Null also for a nebula and without a counter. Null also for a field without <c>[Field]</c>, without
+        /// cube asteroids or with an asteroid that names no model.
         /// </summary>
         public FieldCubeCount? CubeCount(SectionRef volume)
         {

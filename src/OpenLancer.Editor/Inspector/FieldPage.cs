@@ -107,7 +107,7 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
     internal static bool ShowsSection(EditSession edits, SectionRef section) => SectionViewOf(edits, section) != null;
 
     /// <summary>
-    /// The model of one section of a nebula file or an asteroid field file that the user selects alone, or null for a
+    /// The model of one section of a nebula file or an asteroid field file that the user selects alone. Null for a
     /// section of another file (see <see cref="VolumeCommands.SectionOf"/>). It has the state of the file, and the
     /// section with its plain labels, or the holes of an <c>[Exclusion Zones]</c> section.
     /// </summary>
@@ -369,7 +369,7 @@ internal sealed class FieldPage(EditorWindow window, PropertyGrid grid)
         systemPath != null && file.State?.Users.Any(u => VfsPath.Comparer.Equals(u.Path, systemPath)) == true;
 
     /// <summary>
-    /// The sections of the file that have a section of the page: each section with a key that a game reads or with a
+    /// The sections of the file that have a section of the page. Each such section has a key that a game reads or a
     /// line of another key. The keys of a section whose keys no game reads show only in the closed section "Not read by
     /// the games" (UI rule 4). An example is <c>[properties]</c>, whose only key is <c>flag</c>.
     /// </summary>

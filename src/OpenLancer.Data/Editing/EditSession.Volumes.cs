@@ -23,18 +23,18 @@ public sealed partial class EditSession
             : volumeChecks = new VolumeChecks.State(this, CacheRevision, CubeCounter);
 
     /// <summary>
-    /// The users of a nebula file or an asteroid field file: each <c>[Nebula]</c> and <c>[Asteroids]</c> section of a
-    /// system file whose last <c>file</c> line names the file, in the order of the system files and their sections. A
-    /// file with two or more users is shared. Empty for another file. The Scene builds each user in the open system
-    /// again when the file changes.
+    /// The users of a nebula file or an asteroid field file. These are the <c>[Nebula]</c> and <c>[Asteroids]</c>
+    /// sections of the system files whose last <c>file</c> line names the file. They come in the order of the system
+    /// files and their sections. A file with two or more users is shared. Empty for another file. The Scene builds each
+    /// user in the open system again when the file changes.
     /// </summary>
     /// <param name="path">The install path of the file.</param>
     public IReadOnlyList<SectionRef> VolumeUsers(string path) => FieldFiles.UsersOf(path);
 
     /// <summary>
-    /// The text of a nebula file or an asteroid field file in W: the sections of the file as the game reads them with
-    /// the active mod, in canonical INI lines. The text holds the unsaved edits, also of a new file of the active mod
-    /// before its save. Null when the file does not exist, or when no <c>[Nebula]</c> or <c>[Asteroids]</c> section
+    /// The text of a nebula file or an asteroid field file in W, in canonical INI lines. It has the sections of the file
+    /// as the game reads them with the active mod. The text holds the unsaved edits, also of a new file of the active
+    /// mod before its save. Null when the file does not exist, or when no <c>[Nebula]</c> or <c>[Asteroids]</c> section
     /// names it. The Scene builds a nebula or a field from this text.
     /// </summary>
     /// <param name="path">The install path of the file.</param>

@@ -659,7 +659,7 @@ public sealed class SceneApplier
     }
 
     /// <summary>
-    /// Puts back a removed nebula or field whose lines equal the lines of a new section, so the undo of a delete gives
+    /// Puts back a removed nebula or field whose lines equal the lines of a new section. So the undo of a delete gives
     /// the same item. The item builds again when W can give it other values (see <see cref="MayDiffer"/>). Another new
     /// section builds from W after the zones of the run (see <see cref="BuildVolumes"/>), so the structure step adds no
     /// item for it.
@@ -725,9 +725,10 @@ public sealed class SceneApplier
     }
 
     /// <summary>
-    /// Adds to the queue of the next build each nebula and field of the system that a change of the zones of the run can
-    /// change: each volume whose item holds a zone that the scene does not have now, and each volume whose file names a
-    /// zone that the run added, removed or renamed. A volume without an item tries again at each change of the zones.
+    /// Adds to the next build each nebula and field of the system that a change of the zones of the run can change.
+    /// This is each volume whose item holds a zone that the scene does not have now. It is also each volume whose file
+    /// names a zone that the run added, removed or renamed. A volume without an item tries again at each change of the
+    /// zones.
     /// </summary>
     private void QueueVolumes()
     {
@@ -750,8 +751,8 @@ public sealed class SceneApplier
         session.DataPath(file) is { } path && session.VolumeFileText(path) is { } text &&
         zoneNames.Any(name => text.Contains(name, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>True when the item of a volume holds a zone that is not the zone of its nickname in the scene now, for
-    /// example a hole zone that a delete removed.</summary>
+    /// <summary>True when the item of a volume holds a zone that is not the zone of its nickname in the scene now. An
+    /// example is a hole zone that a delete removed.</summary>
     private bool HoldsOtherZone(object item)
     {
         bool Other(Zone? zone) =>
@@ -769,8 +770,8 @@ public sealed class SceneApplier
     /// True when W can give a volume other values than its scene item has. The item holds a zone that the scene does
     /// not have now. Or the applier built the item, and the W source of the volume is not the source of that build (see
     /// <see cref="VolumeBuilder.Source"/>). Or the item has the values of the loaded data, and its file line names
-    /// another file or its file has an unsaved edit (see <see cref="EditSession.HasUnsavedEdits"/>). Else the item has
-    /// the values that W gives.
+    /// another file. Or the item has the values of the loaded data, and its file has an unsaved edit (see
+    /// <see cref="EditSession.HasUnsavedEdits"/>). Else the item has the values that W gives.
     /// </summary>
     private bool MayDiffer(SectionView view, object item)
     {

@@ -624,9 +624,9 @@ internal static class SectionEdits
 {
     /// <summary>
     /// A copy of <paramref name="old"/> in which <paramref name="lines"/> take the place of the lines of
-    /// <paramref name="name"/>: at the first line of the name, or at the end. A new name of a group whose order the
-    /// retail games read goes before the first line of a later name of the group (see
-    /// <see cref="SectionKeys.OrderedGroups"/>). The lines keep the letter case of the name in the section.
+    /// <paramref name="name"/>: at the first line of the name, or at the end. The retail games read the order of the
+    /// names of some groups (see <see cref="SectionKeys.OrderedGroups"/>). A new name of such a group goes before the
+    /// first line of a later name of the group. The lines keep the letter case of the name in the section.
     /// </summary>
     public static Section WithLines(Section old, string name, IReadOnlyList<IReadOnlyList<ValueBase>> lines)
     {

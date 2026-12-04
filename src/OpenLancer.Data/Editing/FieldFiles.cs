@@ -95,10 +95,11 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
     /// <remarks>Retail reads a <c>[Lightning]</c> section of a nebula file, and the engine does not read it. Its schema
     /// has the types that the retail games read (see <see cref="VolumeSection.RetailSchema"/>).</remarks>
     public SectionSchema? SchemaOf(string path, string type) =>
-        Contains(NebulaType, path) ? SchemaCatalog.Section(typeof(Nebula), type) ?? VolumeSections.Find(true, type)?.RetailSchema
-        : Contains(AsteroidsType, path) ? SchemaCatalog.Section(typeof(AsteroidField), type) ??
-                                          VolumeSections.Find(false, type)?.RetailSchema
-        : null;
+        Contains(NebulaType, path)
+            ? SchemaCatalog.Section(typeof(Nebula), type) ?? VolumeSections.Find(true, type)?.RetailSchema
+            : Contains(AsteroidsType, path)
+                ? SchemaCatalog.Section(typeof(AsteroidField), type) ?? VolumeSections.Find(false, type)?.RetailSchema
+                : null;
 
     /// <summary>True when a <c>[Nebula]</c> or an <c>[Asteroids]</c> section names the file.</summary>
     public bool IsVolumeFile(string path) => Contains(NebulaType, path) || Contains(AsteroidsType, path);

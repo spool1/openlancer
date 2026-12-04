@@ -447,10 +447,10 @@ public static class ItemRefs
     private static string Seconds(float? time) => time?.ToString("0.#######", CultureInfo.InvariantCulture) ?? "?";
 
     /// <summary>True when the <c>obj:</c>, <c>zone:</c>, <c>nebula:</c> or <c>field:</c> form of a key resolves to this
-    /// section, or when W does not have the section any more, for example after a delete. Another system can have an
-    /// object with the same nickname, and then the form names the first one. A <c>nebula:</c> or <c>field:</c> form
-    /// finds the section through the first zone with the key. So the form resolves only while the file of the section
-    /// has that zone.</summary>
+    /// section. Also true when W does not have the section any more, for example after a delete. Another system can
+    /// have an object with the same nickname, and then the form names the first one. A <c>nebula:</c> or <c>field:</c>
+    /// form finds the section through the first zone with the key. So the form resolves only while the file of the
+    /// section has that zone.</summary>
     private static bool ResolvesTo(EditSession session, ItemRefKind kind, string key, SectionRef section)
     {
         if (session.Get(section) == null)

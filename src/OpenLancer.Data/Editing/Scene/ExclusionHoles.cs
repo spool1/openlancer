@@ -47,8 +47,8 @@ internal static class ExclusionHoles
     public static IReadOnlyList<(int First, int Count)> Runs(Section section, string zone) =>
         Runs(SectionRuns.Lines(section), zone);
 
-    /// <summary>The lines of the first hole of a zone in the lines of a section, from its start line, or null when no
-    /// hole names the zone.</summary>
+    /// <summary>The lines of the first hole of a zone in the lines of a section, from its start line. Null when no hole
+    /// names the zone.</summary>
     public static IReadOnlyList<Entry>? Lines(IReadOnlyList<Entry> lines, string zone) =>
         Runs(lines, zone) is [var (first, count), ..] ? lines.Skip(first).Take(count).ToList() : null;
 
@@ -103,7 +103,7 @@ internal static class ExclusionHoles
     /// The indexes of the wall values of the lines of one nebula hole that have no wall model before them in the hole.
     /// The retail games keep one current wall model while they read <c>[Exclusion Zones]</c>. Only a
     /// <see cref="WallKey"/> line changes it, and a line without a value clears it. A wall value goes to the current
-    /// model, so a value without a model before it in its hole goes to the model of an earlier hole, or the games
+    /// model. So a value without a model before it in its hole goes to the model of an earlier hole, or the games
     /// ignore it.
     /// </summary>
     /// <param name="hole">The key of each line of the hole, and true when the line has a value.</param>

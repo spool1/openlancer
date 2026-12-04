@@ -30,8 +30,8 @@ namespace OpenLancer.Data.Editing.Scene;
 /// <para>A hole is a run of <c>[Exclusion Zones]</c> in the file, and the run names a zone of the system. A hole is a
 /// component of the item that names a zone, as a Unity collider names a mesh. So a remove of a hole keeps the zone, as
 /// Remove Component keeps the GameObject. A hole of a nebula is a sphere, because the retail games log a data error
-/// for another shape. The nav map draws a zone with a hole bit black, whatever its other look bits. Retail holes carry
-/// these bits: 65536 for a hole of a nebula, 131072 for a hole of a field, and both for a hole of both.</para>
+/// for another shape. The nav map draws a zone with a hole bit black, whatever its other look bits. A retail hole of a
+/// nebula carries the bit 65536, and a retail hole of a field carries 131072. A hole of both carries both bits.</para>
 /// <para>The retail games read the sections of a file in their order (see <see cref="VolumeSections"/>). So a new
 /// section goes to its retail place in a whole file of the active mod. A patch adds a section at the end of the file,
 /// so the plan moves each section that must come after it. Only the moving asteroids drop mining loot.</para>
@@ -329,9 +329,9 @@ public static partial class VolumePlans
         AskWhenShared(session, plan, [path], through == null ? [] : [through]);
 
     /// <summary>
-    /// Makes a plan that changes several nebula files or asteroid field files ask first, when two or more items use one
-    /// of the files (see <see cref="AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>). The question has one
-    /// sentence for each such file.
+    /// Makes a plan that changes several nebula files or asteroid field files ask first. It asks when two or more items
+    /// use one of the files (see <see cref="AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>). The question
+    /// has one sentence for each such file.
     /// </summary>
     /// <param name="paths">The install paths of the files that the plan changes.</param>
     /// <param name="through">The items through which the plan changes the files. The question does not name them. A

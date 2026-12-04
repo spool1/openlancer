@@ -252,8 +252,8 @@ internal static partial class VolumeTools
     /// <param name="type">The section type of the lines.</param>
     /// <param name="row">The row of the names, for example <c>cube[2]</c>, or the argument without a row.</param>
     /// <param name="lines">The key, the name and the argument of each line, for example <c>cube[2].asteroid</c>. A line
-    /// without an argument gives the context of the other lines, for example the start line of a hole, and the check of
-    /// its name does not count.</param>
+    /// without an argument gives the context of the other lines, for example the start line of a hole. The check of its
+    /// name does not count.</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidValue"/> with the detail
     /// <see cref="MissionErrors.FieldValue"/>. The argument is the argument of the first line with an error.</exception>
     private static void RequireListed(EditSession session, string file, string type, string row,

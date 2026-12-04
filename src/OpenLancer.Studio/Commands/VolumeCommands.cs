@@ -240,8 +240,8 @@ internal static class VolumeCommands
     internal static string UserName(SectionRef volume) => VolumePlans.Label(volume);
 
     /// <summary>
-    /// What the Hierarchy row and the <c>list_items</c> row of a volume show a change of, next to its own section
-    /// (section F of the fields design). These are its file and the zones of its system that the holes of its file name.
+    /// The parts of a volume whose change its Hierarchy row and its <c>list_items</c> row also show (section F of the
+    /// fields design). These are its file and the zones of its system that the holes of its file name.
     /// So the row shows a change when only its file or one of its hole zones changes. The zone of the volume is not in
     /// the list, because it has its own row. Null for a section that is not a nebula or an asteroid field of a system
     /// file, or that names no file.
@@ -280,8 +280,8 @@ internal static class VolumeCommands
         sources.HoleZones.Any(zone => session.Get(zone)?.IsChanged == true);
 
     /// <summary>
-    /// True when an entry of an agent changed the file of a volume or one of its hole zones after the last save (see
-    /// <see cref="EditSession.AgentFiles"/> and <see cref="EditSession.AgentSections"/>). The delete of a section of the
+    /// True when an entry of an agent changed the file of a volume or a hole zone of it after the last save. See
+    /// <see cref="EditSession.AgentFiles"/> and <see cref="EditSession.AgentSections"/>. The delete of a section of the
     /// file counts too. The Hierarchy then gives the row of the volume the robot glyph, and <c>list_items</c> gives
     /// <c>agent_changed</c>.
     /// </summary>

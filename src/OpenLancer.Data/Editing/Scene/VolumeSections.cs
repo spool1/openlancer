@@ -18,8 +18,8 @@ namespace OpenLancer.Data.Editing.Scene;
 /// <c>[Field]</c> while they read them, so <c>[Field]</c> must come before <c>[Band]</c> and
 /// <c>[AsteroidBillboards]</c>. They keep at most 8 shapes of a shape list.</para>
 /// <para>The lists of each kind are in a retail order that keeps both order rules.</para>
-/// <para>The retail games read the last line of each key of <c>[Lightning]</c>: one number for <c>gap</c>,
-/// <c>size</c> and <c>duration</c>, and three numbers from 0 to 255 for <c>color</c>.</para>
+/// <para>The retail games read the last line of each key of <c>[Lightning]</c>. They read one number for
+/// <c>gap</c>, <c>size</c> and <c>duration</c>, and three numbers from 0 to 255 for <c>color</c>.</para>
 /// </remarks>
 internal static class VolumeSections
 {
@@ -283,7 +283,7 @@ internal static class VolumeSections
     public static VolumeSection? Find(bool nebula, string type) =>
         Of(nebula).FirstOrDefault(s => s.Type.Equals(type, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The place of a section type in the retail order of a kind of volume file, without letter case, or -1
+    /// <summary>The place of a section type in the retail order of a kind of volume file, without letter case. It is -1
     /// when the kind has no such section.</summary>
     public static int OrderOf(bool nebula, string type)
     {

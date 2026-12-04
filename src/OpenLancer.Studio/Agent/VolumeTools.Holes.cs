@@ -13,8 +13,8 @@ using UniverseSchema = LibreLancer.Data.Schema.Universe;
 namespace OpenLancer.Studio.Agent;
 
 /// <summary>
-/// The result of the tools that change the file of a nebula or an asteroid field: <c>scene_cut_hole</c>,
-/// <c>scene_set_hole</c>, <c>scene_set_volume_section</c>, <c>scene_set_field_asteroids</c> and
+/// The result of the tools that change the file of a nebula or an asteroid field. These tools are
+/// <c>scene_cut_hole</c>, <c>scene_set_hole</c>, <c>scene_set_volume_section</c>, <c>scene_set_field_asteroids</c> and
 /// <c>scene_set_field_loot</c>. It is the result of the edit, with the item, the hole zone, the file and the other users
 /// of the file. A step of <c>edit_batch</c> gives the result of the edit only.
 /// </summary>
@@ -215,8 +215,8 @@ internal static partial class VolumeTools
         BillboardCount: args.Whole("billboard_count") is { } count ? (int)count : null);
 
     /// <summary>
-    /// Refuses a wall that is not in the list <c>zone_shell</c>, as the asteroid rows refuse a name that is not in its
-    /// list (see <see cref="RequireListed"/>). The retail games crash when they draw a wall model that does not exist.
+    /// Refuses a wall that is not in the list <c>zone_shell</c>, as the asteroid rows refuse a name outside their list
+    /// (see <see cref="RequireListed"/>). The retail games crash when they draw a wall model that does not exist.
     /// The check reads the wall line in a hole, after the start line that names the zone of the hole.
     /// </summary>
     private static void RequireListedWall(EditSession session, VolumePlan plan, HoleValues values)

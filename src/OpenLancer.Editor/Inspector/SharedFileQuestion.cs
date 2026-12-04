@@ -75,8 +75,8 @@ internal sealed class SharedFileQuestion(Func<object?> selection, Func<object?, 
             : live();
 
     /// <summary>
-    /// Runs an edit of a section at once, or shows the question first when the section is in a file that other items use
-    /// (see <see cref="QuestionOf"/>). Yes then runs the edit.
+    /// Runs an edit of a section at once. When the section is in a file that other items use, it shows the question
+    /// first (see <see cref="QuestionOf"/>). Yes then runs the edit.
     /// </summary>
     /// <param name="edits">The edit view, or null without an open profile.</param>
     /// <param name="interactive">False when the editor cannot ask a question, for example when the window closes. Then

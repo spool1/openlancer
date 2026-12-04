@@ -66,8 +66,8 @@ internal static partial class ItemEditTools
     /// names each of them in a warning. When no object shows the name of a base of the active mod, the objects of
     /// <see cref="Data.Editing.Bases.BasePlans.UnlinkedObjects"/> get the new name of the base too, and the same
     /// warning names them. A <c>[Nebula]</c> or an <c>[Asteroids]</c> section has no text key. So each text of a nebula
-    /// or an asteroid field is a text of its zone, for example its name and its infocard (section C.5 of the fields
-    /// design).</remarks>
+    /// or an asteroid field is a text of its zone (section C.5 of the fields design). Examples are its name and its
+    /// infocard.</remarks>
     public static ToolStep SetText(ToolCall call) => EditTools.Apply(call, scope =>
     {
         var session = scope.Session;

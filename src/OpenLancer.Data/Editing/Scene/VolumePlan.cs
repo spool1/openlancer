@@ -55,7 +55,7 @@ public sealed record VolumeZone(
     string? Info = null);
 
 /// <summary>
-/// The zone of a new hole of nebulae and asteroid fields (see <see cref="VolumePlans.CutHole"/>): a zone of the
+/// The zone of a new hole of nebulae and asteroid fields (see <see cref="VolumePlans.CutHole"/>). It is a zone of the
 /// system, a new zone around an object, or a new zone at a position. Give one of the three places.
 /// </summary>
 /// <param name="Existing">A zone of the system to use as the hole, or null for a new zone. With a zone of the system,
@@ -250,8 +250,8 @@ public sealed record LootRow(SectionRef? Zone, string Commodity, string Containe
 /// <summary>
 /// The plan of a command of the nebulae and the asteroid fields (see <see cref="VolumePlans"/>). The command makes a
 /// new nebula or asteroid field, gives one its own file, or deletes a file that no item uses. It also cuts, changes
-/// and removes holes, sets the nav map look of a zone, and changes the sections, the asteroids and the mining loot of a
-/// file. The plan tells what the command adds, changes and warns about, and it names the files.
+/// and removes holes, and sets the nav map look of a zone. It changes the sections, the asteroids and the mining loot
+/// of a file. The plan gives what the command adds, changes and warns about, and it names the files.
 /// </summary>
 /// <remarks>A plan reads W when it is made. Its command runs only while W and the text are as the plan read them, so
 /// make the plan and run it at once.</remarks>
@@ -273,8 +273,8 @@ public sealed class VolumePlan : EditPlan
     /// when the plan refuses, or when it changes no single item.</summary>
     public string? File { get; internal set; }
 
-    /// <summary>The install paths of the nebula files and the asteroid field files whose sections the command changes,
-    /// for example the files that get a new hole.</summary>
+    /// <summary>The install paths of the nebula files and the asteroid field files whose sections the command changes.
+    /// An example is a file that gets a new hole.</summary>
     public IReadOnlyList<string> ChangedFiles { get; internal set; } = [];
 
     /// <summary>The install paths of the new whole files of the active mod.</summary>
@@ -283,8 +283,8 @@ public sealed class VolumePlan : EditPlan
     /// <summary>The install paths of the files that the command deletes.</summary>
     public IReadOnlyList<string> RemovedFiles { get; internal set; } = [];
 
-    /// <summary>The keys that the command writes with a value of the rule data, because OpenLancer Play needs them and
-    /// the request does not give them (see <see cref="VolumeKey.NewValue"/>).</summary>
+    /// <summary>The keys that the command writes with a value of the rule data (see <see cref="VolumeKey.NewValue"/>).
+    /// OpenLancer Play needs them, and the request does not give them.</summary>
     public IReadOnlyList<string> DefaultsWritten { get; internal set; } = [];
 
     /// <summary>Gives the plan a refusal, so it cannot run.</summary>

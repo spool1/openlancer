@@ -423,9 +423,10 @@ internal static partial class VolumeTools
     }
 
     /// <summary>
-    /// The volume view of a nebula or an asteroid field for <c>get_item</c>: the zone, the file and its other users, and
-    /// the sections of the file with plain labels. It also gives the holes, the asteroids and the loot of a field, the
-    /// shapes, and what OpenLancer Play draws. With <paramref name="raw"/>, also the INI text of the section and of its file.
+    /// The volume view of a nebula or an asteroid field for <c>get_item</c>. It gives the zone, the file and its other
+    /// users, and the sections of the file with plain labels. It also gives the holes, the asteroids and the loot of a
+    /// field, the shapes, and what OpenLancer Play draws. With <paramref name="raw"/>, also the INI text of the section
+    /// and of its file.
     /// </summary>
     /// <param name="volume">A <c>[Nebula]</c> or <c>[Asteroids]</c> section of a system file.</param>
     internal static VolumeView View(ToolCall call, SectionRef volume, bool raw)

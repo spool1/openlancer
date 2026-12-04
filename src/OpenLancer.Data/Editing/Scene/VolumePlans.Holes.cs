@@ -12,9 +12,9 @@ using UniverseSchema = LibreLancer.Data.Schema.Universe;
 
 namespace OpenLancer.Data.Editing.Scene;
 
-// The plans of the holes and of the nav map look (content phase C7). The lines of a hole come in the retail order:
-// exclusion, then fog_far, zone_shell, shell_scalar, max_alpha and exclusion_tint for a nebula, or exclude_billboards,
-// exclude_dynamic_asteroids, empty_cube_frequency and billboard_count for a field.
+// The plans of the holes and of the nav map look (content phase C7). The lines of a hole come in the retail order. The
+// first line is exclusion. Then a nebula has fog_far, zone_shell, shell_scalar, max_alpha and exclusion_tint. A field
+// has exclude_billboards, exclude_dynamic_asteroids, empty_cube_frequency and billboard_count.
 public static partial class VolumePlans
 {
     /// <summary>The detail code of a hole of a nebula that is not a sphere.</summary>
@@ -53,8 +53,8 @@ public static partial class VolumePlans
     /// <summary>The key of the nav map color of a zone.</summary>
     private const string FogColorKey = HoleRule.FogColor;
 
-    /// <summary>The values of a hole in the retail order of their lines, in the order of <see cref="HoleValue"/>: the
-    /// name of the value in a request, its key, and true for a value of a nebula.</summary>
+    /// <summary>The values of a hole in the retail order of their lines, in the order of <see cref="HoleValue"/>. Each
+    /// value has its name in a request, its key, and true for a value of a nebula.</summary>
     private static readonly (HoleValue Value, string Name, string Key, bool Nebula)[] HoleKeys =
     [
         (HoleValue.FogFar, "fog_far", "fog_far", true),
@@ -84,16 +84,16 @@ public static partial class VolumePlans
 
     /// <summary>
     /// Plans a hole in one or more nebulae and asteroid fields of one system, as one entry of the edit history. The
-    /// entry is "Cut hole &lt;zone&gt;". It makes the hole zone, or uses a zone of the system, and adds one hole that
-    /// names the zone at the end of <c>[Exclusion Zones]</c> of each file of the items.
+    /// entry is "Cut hole &lt;zone&gt;". It makes the hole zone, or uses a zone of the system. Then it adds one hole
+    /// that names the zone at the end of <c>[Exclusion Zones]</c> of each file of the items.
     /// </summary>
     /// <remarks>
     /// <para>A new zone gets the lines of the hole template of the rule data after its place, shape and size (see
     /// <see cref="HoleRule"/>). The template is the one of a nebula, of a field or of both, by the items that get the
     /// hole. A hole of a nebula copies the nav map color of the zone of the first nebula. The nickname is the first free
     /// <c>Zone_&lt;system&gt;_hole_&lt;n&gt;</c>.</para>
-    /// <para>A zone of the system without a nav map look gets the hole bit of each kind of item that gets the hole, and
-    /// keeps its other bits. A zone with a look keeps its bits, so the nav map still shows the look, and a note tells
+    /// <para>A zone of the system without a nav map look keeps its other bits. It gets the hole bit of each kind of
+    /// item that gets the hole. A zone with a look keeps its bits, so the nav map still shows the look, and a note tells
     /// it. The zone of an item that uses a file of the hole refuses with <see cref="OwnZone"/>, because the hole then
     /// covers the whole item.</para>
     /// <para>An item whose file names the zone as a hole already does not change, and a note tells it. When no item
@@ -286,7 +286,7 @@ public static partial class VolumePlans
     /// <paramref name="clear"/> removes it. A new line goes to its retail place in the hole. The other lines stay.
     /// </summary>
     /// <remarks>A file can name a zone in more than one hole, and each such hole gets the change. A wall value of the
-    /// request needs a wall in each hole, and a clear of the wall also needs a clear of each wall value of a hole (see
+    /// request needs a wall in each hole. A clear of the wall also needs a clear of each wall value of a hole (see
     /// <see cref="ExclusionHoles.LooseWallValues"/>). A change of a file that other items use asks first. Without a
     /// change, the plan changes nothing.</remarks>
     /// <param name="volume">The <c>[Nebula]</c> or <c>[Asteroids]</c> section.</param>
@@ -310,16 +310,16 @@ public static partial class VolumePlans
         ChangeHole(session, volume, zone, null, []);
 
     /// <summary>
-    /// Plans the nav map look of a zone, of the zone of a nebula or of the zone of an asteroid field, as one entry of
-    /// the edit history. The entry is "Set the map look of &lt;zone&gt;". A look of <see cref="MapLook.AllNames"/>
+    /// Plans the nav map look of a zone, as one entry of the edit history. The zone can also be the zone of a nebula or
+    /// of an asteroid field. The entry is "Set the map look of &lt;zone&gt;". A look of <see cref="MapLook.AllNames"/>
     /// replaces the look bits of <c>property_flags</c>, and the other bits stay. A color sets
     /// <c>property_fog_color</c>, which only the nebula look uses.
     /// </summary>
-    /// <remarks>The look <see cref="MapLook.Hole"/> sets the hole bits of the holes that name the zone in the files of
-    /// the nebulae and the fields of the system: the bit of a nebula hole, of a field hole, or both. A zone that no hole
-    /// names gets both bits, as the hole zones of the Li01 stations have them. Each other look removes both hole bits,
-    /// because the nav map draws a zone with a hole bit black. The plan changes only the system file, so it does not
-    /// ask.</remarks>
+    /// <remarks>The look <see cref="MapLook.Hole"/> sets the hole bits of the holes that name the zone. These holes are
+    /// in the files of the nebulae and the fields of the system. A nebula hole gives its bit, and a field hole gives its
+    /// bit. A zone that no hole names gets both bits, as the hole zones of the Li01 stations have them. Each other look
+    /// removes both hole bits, because the nav map draws a zone with a hole bit black. The plan changes only the system
+    /// file, so it does not ask.</remarks>
     /// <param name="target">A <c>[zone]</c>, <c>[Nebula]</c> or <c>[Asteroids]</c> section of a system file.</param>
     /// <param name="look">A name of <see cref="MapLook.AllNames"/>, without letter case, or null to keep the look.</param>
     /// <param name="color">The nav map color from 0 to 255 for red, green and blue, or null to keep it.</param>
@@ -465,9 +465,9 @@ public static partial class VolumePlans
         var cleared = clear.Select(KeyOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var givenKeys = given.Select(g => KeyOf(g.Value)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // The wall values without a wall after the change: the values of the request, and the old values of a hole whose
-        // wall the change removes. An old value that had no wall before the change stays as it was, and the save checks
-        // warn about it.
+        // The wall values without a wall after the change. These are the values of the request, and the old values of
+        // a hole whose wall the change removes. An old value that had no wall before the change stays as it was, and
+        // the save checks warn about it.
         var looseGiven = new SortedSet<HoleValue>();
         var looseKept = new SortedSet<HoleValue>();
         var holes = 0;
@@ -509,8 +509,8 @@ public static partial class VolumePlans
             return plan.Refuse(target.File, $"{NeedWall(keptNames)}, and the change removes the wall of {holeText}. " +
                                             $"{LooseWallRetail(keptNames.Count)} Add {SceneSections.Join(keptNames)} to " +
                                             "clear, or keep the wall.", volume, WallValueNeedsWall);
-        // The note waits for the last hole of the zone, as the note of a delete waits for the last item of a zone. While
-        // another file of the system names the zone as a hole, the hole look stays right.
+        // The note waits for the last hole of the zone, as the note of a delete waits for the last item of a zone.
+        // While another file of the system names the zone as a hole, the hole look stays right.
         if (remove && commands.Count > 0 && session.Get(zone) is { } zoneView &&
             MapLook.IsHole(Flags(zoneView.Lines(FlagsKey).LastOrDefault()?.Values)) &&
             !IsHoleOfOtherFile(session, volume.Path, zoneName, target.File))
@@ -531,7 +531,7 @@ public static partial class VolumePlans
     }
 
     /// <summary>
-    /// The lines of a hole with new values: the line of each value of <paramref name="entries"/> takes the place of its
+    /// The lines of a hole with new values. The line of each value of <paramref name="entries"/> takes the place of its
     /// old line, and the lines of <paramref name="cleared"/> go. A value without an old line goes after the last line
     /// that comes before it in the retail order. The other lines stay.
     /// </summary>
@@ -561,8 +561,8 @@ public static partial class VolumePlans
         return result;
     }
 
-    /// <summary>The place of a key in the retail order of the lines of a hole: -1 for the start line, the index of a
-    /// value, or the end for another key.</summary>
+    /// <summary>The place of a key in the retail order of the lines of a hole. It is -1 for the start line, the index of
+    /// a value, or the end for another key.</summary>
     private static int Rank(string key) =>
         ExclusionHoles.IsStart(key) ? -1
         : Array.FindIndex(HoleKeys, k => SceneSections.Is(k.Key, key)) is >= 0 and var at ? at
@@ -619,13 +619,13 @@ public static partial class VolumePlans
         session.WorkingSections(file) is { } sections &&
         sections.Any(s => SceneSections.Is(s.Name, ExclusionHoles.SectionType) && ExclusionHoles.Runs(s, zone).Count > 0);
 
-    /// <summary>True when the file of a nebula or an asteroid field of a system names a zone as a hole in W, for a file
-    /// other than <paramref name="file"/>.</summary>
+    /// <summary>True when the file of a nebula or an asteroid field of a system names a zone as a hole in W. Only a file
+    /// other than <paramref name="file"/> counts.</summary>
     /// <param name="system">The install path of the system file.</param>
     private static bool IsHoleOfOtherFile(EditSession session, string system, string zone, string file) =>
-        session.Sections(system).Any(volume => VolumeChecks.KindOf(volume.Id.Type) != null &&
-                                               session.Get(volume) is { } view && FileOf(session, view) is var (path, _) &&
-                                               !VfsPath.Comparer.Equals(path, file) && IsHoleOf(session, path, zone));
+        session.Sections(system).Any(volume =>
+            VolumeChecks.KindOf(volume.Id.Type) != null && session.Get(volume) is { } view &&
+            FileOf(session, view) is var (path, _) && !VfsPath.Comparer.Equals(path, file) && IsHoleOf(session, path, zone));
 
     /// <summary>
     /// Why a hole edit cannot change a file, or null. The file is read-only, or it has owners in two systems. A hole
@@ -683,8 +683,8 @@ public static partial class VolumePlans
     }
 
     /// <summary>
-    /// The hole bits of the holes that name a zone in the files of the nebulae and the asteroid fields of its system:
-    /// the bit of a nebula hole, of a field hole, or both. Both bits when no hole names the zone.
+    /// The hole bits of the holes that name a zone in the files of the nebulae and the asteroid fields of its system. A
+    /// nebula hole gives its bit, and a field hole gives its bit. Both bits when no hole names the zone.
     /// </summary>
     private static int HoleBitsOf(EditSession session, string system, string zone)
     {

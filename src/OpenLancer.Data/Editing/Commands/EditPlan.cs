@@ -53,8 +53,8 @@ public abstract class EditPlan
     /// <summary>The warnings of the plan.</summary>
     public IReadOnlyList<Diagnostic> Warnings { get; protected internal set; } = [];
 
-    /// <summary>The notes of the plan: facts about the result that are no problem, for example a part of the request
-    /// that the command skips because it has the change already.</summary>
+    /// <summary>The notes of the plan: facts about the result that are no problem. An example is a part of the request
+    /// that the command skips, because it has the change already.</summary>
     public IReadOnlyList<string> Notes { get; protected internal set; } = [];
 
     /// <summary>The files that name an old nickname of a rename, or a nickname of a delete, as text.</summary>

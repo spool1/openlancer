@@ -84,8 +84,8 @@ internal sealed class HierarchyNode
     public IReadOnlyList<Data.Editing.SectionRef> MarkSections { get; init; } = [];
 
     /// <summary>
-    /// The file and the hole zones of the nebula or the asteroid field of the row, or null for another row (section F of
-    /// the fields design). The row shows a change of them too, next to the marks of its own section (see
+    /// The file and the hole zones of the nebula or the asteroid field of the row (section F of the fields design). Null
+    /// for another row. The row shows a change of them too, next to the marks of its own section (see
     /// <see cref="HierarchyModel.RowMarkOf"/> and <see cref="HierarchyModel.AgentMarked"/>).
     /// </summary>
     public VolumeMarkSources? Volume { get; init; }
@@ -333,9 +333,9 @@ internal sealed partial class HierarchyModel
 
     /// <summary>
     /// The mark of a row of the scene tree, as the panel draws it. A row with a section shows the mark of its section.
-    /// The row of a nebula or a field without such a mark gets the mark of a change when the active mod changes its file
-    /// or one of its hole zones (see <see cref="HierarchyNode.Volume"/>). So the row of a new nebula has the "+", and
-    /// the row of a nebula whose file changes has the blue bar. A row without a section shows the marks of
+    /// A nebula or a field can have no mark of its own section. Then its row gets the mark of a change to its file or to
+    /// one of its hole zones (see <see cref="HierarchyNode.Volume"/>). So the row of a new nebula has the "+", and the
+    /// row of a nebula whose file changes has the blue bar. A row without a section shows the marks of
     /// <see cref="HierarchyNode.MarkSections"/>.
     /// </summary>
     /// <param name="section">The section of the row, or null.</param>

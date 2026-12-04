@@ -119,7 +119,7 @@ internal sealed record SceneItemRow(string Ref, string? Nickname, string Name, S
 
     /// <summary>True when an agent entry changed the item after the last save (see
     /// <see cref="EditSession.AgentSections"/>). A nebula or an asteroid field also counts a change of its file or of
-    /// its hole zones, also the delete of a section of its file (see
+    /// its hole zones. The delete of a section of its file counts too (see
     /// <see cref="VolumeCommands.AgentChangedFileOrHoles"/>). The Hierarchy of the editor marks the same rows.</summary>
     public bool AgentChanged { get; init; }
 
