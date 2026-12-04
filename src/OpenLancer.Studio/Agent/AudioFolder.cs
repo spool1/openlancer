@@ -5,6 +5,7 @@ using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
 using OpenLancer.Runtime.Audio;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -88,37 +89,19 @@ public sealed class AudioFolder
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                throw NotOpened(name, e);
+                throw VoiceCommands.NotOpened(name, e);
             }
             if (attributes.HasFlag(FileAttributes.ReparsePoint))
                 throw NotAllowed();
             if (part.Length == path.Length && attributes.HasFlag(FileAttributes.Directory))
                 throw MissingFile(name);
         }
-
-        byte[] bytes;
-        try
-        {
-            if (AudioImport.SizeProblem(name, new FileInfo(path).Length) is { } before)
-                throw new EditException(before);
-            bytes = File.ReadAllBytes(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            throw NotOpened(name, e);
-        }
-        // The file can grow between the two reads.
-        if (AudioImport.SizeProblem(name, bytes.LongLength) is { } after)
-            throw new EditException(after);
-        return AudioSource.Of(name, bytes);
+        return VoiceCommands.ReadFile(path, name);
     }
 
     private EditException NotAllowed() =>
         new(new EditError(EditErrorKind.InvalidArgument, PathNotAllowed,
             $"The audio file must be a name inside the import folder {FullPath}, with no drive, no '..' and no link. Copy the file there, then call the tool again."));
-
-    private static EditException NotOpened(string name, Exception e) =>
-        new(AudioImport.UnreadableError(name, "the file does not open (" + e.Message.TrimEnd('.') + ")"));
 
     private static EditException MissingFile(string name) =>
         new(new EditError(EditErrorKind.NotFound, Missing,

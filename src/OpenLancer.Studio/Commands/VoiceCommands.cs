@@ -1,0 +1,105 @@
+using System;
+using System.IO;
+using OpenLancer.Data.Audio;
+using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Runtime.Audio;
+using OpenLancer.Studio.Agent;
+
+namespace OpenLancer.Studio.Commands;
+
+/// <summary>
+/// The door of the editor pages and the agent tools to the voices, the comm lines and the sounds of the active mod
+/// (content phase C8). A wrapper with audio imports the audio file of the user first (see <see cref="AudioImport"/>).
+/// Then it makes the plan of <see cref="VoicePlans"/>, with the bank writer of the engine as the bank codec.
+/// </summary>
+/// <remarks>
+/// <para>An agent tool reads an audio file only through <see cref="AudioFolder"/>. The editor reads a file that the user
+/// picks through <see cref="ReadFile"/>. Both give an <see cref="AudioSource"/> with the hash of the bytes.</para>
+/// <para>A plan reads W when it is made, so run its command at once.</para>
+/// </remarks>
+internal static class VoiceCommands
+{
+    /// <summary>
+    /// Reads an audio file at a path on the disk, with the limits of the import. The editor gives the path of a file
+    /// that the user picks. <see cref="AudioFolder.Read"/> also calls it for a name that it checked.
+    /// </summary>
+    /// <param name="path">The full path of the file.</param>
+    /// <param name="name">The name of the file in messages and in <c>audio\lines.json</c>, or null for the file name of
+    /// the path.</param>
+    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidValue"/> <see cref="AudioImport.Unreadable"/>:
+    /// the extension is not in <see cref="AudioImport.Extensions"/>, or the file does not open.
+    /// <see cref="EditErrorKind.NotFound"/> <see cref="AudioFolder.Missing"/>: no file has the path.
+    /// <see cref="EditErrorKind.Limit"/> <see cref="AudioImport.TooLarge"/>: the file is larger than
+    /// <see cref="AudioImport.MaxInputBytes"/>.</exception>
+    internal static AudioSource ReadFile(string path, string? name = null)
+    {
+        name ??= Path.GetFileName(path);
+        if (AudioImport.ExtensionProblem(name) is { } extension)
+            throw new EditException(extension);
+        byte[] bytes;
+        try
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists)
+            {
+                throw new EditException(new EditError(EditErrorKind.NotFound, AudioFolder.Missing,
+                    $"The audio file {name} does not exist. Give the path of an audio file."));
+            }
+            if (AudioImport.SizeProblem(name, file.Length) is { } before)
+                throw new EditException(before);
+            bytes = File.ReadAllBytes(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw NotOpened(name, e);
+        }
+        // The file can grow between the two reads.
+        if (AudioImport.SizeProblem(name, bytes.LongLength) is { } after)
+            throw new EditException(after);
+        return AudioSource.Of(name, bytes);
+    }
+
+    /// <summary>The error of an audio file that does not open.</summary>
+    internal static EditException NotOpened(string name, Exception e) =>
+        new(AudioImport.UnreadableError(name, "the file does not open (" + e.Message.TrimEnd('.') + ")"));
+
+    /// <summary>The audio of a line or a sound from an audio file. See <see cref="AudioImport.Import"/>.</summary>
+    /// <exception cref="EditException">The import refuses the file. The error has the detail code of the
+    /// import.</exception>
+    internal static ImportedAudio Import(AudioSource audio, bool trimSilence = true, bool normalize = true) =>
+        AudioImport.Import(audio, out var refusal, trimSilence, normalize) ?? throw new EditException(refusal!);
+
+    /// <summary>Plans a new voice of the active mod. See <see cref="VoicePlans.CreateVoice"/>.</summary>
+    internal static VoicePlan CreateVoice(EditSession session, string nickname, VoiceFace? face = null,
+        string? like = null) =>
+        VoicePlans.CreateVoice(session, nickname, face, like);
+
+    /// <summary>Imports an audio file and plans a new comm line of a voice of the active mod with it. See
+    /// <see cref="VoicePlans.AddLine"/>.</summary>
+    /// <exception cref="EditException">The import refuses the file.</exception>
+    internal static VoicePlan AddLine(EditSession session, string voice, string? line, AudioSource audio,
+        string? transcript, LineSource source, int attenuation = VoicePlans.DefaultAttenuation, bool trimSilence = true,
+        bool normalize = true) =>
+        VoicePlans.AddLine(session, VoiceBankWriter.Instance, voice, line, Import(audio, trimSilence, normalize),
+            transcript, source, attenuation);
+
+    /// <summary>Plans a change of a comm line of a voice of the active mod. New audio comes from an import of the
+    /// file. See <see cref="VoicePlans.SetLine"/>.</summary>
+    /// <param name="audio">The new audio file, or null to keep the audio.</param>
+    /// <exception cref="EditException">The import refuses the file.</exception>
+    internal static VoicePlan SetLine(EditSession session, string voice, string line, AudioSource? audio = null,
+        string? transcript = null, int? attenuation = null, LineSource? source = null, bool trimSilence = true,
+        bool normalize = true) =>
+        VoicePlans.SetLine(session, VoiceBankWriter.Instance, voice, line,
+            audio == null ? null : Import(audio, trimSilence, normalize), transcript, attenuation, source);
+
+    /// <summary>Imports an audio file and plans a new sound of the active mod with it. See
+    /// <see cref="VoicePlans.CreateSound"/>.</summary>
+    /// <exception cref="EditException">The import refuses the file.</exception>
+    internal static VoicePlan CreateSound(EditSession session, string nickname, AudioSource audio, string? transcript,
+        LineSource source, SoundKind kind = SoundKind.Voice, bool is2d = true,
+        int attenuation = VoicePlans.DefaultSoundAttenuation, bool trimSilence = true, bool normalize = true) =>
+        VoicePlans.CreateSound(session, nickname, Import(audio, trimSilence, normalize), transcript, source, kind, is2d,
+            attenuation);
+}
