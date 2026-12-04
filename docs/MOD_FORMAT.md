@@ -500,7 +500,7 @@ A line of another file names such a file by its path. For example, the `file` li
 
 The nebula files and the asteroid field files of a mod go into two folders: `DATA/MODS/<mod id>/SOLAR/NEBULA/` and `DATA/MODS/<mod id>/SOLAR/ASTEROIDS/`. The `file` line of a `[Nebula]` or an `[Asteroids]` section names such a file relative to `DATA`, for example `file = MODS\my_mod\SOLAR\NEBULA\my_cloud.ini`. The agent tools `scene_create_volume`, `scene_make_volume_unique` and `duplicate_items` with `volume_files: copy` make such a file. `scene_delete_volume_file` deletes a file that no nebula or asteroid field uses (see "Nebulae, asteroid fields and holes"). The data lists of the `file` lines include a new file of these folders before the save. A shape file of the texture panels can be in these folders too.
 
-The voices file and the sounds file of a mod are `DATA/MODS/<mod id>/AUDIO/voices.ini` and `DATA/MODS/<mod id>/AUDIO/sounds.ini`. A `[Data]` line of `freelancer.ini` names each one (see "freelancer.ini").
+The voices file and the sounds file of a mod are `DATA/MODS/<mod id>/AUDIO/voices.ini` and `DATA/MODS/<mod id>/AUDIO/sounds.ini`. A `[Data]` line of `freelancer.ini` names each one (see "freelancer.ini"). "Voices and sounds" tells how the editor makes voices, comm lines and sounds in these files.
 
 The editor knows the keys of each file that a `voices` or `sounds` line names. This is also true for a new file of the active mod before the save. A voices file has `[Voice]`, `[Sound]` and `[mVoiceProp]` sections, and a sounds file has `[Sound]` sections. So the Inspector rows, the raw INI block and `set_fields` of an agent use these keys, and the checks check them. A comm line can also have a `file` line with a loose WAV file. The retail games read it only for a voice without a bank in `DATA/AUDIO`.
 
@@ -520,7 +520,7 @@ When the active mod has a whole mission file and a patch for the same path, the 
 
 The editor keeps the graph of each mission script in `graphs/<install path>`, and each mission prefab of the mod in `prefabs/missions/<id>.ini`. The game, the merge, `oltool deploy`, the validation and the packages ignore these folders. The editor writes them at the save of the mod, in the same save as the patches. Undo and the recovery file of unsaved edits cover them. A graph file without content is not written, and the save deletes an old one with the empty folders below `graphs/`. The editor files of the lower mods are read-only.
 
-The editor keeps the audio data of the mod in `audio/lines.json`. It holds the transcript, the source and the import settings of each comm line and sound. It is a JSON file in UTF-8 without a byte order mark. The game, the merge, `oltool deploy`, the validation and the packages ignore it, as they ignore `graphs/`. Undo, the save and the recovery file of unsaved edits cover it. It is not a mission file, so an edit outside the mission studio can change it.
+The editor keeps the audio data of the mod in `audio/lines.json`. It holds the transcript, the source and the import settings of each comm line and sound (see "Voices and sounds"). It is a JSON file in UTF-8 without a byte order mark. The game, the merge, `oltool deploy`, the validation and the packages ignore it, as they ignore `graphs/`. Undo, the save and the recovery file of unsaved edits cover it. It is not a mission file, so an edit outside the mission studio can change it.
 
 A graph file holds a `[Node]` record for each trigger node that you moved or placed. A linked prefab instance gets a `[Node]` record for each member trigger, and the graph places the frame of the instance around these nodes. The other nodes take the automatic layout. It holds the `[Act]` records after your first edit of an act. That edit writes all acts that the editor proposed, so you start from them. A proposed act has no `name` line, so its title stays "Act {n}: {system name}". A trigger is in one act. A trigger that no act names takes the act that the editor proposes for it. The collapse state of the frames and the lens are not in the file. The editor does not change a graph file of another format.
 
@@ -1115,6 +1115,100 @@ The check does not know the objects of the other scripts of a room. So a target 
 A THN patch that does not apply is a merge error. Each problem of a cutscene has its place: the cutscene, the element with its key and the path of the value. A click on the problem in the Console of the editor opens the cutscene and selects the element. When an edit after the save moved the element, the key finds it. When the key names no element or more than one element, the click selects the cutscene.
 
 A change of the active mod in the game data can delete, rename or break an item that a cutscene names, for example a costume. The save gate of the editor then checks that cutscene too (see "The save gate"). It can be a retail cutscene that no mod changes. The export runs the save gate of the mod and refuses such a mod (see "Export"). `oltool validate` does not run the save gate, so it does not check a cutscene that no mod adds or changes.
+
+## Voices and sounds
+
+A mod can add voices with comm lines for the missions, and sounds for the room cutscenes. The editor keeps the audio of each line and each sound in files that the games read:
+
+| File in the mod folder | What it holds |
+|---|---|
+| `files/DATA/MODS/<mod id>/AUDIO/voices.ini` | The `[Voice]` and `[Sound]` sections of the voices of the mod. |
+| `files/DATA/AUDIO/<voice>.utf` | The bank of one voice: the audio of each comm line of the voice. |
+| `files/DATA/MODS/<mod id>/AUDIO/sounds.ini` | The `[Sound]` sections of the sounds of the mod. |
+| `files/DATA/MODS/<mod id>/AUDIO/<sound>.wav` | The audio of one sound. |
+| `patches/EXE/freelancer.ini` | The `[Data]` lines `voices = MODS\<mod id>\AUDIO\voices.ini` and `sounds = MODS\<mod id>\AUDIO\sounds.ini` (see "freelancer.ini"). |
+| `audio/lines.json` | The audio data of the editor (see "Editor files of missions"). The games do not read it. |
+
+Each new voice, comm line or sound is one undo step. That step also covers the `[Data]` line, the bank or the WAV file, and `audio/lines.json`. The save writes the bank and the WAV files into `files/` (see "How a save writes the files"). When the active mod is in the OpenLancer repo, the save refuses them.
+
+### Voice banks
+
+The games look for the bank of a voice only at `DATA/AUDIO/<voice>.utf`. So the bank of a mod voice is not in the mod folder below `DATA/MODS`. Two mods with the same voice name write the same bank path. The bank of the later mod then replaces the other bank, and the game keeps only the first `[Voice]` of the name. So start each voice name with the id of the mod, for example `my_mod_vane`.
+
+A bank is a UTF file. Its root has one leaf for each comm line, and the leaf holds the WAV file of the line. The name of the leaf is `0x` and the FLHash of the line name in uppercase hex, with no leading zeros. The retail games find a line by this name. The OpenLancer engine also finds a leaf whose name is the line name itself.
+
+The retail games read a bank only when its header has the signature `UTF ` and the version 0x101. The node entry size must be 0x0C or 0x2C. The OpenLancer engine reads only the size 0x2C. The editor writes the size 0x2C, so both read its banks. The editor does not change a bank that does not read.
+
+The editor writes each line and each sound as a PCM WAV file: 16-bit samples, one channel, 22,050 Hz.
+
+### Voices and comm lines
+
+A voice is a `[Voice]` section with a `nickname` line and the `script` lines of its face in the comm window. A new voice has a male face, a female face or no face, or it copies the `script` lines of another voice. It has no bank until its first line.
+
+- A voice name has letters, digits and `_`, starts with a letter, and has at most 31 characters. A saved game keeps the voice of the player in 32 bytes.
+- The name must be new among the voices of the game and of all mods, in any letter case. No file can have its bank path. A Windows device name, for example `CON`, is not allowed.
+- The editor adds lines only to a voice in the voices file of the active mod. The game reads the audio of a voice of the base game or of a lower mod from the bank of that voice. A mod cannot add to that bank, so make a voice of the mod for new lines.
+
+A comm line is a `[Sound]` section after its `[Voice]`, with `msg = <line name>` and `attenuation`. The game files each `[Sound]` under the `[Voice]` before it. So a new line goes after the last line of its voice. The bank of the voice gets the leaf of the line, and the first line makes the bank.
+
+- A line name has letters, digits, `_` and `-`, and at most 63 characters. The name and its FLHash must be new in the voice. Without a name, the editor gives the first free name `<voice>_<nn>`, for example `my_mod_vane_01`.
+- The volume (`attenuation`) is a whole number from -30 to 0 dB. A new line has -6 dB, as most retail mission lines.
+- A change of a line can give it new audio, a new volume, a new transcript or a new source. The name stays, so the mission lines that name the line stay valid.
+
+### Sounds
+
+A sound is a `[Sound]` section of the sounds file of the mod. A room cutscene plays it through a SOUND entity whose template is the nickname of the sound, and a START_SOUND event. A new sound has these lines:
+
+```ini
+[Sound]
+nickname = my_mod_hello
+type = voice
+attenuation = 0
+file = MODS\my-mod\AUDIO\my_mod_hello.wav
+is_2d = true
+```
+
+These are the default values of a new sound.
+
+- `type = voice` plays the sound at the voice volume of the game options, and `type = normal` at the sound effect volume.
+- `file` names the WAV file beside the sounds file, relative to `DATA`.
+- `is_2d = true` plays the sound with no position in the room.
+- A sound name follows the rule of a line name, and it cannot be a Windows device name. It must be new among the `[Sound]` sections of all sounds files, in any letter case. No file can have its WAV path.
+
+### The audio import
+
+The editor makes the audio of a line or a sound from a WAV, MP3, Ogg Vorbis or FLAC file of the user. The import does these steps:
+
+1. It mixes the audio to one channel and changes the sample rate to 22,050 Hz.
+2. If the option is on, it removes the silence below -50 dB at the start and the end. It keeps 50 ms of silence at each end.
+3. If the option is on, it sets the RMS level to -11.1 dB of full scale, the median level of the retail lines. The highest sample stays at -1 dB or below.
+
+The import refuses a file larger than 50 MB, a file that does not decode and a file with no sound. It also refuses audio longer than 60 seconds after the trim. Without the trim, an MP3 file with no LAME tag keeps the short silence that its encoder adds at the start and the end.
+
+`audio/lines.json` keeps the transcript, the source and the import of each line and each sound. The source is `recorded` or `speech_service`. For a speech service, `speechService` names the service and its voice. The import part keeps the name and the SHA-256 of the input file, the length of the audio and the two import options:
+
+```json
+{
+  "version": 1,
+  "lines": [
+    {
+      "voice": "my_mod_vane",
+      "line": "my_mod_vane_01",
+      "transcript": "Dock at the station now.",
+      "source": "recorded",
+      "audio": { "file": "vane_01.ogg", "sha256": "...", "seconds": 2.41, "trimSilence": true, "normalize": true }
+    }
+  ],
+  "sounds": [
+    {
+      "sound": "my_mod_hello",
+      "source": "speech_service",
+      "speechService": "local Kokoro, am_adam",
+      "audio": { "file": "hello.wav", "sha256": "...", "seconds": 1.2, "trimSilence": true, "normalize": true }
+    }
+  ]
+}
+```
 
 ## Rules
 
