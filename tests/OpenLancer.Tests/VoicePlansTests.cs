@@ -11,6 +11,7 @@ using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Mods;
@@ -21,14 +22,17 @@ using Xunit;
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The plans of the voices and the comm lines (see <see cref="VoicePlans"/>): a new voice, a new comm line and a change
-/// of a line, each as one undo step. The audio is PCM WAV that the tests make. The data is invented.
+/// The plans of the voices, the comm lines and the sounds (see <see cref="VoicePlans"/>): a new voice, a new comm line,
+/// a change of a line and a new sound, each as one undo step. The audio is PCM WAV that the tests make. The data is
+/// invented.
 /// </summary>
 public sealed class VoicePlansTests
 {
     private static readonly string VoicesFile = ContentPaths.VoicesFile("act");
 
     private const string LowerVoicesPath = @"DATA\MODS\lower\AUDIO\voices.ini";
+
+    private static readonly string SoundsFile = ContentPaths.SoundsFile("act");
 
     private static IVoiceBankCodec Banks => VoiceBankWriter.Instance;
 
@@ -505,6 +509,126 @@ public sealed class VoicePlansTests
         Assert.Null(AudioLines.Parse("""{ "version": 1, "lines": [ { "voice": "a", "line": "b", "source": "tape" } ] }""",
             out _));
         Assert.Same(AudioLines.Empty, AudioLines.Parse(null, out _));
+    }
+
+    /// <summary>
+    /// The workspace of <see cref="Workspace"/> with a base sounds file that has the sound <c>base_snd</c>, and a file of
+    /// the active mod at the WAV path of the sound name <c>left_over</c>.
+    /// </summary>
+    private static TestWorkspace SoundWorkspace()
+    {
+        var ws = Workspace(new() { [@"files\DATA\MODS\act\AUDIO\left_over.wav"] = "not a sound" });
+        ws.WriteBase(@"EXE\freelancer.ini", ListWorkspace.FreelancerIni + "\nsounds = audio\\story_sounds.ini\n");
+        ws.WriteBase(@"DATA\AUDIO\story_sounds.ini", "[Sound]\nnickname = base_snd\nfile = audio\\base_snd.wav\n");
+        return ws;
+    }
+
+    private static VoicePlan CreateSound(EditSession session, string nickname, int seed = 1,
+        SoundKind kind = SoundKind.Voice, bool is2d = true, int attenuation = VoicePlans.DefaultSoundAttenuation) =>
+        VoicePlans.CreateSound(session, nickname, Audio(seed, "hello.ogg"), "Hello there.", LineSource.Recorded, kind, is2d,
+            attenuation);
+
+    [Fact]
+    public void TheFirstSoundMakesTheFileTheDataLineAndTheWavFileInOneUndoStep()
+    {
+        using var ws = SoundWorkspace();
+        var session = ws.Session("act");
+        var wav = ContentPaths.SoundAudioFile("act", "act_hello");
+
+        var plan = Run(session, CreateSound(session, "act_hello", 4));
+
+        Assert.Equal("Create sound act_hello", plan.Label);
+        Assert.Equal("act_hello", plan.Sound);
+        Assert.Null(plan.Voice);
+        Assert.Equal([SoundsFile, wav], plan.NewFiles);
+        Assert.Equal([ModOverlay.FreelancerIniPath], plan.ChangedFiles);
+        Assert.Equal([@"[Sound] nickname = act_hello; type = voice; attenuation = 0; file = MODS\act\AUDIO\act_hello.wav; " +
+                      "is_2d = True"], Sections(session, SoundsFile));
+        Assert.Equal([new DataLine("sounds", ContentPaths.DataValue(SoundsFile)!)], session.DataLines!.Lines);
+        Assert.Equal(Audio(4).Wav, session.AssetBytes(wav));
+        var entry = Assert.IsType<AudioSoundEntry>(Entries(session).FindSound("ACT_HELLO"));
+        Assert.Equal(("Hello there.", "hello.ogg"), (entry.Transcript, entry.Audio!.File));
+        var listed = Assert.IsType<ListEntry>(session.Lists.List("sound")!.Find("act_hello"));
+        Assert.Equal(listed.Section, Assert.Single(plan.Adds));
+        Assert.Equal(listed.Section, plan.SelectAfter);
+
+        session.Undo();
+
+        Assert.Null(session.Lists.List("sound")!.Find("act_hello"));
+        Assert.False(session.HasFile(Normal(SoundsFile)));
+        Assert.False(session.HasFile(Normal(wav)));
+        Assert.Empty(session.DataLines.Lines);
+        Assert.Null(session.ModFileText(ModFileDocument.AudioLinesPath));
+    }
+
+    [Fact]
+    public void ALaterSoundGoesAtTheEndOfTheFileWithItsKindItsPositionAndItsVolume()
+    {
+        using var ws = SoundWorkspace();
+        var session = ws.Session("act");
+        Run(session, CreateSound(session, "act_hello"));
+
+        var plan = Run(session, CreateSound(session, "act_door", 2, SoundKind.Normal, is2d: false, attenuation: -3));
+
+        Assert.Equal([ContentPaths.SoundAudioFile("act", "act_door")], plan.NewFiles);
+        Assert.Empty(plan.ChangedFiles);
+        Assert.Equal(@"[Sound] nickname = act_door; type = normal; attenuation = -3; file = MODS\act\AUDIO\act_door.wav; " +
+                     "is_2d = False", Sections(session, SoundsFile)[1]);
+        Assert.Single(session.DataLines!.Lines);
+        Assert.Equal(["act_hello", "act_door"], Entries(session).Sounds.Select(e => e.Sound));
+        Assert.Equal(session.Lists.List("sound")!.Find("act_door")!.Section, Assert.Single(plan.Adds));
+    }
+
+    [Fact]
+    public void CreateSoundRefusesATakenNameATakenFileAndANameThatTheGameCannotUse()
+    {
+        using var ws = SoundWorkspace();
+        var session = ws.Session("act");
+
+        var taken = Refused(CreateSound(session, "BASE_SND"), VoicePlans.SoundTaken);
+        Assert.Equal("The sound base_snd exists in story_sounds.ini. A cutscene finds a sound by its name, so use a new " +
+                     "name.", taken.Message);
+        Assert.Equal(session.Lists.List("sound")!.Find("base_snd")!.Section, taken.Target);
+        Assert.Equal(@"The game or a mod has the file DATA\MODS\act\AUDIO\left_over.wav. A new sound needs a name with " +
+                     "no such file.", Refused(CreateSound(session, "left_over"), VoicePlans.SoundTaken).Message);
+        Assert.Equal("A sound name has letters, digits, '_' and '-', and at most 63 characters.",
+            Refused(CreateSound(session, "act hello"), MissionErrors.NameInvalid).Message);
+        Refused(CreateSound(session, new string('a', 64)), MissionErrors.NameInvalid);
+        Assert.Contains("the file CON.wav", Refused(CreateSound(session, "CON"), MissionErrors.NameInvalid).Message);
+        Assert.StartsWith("The volume of a sound is a whole number from -30 to 0 dB.",
+            Refused(CreateSound(session, "act_hello", attenuation: 1), MissionErrors.FieldValue).Message);
+        Run(session, CreateSound(session, "act_hello"));
+        Refused(CreateSound(session, "Act_Hello"), VoicePlans.SoundTaken);
+    }
+
+    [Fact]
+    public void CreateSoundRefusesAModOfFormatVersion1()
+    {
+        using var ws = ListWorkspace.Create();
+        var session = ws.Session("act");
+
+        Refused(CreateSound(session, "act_hello"), FreelancerIniData.FormatTooOld);
+
+        Assert.False(session.HasFile(Normal(SoundsFile)));
+    }
+
+    [Fact]
+    public void TheEditorFileOfTheLinesKeepsTheSoundsInTheirOwnList()
+    {
+        var take = new AudioTake("hello.ogg", new string('a', 64), 1.5, true, true);
+        var lines = AudioLines.Empty.With(new AudioLineEntry("v", "v_01", null, LineSource.Recorded, null))
+            .With(new AudioSoundEntry("act_hello", "Hello.", new LineSource("local Kokoro, am_adam"), take));
+
+        var text = lines.ToText();
+        var read = Assert.IsType<AudioLines>(AudioLines.Parse(text, out _));
+
+        Assert.Contains("\"sounds\": [\n    {\n      \"sound\": \"act_hello\",\n      \"transcript\": \"Hello.\"", text);
+        Assert.Equal(lines.Sounds, read.Sounds);
+        Assert.Equal(lines.Lines, read.Lines);
+        Assert.DoesNotContain("sounds", AudioLines.Empty.With(lines.Lines[0]).ToText());
+        Assert.Null(AudioLines.Parse("""{ "version": 1, "lines": [], "sounds": [ { "source": "recorded" } ] }""",
+            out var problem));
+        Assert.Contains("sound entry 1 has no sound", problem);
     }
 
     /// <summary>Two line names with one FLHash, from a search of the names <c>act_h&lt;n&gt;</c>.</summary>
