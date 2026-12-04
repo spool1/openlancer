@@ -223,7 +223,7 @@ public static class AudioImport
     }
 
     /// <summary>The peak and the RMS level of 16-bit mono samples, in dB of full scale.</summary>
-    internal static (double Peak, double Rms) Levels(ReadOnlySpan<byte> pcm)
+    private static (double Peak, double Rms) Levels(ReadOnlySpan<byte> pcm)
     {
         double sum = 0, peak = 0;
         var count = pcm.Length / 2;
