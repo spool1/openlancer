@@ -28,13 +28,17 @@ internal sealed class VoicePlan : EditPlan
     {
     }
 
-    /// <summary>The nickname of the voice of the command, or null when the plan refuses.</summary>
+    /// <summary>The nickname of the voice of the command, or null for a sound or when the plan refuses.</summary>
     public string? Voice { get; internal set; }
 
     /// <summary>The name of the comm line that the command adds or changes, or null.</summary>
     public string? Line { get; internal set; }
 
-    /// <summary>The install paths of the files that the command makes: the voices file of the mod or a bank.</summary>
+    /// <summary>The nickname of the sound that the command makes, or null.</summary>
+    public string? Sound { get; internal set; }
+
+    /// <summary>The install paths of the files that the command makes: the voices file or the sounds file of the mod, a
+    /// bank, or the WAV file of a sound.</summary>
     public IReadOnlyList<string> NewFiles { get; internal set; } = [];
 
     /// <summary>The install paths of the files that the command changes as a whole: a bank, or
@@ -53,9 +57,10 @@ internal sealed class VoicePlan : EditPlan
 }
 
 /// <summary>
-/// The plans of the voices and the comm lines of the active mod (content phase C8). They make a voice, add a comm line
-/// with its audio, and change a line. Each plan gives one command, which runs as one entry of the edit history, also
-/// when it changes the voices file, <c>freelancer.ini</c>, a bank and <c>audio\lines.json</c> together.
+/// The plans of the voices, the comm lines and the sounds of the active mod (content phase C8). They make a voice, add a
+/// comm line with its audio, change a line and make a sound. Each plan gives one command, which runs as one entry of the
+/// edit history, also when it changes the voices file, <c>freelancer.ini</c>, a bank and <c>audio\lines.json</c>
+/// together.
 /// </summary>
 /// <remarks>
 /// <para>The voices of the mod are in one whole file, <c>DATA\MODS\&lt;mod id&gt;\AUDIO\voices.ini</c> (see
@@ -118,6 +123,8 @@ internal static partial class VoicePlans
 
     private const string VoiceType = "Voice";
     private const string SoundType = "Sound";
+    private const string LineWord = "comm line";
+    private const string SoundWord = "sound";
     private const string ScriptKey = "script";
     private const string AttenuationKey = "attenuation";
 
@@ -195,30 +202,15 @@ internal static partial class VoicePlans
             entries.AddRange(Entries(scripts.Select(s => (ScriptKey, s)), out _)!);
         }
 
-        var document = session.OpenDocument(path);
-        var exists = document is { State.Exists: true };
-        if (exists && document!.ReadOnlyReason is { } locked)
-            return plan.Refuse(path, $"{SceneSections.FileName(path)}: {locked}");
-        if (!exists && EditSession.WholeIniFileInRepo(active, path) is { } inRepo)
-            return plan.Refuse(path, inRepo);
-        var commands = new List<EditCommand>
-        {
-            exists
-                ? EditCommand.AddSection(path, VoiceType, entries)
-                : EditCommand.NewFile(path, [new SectionEntries(VoiceType, entries)]),
-        };
+        List<string> newFiles = [];
         List<string> changedFiles = [];
-        if (!session.IsVoicesFile(path))
-        {
-            if (session.DataLines?.Refusal is { } refusal)
-                return plan.Refuse(ModOverlay.FreelancerIniPath, refusal.Message, detail: refusal.Detail);
-            commands.Add(FreelancerIniData.AddLine(EditSession.VoicesRole, ContentPaths.DataValue(path)!));
-            changedFiles.Add(ModOverlay.FreelancerIniPath);
-        }
+        if (AddToOwnFile(session, plan, active, path, EditSession.VoicesRole, VoiceType, entries, newFiles, changedFiles)
+            is not { } commands)
+            return plan;
 
         var voice = new SectionRef(path, new SectionIdentity(VoiceType, nickname));
         plan.Voice = nickname;
-        plan.NewFiles = exists ? [] : [path];
+        plan.NewFiles = newFiles;
         plan.ChangedFiles = changedFiles;
         plan.Adds = [voice];
         plan.SelectAfter = voice;
@@ -245,7 +237,7 @@ internal static partial class VoicePlans
         ImportedAudio audio, string? transcript, LineSource source, int attenuation = DefaultAttenuation)
     {
         var plan = new VoicePlan("Add comm line");
-        if (ActiveModOf(session, plan) is not { } active || EntryProblem(plan, transcript, source, attenuation))
+        if (ActiveModOf(session, plan) is not { } active || EntryProblem(plan, LineWord, transcript, source, attenuation))
             return plan;
         if (session.Voices.Find(voice.Trim()) is not { } found)
             return plan.Refuse("", $"The game data has no voice {voice.Trim()}.", detail: MissionErrors.ItemNotFound);
@@ -327,7 +319,7 @@ internal static partial class VoicePlans
             return plan;
         if (audio == null && transcript == null && attenuation == null && source == null)
             return plan.Refuse("", "Give at least one value to change.", detail: NothingToSet);
-        if (EntryProblem(plan, transcript, source ?? LineSource.Recorded, attenuation ?? DefaultAttenuation))
+        if (EntryProblem(plan, LineWord, transcript, source ?? LineSource.Recorded, attenuation ?? DefaultAttenuation))
             return plan;
         if (session.Voices.Find(voice.Trim()) is not { } found)
             return plan.Refuse("", $"The game data has no voice {voice.Trim()}.", detail: MissionErrors.ItemNotFound);
@@ -412,9 +404,13 @@ internal static partial class VoicePlans
     }
 
     /// <summary>Why a text cannot be the name of a comm line, or null.</summary>
-    internal static string? LineNameProblem(string name) =>
+    internal static string? LineNameProblem(string name) => NameRuleProblem(name, LineWord);
+
+    /// <summary>Why a text does not have the form of the name of a comm line or a sound, or null.</summary>
+    /// <param name="what">The word of the item in the message: <see cref="LineWord"/> or <see cref="SoundWord"/>.</param>
+    private static string? NameRuleProblem(string name, string what) =>
         name.Length is 0 or > MaxLineName || !LineNamePattern().IsMatch(name)
-            ? "A comm line name has letters, digits, '_' and '-', and at most 63 characters."
+            ? $"A {what} name has letters, digits, '_' and '-', and at most 63 characters."
             : null;
 
     /// <summary>The first free line name <c>&lt;voice&gt;_&lt;nn&gt;</c> of a voice, with two digits or more.</summary>
@@ -441,14 +437,15 @@ internal static partial class VoicePlans
         return null;
     }
 
-    /// <summary>True after a refusal of the plan for a volume, a transcript or a source that the line cannot
-    /// have.</summary>
-    private static bool EntryProblem(VoicePlan plan, string? transcript, LineSource source, int attenuation)
+    /// <summary>True after a refusal of the plan for a volume, a transcript or a source that the line or the sound
+    /// cannot have.</summary>
+    /// <param name="what">The word of the item in the message: <see cref="LineWord"/> or <see cref="SoundWord"/>.</param>
+    private static bool EntryProblem(VoicePlan plan, string what, string? transcript, LineSource source, int attenuation)
     {
         if (attenuation is < MinAttenuation or > 0)
         {
-            plan.Refuse("", $"The volume of a comm line is a whole number from {MinAttenuation} to 0 dB. The game plays the " +
-                            "line at this volume.", detail: MissionErrors.FieldValue);
+            plan.Refuse("", $"The volume of a {what} is a whole number from {MinAttenuation} to 0 dB. The game plays the " +
+                            $"{what} at this volume.", detail: MissionErrors.FieldValue);
         }
         else if (transcript?.Trim().Length > AudioLines.MaxTranscriptLength)
         {
@@ -485,6 +482,47 @@ internal static partial class VoicePlans
         return session.OpenDocument(own) is { IsWholeFile: true } document
             ? document.ReadOnlyReason is { } locked ? $"{SceneSections.FileName(own)}: {locked}" : null
             : $"The editor changes the lines of a voice only in a whole file of the active mod, and {own} is not one.";
+    }
+
+    /// <summary>
+    /// The commands that add a section at the end of the voices file or the sounds file of the active mod, or null after
+    /// a refusal of the plan. Without the file, the first command makes it. A file that no <c>[Data]</c> line of the
+    /// role names gets its line from a second command.
+    /// </summary>
+    /// <param name="newFiles">Gets the path when the commands make the file.</param>
+    /// <param name="changedFiles">Gets <c>EXE\freelancer.ini</c> when the commands add the <c>[Data]</c> line.</param>
+    private static List<EditCommand>? AddToOwnFile(EditSession session, VoicePlan plan, Mod active, string path,
+        string role, string type, IReadOnlyList<EntryView> entries, List<string> newFiles, List<string> changedFiles)
+    {
+        var document = session.OpenDocument(path);
+        var exists = document is { State.Exists: true };
+        if (exists && document!.ReadOnlyReason is { } locked)
+        {
+            plan.Refuse(path, $"{SceneSections.FileName(path)}: {locked}");
+            return null;
+        }
+        if (!exists && EditSession.WholeIniFileInRepo(active, path) is { } inRepo)
+        {
+            plan.Refuse(path, inRepo);
+            return null;
+        }
+        var commands = new List<EditCommand>
+        {
+            exists ? EditCommand.AddSection(path, type, entries) : EditCommand.NewFile(path, [new SectionEntries(type, entries)]),
+        };
+        if (!exists)
+            newFiles.Add(path);
+        if (!session.InRole(role, path))
+        {
+            if (session.DataLines?.Refusal is { } refusal)
+            {
+                plan.Refuse(ModOverlay.FreelancerIniPath, refusal.Message, detail: refusal.Detail);
+                return null;
+            }
+            commands.Add(FreelancerIniData.AddLine(role, ContentPaths.DataValue(path)!));
+            changedFiles.Add(ModOverlay.FreelancerIniPath);
+        }
+        return commands;
     }
 
     /// <summary>The place of a new line of a voice in its file, and the section of the new line. The line goes after

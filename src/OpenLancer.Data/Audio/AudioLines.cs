@@ -51,10 +51,22 @@ internal sealed record AudioLineEntry(string Voice, string Line, string? Transcr
         Voice.Equals(voice, StringComparison.OrdinalIgnoreCase) && Line.Equals(line, StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>The editor data of one sound of the active mod. The game does not read it.</summary>
+/// <param name="Sound">The nickname of the sound, the <c>nickname</c> value of its <c>[Sound]</c>.</param>
+/// <param name="Transcript">What the sound says, or null. Only the editor shows it.</param>
+/// <param name="Source">Where the audio comes from.</param>
+/// <param name="Audio">The import of the audio, or null when the editor did not import it.</param>
+internal sealed record AudioSoundEntry(string Sound, string? Transcript, LineSource Source, AudioTake? Audio)
+{
+    /// <summary>True when the entry is for the sound. Names compare without letter case, as the game compares
+    /// them.</summary>
+    public bool Is(string sound) => Sound.Equals(sound, StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>
 /// The editor file <c>audio\lines.json</c> of a mod (see <see cref="Editing.ModFileDocument.AudioLinesPath"/>): the
-/// transcript, the source and the import of each comm line of the mod. An instance is immutable. The voice plans read
-/// the file, change an entry and write the text in the same undo step as the line.
+/// transcript, the source and the import of each comm line and each sound of the mod. An instance is immutable. The
+/// voice plans read the file, change an entry and write the text in the same undo step as the line or the sound.
 /// </summary>
 internal sealed class AudioLines
 {
@@ -78,29 +90,41 @@ internal sealed class AudioLines
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private AudioLines(ImmutableArray<AudioLineEntry> lines)
+    private AudioLines(ImmutableArray<AudioLineEntry> lines, ImmutableArray<AudioSoundEntry> sounds)
     {
         Lines = lines;
+        Sounds = sounds;
     }
 
     /// <summary>A file with no entries.</summary>
-    public static AudioLines Empty { get; } = new([]);
+    public static AudioLines Empty { get; } = new([], []);
 
-    /// <summary>The entries, in file order.</summary>
+    /// <summary>The entries of the comm lines, in file order.</summary>
     public ImmutableArray<AudioLineEntry> Lines { get; }
+
+    /// <summary>The entries of the sounds, in file order.</summary>
+    public ImmutableArray<AudioSoundEntry> Sounds { get; }
 
     /// <summary>The entry of a line of a voice, or null.</summary>
     public AudioLineEntry? Find(string voice, string line) => Lines.FirstOrDefault(e => e.Is(voice, line));
 
+    /// <summary>The entry of a sound, or null.</summary>
+    public AudioSoundEntry? FindSound(string sound) => Sounds.FirstOrDefault(e => e.Is(sound));
+
     /// <summary>A copy with the entry. It takes the place of the entry of its line, or it goes at the end.</summary>
-    public AudioLines With(AudioLineEntry entry)
+    public AudioLines With(AudioLineEntry entry) => new(Put(Lines, entry, e => e.Is(entry.Voice, entry.Line)), Sounds);
+
+    /// <summary>A copy with the entry. It takes the place of the entry of its sound, or it goes at the end.</summary>
+    public AudioLines With(AudioSoundEntry entry) => new(Lines, Put(Sounds, entry, e => e.Is(entry.Sound)));
+
+    private static ImmutableArray<T> Put<T>(ImmutableArray<T> entries, T entry, Func<T, bool> same)
     {
-        for (var i = 0; i < Lines.Length; i++)
+        for (var i = 0; i < entries.Length; i++)
         {
-            if (Lines[i].Is(entry.Voice, entry.Line))
-                return new AudioLines(Lines.SetItem(i, entry));
+            if (same(entries[i]))
+                return entries.SetItem(i, entry);
         }
-        return new AudioLines(Lines.Add(entry));
+        return entries.Add(entry);
     }
 
     /// <summary>The model of the text of the file. <see cref="Empty"/> for null, when the file does not exist. Null
@@ -141,71 +165,107 @@ internal sealed class AudioLines
             }
             lines.Add(entry);
         }
-        return new AudioLines(lines.ToImmutable());
+        var sounds = ImmutableArray.CreateBuilder<AudioSoundEntry>();
+        foreach (var sound in file.Sounds ?? [])
+        {
+            if (Entry(sound, out var reason) is not { } entry)
+            {
+                problem = Problem($"sound entry {sounds.Count + 1} {reason}");
+                return null;
+            }
+            sounds.Add(entry);
+        }
+        return new AudioLines(lines.ToImmutable(), sounds.ToImmutable());
     }
 
-    /// <summary>The text of the file: JSON in UTF-8 with LF line ends and two spaces of indent.</summary>
+    /// <summary>The text of the file: JSON in UTF-8 with LF line ends and two spaces of indent. A file without sounds
+    /// has no <c>sounds</c> list.</summary>
     public string ToText() => JsonSerializer.Serialize(new FileJson
     {
         Version = Version,
-        Lines = Lines.Select(e => new LineJson
-        {
-            Voice = e.Voice,
-            Line = e.Line,
-            Transcript = e.Transcript,
-            Source = e.Source.IsSpeechService ? SpeechServiceWord : RecordedWord,
-            SpeechService = e.Source.SpeechService,
-            Audio = e.Audio is { } take
-                ? new TakeJson
-                {
-                    File = take.File,
-                    Sha256 = take.Sha256,
-                    Seconds = take.Seconds,
-                    TrimSilence = take.TrimSilence,
-                    Normalize = take.Normalize,
-                }
-                : null,
-        }).ToList(),
+        Lines = Lines.Select(e => Fill(new LineJson { Voice = e.Voice, Line = e.Line }, e.Transcript, e.Source, e.Audio))
+            .ToList(),
+        Sounds = Sounds.IsEmpty
+            ? null
+            : Sounds.Select(e => Fill(new SoundJson { Sound = e.Sound }, e.Transcript, e.Source, e.Audio)).ToList(),
     }, JsonOptions) + "\n";
+
+    /// <summary>The JSON of an entry with the values that a line and a sound share.</summary>
+    private static T Fill<T>(T json, string? transcript, LineSource source, AudioTake? audio) where T : EntryJson
+    {
+        json.Transcript = transcript;
+        json.Source = source.IsSpeechService ? SpeechServiceWord : RecordedWord;
+        json.SpeechService = source.SpeechService;
+        json.Audio = audio is { } take
+            ? new TakeJson
+            {
+                File = take.File,
+                Sha256 = take.Sha256,
+                Seconds = take.Seconds,
+                TrimSilence = take.TrimSilence,
+                Normalize = take.Normalize,
+            }
+            : null;
+        return json;
+    }
 
     private static string Problem(string reason) =>
         $@"The editor cannot read {Editing.ModFileDocument.AudioLinesPath} of the active mod: {reason}. Correct the file first.";
 
     private static AudioLineEntry? Entry(LineJson line, out string? reason)
     {
-        reason = null;
         if (string.IsNullOrWhiteSpace(line.Voice) || string.IsNullOrWhiteSpace(line.Line))
         {
             reason = "has no voice or no line";
             return null;
         }
-        LineSource source;
-        switch (line.Source)
+        return Values(line, out var source, out var take, out reason)
+            ? new AudioLineEntry(line.Voice, line.Line, line.Transcript, source, take)
+            : null;
+    }
+
+    private static AudioSoundEntry? Entry(SoundJson sound, out string? reason)
+    {
+        if (string.IsNullOrWhiteSpace(sound.Sound))
+        {
+            reason = "has no sound";
+            return null;
+        }
+        return Values(sound, out var source, out var take, out reason)
+            ? new AudioSoundEntry(sound.Sound, sound.Transcript, source, take)
+            : null;
+    }
+
+    /// <summary>The source and the import of an entry. False with the reason when they do not read.</summary>
+    private static bool Values(EntryJson json, out LineSource source, out AudioTake? take, out string? reason)
+    {
+        reason = null;
+        take = null;
+        source = LineSource.Recorded;
+        switch (json.Source)
         {
             case null or RecordedWord:
-                source = LineSource.Recorded;
                 break;
-            case SpeechServiceWord when !string.IsNullOrWhiteSpace(line.SpeechService):
-                source = new LineSource(line.SpeechService);
+            case SpeechServiceWord when !string.IsNullOrWhiteSpace(json.SpeechService):
+                source = new LineSource(json.SpeechService);
                 break;
             case SpeechServiceWord:
                 reason = "has the source speech_service and no speechService";
-                return null;
+                return false;
             default:
-                reason = $"has the source '{line.Source}'. The source is {RecordedWord} or {SpeechServiceWord}";
-                return null;
+                reason = $"has the source '{json.Source}'. The source is {RecordedWord} or {SpeechServiceWord}";
+                return false;
         }
-        AudioTake? take = null;
-        if (line.Audio is { } audio)
+        if (json.Audio is { } audio)
         {
             if (string.IsNullOrWhiteSpace(audio.File) || string.IsNullOrWhiteSpace(audio.Sha256))
             {
                 reason = "has audio with no file or no sha256";
-                return null;
+                return false;
             }
             take = new AudioTake(audio.File, audio.Sha256, audio.Seconds, audio.TrimSilence, audio.Normalize);
         }
-        return new AudioLineEntry(line.Voice, line.Line, line.Transcript, source, take);
+        return true;
     }
 
     private sealed class FileJson
@@ -213,14 +273,14 @@ internal sealed class AudioLines
         public int Version { get; set; }
 
         public List<LineJson>? Lines { get; set; }
+
+        public List<SoundJson>? Sounds { get; set; }
     }
 
-    private sealed class LineJson
+    /// <summary>The values that the entry of a line and the entry of a sound share. The names of an entry come first
+    /// in the text.</summary>
+    private abstract class EntryJson
     {
-        public string? Voice { get; set; }
-
-        public string? Line { get; set; }
-
         public string? Transcript { get; set; }
 
         public string? Source { get; set; }
@@ -228,6 +288,21 @@ internal sealed class AudioLines
         public string? SpeechService { get; set; }
 
         public TakeJson? Audio { get; set; }
+    }
+
+    private sealed class LineJson : EntryJson
+    {
+        [JsonPropertyOrder(-2)]
+        public string? Voice { get; set; }
+
+        [JsonPropertyOrder(-1)]
+        public string? Line { get; set; }
+    }
+
+    private sealed class SoundJson : EntryJson
+    {
+        [JsonPropertyOrder(-1)]
+        public string? Sound { get; set; }
     }
 
     private sealed class TakeJson

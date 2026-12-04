@@ -99,6 +99,10 @@ public static class ContentPaths
     /// sound files beside it.</summary>
     internal static string SoundsFile(string modId) => $@"{OwnFolder(modId)}\AUDIO\sounds.ini";
 
+    /// <summary>The audio file of a sound of a mod: <c>AUDIO\&lt;nickname&gt;.wav</c> in the folder of the mod, beside
+    /// the sounds file. The <c>file</c> line of the sound names it relative to the data folder.</summary>
+    internal static string SoundAudioFile(string modId, string nickname) => $@"{OwnFolder(modId)}\AUDIO\{nickname}.wav";
+
     /// <summary>
     /// The value of a line that names a file relative to the data folder: the install path below the data folder. An
     /// example is <c>MODS\my_mod\BASES\my_base.ini</c> for <c>DATA\MODS\my_mod\BASES\my_base.ini</c>. The engine

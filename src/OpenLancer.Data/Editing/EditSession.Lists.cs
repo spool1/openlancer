@@ -103,7 +103,9 @@ public sealed partial class EditSession
     /// adds counts before the save.</summary>
     internal bool IsSoundsFile(string path) => InRole(SoundsRole, path);
 
-    private bool InRole(string role, string path) =>
+    /// <summary>True when a line of the role in the <c>[Data]</c> section of <c>freelancer.ini</c> in W names the file.
+    /// A line that the active mod adds counts before the save.</summary>
+    internal bool InRole(string role, string path) =>
         VfsPath.Normalize(path) is { } normal && DataFiles.Paths(role).Contains(normal, VfsPath.Comparer);
 
     /// <summary>
