@@ -504,6 +504,8 @@ The voices file and the sounds file of a mod are `DATA/MODS/<mod id>/AUDIO/voice
 
 The editor knows the keys of each file that a `voices` or `sounds` line names. This is also true for a new file of the active mod before the save. A voices file has `[Voice]`, `[Sound]` and `[mVoiceProp]` sections, and a sounds file has `[Sound]` sections. So the Inspector rows, the raw INI block and `set_fields` of an agent use these keys, and the checks check them. A comm line can also have a `file` line with a loose WAV file. The retail games read it only for a voice without a bank in `DATA/AUDIO`.
 
+The picker of a comm line shows the voice of the hovered line in its footer. The voice is the `extend` value or the nickname of the `[Voice]` before the `[Sound]` of the line. `list_values` gives the same voice as the detail of each row of the list `comm_line`. A line name that two voices have gives one row, with the first voice.
+
 Each section of such a file is editable, also a section whose key another section has. The save writes the whole file as text into `files/`. A text file keeps its comments and the lines that do not change. A binary file becomes text, and the save tells it.
 
 A new file can use text placeholders, and the save checks that `strings.json` has their text.
