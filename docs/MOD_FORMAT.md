@@ -423,6 +423,14 @@ goods = MODS\my-mod\goods.ini
 - A line that `[Data]` already has, with the same key and the same path in any letter case, is an error.
 - Each other section or directive in a patch of `freelancer.ini` is an error. A mod of format version 1 cannot patch `freelancer.ini`.
 
+The editor writes the `[Data]` lines of the mod itself, but only for the voices file and the sounds file of the mod. It adds and removes only `voices` and `sounds` lines, and only in format version 2:
+
+- The patch has one `[Data]` section with `ol.append = true`. The editor keeps the other lines of the patch in their order. It does not keep the comments.
+- The lists of the editor read a new line at once, before the save. An undo of the line removes the file from the lists again.
+- The editor removes only a line that the active mod adds. When no line stays, the save deletes the patch.
+- The save stops when a line of the mod names a file that does not exist, for example after the delete of the file. The merge refuses such a line when the profile loads.
+- The editor does not change a mod of format version 1, a whole `freelancer.ini` of the mod, or a patch with other changes. It does not change other parts of `freelancer.ini`.
+
 For other changes, a mod can replace `freelancer.ini` as a whole file in `files/`. A whole file cannot use text placeholders. The export refuses it for a retail game (see "Export"). OpenLancer adds its text DLL to `[Resources]` of the file that results.
 
 ### universe.ini
