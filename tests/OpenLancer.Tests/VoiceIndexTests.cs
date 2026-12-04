@@ -136,7 +136,7 @@ public sealed class VoiceIndexTests
     /// <summary>A bank with one leaf for each line.</summary>
     private static byte[] Bank(params string[] lines)
     {
-        var bytes = VoiceBankWriter.Write(
+        var bytes = VoiceBankWriter.Instance.Write(
             lines.Select(l => new VoiceBankLeaf(VoiceBankFormat.LeafName(l), Wav(8))).ToList(), out var reason);
         Assert.Null(reason);
         return bytes!;

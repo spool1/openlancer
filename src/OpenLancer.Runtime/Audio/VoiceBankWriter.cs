@@ -8,22 +8,27 @@ using OpenLancer.Data.Audio;
 
 namespace OpenLancer.Runtime.Audio;
 
-/// <summary>A leaf of a voice bank: its name and the WAV bytes of its line.</summary>
-public sealed record VoiceBankLeaf(string Name, byte[] Wav);
-
 /// <summary>
 /// Writes and reads the flat voice banks of a mod in memory (<see cref="VoiceBankFormat"/>). The root of a flat bank
 /// has one leaf for each line. The engine UTF writer makes the bytes, so the bank has the retail header. The edit
 /// session holds the bytes until the save, so a plan can read a bank, add, replace or remove a leaf, and write it.
+/// The voice plans take it as their bank codec (see <see cref="IVoiceBankCodec"/>).
 /// </summary>
-public static class VoiceBankWriter
+public sealed class VoiceBankWriter : IVoiceBankCodec
 {
+    private VoiceBankWriter()
+    {
+    }
+
+    /// <summary>The codec of the engine UTF writer.</summary>
+    public static VoiceBankWriter Instance { get; } = new();
+
     /// <summary>
     /// The bytes of a flat bank with these leaves, in this order. Null with the reason when the list is empty, when
     /// a name is not printable ASCII, when a <c>0x</c> name does not parse, or when two leaves give one line hash.
     /// The engine stops loading a bank with two leaves for one line.
     /// </summary>
-    public static byte[]? Write(IReadOnlyList<VoiceBankLeaf> leaves, out string? reason)
+    public byte[]? Write(IReadOnlyList<VoiceBankLeaf> leaves, out string? reason)
     {
         if (leaves.Count == 0)
         {
@@ -54,7 +59,7 @@ public static class VoiceBankWriter
     /// The leaves of a flat bank, in file order. Null with the reason when the bank does not pass the rules of
     /// <see cref="VoiceBankFormat.ReadLeafNames"/>, or when the data of a leaf is outside the bank.
     /// </summary>
-    public static IReadOnlyList<VoiceBankLeaf>? Read(byte[] bank, out string? reason)
+    public IReadOnlyList<VoiceBankLeaf>? Read(byte[] bank, out string? reason)
     {
         using (var check = new MemoryStream(bank, false))
         {

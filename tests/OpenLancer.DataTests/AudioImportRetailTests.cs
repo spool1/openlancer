@@ -46,7 +46,7 @@ public sealed class AudioImportRetailTests(ITestOutputHelper output)
         var rates = new SortedDictionary<int, int>();
         foreach (var bank in sample.GroupBy(s => s.Bank))
         {
-            var leaves = VoiceBankWriter.Read(File.ReadAllBytes(bank.Key), out var reason);
+            var leaves = VoiceBankWriter.Instance.Read(File.ReadAllBytes(bank.Key), out var reason);
             Assert.True(leaves != null, $"{Path.GetFileName(bank.Key)}: {reason}");
             foreach (var (_, name) in bank)
             {

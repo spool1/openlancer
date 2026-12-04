@@ -152,7 +152,7 @@ public static class AudioImport
         AudioImporter.WritePcmWav(LdFormat.Mono16, SampleRate, pcm, wav);
         return new ImportedAudio(wav.ToArray(), samples.Length / (double)SampleRate, peak, rms, clipped,
             (int)Math.Round(collected.TrimmedSamples * 1000.0 / rate), rate, channels, source.Name, source.Sha256,
-            source.Size);
+            source.Size, trimSilence, normalize);
     }
 
     /// <summary>The refusal of a file that is larger than <see cref="MaxInputBytes"/>, or null.</summary>

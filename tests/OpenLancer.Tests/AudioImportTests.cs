@@ -149,6 +149,9 @@ public sealed class AudioImportTests
         Assert.Equal(1600, (int)Math.Round(trimmed.Seconds * 1000) + trimmed.TrimmedMs);
         Assert.InRange(kept.Seconds, 1.599, 1.601);
         Assert.Equal(0, kept.TrimmedMs);
+        // The result keeps the settings of the import, so the editor file of the line can show them.
+        Assert.Equal((true, true), (trimmed.TrimSilence, trimmed.Normalize));
+        Assert.Equal((false, true), (kept.TrimSilence, kept.Normalize));
         // The first samples of the result are the kept silence.
         Assert.All(Samples(trimmed).Take(1000), s => Assert.Equal(0, s));
     }

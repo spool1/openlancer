@@ -34,6 +34,8 @@ public sealed record AudioSource(string Name, byte[] Bytes, string Sha256)
 /// <param name="SourceName">The name of the input file.</param>
 /// <param name="SourceSha256">The SHA-256 of the input file, in lowercase hex.</param>
 /// <param name="SourceSize">The size of the input file in bytes.</param>
+/// <param name="TrimSilence">True when the import removed the silence at the start and the end.</param>
+/// <param name="Normalize">True when the import set the level of the audio.</param>
 public sealed record ImportedAudio(
     byte[] Wav,
     double Seconds,
@@ -45,4 +47,6 @@ public sealed record ImportedAudio(
     int InputChannels,
     string SourceName,
     string SourceSha256,
-    long SourceSize);
+    long SourceSize,
+    bool TrimSilence,
+    bool Normalize);

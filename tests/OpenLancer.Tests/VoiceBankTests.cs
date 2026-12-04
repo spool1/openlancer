@@ -37,7 +37,7 @@ public sealed class VoiceBankTests
 
     private static byte[] Bank(IReadOnlyList<VoiceBankLeaf> leaves)
     {
-        var bytes = VoiceBankWriter.Write(leaves, out var reason);
+        var bytes = VoiceBankWriter.Instance.Write(leaves, out var reason);
         Assert.Null(reason);
         return Assert.IsType<byte[]>(bytes);
     }
@@ -87,7 +87,7 @@ public sealed class VoiceBankTests
     public void TheBankReaderGetsTheNamesAndTheBytes()
     {
         var leaves = ThreeLeaves();
-        var read = VoiceBankWriter.Read(Bank(leaves), out var reason);
+        var read = VoiceBankWriter.Instance.Read(Bank(leaves), out var reason);
         Assert.Null(reason);
         Assert.NotNull(read);
         Assert.Equal(leaves.Select(l => l.Name), read.Select(l => l.Name));
@@ -101,22 +101,22 @@ public sealed class VoiceBankTests
         var bank = Bank([new VoiceBankLeaf("ol_plain_line", wav)]);
         Assert.Equal(["ol_plain_line"], LeafNames(bank, out _));
         Assert.Equal(wav, new VoiceUtf("bank", new MemoryStream(bank)).AudioFiles[FLHash.CreateID("ol_plain_line")]);
-        Assert.Equal("ol_plain_line", Assert.Single(VoiceBankWriter.Read(bank, out _)!).Name);
+        Assert.Equal("ol_plain_line", Assert.Single(VoiceBankWriter.Instance.Read(bank, out _)!).Name);
     }
 
     [Fact]
     public void TheWriterRefusesAnEmptyBankAndBadLeafNames()
     {
-        Assert.Null(VoiceBankWriter.Write([], out var reason));
+        Assert.Null(VoiceBankWriter.Instance.Write([], out var reason));
         Assert.Equal("A voice bank needs at least one line.", reason);
 
         var wav = Wav(4);
-        Assert.Null(VoiceBankWriter.Write(
+        Assert.Null(VoiceBankWriter.Instance.Write(
             [new VoiceBankLeaf("ol_same", wav), new VoiceBankLeaf(VoiceBankFormat.LeafName("ol_same"), wav)], out reason));
         Assert.StartsWith("The bank already has a leaf for the line hash 0x", reason);
-        Assert.Null(VoiceBankWriter.Write([new VoiceBankLeaf("0xZZ", wav)], out reason));
+        Assert.Null(VoiceBankWriter.Instance.Write([new VoiceBankLeaf("0xZZ", wav)], out reason));
         Assert.Contains("do not parse", reason);
-        Assert.Null(VoiceBankWriter.Write([new VoiceBankLeaf("two words", wav)], out reason));
+        Assert.Null(VoiceBankWriter.Instance.Write([new VoiceBankLeaf("two words", wav)], out reason));
         Assert.Contains("printable ASCII", reason);
     }
 
@@ -160,7 +160,7 @@ public sealed class VoiceBankTests
         Assert.True(utf.Save(stream).IsSuccess);
         Assert.Null(LeafNames(stream.ToArray(), out reason));
         Assert.Contains("folder node \"folder\"", reason);
-        Assert.Null(VoiceBankWriter.Read(stream.ToArray(), out reason));
+        Assert.Null(VoiceBankWriter.Instance.Read(stream.ToArray(), out reason));
         Assert.Contains("folder node", reason);
     }
 }
