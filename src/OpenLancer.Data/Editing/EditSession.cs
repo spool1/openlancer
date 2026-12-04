@@ -1146,15 +1146,16 @@ public sealed partial class EditSession : IDisposable
         /// the file at the first use. A file that does not exist has no text.</summary>
         /// <param name="relativePath">The path relative to the mod folder.</param>
         /// <exception cref="ArgumentException">The path is not the path of an editor file.</exception>
-        /// <exception cref="InvalidOperationException">The session is read-only, or it has no active mod.</exception>
+        /// <exception cref="InvalidOperationException">The session is read-only, or it has no active mod. Or the file is
+        /// an editor file of missions, and the command is not a mission command.</exception>
         /// <exception cref="IOException">The file could not be read.</exception>
         public ModFileDocument ModFile(string relativePath)
         {
             session.ThrowIfReadOnly();
-            if (ModFileDocument.Normalize(relativePath) == null)
-                throw new ArgumentException(ModFileDocument.PathProblem(relativePath), nameof(relativePath));
-            // The editor files are mission files: a graph file or a mission prefab (decision D660).
-            if (MissionDepth == 0 && change.Origin != EditOrigin.Recovery)
+            var normal = ModFileDocument.Normalize(relativePath) ??
+                         throw new ArgumentException(ModFileDocument.PathProblem(relativePath), nameof(relativePath));
+            // A graph file and a mission prefab are mission files (decision D660). The audio file of the mod is not.
+            if (ModFileDocument.IsMissionFile(normal) && MissionDepth == 0 && change.Origin != EditOrigin.Recovery)
                 throw new InvalidOperationException(MissionGuardMessage(relativePath));
             var document = session.ModFile(relativePath) ??
                            throw new InvalidOperationException("There is no active mod. Select a mod to edit.");

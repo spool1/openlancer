@@ -76,6 +76,27 @@ public sealed class RecoveryFormat3Tests
     }
 
     [Fact]
+    public void AnUnsavedAudioFileOfTheModRestores()
+    {
+        using var ws = WholeFileScriptTests.Workspace();
+        var session = ws.Session("act");
+        session.Execute(EditCommand.SetModFile(ModFileDocument.AudioLinesPath, AudioLinesText));
+        Assert.Empty(session.WriteRecovery());
+        session.Dispose();
+
+        var json = JsonNode.Parse(File.ReadAllText(RecoveryFile.PathOf(ws.ModFolder("act"))))!;
+        Assert.Equal(3, (int)json["formatVersion"]!);
+        var restored = ws.Session("act");
+        Assert.Null(restored.ModFileText(ModFileDocument.AudioLinesPath));
+        Assert.Empty(restored.RestoreRecovery());
+
+        Assert.Equal(AudioLinesText, restored.ModFileText(ModFileDocument.AudioLinesPath));
+        Assert.Equal(EditOrigin.Recovery, restored.UndoOrigin);
+        Assert.True(restored.Save().Saved);
+        Assert.Equal(AudioLinesText, ws.ReadModFile(ModFileDocument.AudioLinesPath));
+    }
+
+    [Fact]
     public void AFormat2FileWithAnEditorFileIsNotAValidRecoveryFile()
     {
         using var ws = WholeFileScriptTests.Workspace();

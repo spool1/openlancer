@@ -124,7 +124,7 @@ public sealed class DeployTests
         return ws;
     }
 
-    private static ModProfile Profile(TestWorkspace ws, string name, params string[] mods)
+    internal static ModProfile Profile(TestWorkspace ws, string name, params string[] mods)
     {
         var folder = Path.Combine(ws.Root, "profiles");
         Directory.CreateDirectory(folder);
