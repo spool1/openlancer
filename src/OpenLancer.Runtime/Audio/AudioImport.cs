@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using LibreLancer.ContentEdit;
 using LibreLancer.Media;
 using OpenLancer.Data.Audio;
@@ -10,11 +11,15 @@ using OpenLancer.Data.Editing.Commands;
 namespace OpenLancer.Runtime.Audio;
 
 /// <summary>
-/// Makes the audio of a new line from a file of the user. The engine decoder reads WAV (PCM or MP3 data), MP3, Ogg
-/// Vorbis, FLAC and Opus. The import mixes the channels to mono, changes the sample rate to 22,050 Hz, removes the
+/// Makes the audio of a new line from a file of the user. The import reads WAV (PCM or MP3 data), MP3, Ogg Vorbis and
+/// FLAC through the engine decoder. It mixes the channels to mono, changes the sample rate to 22,050 Hz, removes the
 /// silence at the start and the end, sets the level and writes a 16-bit PCM WAV file. Both retail games play such a
 /// file in a voice bank, so the import needs no encoder. It never uses the MP3 encoder of the engine, because the
 /// OpenLancer builds do not have it.
+/// <para>The decoder removes the encoder delay and padding of an MP3 file only when the file starts with a frame that
+/// has a LAME tag, or when a WAV file has the <c>fact</c> and <c>trim</c> chunks. Other MP3 files, for example a file
+/// with an ID3 tag at the start, keep this silence. At 44,100 Hz it is about 70 ms in all. The trim removes the part
+/// that is more than the <see cref="KeepMs"/> that it keeps.</para>
 /// <para>The engine decoder must be able to load, so a program calls <c>AppHandler.ConsoleInit</c> first.</para>
 /// </summary>
 public static class AudioImport
@@ -54,6 +59,14 @@ public static class AudioImport
     public const string TooLarge = "AudioTooLarge";
 
     private const int FrameMs = 10;
+
+    /// <summary>The kinds of file that the import reads, each with its extension in lowercase. The engine decoder also
+    /// reads Opus, but only when it finds the libopusfile library, and the OpenLancer builds do not have it.</summary>
+    private static readonly (string Kind, string Extension)[] Formats =
+        [("WAV", ".wav"), ("MP3", ".mp3"), ("Ogg", ".ogg"), ("FLAC", ".flac")];
+
+    /// <summary>The extensions of the files that the import reads, in lowercase.</summary>
+    public static readonly IReadOnlyList<string> Extensions = Array.ConvertAll(Formats, format => format.Extension);
 
     /// <summary>
     /// The audio of a new line, or null with the refusal: <see cref="TooLarge"/> and <see cref="TooLong"/> have the
@@ -147,14 +160,24 @@ public static class AudioImport
         size <= MaxInputBytes
             ? null
             : new EditError(EditErrorKind.Limit, TooLarge,
-                $"The file {name} has {(size / (1024.0 * 1024)).ToString("0.0", CultureInfo.InvariantCulture)} MB. An audio file can have at most {MaxInputBytes / (1024 * 1024)} MB.");
+                $"The file {name} has {(Math.Ceiling(size * 10 / (1024.0 * 1024)) / 10).ToString("0.0", CultureInfo.InvariantCulture)} MB. An audio file can have at most {MaxInputBytes / (1024 * 1024)} MB.");
+
+    /// <summary>The refusal of a file name whose extension is not in <see cref="Extensions"/>, or null.</summary>
+    public static EditError? ExtensionProblem(string name) =>
+        Extensions.Contains(Path.GetExtension(name).ToLowerInvariant())
+            ? null
+            : UnreadableError(name, "its extension is not " + OrList(Extensions));
 
     /// <summary>The refusal of a file that OpenLancer cannot read, with the reason.</summary>
     /// <param name="name">The name of the file.</param>
     /// <param name="reason">The reason, which starts with a lowercase letter and has no period at the end.</param>
     public static EditError UnreadableError(string name, string reason) =>
         new(EditErrorKind.InvalidValue, Unreadable,
-            $"OpenLancer cannot read {name}: {reason}. Give a WAV, MP3, Ogg, FLAC or Opus file.");
+            $"OpenLancer cannot read {name}: {reason}. Give a {OrList(Array.ConvertAll(Formats, format => format.Kind))} file.");
+
+    /// <summary>The texts as a list with "or" before the last one, for example "a, b or c".</summary>
+    private static string OrList(IReadOnlyList<string> texts) =>
+        string.Join(", ", texts.Take(texts.Count - 1)) + " or " + texts[^1];
 
     /// <summary>The reason of the engine decoder without its prefix, with a lowercase first letter.</summary>
     private static string DecoderReason(string message)

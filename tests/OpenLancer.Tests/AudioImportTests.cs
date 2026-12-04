@@ -242,7 +242,7 @@ public sealed class AudioImportTests
 
         Assert.Equal((EditErrorKind.InvalidValue, AudioImport.Unreadable), (deep.Kind, deep.Detail));
         Assert.Equal(
-            "OpenLancer cannot read line.wav: the file does not have 8-bit or 16-bit samples with 1 or 2 channels. Give a WAV, MP3, Ogg, FLAC or Opus file.",
+            "OpenLancer cannot read line.wav: the file does not have 8-bit or 16-bit samples with 1 or 2 channels. Give a WAV, MP3, Ogg or FLAC file.",
             deep.Message);
         Assert.Equal(AudioImport.Unreadable, floats.Detail);
         Assert.StartsWith("OpenLancer cannot read line.wav: unsupported format in WAVE file.", floats.Message);
@@ -255,7 +255,7 @@ public sealed class AudioImportTests
             name: "notes.wav");
 
         Assert.Equal(
-            "OpenLancer cannot read notes.wav: unable to detect file type. Give a WAV, MP3, Ogg, FLAC or Opus file.",
+            "OpenLancer cannot read notes.wav: unable to detect file type. Give a WAV, MP3, Ogg or FLAC file.",
             refusal.Message);
     }
 
@@ -279,7 +279,10 @@ public sealed class AudioImportTests
 
         Assert.Null(AudioImport.SizeProblem("big.wav", AudioImport.MaxInputBytes));
         Assert.Equal((EditErrorKind.Limit, AudioImport.TooLarge), (size!.Kind, size.Detail));
-        Assert.Equal("The file big.wav has 50.0 MB. An audio file can have at most 50 MB.", size.Message);
+        // The size rounds up, so a file over the limit never shows the limit.
+        Assert.Equal("The file big.wav has 50.1 MB. An audio file can have at most 50 MB.", size.Message);
+        Assert.StartsWith("The file big.wav has 60.0 MB.",
+            AudioImport.SizeProblem("big.wav", 60L * 1024 * 1024)!.Message);
         Assert.Null(import);
         Assert.Equal(size, refusal);
     }

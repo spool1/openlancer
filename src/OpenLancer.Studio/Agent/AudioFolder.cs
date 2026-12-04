@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OpenLancer.Data.Audio;
@@ -13,8 +12,9 @@ namespace OpenLancer.Studio.Agent;
 /// The audio import folder of a profile. An agent tool reads an audio file only from this folder. This is the one
 /// exception to the rule that no tool takes a path on the disk. The default folder is <c>import\audio</c> next to the
 /// profile file. A name of a file in this folder follows the rules of <see cref="InstallPaths"/> and has no <c>..</c>
-/// part. The final path must stay in the folder and go through no reparse point (a junction or a symbolic link). So an
-/// agent cannot read other files of the user.
+/// part. It has only the characters and the part lengths that Windows allows in a file name. The final path must stay
+/// in the folder and go through no reparse point (a junction or a symbolic link). So an agent cannot read other files
+/// of the user.
 /// </summary>
 public sealed class AudioFolder
 {
@@ -24,8 +24,12 @@ public sealed class AudioFolder
     /// <summary>The detail code of a name with no file in the folder.</summary>
     public const string Missing = "AudioMissing";
 
-    /// <summary>The extensions of the audio files that the import reads, in lowercase.</summary>
-    public static readonly IReadOnlyList<string> Extensions = [".wav", ".mp3", ".ogg", ".flac", ".opus"];
+    /// <summary>The characters that Windows does not allow in a file name and that <see cref="InstallPaths"/> does not
+    /// refuse. Windows gives an error for such a name, not "no such file".</summary>
+    private static readonly char[] NameCharsNotAllowed = ['"', '<', '>', '|', '?', '*'];
+
+    /// <summary>The longest part of a path that Windows allows, in UTF-16 code units.</summary>
+    private const int MaxPartLength = 255;
 
     /// <param name="profilePath">The path of the profile file.</param>
     /// <param name="folder">The import folder, or null for <c>import\audio</c> next to the profile file. A relative
@@ -46,21 +50,26 @@ public sealed class AudioFolder
     /// </summary>
     /// <param name="audioFile">A file name or a relative path in the folder, for example <c>vane\line_01.ogg</c>.</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> <see cref="PathNotAllowed"/>: the
-    /// name has a drive, a <c>:</c>, a root, a <c>..</c> part or a device name, or the path leaves the folder or goes
-    /// through a reparse point. <see cref="EditErrorKind.NotFound"/> <see cref="Missing"/>: the folder has no such
-    /// file. <see cref="EditErrorKind.InvalidValue"/> <see cref="AudioImport.Unreadable"/>: the extension is not an
-    /// audio extension, or the file does not open. <see cref="EditErrorKind.Limit"/>
+    /// name has a drive, a <c>:</c>, a root, a <c>..</c> part, a device name, a character that Windows does not allow
+    /// in a file name or a part longer than 255 characters. Or the path leaves the folder or goes through a reparse
+    /// point. <see cref="EditErrorKind.NotFound"/> <see cref="Missing"/>: the folder has no such file.
+    /// <see cref="EditErrorKind.InvalidValue"/> <see cref="AudioImport.Unreadable"/>: the extension is not in
+    /// <see cref="AudioImport.Extensions"/>, or the file does not open. <see cref="EditErrorKind.Limit"/>
     /// <see cref="AudioImport.TooLarge"/>: the file is larger than <see cref="AudioImport.MaxInputBytes"/>.</exception>
     public AudioSource Read(string? audioFile)
     {
-        if (audioFile == null || audioFile.Split('\\', '/').Contains("..") || InstallPaths.Problem(audioFile) != null)
+        if (audioFile == null || audioFile.Split('\\', '/').Contains("..") || InstallPaths.Problem(audioFile) != null ||
+            audioFile.IndexOfAny(NameCharsNotAllowed) >= 0)
             throw NotAllowed();
         var name = VfsPath.Normalize(audioFile)!;
-        if (!Extensions.Contains(Path.GetExtension(name).ToLowerInvariant()))
-            throw new EditException(AudioImport.UnreadableError(name,
-                "its extension is not " + string.Join(", ", Extensions.SkipLast(1)) + " or " + Extensions[^1]));
+        if (name.Split('\\').Any(part => part.Length > MaxPartLength))
+            throw NotAllowed();
+        if (AudioImport.ExtensionProblem(name) is { } extension)
+            throw new EditException(extension);
         var path = Path.GetFullPath(Path.Combine(FullPath, name));
-        if (!path.StartsWith(FullPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        // A drive root keeps its separator at the end, so add one only when the folder has none.
+        var inside = Path.EndsInDirectorySeparator(FullPath) ? FullPath : FullPath + Path.DirectorySeparatorChar;
+        if (!path.StartsWith(inside, StringComparison.OrdinalIgnoreCase))
             throw NotAllowed();
 
         // GetAttributes gives the attributes of a link itself, so a link to a file or a folder outside shows here.
@@ -77,6 +86,10 @@ public sealed class AudioFolder
             {
                 throw MissingFile(name);
             }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw NotOpened(name, e);
+            }
             if (attributes.HasFlag(FileAttributes.ReparsePoint))
                 throw NotAllowed();
             if (part.Length == path.Length && attributes.HasFlag(FileAttributes.Directory))
@@ -92,8 +105,7 @@ public sealed class AudioFolder
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new EditException(AudioImport.UnreadableError(name,
-                "the file does not open (" + e.Message.TrimEnd('.') + ")"));
+            throw NotOpened(name, e);
         }
         // The file can grow between the two reads.
         if (AudioImport.SizeProblem(name, bytes.LongLength) is { } after)
@@ -104,6 +116,9 @@ public sealed class AudioFolder
     private EditException NotAllowed() =>
         new(new EditError(EditErrorKind.InvalidArgument, PathNotAllowed,
             $"The audio file must be a name inside the import folder {FullPath}, with no drive, no '..' and no link. Copy the file there, then call the tool again."));
+
+    private static EditException NotOpened(string name, Exception e) =>
+        new(AudioImport.UnreadableError(name, "the file does not open (" + e.Message.TrimEnd('.') + ")"));
 
     private static EditException MissingFile(string name) =>
         new(new EditError(EditErrorKind.NotFound, Missing,

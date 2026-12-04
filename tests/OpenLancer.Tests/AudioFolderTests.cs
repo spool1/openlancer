@@ -81,6 +81,11 @@ public sealed class AudioFolderTests : IDisposable
     [InlineData("vane/nul.WAV")]
     [InlineData("com1.wav")]
     [InlineData("line.wav.")]
+    [InlineData("x*.wav")]
+    [InlineData("line?.wav")]
+    [InlineData("a|b.wav")]
+    [InlineData(@"vane\<line>.wav")]
+    [InlineData("a\"b.wav")]
     [InlineData("")]
     [InlineData(null)]
     public void ANameOutsideTheRulesFails(string? name)
@@ -148,15 +153,44 @@ public sealed class AudioFolderTests : IDisposable
     public void AFileWithAnotherExtensionFails()
     {
         File.WriteAllBytes(Path.Combine(folder.FullPath, "notes.txt"), wav);
+        File.WriteAllBytes(Path.Combine(folder.FullPath, "line.opus"), wav);
 
         var error = Refused("notes.txt");
+        // The builds do not have the library that the engine decoder needs for Opus.
+        var opus = Refused("line.opus");
         var upper = folder.Read("LINE.WAV");
 
         Assert.Equal((EditErrorKind.InvalidValue, AudioImport.Unreadable), (error.Kind, error.Detail));
         Assert.Equal(
-            "OpenLancer cannot read notes.txt: its extension is not .wav, .mp3, .ogg, .flac or .opus. Give a WAV, MP3, Ogg, FLAC or Opus file.",
+            "OpenLancer cannot read notes.txt: its extension is not .wav, .mp3, .ogg or .flac. Give a WAV, MP3, Ogg or FLAC file.",
             error.Message);
+        Assert.Equal(
+            "OpenLancer cannot read line.opus: its extension is not .wav, .mp3, .ogg or .flac. Give a WAV, MP3, Ogg or FLAC file.",
+            opus.Message);
         Assert.Equal("LINE.WAV", upper.Name);
+    }
+
+    [Fact]
+    public void ANamePartLongerThan255CharactersFails()
+    {
+        var tooLong = Refused(new string('a', 252) + ".wav");
+        var longest = Refused(new string('a', 251) + ".wav");
+
+        Assert.Equal((EditErrorKind.InvalidArgument, AudioFolder.PathNotAllowed), (tooLong.Kind, tooLong.Detail));
+        Assert.Equal((EditErrorKind.NotFound, AudioFolder.Missing), (longest.Kind, longest.Detail));
+    }
+
+    [Fact]
+    public void AFolderAtADriveRootFindsItsFiles()
+    {
+        var drive = Path.GetPathRoot(root)!;
+        var rootFolder = new AudioFolder(Path.Combine(root, "profiles", "test.json"), drive);
+        var name = "openlancer-no-file-" + Guid.NewGuid().ToString("N") + ".wav";
+
+        var error = Assert.Throws<EditException>(() => rootFolder.Read(name)).Error;
+
+        Assert.Equal(drive, rootFolder.FullPath);
+        Assert.Equal((EditErrorKind.NotFound, AudioFolder.Missing), (error.Kind, error.Detail));
     }
 
     [Fact]
