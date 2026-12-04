@@ -6,6 +6,8 @@ using System.Text.Json.Nodes;
 using LibreLancer.Data.Schema.Missions;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
+using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Strings;
 using Xunit;
 
 namespace OpenLancer.Tests;
@@ -310,6 +312,28 @@ public sealed class MissionSchemaTests
 
     /// <summary>The schema marks the fields that are hard to understand (section 11.3 of the
     /// M6a design).</summary>
+    /// <summary>The sixth value of <c>Act_SendComm</c> is the name text of the comm window, as the second value of
+    /// <c>Act_EtherComm</c> is. 0 means no name. So the mission text tool can give it the text of the mod.</summary>
+    [Fact]
+    public void TheNameTextOfSendCommLineIsATextId()
+    {
+        var name = Schema.Name("Act_SendComm")!.Values[5];
+        var ether = Schema.Name("Act_EtherComm")!.Values[1];
+
+        Assert.Equal((5, "name", "Name text", MissionValueKind.TextId), (name.Index, name.Name, name.Label, name.Kind));
+        Assert.Equal((ether.Name, ether.Label, ether.Kind), (name.Name, name.Label, name.Kind));
+        Assert.True(name.Optional);
+        Assert.StartsWith("The name that the comm window shows, or 0 for no name.", name.Help);
+
+        using var m = MissionEdits.Create(MissionEdits.Text +
+            "\n[Trigger]\nnickname = ol_comm\nCnd_True = no_params\nAct_SendComm = Player, Player, ol_line, -1, ol_voice, 0, NO_HEAD\n");
+        m.Apply(new SetLineText(MissionEdits.Row("ol_comm", 2), "name", "Juni"));
+
+        Assert.Equal("Act_SendComm = Player, Player, ol_line, -1, ol_voice, $str:ol_test.ol_comm.act_sendcomm, NO_HEAD",
+            m.Lines("ol_comm")[2]);
+        Assert.Equal("Juni", m.Session.Text(new StringPlaceholder(StringKind.String, "ol_test.ol_comm.act_sendcomm")));
+    }
+
     [Fact]
     public void TheSchemaMarksTheHardFields()
     {

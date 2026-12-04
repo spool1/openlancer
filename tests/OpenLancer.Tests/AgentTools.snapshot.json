@@ -41694,12 +41694,13 @@
                     "type": "string",
                     "title": "Voice"
                   },
-                  "commType": {
+                  "name": {
                     "type": [
                       "number",
                       "string"
                     ],
-                    "title": "Comm type"
+                    "title": "Name text",
+                    "description": "The name that the comm window shows, or 0 for no name. The game shows it only when the line also has a voice and a head other than NO_HEAD."
                   },
                   "head": {
                     "type": "string",

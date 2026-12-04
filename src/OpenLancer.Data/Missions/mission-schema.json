@@ -712,7 +712,7 @@
         { "index": 2, "name": "line", "label": "Comm line", "kind": "commLine", "closed": true },
         { "index": 3, "name": "delay", "label": "Delay", "kind": "wholeNumber", "optional": true, "help": "-1, or 1 to 10 seconds.", "hard": true },
         { "index": 4, "name": "voice", "label": "Voice", "kind": "voice", "optional": true },
-        { "index": 5, "name": "commType", "label": "Comm type", "kind": "wholeNumber", "optional": true },
+        { "index": 5, "name": "name", "label": "Name text", "kind": "textId", "optional": true, "help": "The name that the comm window shows, or 0 for no name. The game shows it only when the line also has a voice and a head other than NO_HEAD." },
         { "index": 6, "name": "head", "label": "Head", "kind": "head", "also": "noHead", "optional": true },
         { "index": 7, "name": "body", "label": "Body", "kind": "body", "optional": true },
         { "index": 8, "name": "accessories", "label": "Accessories", "kind": "accessory", "rest": true, "optional": true }
