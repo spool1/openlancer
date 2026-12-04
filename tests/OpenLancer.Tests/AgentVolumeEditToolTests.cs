@@ -605,7 +605,8 @@ public sealed class AgentVolumeEditToolTests
     /// <summary>
     /// The engine has no schema for [Lightning], so the tool checks the values that the retail games read: one number
     /// for gap, size and duration, and three numbers for color. Each key takes one line. Each refusal names the key, and
-    /// nothing changes. Values of these kinds add the section, and the result has the note about the bolts.
+    /// nothing changes. Values of these kinds add the section, and the result has the note about the bolts. Then
+    /// set_fields changes a key of the section with the same check.
     /// </summary>
     [Fact]
     public void TheLightningKeysTakeTheValuesThatTheRetailGamesRead()
@@ -635,6 +636,12 @@ public sealed class AgentVolumeEditToolTests
         Assert.Equal(["gap = 0", "color = 200, 100, 50", "size = 5", "duration = 1.5"],
             SectionWorkspace.Lines(session, OwnCloudPath, "Lightning"));
         Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("With a gap above 0"));
+
+        const string section = """ "ref": "sec:DATA\\MODS\\act\\SOLAR\\NEBULA\\own_cloud.ini#Lightning" """;
+        Assert.Equal(("invalid_value", "FieldValue", "gap"),
+            Refusal(host, "set_fields", $$"""{ {{section}}, "fields": { "gap": "far" } }"""));
+        Ok(host, "set_fields", $$"""{ {{section}}, "fields": { "gap": 2 } }""");
+        Assert.Equal("gap = 2", SectionWorkspace.Lines(session, OwnCloudPath, "Lightning")[0]);
     }
 
     /// <summary>

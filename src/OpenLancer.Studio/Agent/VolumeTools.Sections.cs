@@ -235,8 +235,7 @@ internal static partial class VolumeTools
         var section = new SectionRef(plan.File, new SectionIdentity(info.Type, null));
         foreach (var (key, lines) in fields)
         {
-            var schema = session.Schema(section, key) ?? info.Key(key)?.RetailSchema;
-            var parse = FieldEdit.Parse(schema, string.Join("\n", lines));
+            var parse = FieldEdit.Parse(session.Schema(section, key), string.Join("\n", lines));
             var error = lines.Count > 1 ? AgentTexts.Error("volume_key_one_line", ("key", key)) : parse.Error;
             if (error != null)
                 throw new EditException(new EditError(EditErrorKind.InvalidValue, MissionErrors.FieldValue, error) { Field = key });

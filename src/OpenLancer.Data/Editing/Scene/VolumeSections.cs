@@ -389,9 +389,19 @@ internal sealed record VolumeSection(string Id, string Type, string Label, strin
     /// <summary>True when each file of the kind needs the section.</summary>
     public bool Required { get; init; }
 
-    /// <summary>True for a section that only the retail games read. OpenLancer has no schema for it, so the checks do
-    /// not report it as unknown. Each of its keys has a <see cref="VolumeKey.RetailType"/>.</summary>
+    /// <summary>True for a section that only the retail games read. The engine has no schema for it, so its schema
+    /// comes from the types that the retail games read (see <see cref="RetailSchema"/>). Each of its keys has a
+    /// <see cref="VolumeKey.RetailType"/>.</summary>
     public bool RetailOnly { get; init; }
+
+    /// <summary>
+    /// The schema of a <see cref="RetailOnly"/> section from the <see cref="VolumeKey.RetailSchema"/> of its keys, or
+    /// null for another section. So the Inspector rows, the raw INI block and the save checks check its values as they
+    /// check the values of the other sections. The engine has no class for the section, so the schema names
+    /// <see cref="object"/>.
+    /// </summary>
+    public SectionSchema? RetailSchema =>
+        RetailOnly ? new SectionSchema(typeof(object), Keys.Select(k => k.RetailSchema).OfType<KeySchema>().ToList()) : null;
 
     /// <summary>True for a section that the retail games tint with the colors of <c>[Field]</c>, so <c>[Field]</c> must
     /// come before it.</summary>

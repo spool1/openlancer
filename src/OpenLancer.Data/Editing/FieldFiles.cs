@@ -4,6 +4,7 @@ using System.Linq;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
 using LibreLancer.Data.Schema.Universe;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
 
@@ -91,11 +92,12 @@ internal sealed class FieldFiles(EditSession session, Func<IReadOnlyList<Section
     /// <c>[Asteroids]</c> names gets the sections of <see cref="AsteroidField"/>. The map reads W of an open system
     /// file. So a new <c>[Nebula]</c> that names a new file of the mod gives that file its schema before the save.
     /// </summary>
-    /// <remarks>Retail reads a <c>[Lightning]</c> section of a nebula file, and the engine does not read it. It has no
-    /// schema, so the checks do not report it.</remarks>
+    /// <remarks>Retail reads a <c>[Lightning]</c> section of a nebula file, and the engine does not read it. Its schema
+    /// has the types that the retail games read (see <see cref="VolumeSection.RetailSchema"/>).</remarks>
     public SectionSchema? SchemaOf(string path, string type) =>
-        Contains(NebulaType, path) ? SchemaCatalog.Section(typeof(Nebula), type)
-        : Contains(AsteroidsType, path) ? SchemaCatalog.Section(typeof(AsteroidField), type)
+        Contains(NebulaType, path) ? SchemaCatalog.Section(typeof(Nebula), type) ?? VolumeSections.Find(true, type)?.RetailSchema
+        : Contains(AsteroidsType, path) ? SchemaCatalog.Section(typeof(AsteroidField), type) ??
+                                          VolumeSections.Find(false, type)?.RetailSchema
         : null;
 
     /// <summary>True when a <c>[Nebula]</c> or an <c>[Asteroids]</c> section names the file.</summary>

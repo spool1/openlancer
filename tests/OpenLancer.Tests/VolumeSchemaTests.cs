@@ -115,20 +115,42 @@ public sealed class VolumeSchemaTests
         Assert.False(session.KnowsSchema(NewCloudPath));
     }
 
-    /// <summary>The engine does not read a [Lightning] section of a nebula file, which retail reads. It has no schema,
-    /// so no check reports it, also not the save gate after an edit of the file.</summary>
+    /// <summary>
+    /// The engine does not read a [Lightning] section of a nebula file, which retail reads. Its schema has the types
+    /// that the retail games read, so a valid section gives no problem, also not in the save gate. In a file of the mod,
+    /// a value that the retail games cannot read is an error with its reason. The checks, the save gate and the
+    /// Inspector row of the key give it (UI rules 2 and 11).
+    /// </summary>
     [Fact]
-    public void ALightningSectionIsNotReportedAsUnknown()
+    public void ALightningSectionHasTheTypesThatTheRetailGamesRead()
     {
         using var ws = Create(Cloud + "\n[Lightning]\nduration = 1\n");
         var session = ws.Session("act");
         var lightning = Section(session, CloudPath, "Lightning");
 
         Assert.True(session.KnowsSchema(CloudPath));
-        Assert.Empty(session.Schema(lightning));
+        Assert.Equal(["color", "duration", "gap", "size"], session.Schema(lightning).Select(k => k.Name).Order());
+        Assert.Equal(typeof(float), session.Schema(lightning, "GAP")!.ClrType);
         Assert.Empty(session.Check(lightning));
         session.Execute(EditCommand.SetLinesFromText(Section(session, CloudPath, "Fog"), "distance", ["2000"]));
         Assert.DoesNotContain(session.SaveProblems(), p => p.Message.Contains("Lightning"));
+
+        session.Execute(EditCommand.NewFile(NewCloudPath, ContentPathsTests.Sections(Cloud + "\n[Lightning]\ngap = 1\n")));
+        session.Execute(EditCommand.AddSection(ListWorkspace.Li01Path, "Nebula",
+        [
+            ListWorkspace.Line("file", ContentPaths.DataValue(NewCloudPath)!), ListWorkspace.Line("zone", "Zone_cloud"),
+        ]));
+        var own = Section(session, NewCloudPath, "Lightning");
+        Assert.Null(Bind(session, own, "gap").ReadOnlyReason);
+        session.Execute(EditCommand.SetLinesFromText(own, "gap", ["soon"]));
+        var problem = Assert.Single(session.Check(own));
+        Assert.Equal((DiagnosticSeverity.Error, "gap"), (problem.Severity, problem.Key));
+        Assert.Contains(session.SaveProblems(), p => p.Target == own && p.Key == "gap");
+        var binding = FieldBinding.Create(session, own, session.Get(own)!, "gap");
+        Assert.Equal(typeof(float), binding.Key!.ClrType);
+        Assert.NotNull(FieldEdit.Parse(binding.Key, "soon").Error);
+        Assert.Null(FieldEdit.Parse(binding.Key, "2.5").Error);
+        Assert.NotNull(FieldEdit.Parse(FieldBinding.Create(session, own, session.Get(own)!, "color").Key, "1, 2").Error);
     }
 
     /// <summary>The keys that the retail games do not read are not checked: the fog switch of a nebula, the four loot
