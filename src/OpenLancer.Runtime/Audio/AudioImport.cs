@@ -176,14 +176,14 @@ public static class AudioImport
         var buffer = new byte[64 * 1024];
         var runs = new int[channels];
         var filled = 0;
-        while (!collector.Done)
+        while (!collector.TooLong)
         {
             var read = decoder.Read(buffer, filled, buffer.Length - filled);
             if (read <= 0)
                 break;
             filled += read;
             var frames = filled / frameBytes;
-            for (var f = 0; f < frames && !collector.Done; f++)
+            for (var f = 0; f < frames && !collector.TooLong; f++)
             {
                 double sum = 0;
                 for (var c = 0; c < channels; c++)
@@ -217,7 +217,9 @@ public static class AudioImport
         var rms = Math.Sqrt(sum / samples.Length);
         if (rms <= 0 || peak <= 0)
             return 1;
-        return Math.Min(Math.Pow(10, TargetRmsDb / 20) / rms, Math.Pow(10, PeakLimitDb / 20) / peak);
+        // The peak limit uses the 16-bit value below the limit, so the rounding of the samples cannot go above it.
+        var peakLimit = Math.Floor(Math.Pow(10, PeakLimitDb / 20) * 32768) / 32768;
+        return Math.Min(Math.Pow(10, TargetRmsDb / 20) / rms, peakLimit / peak);
     }
 
     /// <summary>The peak and the RMS level of 16-bit mono samples, in dB of full scale.</summary>
@@ -303,53 +305,51 @@ public static class AudioImport
         }
     }
 
-    /// <summary>The kept mono samples at the input rate, or null when no part is louder than
+    /// <summary>The kept mono samples at the input rate, or null when the audio is too long or no part is louder than
     /// <see cref="SilenceDb"/>.</summary>
     private sealed record Collected(float[]? Samples, long TrimmedSamples, bool Clipped, bool TooLong);
 
     /// <summary>
     /// Collects the mono samples in parts of 10 ms and finds the sound between the silence at the start and the end.
-    /// It keeps only the samples that the result can use, so a long input does not fill the memory: the last
-    /// <see cref="KeepMs"/> before the first loud part, and at most the limit plus <see cref="KeepMs"/> after it. A loud
-    /// part after the limit proves that the line is too long, and the decode then stops.
+    /// The result starts <see cref="KeepMs"/> before the first loud part and ends <see cref="KeepMs"/> after the last
+    /// loud part. The collector keeps only the samples that a result within the limit can use, so a long input does not
+    /// fill the memory. A loud part after the limit proves that the result is too long, and the decode then stops.
     /// </summary>
     private sealed class Collector(int rate, bool trim, double maxSeconds)
     {
-        private readonly int frameLength = Math.Max(1, rate * FrameMs / 1000);
         private readonly int keep = trim ? rate * KeepMs / 1000 : 0;
         private readonly long max = (long)Math.Floor(maxSeconds * rate);
-        private readonly double threshold = Math.Pow(10, SilenceDb / 20) * Math.Pow(10, SilenceDb / 20);
+        private readonly double threshold = Math.Pow(10, SilenceDb / 10);
         private readonly List<float> kept = [];
         private readonly float[] frame = new float[Math.Max(1, rate * FrameMs / 1000)];
         private readonly Queue<float> before = new();
         private int frameCount;
         private long total;
-        private long firstLoud = -1;
+        private long keptStart = -1;
         private long lastLoudEnd = -1;
-        private long keptStart;
 
         public bool Clipped { get; set; }
 
-        public bool Done { get; private set; }
+        /// <summary>True when the result is longer than the limit. The decode then stops.</summary>
+        public bool TooLong { get; private set; }
 
         public void Add(float sample)
         {
             frame[frameCount++] = sample;
-            if (frameCount == frameLength)
+            if (frameCount == frame.Length)
                 EndFrame();
         }
 
         public Collected Finish()
         {
-            if (frameCount > 0 && !Done)
+            if (frameCount > 0 && !TooLong)
                 EndFrame();
-            if (Done)
-                return new Collected(null, 0, Clipped, true);
-            if (firstLoud < 0)
-                return new Collected(null, 0, Clipped, false);
-            var end = trim ? Math.Min(total, lastLoudEnd + keep) : total;
-            var count = (int)(end - keptStart);
-            return new Collected(kept.GetRange(0, count).ToArray(), total - count, Clipped, false);
+            if (TooLong || lastLoudEnd < 0)
+                return new Collected(null, 0, Clipped, TooLong);
+            var count = (trim ? Math.Min(total, lastLoudEnd + keep) : total) - keptStart;
+            return count > max
+                ? new Collected(null, 0, Clipped, true)
+                : new Collected(kept.GetRange(0, (int)count).ToArray(), total - count, Clipped, false);
         }
 
         private void EndFrame()
@@ -358,25 +358,24 @@ public static class AudioImport
             double sum = 0;
             for (var i = 0; i < frameCount; i++)
                 sum += (double)frame[i] * frame[i];
-            var loud = sum / frameCount > threshold;
             total += frameCount;
-            if (loud)
+            if (sum / frameCount > threshold)
             {
-                if (firstLoud < 0)
+                if (keptStart < 0)
                 {
-                    firstLoud = start;
-                    keptStart = start - before.Count;
-                    kept.AddRange(before);
+                    keptStart = trim ? start - before.Count : 0;
+                    if (trim)
+                        kept.AddRange(before);
                     before.Clear();
                 }
                 lastLoudEnd = total;
             }
             if (!trim)
             {
-                Append(0);
-                Done = total > max;
+                Append(frameCount);
+                TooLong = total > max;
             }
-            else if (firstLoud < 0)
+            else if (keptStart < 0)
             {
                 for (var i = 0; i < frameCount; i++)
                 {
@@ -387,19 +386,18 @@ public static class AudioImport
             }
             else
             {
-                Done = lastLoudEnd - firstLoud > max;
-                // The result ends at most KeepMs after the limit, so the samples after that point are silence that the
-                // trim removes.
-                var room = (int)Math.Clamp(firstLoud + max + keep - start, 0, frameCount);
-                Append(frameCount - room);
+                TooLong = lastLoudEnd - keptStart > max;
+                // A result within the limit ends before keptStart + max, so the samples after that point are not
+                // necessary.
+                Append((int)Math.Clamp(keptStart + max - start, 0, frameCount));
             }
             frameCount = 0;
         }
 
-        /// <summary>Adds the samples of the frame, without the last <paramref name="skip"/> samples.</summary>
-        private void Append(int skip)
+        /// <summary>Keeps the first <paramref name="count"/> samples of the frame.</summary>
+        private void Append(int count)
         {
-            for (var i = 0; i < frameCount - skip; i++)
+            for (var i = 0; i < count; i++)
                 kept.Add(frame[i]);
         }
     }

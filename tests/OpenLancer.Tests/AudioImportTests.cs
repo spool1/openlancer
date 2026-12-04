@@ -1,0 +1,305 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using LibreLancer;
+using LibreLancer.Media;
+using OpenLancer.Data.Audio;
+using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Runtime.Audio;
+using OpenLancer.Studio.Agent;
+using Xunit;
+
+namespace OpenLancer.Tests;
+
+/// <summary>
+/// The audio import of new lines (sections B.4, E.1 and H.1 of the dialogue design). The fixtures are WAV files that
+/// the tests make in code. The engine decoder reads them, the import makes 16-bit PCM WAV files, mono, at 22,050 Hz,
+/// and the tests read the result with the engine decoder again. The tests cover the trim, the level, the peak limit,
+/// the refusals and a run while the host without a window is open.
+/// </summary>
+public sealed class AudioImportTests
+{
+    static AudioImportTests() => AppHandler.ConsoleInit(silent: true);
+
+    /// <summary>A sine of 440 Hz with the peak <paramref name="amplitude"/>.</summary>
+    internal static Func<double, double> Sine(double amplitude) => t => amplitude * Math.Sin(2 * Math.PI * 440 * t);
+
+    /// <summary>
+    /// A WAV file: each channel has the value of <paramref name="signal"/> at each time in seconds, from -1 to 1. The
+    /// samples are integers of <paramref name="bits"/> bits, or 32-bit floats when <paramref name="isFloat"/> is true.
+    /// </summary>
+    internal static byte[] Wav(int rate, int channels, double seconds, Func<double, double> signal, int bits = 16,
+        bool isFloat = false)
+    {
+        var frames = (int)Math.Round(seconds * rate);
+        var size = (isFloat ? 4 : bits / 8);
+        var dataSize = frames * channels * size;
+        using var stream = new MemoryStream();
+        var writer = new BinaryWriter(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(36 + dataSize);
+        writer.Write("WAVE"u8);
+        writer.Write("fmt "u8);
+        writer.Write(16);
+        writer.Write((ushort)(isFloat ? 3 : 1));
+        writer.Write((ushort)channels);
+        writer.Write(rate);
+        writer.Write(rate * channels * size);
+        writer.Write((ushort)(channels * size));
+        writer.Write((ushort)(isFloat ? 32 : bits));
+        writer.Write("data"u8);
+        writer.Write(dataSize);
+        for (var i = 0; i < frames; i++)
+        {
+            var value = Math.Clamp(signal(i / (double)rate), -1, 1);
+            for (var c = 0; c < channels; c++)
+            {
+                if (isFloat)
+                    writer.Write((float)value);
+                else if (bits == 8)
+                    writer.Write((byte)Math.Clamp(Math.Round(value * 128 + 128), 0, 255));
+                else if (bits == 16)
+                    writer.Write((short)Math.Clamp(Math.Round(value * 32768), short.MinValue, short.MaxValue));
+                else
+                {
+                    var s = (int)Math.Clamp(Math.Round(value * 8388608), -8388608, 8388607);
+                    writer.Write((byte)s);
+                    writer.Write((byte)(s >> 8));
+                    writer.Write((byte)(s >> 16));
+                }
+            }
+        }
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    internal static ImportedAudio Ok(AudioSource source, bool trim = true, bool normalize = true,
+        double maxSeconds = AudioImport.DefaultMaxSeconds)
+    {
+        var audio = AudioImport.Import(source, out var refusal, trim, normalize, maxSeconds);
+        Assert.Null(refusal);
+        return audio!;
+    }
+
+    private static ImportedAudio Ok(byte[] bytes, bool trim = true, bool normalize = true,
+        double maxSeconds = AudioImport.DefaultMaxSeconds) =>
+        Ok(AudioSource.Of("line.wav", bytes), trim, normalize, maxSeconds);
+
+    private static EditError Refused(byte[] bytes, bool trim = true, double maxSeconds = AudioImport.DefaultMaxSeconds,
+        string name = "line.wav")
+    {
+        var audio = AudioImport.Import(AudioSource.Of(name, bytes), out var refusal, trim, true, maxSeconds);
+        Assert.Null(audio);
+        return refusal!;
+    }
+
+    /// <summary>The 16-bit samples of a result. The engine decoder reads the file, and it must be 16-bit PCM, mono, at
+    /// 22,050 Hz.</summary>
+    private static short[] Samples(ImportedAudio audio)
+    {
+        using var decoder = new AudioDecoder(new MemoryStream(audio.Wav));
+        Assert.Equal((LdFormat.Mono16, AudioImport.SampleRate), (decoder.Format, decoder.Frequency));
+        Assert.True(decoder.GetString(AudioProperty.Codec, out var codec));
+        Assert.Equal("pcm", codec);
+        using var pcm = new MemoryStream();
+        decoder.CopyTo(pcm);
+        var bytes = pcm.ToArray();
+        return Enumerable.Range(0, bytes.Length / 2).Select(i => BitConverter.ToInt16(bytes, i * 2)).ToArray();
+    }
+
+    [Fact]
+    public void AStereoSineAt44100HzBecomesMono16BitPcmAt22050Hz()
+    {
+        var bytes = Wav(44100, 2, 1, Sine(0.25));
+
+        var audio = Ok(bytes, normalize: false);
+
+        var samples = Samples(audio);
+        Assert.Equal(22050, samples.Length);
+        Assert.InRange(audio.Seconds, 0.999, 1.001);
+        Assert.Equal((44100, 2, 0, false), (audio.InputRate, audio.InputChannels, audio.TrimmedMs, audio.Clipped));
+        Assert.Equal(("line.wav", AudioSource.Of("x", bytes).Sha256, (long)bytes.Length),
+            (audio.SourceName, audio.SourceSha256, audio.SourceSize));
+        // The header: RIFF, PCM (format 1), 1 channel, 22,050 Hz, 16 bits.
+        Assert.Equal("RIFF", Encoding.ASCII.GetString(audio.Wav, 0, 4));
+        Assert.Equal((1, 1, 22050, 16), (BitConverter.ToInt16(audio.Wav, 20), BitConverter.ToInt16(audio.Wav, 22),
+            BitConverter.ToInt32(audio.Wav, 24), BitConverter.ToInt16(audio.Wav, 34)));
+        // The sine keeps its pitch (880 zero crossings in 1 s) and its level (-15.05 dB RMS, -12.04 dB peak).
+        var crossings = Enumerable.Range(1, samples.Length - 1)
+            .Count(i => samples[i - 1] < 0 != samples[i] < 0);
+        Assert.InRange(crossings, 878, 882);
+        Assert.InRange(audio.RmsDb, -15.2, -14.9);
+        Assert.InRange(audio.PeakDb, -12.2, -11.9);
+    }
+
+    [Fact]
+    public void TheTrimRemovesTheSilenceAtTheStartAndTheEndAndKeeps50Ms()
+    {
+        Func<double, double> tone = Sine(0.25);
+        var bytes = Wav(22050, 1, 1.6, t => t is >= 0.3 and < 1.3 ? tone(t) : 0);
+
+        var trimmed = Ok(bytes);
+        var kept = Ok(bytes, trim: false);
+
+        // 1 s of sound and 50 ms of silence at each end. The trim looks at parts of 10 ms, so the ends can move by
+        // up to 10 ms.
+        Assert.InRange(trimmed.Seconds, 1.09, 1.12);
+        Assert.InRange(trimmed.TrimmedMs, 480, 510);
+        Assert.Equal(1600, (int)Math.Round(trimmed.Seconds * 1000) + trimmed.TrimmedMs);
+        Assert.InRange(kept.Seconds, 1.599, 1.601);
+        Assert.Equal(0, kept.TrimmedMs);
+        // The first samples of the result are the kept silence.
+        Assert.All(Samples(trimmed).Take(1000), s => Assert.Equal(0, s));
+    }
+
+    [Fact]
+    public void TheLevelStepSetsTheRmsLevelOfTheRetailLines()
+    {
+        // A sine with an RMS level of -30 dB. Its peak is 3.01 dB above its RMS level.
+        var bytes = Wav(22050, 1, 1, Sine(Math.Pow(10, -30 / 20.0) * Math.Sqrt(2)));
+
+        var level = Ok(bytes);
+        var asItIs = Ok(bytes, normalize: false);
+
+        Assert.InRange(level.RmsDb, AudioImport.TargetRmsDb - 0.05, AudioImport.TargetRmsDb + 0.05);
+        Assert.InRange(level.PeakDb, AudioImport.TargetRmsDb + 2.9, AudioImport.TargetRmsDb + 3.1);
+        Assert.InRange(asItIs.RmsDb, -30.05, -29.95);
+    }
+
+    [Fact]
+    public void ThePeakLimitStopsTheLevelStepBelowMinus1Db()
+    {
+        // A quiet sine with a short loud burst: the RMS target would push the burst far above full scale.
+        Func<double, double> quiet = Sine(0.01);
+        Func<double, double> loud = Sine(0.5);
+        var bytes = Wav(22050, 1, 1, t => t is >= 0.5 and < 0.505 ? loud(t) : quiet(t));
+
+        var audio = Ok(bytes);
+
+        Assert.InRange(audio.PeakDb, -1.01, AudioImport.PeakLimitDb);
+        Assert.True(audio.RmsDb < AudioImport.TargetRmsDb - 3, $"RMS {audio.RmsDb} dB");
+        Assert.False(audio.Clipped);
+    }
+
+    [Fact]
+    public void ASilentFileIsRefused()
+    {
+        var zero = Wav(22050, 1, 1, _ => 0);
+        var quiet = Wav(22050, 1, 1, Sine(Math.Pow(10, -60 / 20.0)));
+
+        var trimmed = Refused(zero);
+        var below = Refused(quiet);
+        var kept = Refused(zero, trim: false);
+
+        Assert.Equal((EditErrorKind.InvalidValue, AudioImport.Silent), (trimmed.Kind, trimmed.Detail));
+        Assert.Equal("The audio of line.wav is silent after the trim.", trimmed.Message);
+        Assert.Equal(AudioImport.Silent, below.Detail);
+        Assert.Equal("The audio of line.wav is silent.", kept.Message);
+    }
+
+    [Fact]
+    public void AudioLongerThanTheLimitIsRefused()
+    {
+        Func<double, double> tone = Sine(0.25);
+        var long3 = Wav(8000, 1, 3, tone);
+        // 1.8 s of sound between 1 s of silence at each end: 1.9 s after the trim.
+        var padded = Wav(8000, 1, 3.8, t => t is >= 1 and < 2.8 ? tone(t) : 0);
+        // Two short sounds 3 s apart.
+        var apart = Wav(8000, 1, 4, t => t < 0.5 || t >= 3.5 ? tone(t) : 0);
+
+        var refused = Refused(long3, maxSeconds: 2);
+        var untrimmed = Refused(padded, trim: false, maxSeconds: 2);
+        var fits = Ok(padded, maxSeconds: 2);
+        var separate = Refused(apart, maxSeconds: 2);
+
+        Assert.Equal((EditErrorKind.Limit, AudioImport.TooLong), (refused.Kind, refused.Detail));
+        Assert.Equal(
+            "The audio of line.wav is longer than 2 s after the trim. A line can have at most 2 s. Cut the audio into shorter lines.",
+            refused.Message);
+        Assert.Equal(
+            "The audio of line.wav is longer than 2 s. A line can have at most 2 s. Cut the audio into shorter lines.",
+            untrimmed.Message);
+        Assert.InRange(fits.Seconds, 1.89, 1.92);
+        Assert.Equal(AudioImport.TooLong, separate.Detail);
+    }
+
+    [Fact]
+    public void EightBitInputIsRead()
+    {
+        var audio = Ok(Wav(11025, 1, 1, Sine(0.5), bits: 8), normalize: false);
+
+        Assert.Equal((11025, 1), (audio.InputRate, audio.InputChannels));
+        Assert.Equal(22050, Samples(audio).Length);
+        Assert.InRange(audio.PeakDb, -6.3, -5.8);
+    }
+
+    [Fact]
+    public void TwentyFourBitAndFloatInputIsRefusedWithTheReason()
+    {
+        var deep = Refused(Wav(22050, 1, 1, Sine(0.5), bits: 24));
+        var floats = Refused(Wav(22050, 1, 1, Sine(0.5), isFloat: true));
+
+        Assert.Equal((EditErrorKind.InvalidValue, AudioImport.Unreadable), (deep.Kind, deep.Detail));
+        Assert.Equal(
+            "OpenLancer cannot read line.wav: the file does not have 8-bit or 16-bit samples with 1 or 2 channels. Give a WAV, MP3, Ogg, FLAC or Opus file.",
+            deep.Message);
+        Assert.Equal(AudioImport.Unreadable, floats.Detail);
+        Assert.StartsWith("OpenLancer cannot read line.wav: unsupported format in WAVE file.", floats.Message);
+    }
+
+    [Fact]
+    public void AFileThatIsNotAudioIsRefusedWithTheReasonOfTheDecoder()
+    {
+        var refusal = Refused(Encoding.ASCII.GetBytes("This text is not audio. It has no header of a sound file."),
+            name: "notes.wav");
+
+        Assert.Equal(
+            "OpenLancer cannot read notes.wav: unable to detect file type. Give a WAV, MP3, Ogg, FLAC or Opus file.",
+            refusal.Message);
+    }
+
+    [Fact]
+    public void ClippedInputIsMarked()
+    {
+        var clipped = Ok(Wav(22050, 1, 1, Sine(1.5)));
+        var clean = Ok(Wav(22050, 1, 1, Sine(0.9)));
+
+        Assert.True(clipped.Clipped);
+        Assert.False(clean.Clipped);
+        Assert.True(clipped.PeakDb <= AudioImport.PeakLimitDb);
+    }
+
+    [Fact]
+    public void AFileLargerThan50MbIsRefusedBeforeTheDecode()
+    {
+        var size = AudioImport.SizeProblem("big.wav", AudioImport.MaxInputBytes + 1);
+        var import = AudioImport.Import(new AudioSource("big.wav", new byte[AudioImport.MaxInputBytes + 1], ""),
+            out var refusal);
+
+        Assert.Null(AudioImport.SizeProblem("big.wav", AudioImport.MaxInputBytes));
+        Assert.Equal((EditErrorKind.Limit, AudioImport.TooLarge), (size!.Kind, size.Detail));
+        Assert.Equal("The file big.wav has 50.0 MB. An audio file can have at most 50 MB.", size.Message);
+        Assert.Null(import);
+        Assert.Equal(size, refusal);
+    }
+
+    /// <summary>The host of <c>oltool mcp serve</c> is open while the import reads a file of the import folder. The
+    /// engine decoder loads in the same process.</summary>
+    [Fact]
+    public void TheImportRunsWhileTheHostWithoutAWindowIsOpen()
+    {
+        using var ws = SceneWorkspace.Create();
+        using var host = HeadlessHost.Open(ws.ProfilePath, "act", new HeadlessOptions());
+        var folder = new AudioFolder(ws.ProfilePath);
+        Directory.CreateDirectory(folder.FullPath);
+        File.WriteAllBytes(Path.Combine(folder.FullPath, "vane_01.wav"), Wav(44100, 2, 1.5, Sine(0.25)));
+
+        var audio = Ok(folder.Read("vane_01.wav"));
+
+        Assert.True(host.Session.HoldsLock);
+        Assert.Equal("vane_01.wav", audio.SourceName);
+        Assert.Equal(33075, Samples(audio).Length);
+        Assert.InRange(audio.RmsDb, AudioImport.TargetRmsDb - 0.05, AudioImport.TargetRmsDb + 0.05);
+    }
+}
