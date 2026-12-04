@@ -22,8 +22,9 @@ namespace OpenLancer.Runtime.Scene;
 /// other file. Then the builder sets the zone and the file, as the parse of a system file does, and the engine builds
 /// the item (<see cref="GameItemDb.GetNebula"/> and <see cref="GameItemDb.GetAsteroidField"/>).</para>
 /// <para>A check error of the section, or of a section of the file that the active mod adds or changes, gives a
-/// problem and no item. The scene then keeps the last valid state of the volume, as it does for an object. A file that
-/// the engine cannot read or build also gives a problem, never an exception.</para>
+/// problem and no item. The scene then keeps the last valid state of the volume, as it does for an object. A new volume
+/// has no such state, so the Scene does not show it until the error is gone. A file that the engine cannot read or
+/// build also gives a problem, never an exception.</para>
 /// </remarks>
 public static class VolumeBuilder
 {
@@ -40,16 +41,23 @@ public static class VolumeBuilder
     /// files and the models, as at a load of the data.</param>
     /// <param name="system">The system that holds the zones of the volume and of its holes.</param>
     /// <param name="section">A <c>[Nebula]</c> or <c>[Asteroids]</c> section of the system file.</param>
-    public static VolumeBuild Build(EditSession session, GameItemDb items, StarSystem system, SectionRef section)
+    /// <param name="shown">True when the Scene shows an item of the section now. A problem then keeps its last valid
+    /// state. False for a new volume, which the Scene does not show until the problem is gone.</param>
+    public static VolumeBuild Build(EditSession session, GameItemDb items, StarSystem system, SectionRef section,
+        bool shown)
     {
         var nebula = section.Id.Type.Equals(NebulaType, StringComparison.OrdinalIgnoreCase);
         var word = nebula ? "nebula" : "asteroid field";
+        // What the Scene shows while a check error stops the build.
+        var kept = shown
+            ? $"The Scene shows the last valid state of this {word}."
+            : $"The Scene does not show this new {word} yet.";
         if (session.Get(section) is not { } view)
             return VolumeBuild.Fail($"The Scene cannot show this {word}, because its section does not exist.", null);
         if (FirstError(session, section) is { } error)
             return VolumeBuild.Fail(error.Key == null
-                ? $"The Scene shows the last valid state of this {word}. Correct the error first."
-                : $"The Scene shows the last valid state of this {word}. Correct the error of '{error.Key}' first.",
+                ? $"{kept} Correct the error first."
+                : $"{kept} Correct the error of '{error.Key}' first.",
                 error.Key);
         if (SceneLines.LastText(view, "zone") is not { } zone)
             return VolumeBuild.Fail($"The Scene cannot show this {word}, because its section names no zone.", "zone");
@@ -66,10 +74,9 @@ public static class VolumeBuilder
             // or of a lower mod does not stop the build.
             if (session.Get(fileSection) is { IsChanged: true } && FirstError(session, fileSection) is { } fileError)
                 return VolumeBuild.Fail(fileError.Key == null
-                    ? $"The Scene shows the last valid state of this {word}. Correct the error of {fileSection.Id} " +
-                      $"in the file {file} first."
-                    : $"The Scene shows the last valid state of this {word}. Correct the error of '{fileError.Key}' " +
-                      $"of {fileSection.Id} in the file {file} first.", "file");
+                    ? $"{kept} Correct the error of {fileSection.Id} in the file {file} first."
+                    : $"{kept} Correct the error of '{fileError.Key}' of {fileSection.Id} in the file {file} first.",
+                    "file");
         }
 
         Universe.ZoneReference parsed = nebula ? new Universe.Nebula() : new Universe.AsteroidField();

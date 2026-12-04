@@ -235,7 +235,7 @@ internal static class VolumeSceneWorkspace
     /// <summary>The item that the builder builds, or a failed test with the problem.</summary>
     public static object Build(EditSession session, GameItemDb items, StarSystem system, SectionRef section)
     {
-        var result = VolumeBuilder.Build(session, items, system, section);
+        var result = VolumeBuilder.Build(session, items, system, section, shown: true);
         Assert.True(result.Item != null, result.Problem);
         return result.Item!;
     }
@@ -365,7 +365,7 @@ public sealed class VolumeBuilderTests
         var system = VolumeSceneWorkspace.System(session, items);
         var cloud = VolumeSceneWorkspace.CloudNebula;
         var fog = new SectionRef(VolumeSceneWorkspace.CloudPath, new SectionIdentity("Fog", null));
-        VolumeBuild Build(SectionRef section) => VolumeBuilder.Build(session, items, system, section);
+        VolumeBuild Build(SectionRef section) => VolumeBuilder.Build(session, items, system, section, shown: true);
         void AssertProblem(SectionRef section, string? key, string end)
         {
             var result = Build(section);
@@ -376,6 +376,10 @@ public sealed class VolumeBuilderTests
 
         session.Execute(EditCommand.SetLinesFromText(fog, "color", ["abc"]));
         AssertProblem(cloud, "file", "Correct the error of 'color' of [Fog] in the file solar\\nebula\\ol01_cloud.ini first.");
+        Assert.StartsWith("The Scene shows the last valid state of this nebula.", Build(cloud).Problem);
+        Assert.Equal("The Scene does not show this new nebula yet. Correct the error of 'color' of [Fog] in the file " +
+                     "solar\\nebula\\ol01_cloud.ini first.",
+            VolumeBuilder.Build(session, items, system, cloud, shown: false).Problem);
         session.Undo();
 
         // A nebula file without [Fog]: the engine reads the fog without a check.
@@ -406,6 +410,27 @@ public sealed class VolumeBuilderTests
         AssertProblem(cloud, "file", "after the save and the game data reload.");
         session.Execute(EditCommand.SetLinesFromText(panels, "file", [@"solar\ol01_none.ini"]));
         AssertProblem(cloud, "file", "because its shape file solar\\ol01_none.ini does not exist.");
+    }
+
+    /// <summary>A check error in a section of a file of the base game that the active mod does not change does not stop
+    /// the build. The engine ignores a line with too few values, and the Scene shows the volume as the game does.</summary>
+    [Fact]
+    public void AnErrorOfAnUnchangedLowerSectionDoesNotStopTheBuild()
+    {
+        using var ws = VolumeSceneWorkspace.Create();
+        ws.WriteBase(VolumeSceneWorkspace.CloudPath,
+            VolumeSceneWorkspace.CloudText.Replace("ambient = 20, 30, 40", "ambient = 20, 30"));
+        var session = ws.Session("act");
+        var items = VolumeSceneWorkspace.Items(ws);
+        var system = VolumeSceneWorkspace.System(session, items);
+        var light = new SectionRef(VolumeSceneWorkspace.CloudPath, new SectionIdentity("NebulaLight", null));
+        Assert.Contains(session.Check(light), p => p.Severity == DiagnosticSeverity.Error && p.Key == "ambient");
+        Assert.False(session.Get(light)!.IsChanged);
+
+        var result = VolumeBuilder.Build(session, items, system, VolumeSceneWorkspace.CloudNebula, shown: true);
+
+        Assert.True(result.Item != null, result.Problem);
+        Assert.Equal(new Vector2(100, 1600), ((Nebula)result.Item).FogRange);
     }
 
     /// <summary>The copy into a scene nebula takes each field. A new upstream field fails this test until the copy

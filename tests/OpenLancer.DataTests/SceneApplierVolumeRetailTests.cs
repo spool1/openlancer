@@ -118,13 +118,13 @@ public sealed class SceneApplierVolumeRetailTests(ITestOutputHelper output)
         {
             var section = session.Sections(path).Single(s => VolumeSection(s) && Is(s.Id.Key, zone));
             var first = Stopwatch.StartNew();
-            Assert.NotNull(VolumeBuilder.Build(session, data.Data.Items, system, section).Item);
+            Assert.NotNull(VolumeBuilder.Build(session, data.Data.Items, system, section, shown: true).Item);
             var cold = first.Elapsed.TotalMilliseconds;
             var times = new double[7];
             for (var i = 0; i < times.Length; i++)
             {
                 var timer = Stopwatch.StartNew();
-                Assert.NotNull(VolumeBuilder.Build(session, data.Data.Items, system, section).Item);
+                Assert.NotNull(VolumeBuilder.Build(session, data.Data.Items, system, section, shown: true).Item);
                 times[i] = timer.Elapsed.TotalMilliseconds;
             }
             output.WriteLine($"{section.Id}: first build {cold:0.0} ms, then {string.Join(", ", times.Select(t =>
@@ -158,7 +158,7 @@ public sealed class SceneApplierVolumeRetailTests(ITestOutputHelper output)
             {
                 count++;
                 var key = (Is(section.Id.Type, "Nebula") ? "n:" : "f:") + section.Id.Key;
-                var built = VolumeBuilder.Build(session, items, system, section);
+                var built = VolumeBuilder.Build(session, items, system, section, shown: true);
                 if (!loaded.TryGetValue(key, out var list) || section.Id.Ordinal >= list.Count)
                 {
                     // The load dropped the volume, so the builder must give a problem too.

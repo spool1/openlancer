@@ -281,7 +281,8 @@ public sealed class SceneApplierVolumeTests
     }
 
     /// <summary>A change of a shared file builds each user in the system again, in one run with one reload of the
-    /// renderer. Each field gets one new world object.</summary>
+    /// renderer. Each field keeps its scene item and gets one new world object, because the world object reads the
+    /// asteroids when it starts.</summary>
     [Fact]
     public void AChangeOfASharedFileBuildsEachUserOnce()
     {
@@ -293,6 +294,7 @@ public sealed class SceneApplierVolumeTests
         var stones = scene.Field("Zone_Ol01_stones");
         var cloud = scene.Cloud;
         var cloudExterior = cloud.ExteriorCloudShapes;
+        var oldObjects = scene.FieldWorldObjects();
 
         session.Execute(EditCommand.SetLinesFromText(RocksField, "fill_dist", ["2500"]));
         scene.Applier.Run();
@@ -300,6 +302,9 @@ public sealed class SceneApplierVolumeTests
         Assert.Equal((2500f, 2500f), (rocks.FillDist, stones.FillDist));
         Assert.Equal(1, scene.Host.VolumeLoads);
         Assert.Equal([rocks, stones], scene.FieldObjects().OrderBy(f => f.Zone!.Nickname == "Zone_Ol01_stones"));
+        Assert.Equal(2, oldObjects.Count);
+        Assert.Equal(2, scene.FieldWorldObjects().Count);
+        Assert.Empty(scene.FieldWorldObjects().Intersect(oldObjects));
         // The nebula uses another file, so it keeps its values.
         Assert.Same(cloudExterior, cloud.ExteriorCloudShapes);
     }
@@ -485,6 +490,35 @@ public sealed class SceneApplierVolumeTests
         scene.Applier.Run();
         Assert.Contains(added, scene.System.Nebulae);
         Assert.Equal(section, scene.Applier.SectionOf(added));
+    }
+
+    /// <summary>A new nebula whose file has a check error does not show, and the problem says that the Scene does not
+    /// show it yet. A new volume has no last valid state. The fix of the line shows it.</summary>
+    [Fact]
+    public void ANewNebulaWithAnErrorWaitsForTheFix()
+    {
+        using var ws = VolumeSceneWorkspace.Create();
+        var session = ws.Session("act");
+        using var scene = new VolumeScene(ws, session);
+        scene.Applier.CatchUp();
+        var plan = VolumePlans.Create(session, "Li01", VolumeKind.Nebula, VolumeSceneWorkspace.CloudNebula,
+            VolumeFileMode.Copy, "ol01_copy", new VolumeZone(Position: new Vector3(40000, 0, 0)));
+        session.Execute(plan.Command!);
+        var fog = session.Sections(plan.NewFiles.Single()).Single(s => s.Id.Type == "Fog");
+
+        session.Execute(EditCommand.SetLinesFromText(fog, "color", ["abc"]));
+        scene.Applier.Run();
+
+        Assert.Single(scene.System.Nebulae);
+        var problem = Assert.Single(scene.Applier.Problems(plan.Volume!));
+        Assert.Contains("The Scene does not show this new nebula yet. Correct the error of 'color' of [Fog]",
+            problem.Message);
+        Assert.DoesNotContain("last valid state", problem.Message);
+
+        session.Undo();
+        scene.Applier.Run();
+        Assert.Equal(2, scene.System.Nebulae.Count);
+        Assert.Empty(scene.Applier.Problems(plan.Volume!));
     }
 
     /// <summary>A new field gets its world object, and the undo removes it.</summary>

@@ -788,7 +788,7 @@ public sealed class SceneApplier
     /// Builds each nebula and field of the queue from W (see <see cref="VolumeBuilder"/>), when no edit is open and the
     /// models can load. A built volume copies its values into its scene item, and a field gets a new world object. A
     /// new volume goes into the list of the system at the index that the file order gives. A volume that does not build
-    /// keeps its last state, and <see cref="Problems"/> tells why. Then the index reads the items again, and the
+    /// keeps its last state, or a new volume does not show, and <see cref="Problems"/> tells why. Then the index reads the items again, and the
     /// renderer builds the fields and the nebulae again once.
     /// </summary>
     /// <returns>The number of volumes whose scene item the build changed or added.</returns>
@@ -803,7 +803,7 @@ public sealed class SceneApplier
         {
             if (KindOf(section) is not { } kind || !IsVolumeKind(kind) || session.Get(section) is not { } view)
                 continue;
-            var result = VolumeBuilder.Build(session, items, system, section);
+            var result = VolumeBuilder.Build(session, items, system, section, shown: itemOf.ContainsKey(section));
             if (result.Item == null)
             {
                 SetProblem(section, Step.Build, Problem(section, result.Problem!, result.Key));
