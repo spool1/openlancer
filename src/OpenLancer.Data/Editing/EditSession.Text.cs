@@ -53,18 +53,27 @@ public sealed partial class EditSession
         Lookup(lowerView.StringIds, id) ?? Lookup(EditView.StringIds, id);
 
     /// <summary>
-    /// A test that stays true until an edit, an undo or a redo changes W of an INI file or the text. An edit that was
-    /// made from the INI sections of the edit view uses it to refuse to run on a newer state, because it would undo the
-    /// changes in between. A change of a cutscene does not change such an edit. A save keeps the test true, because W
-    /// after a save has the same lines.
+    /// A test that stays true until an edit, an undo or a redo changes W of an INI file, an editor file of the mod, a
+    /// binary file of the mod, the <c>[Data]</c> lines of the mod or the text. An edit that was made from the edit view
+    /// uses it to refuse to run on a newer state, because it would undo the changes in between. An example is a voice
+    /// plan that holds the new bytes of a whole bank. A change of a cutscene does not change such an edit. A save keeps
+    /// the test true, because W after a save has the same content.
     /// </summary>
     internal Func<bool> Snapshot()
     {
-        var states = documents.ToDictionary(d => d.Value, d => d.Value.State);
+        var states = SnapshotFiles().ToDictionary(f => f.File, f => f.File.State);
         var textNow = text;
-        return () => ReferenceEquals(text, textNow) && documents.Values.All(d =>
-            ReferenceEquals(d.State, states.TryGetValue(d, out var state) ? state : d.Initial));
+        return () => ReferenceEquals(text, textNow) && SnapshotFiles().All(f =>
+            ReferenceEquals(f.File.State, states.TryGetValue(f.File, out var state) ? state : f.Initial));
     }
+
+    /// <summary>The open files that <see cref="Snapshot"/> compares, each with its state at the open. A save opens
+    /// each saved file again at its saved state.</summary>
+    private IEnumerable<(IEditFile File, IFileState Initial)> SnapshotFiles() =>
+        documents.Values.Select(d => ((IEditFile)d, (IFileState)d.Initial))
+            .Concat(modFiles.Values.Select(d => ((IEditFile)d, (IFileState)d.Initial)))
+            .Concat(modAssets.Values.Select(d => ((IEditFile)d, (IFileState)d.Initial)))
+            .Concat(dataLines is { } data ? [((IEditFile)data, (IFileState)data.Initial)] : []);
 
     /// <summary>The text placeholders in the values of a line, as the merge finds them.</summary>
     private static IEnumerable<StringPlaceholder> Placeholders(Entry entry)
