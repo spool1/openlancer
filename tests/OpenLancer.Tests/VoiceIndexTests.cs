@@ -258,7 +258,8 @@ public sealed class VoiceIndexTests
             (VoiceDropKind.RepeatedVoice, "OL_PILOT_M"), (VoiceDropKind.UnknownExtend, "ol_unknown"),
             (VoiceDropKind.RepeatedLine, "OL_LINE_A"), (VoiceDropKind.NoVoice, "ol_orphan"),
         ], voices.Drops.Select(d => (d.Kind, d.Name)));
-        Assert.All(voices.Voices, v => Assert.Null(v.Line("ol_line_dropped") ?? v.Line("ol_line_lost") ?? v.Line("ol_orphan")));
+        Assert.All(voices.Voices,
+            v => Assert.Null(v.Line("ol_line_dropped") ?? v.Line("ol_line_lost") ?? v.Line("ol_orphan")));
     }
 
     [Fact]
