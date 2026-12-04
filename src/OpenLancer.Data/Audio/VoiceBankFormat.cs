@@ -38,8 +38,10 @@ public static class VoiceBankFormat
     private const int IntermediateFlag = 0x10;
 
     /// <summary>The name of the bank leaf that holds a line, as the retail banks name it.</summary>
-    public static string LeafName(string line) =>
-        "0x" + FLHash.CreateID(line).ToString("X", CultureInfo.InvariantCulture);
+    public static string LeafName(string line) => LeafName(FLHash.CreateID(line));
+
+    /// <summary>The leaf name of a line hash: <c>0x</c> and the hash in uppercase hex, without leading zeros.</summary>
+    internal static string LeafName(uint hash) => "0x" + hash.ToString("X", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The line hash of a leaf name. A name in the <c>0x</c> form gives its hex value. Another name is a plain line

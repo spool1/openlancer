@@ -57,6 +57,7 @@ public sealed class VoiceBankTests
         Assert.Equal(FLHash.CreateID("ol_test_line_01"), VoiceBankFormat.LeafHash(name));
         Assert.Equal(FLHash.CreateID("ol_plain_line"), VoiceBankFormat.LeafHash("ol_plain_line"));
         Assert.Null(VoiceBankFormat.LeafHash("0xNOTHEX"));
+        Assert.Equal("0xABC", VoiceBankFormat.LeafName(0xABCu));
     }
 
     [Fact]
