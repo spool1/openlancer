@@ -141,11 +141,14 @@ internal static partial class VolumeTools
             if (plan.CanRun)
             {
                 for (var i = 0; i < (cube?.Count ?? 0); i++)
-                    RequireListed(session, plan.File!, VolumeSections.CubeType, [("asteroid", cube![i].Asteroid)], $"cube[{i}]");
+                {
+                    RequireListed(session, plan.File!, VolumeSections.CubeType, $"cube[{i}]",
+                        [("asteroid", cube![i].Asteroid, $"cube[{i}].asteroid")]);
+                }
                 for (var i = 0; i < (moving?.Count ?? 0); i++)
                 {
-                    RequireListed(session, plan.File!, VolumeSections.MovingType, [("asteroid", moving![i].Asteroid)],
-                        $"dynamic[{i}]");
+                    RequireListed(session, plan.File!, VolumeSections.MovingType, $"dynamic[{i}]",
+                        [("asteroid", moving![i].Asteroid, $"dynamic[{i}].asteroid")]);
                 }
             }
             UniverseTools.Run(scope, plan, error => error.Detail switch
@@ -187,9 +190,11 @@ internal static partial class VolumeTools
             {
                 for (var i = 0; i < rows.Count; i++)
                 {
-                    RequireListed(session, plan.File!, VolumeSections.LootType,
-                        [("dynamic_loot_commodity", rows[i].Commodity), ("dynamic_loot_container", rows[i].Container)],
-                        $"loot[{i}]");
+                    RequireListed(session, plan.File!, VolumeSections.LootType, $"loot[{i}]",
+                    [
+                        ("dynamic_loot_commodity", rows[i].Commodity, $"loot[{i}].commodity"),
+                        ("dynamic_loot_container", rows[i].Container, $"loot[{i}].container"),
+                    ]);
                 }
             }
             UniverseTools.Run(scope, plan, error => error.Detail switch
@@ -209,21 +214,13 @@ internal static partial class VolumeTools
         }, result => finish(result));
     }
 
-    /// <summary>The members of a row of the asteroids or of the loot, by the key of their line.</summary>
-    private static readonly Dictionary<string, string> RowMembers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["asteroid"] = "asteroid",
-        ["dynamic_loot_commodity"] = "commodity",
-        ["dynamic_loot_container"] = "container",
-    };
-
     /// <summary>
     /// The plan of a section change, after the check of the values of the request with the schema of their keys, as
     /// <c>set_fields</c> checks them. A plan that refuses comes first, so the refusal of an unknown key or of a key of
     /// rows names the right argument.
     /// </summary>
-    /// <remarks>The engine has no schema for <c>[Lightning]</c>, which only the retail games read. Its keys get the
-    /// types that the retail games read (see <see cref="VolumeKey.RetailSchema"/>).</remarks>
+    /// <remarks>The engine has no schema for <c>[Lightning]</c>, which only the retail games read. The session gives its
+    /// keys the types that the retail games read (see <see cref="VolumeSection.RetailSchema"/>).</remarks>
     /// <param name="id">The id of the section of the request.</param>
     /// <param name="fields">The line texts of each key of the request.</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidValue"/> with the detail
@@ -248,28 +245,31 @@ internal static partial class VolumeTools
     }
 
     /// <summary>
-    /// Refuses a row whose names are not in their lists, as the list checks of the editor find it (decision D290 of the
-    /// M23 design). Only an error refuses. A warning of a list that takes other names shows in the new problems of the
+    /// Refuses names that are not in their lists, as the list checks of the editor find them (decision D290 of the M23
+    /// design). Only an error refuses. A warning of a list that takes other names shows in the new problems of the
     /// result.
     /// </summary>
-    /// <param name="file">The install path of the file of the field.</param>
+    /// <param name="file">The install path of the volume file.</param>
     /// <param name="type">The section type of the lines.</param>
-    /// <param name="lines">The key and the name of each line of the row.</param>
-    /// <param name="row">The argument of the row, for example <c>cube[2]</c>.</param>
+    /// <param name="row">The row of the names, for example <c>cube[2]</c>, or the argument without a row.</param>
+    /// <param name="lines">The key, the name and the argument of each line, for example <c>cube[2].asteroid</c>. A line
+    /// without an argument gives the context of the other lines, for example the start line of a hole, and the check of
+    /// its name does not count.</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidValue"/> with the detail
-    /// <see cref="MissionErrors.FieldValue"/>. The argument is the member of the row, for example
-    /// <c>cube[2].asteroid</c>.</exception>
-    private static void RequireListed(EditSession session, string file, string type,
-        IReadOnlyList<(string Key, string Name)> lines, string row)
+    /// <see cref="MissionErrors.FieldValue"/>. The argument is the argument of the first line with an error.</exception>
+    private static void RequireListed(EditSession session, string file, string type, string row,
+        IReadOnlyList<(string Key, string Name, string? Argument)> lines)
     {
         if (BuilderText.Entries(session, file, lines.Select(l => (l.Key, l.Name.Trim())), out _) is not { } entries)
             return;
-        var errors = BuilderText.ListErrors(session, file, type, row, entries, new HashSet<string>(), []);
+        string? Argument(ListProblem problem) =>
+            lines.FirstOrDefault(l => l.Key.Equals(problem.Diagnostic.Key, StringComparison.OrdinalIgnoreCase)).Argument;
+        var errors = BuilderText.ListErrors(session, file, type, row, entries, new HashSet<string>(), [])
+            .Where(e => Argument(e) != null).ToList();
         if (errors.Count == 0)
             return;
-        string Member(ListProblem problem) => $"{row}.{RowMembers[problem.Diagnostic.Key!]}";
         throw new EditException(new EditError(EditErrorKind.InvalidValue, MissionErrors.FieldValue,
-            string.Join(" ", errors.Select(e => $"{Member(e)}: {e.Reason} {e.Consequence}"))) { Field = Member(errors[0]) });
+            string.Join(" ", errors.Select(e => $"{Argument(e)}: {e.Reason} {e.Consequence}"))) { Field = Argument(errors[0]) });
     }
 
     /// <summary>The row that the text of a refusal starts with, for example <c>cube[2]</c>, or the list argument

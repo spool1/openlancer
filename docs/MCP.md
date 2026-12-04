@@ -738,7 +738,7 @@ A new zone gets the nickname `Zone_<system>_hole_<n>`, or `nickname`. It gets th
 | Argument | Line | Kind | What it does |
 |---|---|---|---|
 | `fog_far` | `fog_far` | nebula | The fog distance in meters inside the hole. A larger value gives clearer space. |
-| `wall` | `zone_shell` | nebula | The model of the visible wall at the edge of the hole, from `list_values` with the list `zone_shell`. |
+| `wall` | `zone_shell` | nebula | The model of the visible wall at the edge of the hole, from `list_values` with the list `zone_shell`. A wall that is not in the list refuses, because the game crashes when it draws it. |
 | `wall_scale` | `shell_scalar` | nebula | The size of the wall as a share of the size of the hole, from 1. |
 | `wall_opacity` | `max_alpha` | nebula | The highest opacity of the wall, from 0 to 1. |
 | `wall_tint` | `exclusion_tint` | nebula | The color of the wall, each value from 0 to 255. |
@@ -755,7 +755,7 @@ An item whose file names the zone as a hole already does not change, and a note 
 
 A clear of `wall` also needs a clear of each wall value of the hole, as Unity keeps a component that another component needs. A file can name a zone in more than one hole, and each such hole gets the change.
 
-`remove` removes each hole of the zone in the file of the item, and the zone stays. A zone that keeps a hole bit gives a note that names `scene_set_map_look`. The result of `scene_set_hole` gives `volume`, `zone` and `file`.
+`remove` removes each hole of the zone in the file of the item, and the zone stays. A zone that keeps a hole bit gives a note that names `scene_set_map_look`. The note comes only when no other nebula or field of the system names the zone as a hole. The result of `scene_set_hole` gives `volume`, `zone` and `file`.
 
 The hole tools edit a file that other items can use. Such a change gives `needs_confirmation`. The message names the file and the other items, and tells you to ask the user or to call `scene_make_volume_unique` first. A preview gives the same text in its warnings, and `shared_by` names the other items with their systems. When the user agrees, call the tool again with `confirm: true`.
 
@@ -775,13 +775,13 @@ The refusals of `scene_cut_hole` and `scene_set_hole` are:
 | `WallValueNeedsWall` | `invalid_argument` | A wall value without a wall in its hole, or a clear of the wall that leaves wall values. |
 | `SharedAcrossSystems` | `refused` | The file has users in two systems. |
 | `NotAHole` | `invalid_value` | `scene_set_hole`: the file of the item does not name the zone as a hole. |
-| `SetAndClear` | `invalid_argument` | `scene_set_hole`: a value has a value and is in `clear`. |
+| `SetAndClear` | `invalid_argument` | `scene_set_hole`: the call gives a hole value and also lists it in `clear`. |
 | `ValueMissing` | `invalid_argument` | `scene_set_hole`: a set without a value and without `clear`. A remove with values gives `BadArgument`. |
 | `ItemNotFound` | `not_found` | `zone` or `around` names no zone or no object with a position of the system. |
 | `NameTaken`, `NameInvalid` | `name_taken`, `invalid_value` | The nickname of the new zone. |
-| `FieldValue` | `invalid_value` | A size that does not fit the shape. |
+| `FieldValue` | `invalid_value` | A size that does not fit the shape, or a `wall` that is not in the list `zone_shell`. |
 
-`scene_set_map_look` takes `ref`: a `zone:`, `nebula:` or `field:` reference. A nebula or an asteroid field gives its zone. `look` sets the texture of the area on the nav map, and the other bits of the zone stay. The looks are `rock`, `debris`, `ice`, `lava`, `nomad`, `crystal`, `mines`, `badlands`, `nebula`, `none` and `hole`. `crystal` shows the ice texture.
+`scene_set_map_look` takes `ref`: a `zone:`, `nebula:` or `field:` reference. With a `nebula:` or `field:` reference, the tool changes the zone of the item. `look` sets the texture of the area on the nav map, and the other bits of the zone stay. The looks are `rock`, `debris`, `ice`, `lava`, `nomad`, `crystal`, `mines`, `badlands`, `nebula`, `none` and `hole`. `crystal` shows the ice texture.
 
 `hole` draws the area black. It sets the hole bit of each kind of item whose file names the zone as a hole. A zone that no hole names gets both bits. Each other look and `none` remove both hole bits, so the nav map stops drawing the area black.
 

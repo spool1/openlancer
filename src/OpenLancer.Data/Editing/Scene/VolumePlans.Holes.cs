@@ -299,7 +299,8 @@ public static partial class VolumePlans
     /// <summary>
     /// Plans the remove of a hole of a nebula or an asteroid field, as one entry of the edit history. The entry is
     /// "Remove hole &lt;zone&gt;". The hole goes from the file, and the zone stays, as Unity keeps the GameObject when
-    /// a component goes. A zone with a hole bit keeps it, and a note tells it.
+    /// a component goes. A zone with a hole bit keeps it. A note tells it when no other file of the system names the
+    /// zone as a hole.
     /// </summary>
     /// <remarks>A file can name a zone in more than one hole, and each such hole goes. A change of a file that other
     /// items use asks first.</remarks>
@@ -508,8 +509,11 @@ public static partial class VolumePlans
             return plan.Refuse(target.File, $"{NeedWall(keptNames)}, and the change removes the wall of {holeText}. " +
                                             $"{LooseWallRetail(keptNames.Count)} Add {SceneSections.Join(keptNames)} to " +
                                             "clear, or keep the wall.", volume, WallValueNeedsWall);
+        // The note waits for the last hole of the zone, as the note of a delete waits for the last item of a zone. While
+        // another file of the system names the zone as a hole, the hole look stays right.
         if (remove && commands.Count > 0 && session.Get(zone) is { } zoneView &&
-            MapLook.IsHole(Flags(zoneView.Lines(FlagsKey).LastOrDefault()?.Values)))
+            MapLook.IsHole(Flags(zoneView.Lines(FlagsKey).LastOrDefault()?.Values)) &&
+            !IsHoleOfOtherFile(session, volume.Path, zoneName, target.File))
             plan.Notes = [$"The zone {zoneName} keeps the hole look on the nav map. Use scene_set_map_look to change it."];
 
         if (commands.Count > 0)
@@ -614,6 +618,14 @@ public static partial class VolumePlans
     private static bool IsHoleOf(EditSession session, string file, string zone) =>
         session.WorkingSections(file) is { } sections &&
         sections.Any(s => SceneSections.Is(s.Name, ExclusionHoles.SectionType) && ExclusionHoles.Runs(s, zone).Count > 0);
+
+    /// <summary>True when the file of a nebula or an asteroid field of a system names a zone as a hole in W, for a file
+    /// other than <paramref name="file"/>.</summary>
+    /// <param name="system">The install path of the system file.</param>
+    private static bool IsHoleOfOtherFile(EditSession session, string system, string zone, string file) =>
+        session.Sections(system).Any(volume => VolumeChecks.KindOf(volume.Id.Type) != null &&
+                                               session.Get(volume) is { } view && FileOf(session, view) is var (path, _) &&
+                                               !VfsPath.Comparer.Equals(path, file) && IsHoleOf(session, path, zone));
 
     /// <summary>
     /// Why a hole edit cannot change a file, or null. The file is read-only, or it has owners in two systems. A hole

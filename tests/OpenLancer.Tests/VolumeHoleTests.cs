@@ -106,6 +106,29 @@ public sealed class VolumeHoleTests
     private static readonly string[] RockHoles =
         ["exclusion = Zone_hole", "exclusion = Zone_fieldhole", "exclude_billboards = 1"];
 
+    /// <summary>The refusal of a hole edit of the cloud file when a nebula of Li02 also uses it.</summary>
+    private const string TwoSystems = @"The file DATA\SOLAR\NEBULA\cloud.ini has owners in the systems Li01, Li02. A " +
+                                      "hole names a zone of one system. Call scene_make_volume_unique first.";
+
+    /// <summary>The hole workspace with a nebula of Li02 that uses the cloud file, so the file has owners in two
+    /// systems.</summary>
+    private static TestWorkspace CloudInTwoSystems()
+    {
+        var ws = HoleWorkspace.Create();
+        ws.WriteBase(SceneWorkspace.Li02Path, VolumePlanWorkspace.Li02Text + """
+
+            [zone]
+            nickname = Zone_Li02_cloud
+            pos = 0, 0, 9000
+            shape = SPHERE
+            size = 1000
+            [Nebula]
+            file = solar\nebula\cloud.ini
+            zone = Zone_Li02_cloud
+            """);
+        return ws;
+    }
+
     /// <summary>
     /// A cut in a nebula and a field at once makes one sphere zone with the template of a hole of both: the hole bits
     /// 196608, the nav map color of the nebula zone, the edge, the visit and the sort values. Each file gets one hole at
@@ -407,8 +430,8 @@ public sealed class VolumeHoleTests
 
     /// <summary>
     /// A remove takes each hole of the zone out of the file and keeps the zone, as Remove Component keeps the GameObject.
-    /// A zone with a hole bit keeps it, and a note names scene_set_map_look. The other file that names the zone keeps its
-    /// hole.
+    /// A zone with a hole bit keeps it. The other file that names the zone keeps its hole, so the hole look stays right
+    /// and no note comes. The remove of the last hole of the zone gives a note that names scene_set_map_look.
     /// </summary>
     [Fact]
     public void ARemoveKeepsTheZoneAndNotesItsHoleBits()
@@ -431,8 +454,13 @@ public sealed class VolumeHoleTests
             HoleWorkspace.Holes(session, VolumePlanWorkspace.MistPath));
         Assert.Equal(["exclusion = Zone_Li02_mist_hole_01"], HoleWorkspace.Holes(session, VolumePlanWorkspace.StonesPath));
         Assert.NotNull(session.Get(mistHole));
+        Assert.Empty(mist.Notes);
+
+        var last = VolumePlans.RemoveHole(session, VolumePlanWorkspace.StonesField, mistHole);
+        session.Execute(last.Command!);
+        Assert.Empty(HoleWorkspace.Holes(session, VolumePlanWorkspace.StonesPath));
         Assert.Equal("The zone Zone_Li02_mist_hole_01 keeps the hole look on the nav map. Use scene_set_map_look to " +
-                     "change it.", Assert.Single(mist.Notes));
+                     "change it.", Assert.Single(last.Notes));
     }
 
     /// <summary>A delete of the hole zone of a cut takes its holes with it, as each delete of a zone does. One Undo of
@@ -498,18 +526,7 @@ public sealed class VolumeHoleTests
     [Fact]
     public void EachRefusalOfACutHasItsText()
     {
-        using var ws = HoleWorkspace.Create();
-        ws.WriteBase(SceneWorkspace.Li02Path, VolumePlanWorkspace.Li02Text + """
-
-            [zone]
-            nickname = Zone_Li02_cloud
-            pos = 0, 0, 9000
-            shape = SPHERE
-            size = 1000
-            [Nebula]
-            file = solar\nebula\cloud.ini
-            zone = Zone_Li02_cloud
-            """);
+        using var ws = CloudInTwoSystems();
         var session = ws.Session("act");
         var at = new HoleZone(Position: Vector3.Zero, Size: [100]);
         var mist = VolumePlanWorkspace.MistNebula;
@@ -565,9 +582,7 @@ public sealed class VolumeHoleTests
         Refused(noPlace, VolumePlans.NeedsPlace, place);
         Refused(noSize, VolumePlans.NeedsPlace, place);
         Refused(twoPlaces, VolumePlans.NeedsPlace, place);
-        Refused(shared, VolumePlans.SharedAcrossSystems, @"The file DATA\SOLAR\NEBULA\cloud.ini has owners in the systems " +
-                                                         "Li01, Li02. A hole names a zone of one system. Call " +
-                                                         "scene_make_volume_unique first.");
+        Refused(shared, VolumePlans.SharedAcrossSystems, TwoSystems);
         Refused(notVolume, VolumePlans.NotAVolume, "Zone_cloud is not a nebula or an asteroid field. Give the [Nebula] or " +
                                                    "the [Asteroids] section of a system.");
         Refused(noZone, MissionErrors.ItemNotFound, "The zone Zone_x does not exist. Give a zone of the system, or give " +
@@ -580,6 +595,29 @@ public sealed class VolumeHoleTests
         Refused(ownZone, VolumePlans.OwnZone, "The zone Zone_cloud is the zone of the asteroid field of Zone_cloud. A hole " +
                                               "in the zone of its item covers the whole item. Give another zone, around or " +
                                               "a position and a size.");
+        Assert.False(session.CanUndo);
+    }
+
+    /// <summary>A set and a remove of a hole of a file with owners in two systems refuse with their text, because a hole
+    /// names a zone of one system. The refusal comes before the check of the zone.</summary>
+    [Fact]
+    public void ASetAndARemoveOfAFileOfTwoSystemsRefuse()
+    {
+        using var ws = CloudInTwoSystems();
+        var session = ws.Session("act");
+        var ring = SceneWorkspace.Zone("Zone_ring");
+
+        var set = VolumePlans.SetHole(session, CloudNebula, ring, new HoleValues(FogFar: 5));
+        var remove = VolumePlans.RemoveHole(session, CloudNebula, ring);
+        var notAHole = VolumePlans.SetHole(session, CloudNebula, SceneWorkspace.Zone("Zone_plain"), new HoleValues(FogFar: 5));
+
+        foreach (var plan in new[] { set, remove, notAHole })
+        {
+            Assert.Null(plan.Command);
+            var refusal = Assert.Single(plan.Refusals);
+            Assert.Equal((VolumePlans.SharedAcrossSystems, TwoSystems), (refusal.Rule, refusal.Message));
+        }
+        Assert.Equal(CloudHoles, HoleWorkspace.Holes(session, CloudPath));
         Assert.False(session.CanUndo);
     }
 

@@ -48,6 +48,19 @@ public sealed class AgentVolumeEditToolTests
         return (ws, session, new TestAgentHost(session));
     }
 
+    /// <summary>Li02 with a nebula that uses the cloud file, so the cloud file has owners in two systems.</summary>
+    private static readonly string CloudInLi02 = SceneWorkspace.Li02Text + """
+
+        [zone]
+        nickname = Zone_li02_cloud
+        pos = 0, 0, 0
+        shape = SPHERE
+        size = 1000
+        [Nebula]
+        file = solar\nebula\cloud.ini
+        zone = Zone_li02_cloud
+        """;
+
     /// <summary>The lines of the first <c>[Exclusion Zones]</c> of a file in W as "key = values".</summary>
     private static string[] Holes(EditSession session, string path) =>
         [.. VolumePlanWorkspace.FileLines(session, path, "Exclusion Zones")];
@@ -195,22 +208,13 @@ public sealed class AgentVolumeEditToolTests
     /// Each refusal of a cut has its error kind, its detail and its argument, and nothing changes. A value of the other
     /// kind of item names the value. A file of two systems refuses, because a hole names a zone of one system. The zone
     /// of an item that uses a file of the hole refuses, also the zone of another user of the file, because such a hole
-    /// covers the whole item.
+    /// covers the whole item. A wall that is not in the list zone_shell refuses, because the retail games crash when
+    /// they draw it.
     /// </summary>
     [Fact]
     public void EachRefusalOfACutNamesItsArgument()
     {
-        var (ws, session, host) = Volumes(SceneWorkspace.Li02Text + """
-
-            [zone]
-            nickname = Zone_li02_cloud
-            pos = 0, 0, 0
-            shape = SPHERE
-            size = 1000
-            [Nebula]
-            file = solar\nebula\cloud.ini
-            zone = Zone_li02_cloud
-            """);
+        var (ws, session, host) = Volumes(CloudInLi02);
         using var _ = ws;
         const string own = """ "refs": ["nebula:Zone_own_cloud"] """;
 
@@ -247,6 +251,12 @@ public sealed class AgentVolumeEditToolTests
             Refusal(host, "scene_cut_hole", """{ "refs": ["field:Zone_cloud"], "zone": "zone:Zone_cloud" }"""));
         Assert.Equal(("invalid_value", "OwnZone", "zone"),
             Refusal(host, "scene_cut_hole", """{ "refs": ["nebula:Zone_cloud"], "zone": "zone:Zone_twin", "confirm": true }"""));
+        var wall = Call(host, "scene_cut_hole", $$"""{ {{own}}, "around": "obj:Li01_buoy", "wall": "solar\\none_at_all.cmp" }""");
+        Assert.True(wall.IsError, wall.Text);
+        Assert.Equal(("invalid_value", "FieldValue", "wall"),
+            ((string?)wall.Content["code"], (string?)wall.Content["detail"], (string?)wall.Content["field"]));
+        Assert.StartsWith("wall: ", (string?)wall.Content["message"]);
+        Assert.Contains("The game crashes when it draws the wall of this hole.", (string?)wall.Content["message"]);
         Assert.Equal(0, session.Revision);
         Assert.False(session.CanUndo);
     }
@@ -284,11 +294,12 @@ public sealed class AgentVolumeEditToolTests
     }
 
     /// <summary>Each refusal of a set or a remove of a hole has its error kind, its detail and its argument, and nothing
-    /// changes.</summary>
+    /// changes. A set and a remove of a hole of a file of two systems refuse, also with confirm, because a hole names a
+    /// zone of one system. A wall that is not in the list zone_shell refuses.</summary>
     [Fact]
     public void EachRefusalOfASetHoleNamesItsArgument()
     {
-        var (ws, session, host) = Volumes();
+        var (ws, session, host) = Volumes(CloudInLi02);
         using var _ = ws;
         const string hole = """ "ref": "nebula:Zone_own_cloud", "zone": "zone:Zone_hole" """;
 
@@ -309,12 +320,19 @@ public sealed class AgentVolumeEditToolTests
         Assert.Equal(("invalid_argument", "ValueMissing", "action"), Refusal(host, "scene_set_hole", $$"""{ {{hole}} }"""));
         Assert.Equal(("invalid_value", "NotAVolume", "ref"),
             Refusal(host, "scene_set_hole", """{ "ref": "zone:Zone_hole", "zone": "zone:Zone_hole", "fog_far": 1 }"""));
+        Assert.Equal(("refused", "SharedAcrossSystems", "ref"), Refusal(host, "scene_set_hole",
+            """{ "ref": "nebula:Zone_cloud", "zone": "zone:Zone_hole", "fog_far": 1, "confirm": true }"""));
+        Assert.Equal(("refused", "SharedAcrossSystems", "ref"), Refusal(host, "scene_set_hole",
+            """{ "ref": "nebula:Zone_cloud", "zone": "zone:Zone_hole", "action": "remove", "confirm": true }"""));
+        Assert.Equal(("invalid_value", "FieldValue", "wall"),
+            Refusal(host, "scene_set_hole", $$"""{ {{hole}}, "wall": "solar\\none_at_all.cmp" }"""));
         Assert.Equal(0, session.Revision);
     }
 
     /// <summary>
     /// A change of a hole of the cloud file, which two nebulae use, asks. With confirm, both nebulae are in changes. A
-    /// remove that leaves the hole bits on the zone gives a note that names scene_set_map_look.
+    /// remove that leaves the hole bits on the zone gives no note while another file of the system names the zone as a
+    /// hole. The remove of the last hole of the zone gives a note that names scene_set_map_look.
     /// </summary>
     [Fact]
     public void ASetOfASharedFileAsksAndARemoveNamesTheMapLook()
@@ -331,7 +349,16 @@ public sealed class AgentVolumeEditToolTests
         Assert.Equal("needs_confirmation", asked.Code);
         Assert.Equal(["nebula:Zone_cloud", "nebula:Zone_twin"], Texts(set["changes"]));
         Assert.Equal("""[{"ref":"nebula:Zone_twin","system":"Li01"}]""", set["shared_by"]!.ToJsonString());
-        Assert.Contains(removed["notes"]!.AsArray(), n => ((string)n!).Contains("Use scene_set_map_look to change it."));
+        string[] Notes(JsonNode result) => result["notes"]?.AsArray().Select(n => (string)n!).ToArray() ?? [];
+        Assert.DoesNotContain(Notes(removed), n => n.Contains("scene_set_map_look"));
+        foreach (var other in new[] { "field:Zone_cloud", "nebula:Zone_own_cloud" })
+        {
+            var next = Ok(host, "scene_set_hole", $$"""{ "ref": "{{other}}", "zone": "zone:Zone_hole", "action": "remove", "confirm": true }""");
+            Assert.DoesNotContain(Notes(next), n => n.Contains("scene_set_map_look"));
+        }
+        var last = Ok(host, "scene_set_hole",
+            """{ "ref": "field:Zone_own_rocks", "zone": "zone:Zone_hole", "action": "remove", "confirm": true }""");
+        Assert.Contains(Notes(last), n => n.Contains("Use scene_set_map_look to change it."));
     }
 
     /// <summary>

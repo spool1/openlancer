@@ -95,6 +95,7 @@ internal static partial class VolumeTools
                 args.Numbers("size"), args.Point("rotation"), args.Text("nickname"));
             var values = HoleValuesOf(args);
             var plan = VolumeCommands.CutHole(session, volumes, zone, values);
+            RequireListedWall(session, plan, values);
             UniverseTools.Run(scope, plan, error => error.Detail switch
             {
                 VolumePlans.NotAVolume or VolumePlans.TemplateIncomplete or VolumePlans.OtherSystem =>
@@ -154,6 +155,7 @@ internal static partial class VolumeTools
                         AgentTexts.Error("hole_set_nothing")) { Field = "action" });
                 }
                 plan = VolumeCommands.SetHole(session, volume, zone, values, clear);
+                RequireListedWall(session, plan, values);
             }
             UniverseTools.Run(scope, plan, error => error.Detail switch
             {
@@ -210,6 +212,20 @@ internal static partial class VolumeTools
         RemoveDynamicAsteroids: args.Has("remove_dynamic_asteroids") ? args.Flag("remove_dynamic_asteroids") : null,
         EmptyCubes: (float?)args.Number("empty_cubes"),
         BillboardCount: args.Whole("billboard_count") is { } count ? (int)count : null);
+
+    /// <summary>
+    /// Refuses a wall that is not in the list <c>zone_shell</c>, as the asteroid rows refuse a name that is not in its
+    /// list (see <see cref="RequireListed"/>). The retail games crash when they draw a wall model that does not exist.
+    /// The check reads the wall line in a hole, after the start line that names the zone of the hole.
+    /// </summary>
+    private static void RequireListedWall(EditSession session, VolumePlan plan, HoleValues values)
+    {
+        if (!plan.CanRun || values.Wall is not { Length: > 0 } wall || plan.Zone?.Id.Key is not { } zone ||
+            plan.ChangedFiles.FirstOrDefault(f => VolumeCommands.KindOfFile(session, f) == true) is not { } file)
+            return;
+        RequireListed(session, file, ExclusionHoles.SectionType, "wall",
+            [(ExclusionHoles.StartKey, zone, null), (ExclusionHoles.WallKey, wall, "wall")]);
+    }
 
     /// <summary>The hole values with a value, in the order of <see cref="HoleValue"/>.</summary>
     private static List<HoleValue> Given(HoleValues values) => values.Given().Select(g => g.Value).ToList();

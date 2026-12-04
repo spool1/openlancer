@@ -93,6 +93,9 @@ internal static class ExclusionHoles
     /// <summary>The key of the wall model of a nebula hole.</summary>
     public const string WallKey = "zone_shell";
 
+    /// <summary>The key of the line that starts a new hole and names its zone.</summary>
+    public const string StartKey = "exclusion";
+
     /// <summary>The keys of the values of the wall model of a nebula hole.</summary>
     public static readonly IReadOnlyList<string> WallValueKeys = ["shell_scalar", "max_alpha", "exclusion_tint"];
 
