@@ -322,7 +322,10 @@ public sealed class MissionChecksTests
         Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("M26"));
         Assert.Equal(DiagnosticSeverity.Error, MissionChecks.SeverityOf("M27"));
         Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("M28"));
-        Assert.Equal(37, MissionChecks.Rules.Count);
+        Assert.Equal(DiagnosticSeverity.Error, MissionChecks.SeverityOf("V09"));
+        Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("V10"));
+        Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("V14"));
+        Assert.Equal(40, MissionChecks.Rules.Count);
     }
 
     [Fact]

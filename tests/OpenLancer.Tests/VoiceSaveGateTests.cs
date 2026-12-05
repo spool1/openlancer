@@ -21,7 +21,7 @@ namespace OpenLancer.Tests;
 /// sound that the active mod adds or changes stops the save with its reason. The same problem in the base game is a
 /// warning, and a voice mod that the plans make passes. The audio is PCM WAV that the tests make. The data is invented.
 /// </summary>
-public sealed class VoiceSaveGateTests
+public sealed partial class VoiceSaveGateTests
 {
     private static readonly string VoicesFile = ContentPaths.VoicesFile("act");
 
@@ -379,7 +379,11 @@ public sealed class VoiceSaveGateTests
             "has it. The game plays nothing for it.",
             "The sound act_snd names the file MODS\\act\\AUDIO\\missing.wav, and no mod and no game folder has it. The " +
             "game plays nothing for it.");
-        Assert.DoesNotContain(session.SaveProblems(), p => p.Message.Contains("act_ok"));
+        // A line whose loose file exists plays in the retail games, so it gives only a warning.
+        var loose = Assert.Single(session.SaveProblems(), p => p.Message.Contains("act_ok"));
+        Assert.Equal(DiagnosticSeverity.Warning, loose.Severity);
+        Assert.Equal("The comm line act_ok of the voice act_loose plays from the loose file audio\\base_snd.wav. The " +
+                     "retail games play it, but OpenLancer plays only audio in DATA\\AUDIO\\act_loose.utf.", loose.Message);
     }
 
     [Fact]
@@ -457,5 +461,35 @@ public sealed class VoiceSaveGateTests
             "file. The line is silent. The game waits 3 s and then goes on.").Severity);
         Assert.Contains(problems, p => p.Message == $"{quiet} {EditSession.BaseGameSaveSuffix}");
         Assert.False(session.Save().Saved);
+    }
+
+    /// <summary>A bank of the mod with a leaf that no comm line names, and a new comm line whose name another voice also
+    /// has, give warnings. They do not stop the save. A line of the base game with a shared name gives no
+    /// warning.</summary>
+    [Fact]
+    public void AnExtraLeafAndASharedLineNameGiveWarnings()
+    {
+        using var ws = Workspace();
+        var session = Session(ws, """
+            [Voice]
+            nickname = act_voice
+            [Sound]
+            msg = act_one
+            [Sound]
+            msg = base_line
+            """, files: (ActiveBank, Bank(("act_one", Wav()), ("base_line", Wav()), ("act_extra", Wav()))));
+
+        var warnings = session.SaveProblems().Where(p => p.Severity == DiagnosticSeverity.Warning).ToList();
+
+        Assert.Equal(
+        [
+            "The file DATA\\AUDIO\\act_voice.utf has audio that no comm line of the voice act_voice names. The packages " +
+            "ship it anyway.",
+            "The comm line base_line is also a line of the voice base_voice. A trigger that waits for base_line starts " +
+            "after either line.",
+        ], warnings.Select(w => w.Message));
+        Assert.DoesNotContain(warnings, w => w.Origin == MessageOrigin.BaseGame);
+        var saved = session.Save();
+        Assert.True(saved.Saved, Text(saved.Problems));
     }
 }
