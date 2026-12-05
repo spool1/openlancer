@@ -16,10 +16,10 @@ namespace OpenLancer.Runtime.Audio;
 /// silence at the start and the end, sets the level and writes a 16-bit PCM WAV file. Both retail games play such a
 /// file in a voice bank, so the import needs no encoder. It never uses the MP3 encoder of the engine, because the
 /// OpenLancer builds do not have it.
-/// <para>The decoder removes the encoder delay and padding of an MP3 file only when the file starts with a frame that
-/// has a LAME tag, or when a WAV file has the <c>fact</c> and <c>trim</c> chunks. Other MP3 files, for example a file
-/// with an ID3 tag at the start, keep this silence. At 44,100 Hz it is about 70 ms in all. The trim removes the part
-/// that is more than the <see cref="KeepMs"/> that it keeps.</para>
+/// <para>The decoder removes the encoder delay and padding of an MP3 file only when the file starts with a frame whose
+/// tag names the LAME encoder, or when a WAV file has the <c>fact</c> and <c>trim</c> chunks. Other MP3 files keep this
+/// silence, for example a file from ffmpeg or a file with an ID3 tag at the start. At 44,100 Hz it is about 70 ms in
+/// all. The trim removes the part that is more than the <see cref="KeepMs"/> that it keeps.</para>
 /// <para>The engine decoder must be able to load, so a program calls <c>AppHandler.ConsoleInit</c> first.</para>
 /// </summary>
 public static class AudioImport

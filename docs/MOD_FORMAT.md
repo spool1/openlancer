@@ -1193,7 +1193,7 @@ The editor makes the audio of a line or a sound from a WAV, MP3, Ogg Vorbis or F
 2. If the option is on, it removes the silence below -50 dB at the start and the end. It keeps 50 ms of silence at each end.
 3. If the option is on, it sets the RMS level to -11.1 dB of full scale, the median level of the retail lines. The highest sample stays at -1 dB or below.
 
-The import refuses a file larger than 50 MB, a file that does not decode and a file with no sound. It also refuses audio longer than 60 seconds after the trim. Without the trim, an MP3 file with no LAME tag keeps the short silence that its encoder adds at the start and the end.
+The import refuses a file larger than 50 MB, a file that does not decode and a file with no sound. It also refuses audio longer than 60 seconds after the trim. Without the trim, an MP3 file can keep the short silence that its encoder adds at the start and the end. The import removes it only when the tag of the first frame names the LAME encoder. For example, an MP3 file from ffmpeg keeps about 70 ms of silence.
 
 `audio/lines.json` keeps the transcript, the source and the import of each line and each sound. The source is `recorded` or `speech_service`. For a speech service, `speechService` names the service and its voice. The import part keeps the name and the SHA-256 of the input file, the length of the audio and the two import options:
 

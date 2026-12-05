@@ -13,10 +13,11 @@ using Xunit;
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The audio import of new lines (sections B.4, E.1 and H.1 of the dialogue design). The fixtures are WAV files that
-/// the tests make in code. The engine decoder reads them, the import makes 16-bit PCM WAV files, mono, at 22,050 Hz,
-/// and the tests read the result with the engine decoder again. The tests cover the trim, the level, the peak limit,
-/// the refusals and a run while the host without a window is open.
+/// The audio import of new lines (sections B.4, E.1 and H.1 of the dialogue design). Most fixtures are WAV files that
+/// the tests make in code. The MP3, Ogg Vorbis and FLAC fixtures are the tone files of <see cref="AudioSamples"/>. The
+/// engine decoder reads them, the import makes 16-bit PCM WAV files, mono, at 22,050 Hz, and the tests read the result
+/// with the engine decoder again. The tests cover the four formats, the trim, the level, the peak limit, the refusals
+/// and a run while the host without a window is open.
 /// </summary>
 public sealed class AudioImportTests
 {
@@ -235,6 +236,66 @@ public sealed class AudioImportTests
         Assert.Equal((11025, 1), (audio.InputRate, audio.InputChannels));
         Assert.Equal(22050, Samples(audio).Length);
         Assert.InRange(audio.PeakDb, -6.3, -5.8);
+    }
+
+    /// <summary>
+    /// The tone files of <see cref="AudioSamples"/>: the file name, the sample rate, the channels, the length of the
+    /// sine in seconds, the silence that the decoder can add in seconds, and the peak level in dB.
+    /// <para>The decoder removes the encoder delay and the padding of an MP3 file only when the tag of the first frame
+    /// names the LAME encoder. The tag of ffmpeg names ffmpeg, so the decoder keeps the delay (576 samples), the
+    /// padding (1,404 samples) and the silent frame of the tag (1,152 samples). Together they are 71 ms.</para>
+    /// </summary>
+    public static TheoryData<string, int, int, double, double, double> ToneFiles => new()
+    {
+        { "tone.mp3", 44100, 2, 1, (576 + 1404 + 1152) / 44100.0, -21.07 },
+        { "tone-lame.mp3", 44100, 2, 1, 0, -21.07 },
+        { "tone.ogg", 48000, 1, 0.75, 0, -18.06 },
+        { "tone.flac", 16000, 2, 0.5, 0, -21.07 },
+    };
+
+    [Theory]
+    [MemberData(nameof(ToneFiles))]
+    public void AnMp3OggOrFlacToneFileBecomesMono16BitPcmAt22050Hz(string name, int rate, int channels,
+        double seconds, double addedSilence, double peakDb)
+    {
+        var bytes = name switch
+        {
+            "tone.mp3" => AudioSamples.Mp3,
+            "tone-lame.mp3" => AudioSamples.Mp3WithLameName,
+            "tone.ogg" => AudioSamples.Ogg,
+            _ => AudioSamples.Flac,
+        };
+        Assert.Null(AudioImport.ExtensionProblem(name));
+
+        // With the trim off, the result has the length of the decoded file.
+        var audio = Ok(AudioSource.Of(name, bytes), trim: false, normalize: false);
+
+        Assert.Equal((rate, channels, 0, false), (audio.InputRate, audio.InputChannels, audio.TrimmedMs, audio.Clipped));
+        var samples = Samples(audio);
+        Assert.Equal(samples.Length / (double)AudioImport.SampleRate, audio.Seconds, 9);
+        Assert.InRange(audio.Seconds, seconds - 0.001, seconds + addedSilence + 0.001);
+        // The sine keeps its pitch (880 crossings of zero in 1 s). Samples at or below -50 dB do not count, because the
+        // silence of an MP3 file is not exactly zero.
+        Assert.InRange(Crossings(samples, 100), 880 * seconds - 3, 880 * seconds + 3);
+        // The mix to mono keeps the level of the channels, because they have the same sine.
+        Assert.InRange(audio.PeakDb, peakDb - 0.5, peakDb + 0.5);
+    }
+
+    /// <summary>The changes of the sign between the samples whose size is more than <paramref name="floor"/>.</summary>
+    private static int Crossings(short[] samples, int floor)
+    {
+        var count = 0;
+        var last = 0;
+        foreach (var sample in samples)
+        {
+            if (Math.Abs((int)sample) <= floor)
+                continue;
+            var sign = Math.Sign(sample);
+            if (last != 0 && sign != last)
+                count++;
+            last = sign;
+        }
+        return count;
     }
 
     [Fact]
