@@ -48,6 +48,19 @@ public sealed class EngineLineRulesTests
             @"[Warning: 12:00:00] Ini: Too many components for at_t at section start_effect: data\a.ini, line 2"))!.Id);
     }
 
+    /// <summary>The engine logs a repeated voice, a repeated line of a voice and an extend of an unknown voice with the
+    /// place before the message.</summary>
+    [Fact]
+    public void TheRepeatedDataOfTheVoicesFilesHasItsKind()
+    {
+        Assert.Equal("B10", EngineLineRules.Match(Line(
+            @"[Warning: 12:00:00] Ini: data\audio\a b.ini:12 [Voice] sample_voice repeats a voice. The game keeps the first voice and drops the scripts and the [Sound] sections of this one."))!.Id);
+        Assert.Equal("B10", EngineLineRules.Match(Line(
+            @"[Warning: 12:00:00] Ini: data\audio\a.ini:3 [Voice] extends sample_voice, which no earlier [Voice] has. The game drops its [Sound] sections."))!.Id);
+        Assert.Null(EngineLineRules.Match(Line(
+            @"[Error: 12:00:00] Ini: data\audio\a.ini:3 [Sound] section without matching [Voice]")));
+    }
+
     [Fact]
     public void ALineOfAnotherFormHasNoKind()
     {
@@ -135,13 +148,13 @@ public sealed class EngineLineRulesTests
     }
 
     /// <summary>The pins are the counts of the base run of each data set with the fork commits OL-0039 to OL-0052: HD
-    /// Edition 0.7.1 gives 46 lines (45 of the data load, 1 of the Scene, none of the story missions), and the retail
+    /// Edition 0.7.1 gave 46 lines (45 of the data load, 1 of the Scene, none of the story missions), and the retail
     /// game 165 (159, 1 and 5). Before these commits, the counts were 120 (117, 1 and 2) and 261 (240, 1 and
-    /// 20).</summary>
+    /// 20). Fork commit OL-0093 adds 1 line to the data load of HD Edition 0.7.1, which repeats a line of a voice.</summary>
     [Fact]
     public void ThePinsAddUpToTheLinesOfTheBaseRuns()
     {
-        Assert.Equal(46, EngineLineRules.Kinds.Sum(k => EngineLineRules.Pin(k, EngineLineDataSet.HdEdition071)));
+        Assert.Equal(47, EngineLineRules.Kinds.Sum(k => EngineLineRules.Pin(k, EngineLineDataSet.HdEdition071)));
         Assert.Equal(165, EngineLineRules.Kinds.Sum(k => EngineLineRules.Pin(k, EngineLineDataSet.Vanilla)));
         Assert.All(EngineLineRules.Kinds.Where(k => k.Disposition != EngineLineDisposition.Entry),
             k => Assert.Empty(k.Pins));

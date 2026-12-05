@@ -158,6 +158,15 @@ public static class EngineLineRules
             "The sphere file does not have all six sides. The game shows the glow of the sun from the star data.",
             "[Warning: 12:00:00] Sph: Sph EXE\\..\\data\\solar\\sample.sph does not contain all 6 sides and will not render",
             1, 1, new EngineLinePattern("Sph", Pattern(@"^Sph .+ does not contain all 6 sides and will not render$"))),
+        // The voices file of the engine writes its place before the message (fork commit OL-0093).
+        Kind("B10", EngineLineClass.DataProblem,
+            "The voices files repeat a voice or a line of a voice, or extend a voice that does not exist. The game " +
+            "keeps the first voice and the first line, and drops the rest.",
+            "[Warning: 12:00:00] Ini: EXE\\..\\data\\audio\\sample.ini:4 [Sound] sample_line repeats a line of the voice sample_voice. The game keeps the first one.",
+            0, 1,
+            Ini(@".+:\d+ \[Sound\] \S+ repeats a line of the voice \S+\. The game keeps the first one\."),
+            Ini(@".+:\d+ \[Voice\] \S+ repeats a voice\. .+"),
+            Ini(@".+:\d+ \[Voice\] extends \S+, which no earlier \[Voice\] has\. .+")),
         Kind("O01", EngineLineClass.ProcessLine,
             "A second data load in one process replaces the global material map of the engine.",
             "[Warning: 12:00:00] MaterialMap: Switching global material map. TODO make instance",
