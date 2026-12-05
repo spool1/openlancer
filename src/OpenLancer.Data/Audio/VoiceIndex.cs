@@ -5,6 +5,7 @@ using LibreLancer.Data;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Missions;
 
 namespace OpenLancer.Data.Audio;
@@ -156,13 +157,10 @@ internal sealed class Voice
 /// <remarks>The session makes one index for each <see cref="EditSession.CacheRevision"/>. The index merges the voices
 /// files at the first call that needs all voices. It reads a bank only when a caller asks for it. So use an index only
 /// at its revision: get it again from <see cref="EditSession.Voices"/> after a change of W.</remarks>
-internal sealed class VoiceIndex
+internal sealed class VoiceIndex : ISpeakerFacts
 {
     /// <summary>The voice of the player when <c>NewCharacter.ini</c> gives none, as in a new retail game.</summary>
     public const string PlayerFallbackVoice = "trent_voice";
-
-    /// <summary>The speaker name of the player's ship.</summary>
-    private const string PlayerSpeaker = "Player";
 
     /// <summary>The file of the new player, relative to the data folder. Its <c>[Pilot] voice</c> is the voice of the
     /// player.</summary>
@@ -200,63 +198,24 @@ internal sealed class VoiceIndex
     internal string? VoiceOf(FileTable table, int index) => session.VoiceFile(table).OwnerAt[index];
 
     /// <summary>
-    /// The voice of a mission speaker, as the game finds the speaker: <c>Player</c> talks with the <c>[Pilot] voice</c>
-    /// of <c>NewCharacter.ini</c> in W, or with <see cref="PlayerFallbackVoice"/>. A mission ship talks with the
-    /// <c>voice</c> of its <c>[NPC]</c>, and a formation with the voice of its first ship. A mission solar talks with its
-    /// <c>voice</c>, and a system object with its <c>[Object] voice</c>. Null for a speaker without a voice, for example
-    /// a loot or a name that the game does not find.
+    /// The voice of a mission speaker, as the game finds the speaker (see <see cref="SpeakerVoices.Of"/>):
+    /// <c>Player</c> talks with the <c>[Pilot] voice</c> of <c>NewCharacter.ini</c> in W, or with
+    /// <see cref="PlayerFallbackVoice"/>. Null for a speaker without a voice, for example a loot or a name that the game
+    /// does not find.
     /// </summary>
     /// <param name="script">The mission script of the speaker.</param>
     /// <param name="label">The speaker value of the mission line.</param>
-    public string? SpeakerVoice(MissionDocument script, string label)
-    {
-        label = label.Trim();
-        if (label.Equals(PlayerSpeaker, StringComparison.OrdinalIgnoreCase))
-            return PlayerVoice();
-        // The order and the letter case of the game: ships, formations and loot compare without letter case, mission
-        // solars with letter case, and system objects by the FLHash of the name.
-        if (Item(script, MissionSectionKind.Ship, label, StringComparison.OrdinalIgnoreCase) is { } ship)
-            return ShipVoice(script, ship);
-        if (Item(script, MissionSectionKind.Formation, label, StringComparison.OrdinalIgnoreCase) is { } formation)
-        {
-            return Value(formation.Section, "ship") is { } first &&
-                   Item(script, MissionSectionKind.Ship, first, StringComparison.OrdinalIgnoreCase) is { } leader
-                ? ShipVoice(script, leader)
-                : null;
-        }
-        if (Item(script, MissionSectionKind.Loot, label, StringComparison.OrdinalIgnoreCase) != null)
-            return null;
-        if (Item(script, MissionSectionKind.Solar, label, StringComparison.Ordinal) is { } solar)
-            return Value(solar.Section, "voice");
-        return session.Nicknames.Find(label, zone: false) is { } systemObject &&
-               session.OpenDocument(systemObject.Section.Path) is { } document &&
-               document.IndexOf(systemObject.Section.Id) is >= 0 and var at
-            ? Value(document.Working[at], "voice")
-            : null;
-    }
+    public string? SpeakerVoice(MissionDocument script, string label) => SpeakerVoices.Of(this, script, label).Voice;
 
     /// <summary>
-    /// The voice of one comm line of a mission script. <c>Act_SendComm</c> uses its voice value when the line has a
-    /// head that resolves to a head of the body parts (not <c>NO_HEAD</c>), else the voice of the sender.
-    /// <c>Act_EtherComm</c> uses its voice value. A <c>[Dialog]</c> row uses the voice of its speaker. Null for another
-    /// line and for a line without a voice.
+    /// The voice of one comm line of a mission script (see <see cref="SpeakerVoices.LineVoice"/>).
+    /// <c>Act_SendComm</c> uses its voice value when the line has a head that resolves to a head of the body parts (not
+    /// <c>NO_HEAD</c>), else the voice of the sender. <c>Act_EtherComm</c> uses its voice value. A <c>[Dialog]</c> row
+    /// uses the voice of its speaker. Null for another line and for a line without a voice.
     /// </summary>
     /// <param name="script">The mission script of the line.</param>
     /// <param name="line">The line.</param>
-    public string? LineVoice(MissionDocument script, MissionLine line)
-    {
-        if (!Sends(line))
-            return null;
-        if (line.Section.Kind == MissionSectionKind.Conversation)
-            return line.Value(0) is { } speaker ? SpeakerVoice(script, speaker) : null;
-        if (Is(line.Key, "Act_EtherComm"))
-            return NonEmpty(line.Value(0));
-        // The game reads the head only after a voice value, and it uses the voice only with a head of the body parts.
-        if (NonEmpty(line.Value(4)) is { } voice && NonEmpty(line.Value(6)) is { } head &&
-            !head.Equals("NO_HEAD", StringComparison.OrdinalIgnoreCase) && session.Lists.List("head")?.Find(head) != null)
-            return voice;
-        return line.Value(0) is { } sender ? SpeakerVoice(script, sender) : null;
-    }
+    public string? LineVoice(MissionDocument script, MissionLine line) => SpeakerVoices.LineVoice(this, script, line);
 
     /// <summary>
     /// True when the comm line value of a mission line names a line of a voice. A line that sends a comm line names the
@@ -269,9 +228,9 @@ internal sealed class VoiceIndex
     /// <param name="voice">The nickname of the voice.</param>
     public bool NamesLineOf(MissionDocument script, MissionLine line, string voice)
     {
-        if (Sends(line))
-            return IsVoice(LineVoice(script, line), voice);
-        if (CommLineOf(line) is not { } name)
+        if (SpeakerVoices.Sends(line))
+            return SpeakerVoices.IsVoice(LineVoice(script, line), voice);
+        if (SpeakerVoices.CommLineOf(line) is not { } name)
             return false;
         var schema = MissionSchema.Retail;
         foreach (var section in script.Sections)
@@ -279,28 +238,13 @@ internal sealed class VoiceIndex
             for (var i = 0; i < section.Section.Count; i++)
             {
                 var other = MissionLine.Of(section, i, schema, schema.Section(section.Type));
-                if (Sends(other) && CommLineOf(other) is { } sent && Is(sent, name) &&
-                    IsVoice(LineVoice(script, other), voice))
+                if (SpeakerVoices.Sends(other) && SpeakerVoices.CommLineOf(other) is { } sent && Is(sent, name) &&
+                    SpeakerVoices.IsVoice(LineVoice(script, other), voice))
                     return true;
             }
         }
         return false;
     }
-
-    /// <summary>True for a mission line that sends a comm line: <c>Act_SendComm</c>, <c>Act_EtherComm</c> or a line of
-    /// a <c>[Dialog]</c>.</summary>
-    private static bool Sends(MissionLine line) => line.Section.Kind == MissionSectionKind.Conversation
-        ? Is(line.Key, "line")
-        : Is(line.Key, "Act_SendComm") || Is(line.Key, "Act_EtherComm");
-
-    /// <summary>The comm line that a mission line names, or null.</summary>
-    private static string? CommLineOf(MissionLine line) =>
-        line.Specs.FirstOrDefault(s => s.Kind == MissionValueKind.CommLine) is { } spec ? line.Value(spec.Index) : null;
-
-    /// <summary>True when a voice value names the voice. The game finds a voice by the FLHash of its name, so the
-    /// letter case does not count.</summary>
-    private static bool IsVoice(string? value, string voice) =>
-        value != null && FLHash.CreateID(value.Trim()) == FLHash.CreateID(voice.Trim());
 
     /// <summary>
     /// True when the game finds audio for a line of a voice: the bank of the voice has a leaf for the line. A voice
@@ -313,31 +257,48 @@ internal sealed class VoiceIndex
         return line.File is { } file && session.DataPath(file) is { } path && session.HasFile(path);
     }
 
-    /// <summary>The voice of the player: the first <c>[Pilot] voice</c> of <c>NewCharacter.ini</c> in W.</summary>
-    private string PlayerVoice()
+    /// <summary>
+    /// A copy of the voice data of W for the worker of the mission checks: the voice of the player, the voice of each
+    /// object of the systems, the heads, and the comm lines of each voice. It reads no bank.
+    /// </summary>
+    internal VoiceFacts Facts()
     {
-        var sections = session.DataPath(NewCharacterFile) is { } path ? session.WorkingSections(path) : null;
-        return sections?.Where(s => Is(s.Name, "Pilot")).Select(s => Value(s, "voice")).FirstOrDefault(v => v != null)
-               ?? PlayerFallbackVoice;
+        var objects = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in session.Nicknames.All.Where(n => !n.IsZone))
+            objects.TryAdd(name.Name, ObjectVoice(name));
+        var heads = (session.Lists.List("head")?.Entries.Select(e => e.Value.Trim()) ?? [])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var lines = Voices.ToDictionary(v => FLHash.CreateID(v.Nickname),
+            v => (IReadOnlySet<uint>)v.Lines.Select(l => l.Hash).ToHashSet());
+        return new VoiceFacts(PlayerVoice, objects, heads, lines);
     }
 
-    /// <summary>The voice of the <c>[NPC]</c> that the <c>npc</c> line of a mission ship names.</summary>
-    private static string? ShipVoice(MissionDocument script, MissionSection ship) =>
-        Value(ship.Section, "npc") is { } npc &&
-        Item(script, MissionSectionKind.Npc, npc, StringComparison.OrdinalIgnoreCase) is { } section
-            ? Value(section.Section, "voice")
+    /// <summary>The voice of the player: the first <c>[Pilot] voice</c> of <c>NewCharacter.ini</c> in W.</summary>
+    public string PlayerVoice
+    {
+        get
+        {
+            var sections = session.DataPath(NewCharacterFile) is { } path ? session.WorkingSections(path) : null;
+            return sections?.Where(s => Is(s.Name, "Pilot")).Select(s => SpeakerVoices.Value(s, "voice"))
+                       .FirstOrDefault(v => v != null)
+                   ?? PlayerFallbackVoice;
+        }
+    }
+
+    bool ISpeakerFacts.TryObjectVoice(string name, out string? voice)
+    {
+        var found = session.Nicknames.Find(name.Trim(), zone: false);
+        voice = found != null ? ObjectVoice(found) : null;
+        return found != null;
+    }
+
+    bool ISpeakerFacts.IsHead(string name) => session.Lists.List("head")?.Find(name.Trim()) != null;
+
+    /// <summary>The <c>[Object] voice</c> of an object of a system in W, or null.</summary>
+    private string? ObjectVoice(SceneName name) =>
+        session.OpenDocument(name.Section.Path) is { } document && document.IndexOf(name.Section.Id) is >= 0 and var at
+            ? SpeakerVoices.Value(document.Working[at], "voice")
             : null;
-
-    /// <summary>The first section of a kind with a nickname.</summary>
-    private static MissionSection? Item(MissionDocument script, MissionSectionKind kind, string nickname,
-        StringComparison comparison) =>
-        script.OfKind(kind).FirstOrDefault(s => s.Nickname?.Trim().Equals(nickname, comparison) == true);
-
-    /// <summary>Value 0 of the first line of a key, or null without a value.</summary>
-    private static string? Value(Section section, string key) =>
-        section.FirstOrDefault(e => Is(e.Name, key) && e.Count > 0) is { } line ? NonEmpty(line[0].ToString()) : null;
-
-    private static string? NonEmpty(string? text) => text?.Trim() is { Length: > 0 } trimmed ? trimmed : null;
 
     private static bool Is(string a, string b) => a.Trim().Equals(b, StringComparison.OrdinalIgnoreCase);
 

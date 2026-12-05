@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using LibreLancer.Data;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 
 namespace OpenLancer.Data.Missions;
@@ -29,19 +30,20 @@ public static class MissionChecks
     /// of section 11.5: unknown keys, unknown section types and words outside a closed set of words. M27 and M28 come
     /// from section 6.10 of the M6b design: two triggers with the same game id, and a name with no retail
     /// example. P01, P02 and P03 are the warnings of the linked prefab instances (section 6.10 of the M6b design). The
-    /// graph file of the mod gives them, so <see cref="Prefabs.PrefabLinks"/> adds them, not <see cref="Run"/>.</summary>
+    /// graph file of the mod gives them, so <see cref="Prefabs.PrefabLinks"/> adds them, not <see cref="Run"/>. V09, V10
+    /// and V14 are the voice rules of the comm lines (see <see cref="SpeakerVoices"/>).</summary>
     public static readonly IReadOnlyList<string> Rules =
     [
         "M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "M11", "M12", "M13", "M14", "M15", "M16",
         "M17", "M18", "M19", "M20", "M21", "M22", "M23", "M24", "M25", "M26", "M27", "M28", "G01", "G02", "G03", "G04",
-        "G05", "G06", "P01", "P02", "P03",
+        "G05", "G06", "P01", "P02", "P03", "V09", "V10", "V14",
     ];
 
     /// <summary>The rules whose problems are errors for a line of the active mod. The others are warnings.</summary>
     private static readonly HashSet<string> ErrorRules =
     [
         "M01", "M02", "M05", "M06", "M07", "M08", "M09", "M11", "M12", "M13", "M16", "M17", "M18", "M21", "M22", "M23",
-        "M27",
+        "M27", "V09",
     ];
 
     /// <summary>The severity of a rule for a line of the active mod.</summary>
@@ -60,6 +62,7 @@ public static class MissionChecks
         context.Formations();
         context.Objectives();
         context.Conversations();
+        context.Voices();
         context.Lint();
         context.Graph();
         context.OpenLancer(options);
@@ -407,6 +410,58 @@ public static class MissionChecks
                 }
             }
         }
+
+        /// <summary>
+        /// Rules V09, V10 and V14: the voice of each line that sends a comm line (see <see cref="SpeakerVoices"/>). The
+        /// rules run only when the world has the voice data of W. A comm line that no voice has is a problem of rule
+        /// M21, and a speaker that the game does not find is a problem of rule M06, so these rules skip them.
+        /// </summary>
+        public void Voices()
+        {
+            if (index.World.Voices is not { } facts)
+                return;
+            foreach (var line in index.Lines.Where(SpeakerVoices.Sends))
+            {
+                var owner = line.Trigger?.Nickname ?? Id(line.Section);
+                if (MissionIndex.Is(line.Key, "Act_SendComm") && Text(line.Value(4)) is { } value &&
+                    (Text(line.Value(6)) is not { } head || MissionIndex.Is(head, SpeakerVoices.NoHead)))
+                    Add("V10", line.Section, line.Entry,
+                        $"The voice {value} of this Send comm line has no effect, because the line has no head. The game " +
+                        $"uses the voice of {Text(line.Value(0)) ?? "the sender"}.", $"{owner}|{line.Key}|{value}");
+                if (SpeakerVoices.CommLineOf(line) is not { } name ||
+                    line.References.Any(r => r.Kind == MissionValueKind.CommLine && r.State == MissionReferenceState.Missing))
+                    continue;
+                var speaker = SpeakerVoices.SpeakerOf(line);
+                var voice = SpeakerVoices.OwnVoice(facts, line);
+                var fromSpeaker = voice == null;
+                if (voice == null && speaker != null)
+                {
+                    var found = SpeakerVoices.Of(facts, document, speaker);
+                    if (!found.Found)
+                        continue;
+                    if (found.Voice == null)
+                    {
+                        Add("V14", line.Section, line.Entry,
+                            $"{speaker} has no voice. The game plays no sound for the comm line {name}. Give the pilot a " +
+                            "voice.", $"{owner}|{speaker}|{name}");
+                        continue;
+                    }
+                    voice = found.Voice;
+                }
+                if (voice == null || !facts.Knows(voice) || facts.HasLine(voice, name))
+                    continue;
+                var who = speaker ?? "This Send comm line with a face";
+                var message = $"{who} talks with the voice {voice}, and that voice has no comm line {name}. The game " +
+                              "plays nothing and never ends this line, so a trigger that waits for it never starts and " +
+                              "the conversation stops.";
+                if (fromSpeaker && SpeakerVoices.IsPlayer(who))
+                    message += " For a new line of the player, use Send comm line from Player with a voice of the mod " +
+                               "and a head.";
+                Add("V09", line.Section, line.Entry, message, $"{owner}|{who}|{voice}|{name}");
+            }
+        }
+
+        private static string? Text(string? value) => value?.Trim() is { Length: > 0 } text ? text : null;
 
         /// <summary>The value of the system line of an item that does not jump, or null.</summary>
         private static string? FixedSystem(MissionSection item)

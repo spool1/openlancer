@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using OpenLancer.Data.Audio;
 
 namespace OpenLancer.Data.Missions;
 
@@ -27,6 +28,7 @@ public sealed class MissionWorld
     private readonly Dictionary<MissionValueKind, Dictionary<string, string>> removed = [];
     private readonly Func<string, bool>? fileExists;
     private readonly Places places;
+    private readonly VoiceFacts? voices;
 
     /// <summary>A world without names and files. The checks of names outside the script then find nothing.</summary>
     public static readonly MissionWorld Empty = new(new Dictionary<MissionValueKind, IEnumerable<string>>(), null);
@@ -53,6 +55,7 @@ public sealed class MissionWorld
         names = world.names;
         fileExists = world.fileExists;
         places = world.places;
+        voices = world.voices;
         // The names compare without letter case, as the engine hash does.
         foreach (var (kind, map) in removed.Where(p => p.Value.Count > 0))
         {
@@ -64,14 +67,35 @@ public sealed class MissionWorld
     }
 
     private MissionWorld(MissionWorld world, IReadOnlyDictionary<MissionValueKind, IEnumerable<string>> names)
-        : this(names, world.fileExists) => places = world.places;
+        : this(names, world.fileExists)
+    {
+        places = world.places;
+        voices = world.voices;
+    }
 
     private MissionWorld(MissionWorld world, Func<string, bool> fileExists)
     {
         names = world.names;
         removed = world.removed;
         places = world.places;
+        voices = world.voices;
         this.fileExists = fileExists;
+    }
+
+    /// <summary>The voice data of W that the voice rules of the mission checks read, or null when the world does not
+    /// know it. Then the checks skip the voice rules.</summary>
+    internal VoiceFacts? Voices => voices;
+
+    /// <summary>The world with the voice data of W (see <see cref="Voices"/>).</summary>
+    internal MissionWorld WithVoices(VoiceFacts facts) => new(this, facts);
+
+    private MissionWorld(MissionWorld world, VoiceFacts voices)
+    {
+        names = world.names;
+        removed = world.removed;
+        places = world.places;
+        fileExists = world.fileExists;
+        this.voices = voices;
     }
 
     /// <summary>The world with another check of the files, for example a check that sees the files of W (section 7 of

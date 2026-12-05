@@ -31,6 +31,17 @@ namespace OpenLancer.Data.Audio;
 /// has. The game plays nothing for it.</item>
 /// <item>A sound type that the game does not know. The game logs a line and keeps the default type.</item>
 /// </list>
+/// <para>The checks give a warning for each of these problems:</para>
+/// <list type="bullet">
+/// <item>A bank of the active mod with a leaf that no comm line of its voice names. The packages ship the leaf
+/// anyway.</item>
+/// <item>A comm line whose name another voice also has. A trigger that waits for the line starts after either
+/// line.</item>
+/// <item>A comm line of a voice without a bank that plays from a loose <c>file</c> value. OpenLancer Play plays only
+/// the bank.</item>
+/// </list>
+/// <para>The mission checks give the problems of the comm lines of a mission script (see
+/// <see cref="SpeakerVoices"/>).</para>
 /// <para>The key rule of the base game: a problem that the base game has too is a warning with the origin base game,
 /// so it does not stop the save. That is true when each line that the problem reads comes from the base game (see
 /// <see cref="EditSession.IsBaseGameKey"/>), and each file that it reads comes from the lower layer. For example, the
@@ -50,8 +61,9 @@ internal static class VoiceChecks
     private static readonly string[] SoundTypes = ["normal", "interface", "voice", "music", "ambience"];
 
     /// <summary>
-    /// The errors of the voices, the comm lines, the banks and the sounds that the active mod adds or changes, for the
-    /// save gate. A problem of the base game is a warning with the origin base game. Empty without an active mod.
+    /// The errors and the warnings of the voices, the comm lines, the banks and the sounds that the active mod adds or
+    /// changes, for the save gate. A problem of the base game is a warning with the origin base game. Empty without an
+    /// active mod.
     /// </summary>
     public static IReadOnlyList<Diagnostic> SaveProblems(EditSession session)
     {
@@ -63,10 +75,11 @@ internal static class VoiceChecks
             .ToList();
     }
 
-    /// <summary>Each problem of the voices, the banks and the sounds of W, also of the lower layer, as an error. The
-    /// retail tests read it to prove that the checks report no problem that the games do not have.</summary>
+    /// <summary>Each error of the voices, the banks and the sounds of W, also of the lower layer. The retail tests read
+    /// it to prove that the checks report no error that the games do not have. It gives no warnings.</summary>
     internal static IReadOnlyList<Diagnostic> AllProblems(EditSession session) =>
-        new Checker(session, onlyActiveMod: false).Run().Select(f => f.Problem).ToList();
+        new Checker(session, onlyActiveMod: false).Run().Select(f => f.Problem)
+            .Where(p => p.Severity == DiagnosticSeverity.Error).ToList();
 
     /// <summary>
     /// Why the game cannot play the bytes of a WAV file, or null when it can. The game reads a RIFF WAVE file with a
@@ -110,7 +123,7 @@ internal static class VoiceChecks
     }
 
     /// <summary>A problem and what it reads, for the base-game rule.</summary>
-    /// <param name="Problem">The error.</param>
+    /// <param name="Problem">The error or the warning.</param>
     /// <param name="Keys">The lines that the problem reads: each section and the name of its lines.</param>
     /// <param name="Files">The install paths of the banks and the WAV files that the problem reads, also of a file that
     /// W does not have.</param>
@@ -141,6 +154,7 @@ internal static class VoiceChecks
                     Drop(voices, drop);
                 foreach (var voice in voices.Voices)
                     Voice(voice);
+                SharedLineNames(voices);
             }
             foreach (var path in session.DataFiles.Paths(EditSession.SoundsRole))
             {
@@ -252,8 +266,15 @@ internal static class VoiceChecks
                     (SectionRef, string)[] keys =
                         [(line.Section, "msg"), (line.Section, "file"), .. Head(line.Section), (voice.Section, "nickname")];
                     if (line.File is { } file)
+                    {
                         File($"The comm line {line.Name} of the voice {voice.Nickname}", $"the comm line {line.Name}",
                             line.Section, file, keys, [bankPath]);
+                        if (session.DataPath(file) is { } path && session.HasFile(path))
+                            Add(line.Section, $"The comm line {line.Name} of the voice {voice.Nickname} plays from the " +
+                                              $"loose file {file}. The retail games play it, but OpenLancer plays only " +
+                                              $"audio in {bankText}.", keys, [bankPath, path],
+                                severity: DiagnosticSeverity.Warning);
+                    }
                     else
                         Add(line.Section, $"The voice {voice.Nickname} has no file {bankText}, and its comm line " +
                                           $"{line.Name} names no audio file. The line is silent. The game waits 3 s " +
@@ -276,8 +297,34 @@ internal static class VoiceChecks
                 Add(line.Section, $"The file {bankText} has no audio for the comm line {line.Name}. The line is silent. " +
                                   "The game waits 3 s and then goes on.", [(line.Section, "msg"), .. Head(line.Section)],
                     [bank.Path]);
-            if (ownBank)
-                Leaves(voice, bank.Path, bankText);
+            if (!ownBank)
+                return;
+            Leaves(voice, bank.Path, bankText);
+            var named = voice.Lines.Select(l => l.Hash).ToHashSet();
+            if (bank.Leaves.Any(l => VoiceBankFormat.LeafHash(l) is not { } hash || !named.Contains(hash)))
+                Add(voice.Section, $"The file {bankText} has audio that no comm line of the voice {voice.Nickname} " +
+                                   "names. The packages ship it anyway.", [(voice.Section, "nickname")], [bank.Path],
+                    severity: DiagnosticSeverity.Warning);
+        }
+
+        /// <summary>The warnings of the comm lines that the run checks, when another voice has a line with the same
+        /// FLHash. The game finds the line that a trigger waits for by its name only.</summary>
+        private void SharedLineNames(VoiceIndex voices)
+        {
+            Dictionary<uint, List<Voice>>? byLine = null;
+            foreach (var voice in voices.Voices)
+            {
+                foreach (var line in voice.Lines.Where(l => Changed(l.Section)))
+                {
+                    byLine ??= voices.Voices.SelectMany(v => v.Lines.Select(l => (l.Hash, Voice: v)))
+                        .GroupBy(p => p.Hash).ToDictionary(g => g.Key, g => g.Select(p => p.Voice).Distinct().ToList());
+                    if (byLine[line.Hash].FirstOrDefault(v => !ReferenceEquals(v, voice)) is not { } other)
+                        continue;
+                    Add(line.Section, $"The comm line {line.Name} is also a line of the voice {other.Nickname}. A " +
+                                      $"trigger that waits for {line.Name} starts after either line.",
+                        [(line.Section, "msg"), .. Head(line.Section)], [], severity: DiagnosticSeverity.Warning);
+                }
+            }
         }
 
         /// <summary>The problems of the leaves of a bank whose bytes the run checks.</summary>
@@ -364,9 +411,10 @@ internal static class VoiceChecks
         }
 
         private void Add(SectionRef target, string message, IReadOnlyList<(SectionRef, string)> keys,
-            IReadOnlyList<string?> files, string? key = null, int entry = -1) =>
+            IReadOnlyList<string?> files, string? key = null, int entry = -1,
+            DiagnosticSeverity severity = DiagnosticSeverity.Error) =>
             findings.Add(new Finding(
-                new Diagnostic(DiagnosticSeverity.Error, target.Path, message)
+                new Diagnostic(severity, target.Path, message)
                 {
                     Target = target, Key = key, EntryIndex = entry,
                 },

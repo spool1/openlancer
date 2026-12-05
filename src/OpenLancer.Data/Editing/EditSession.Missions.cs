@@ -53,8 +53,8 @@ public sealed partial class EditSession
     public MissionInputs MissionInputs(IEngineCoverage coverage) =>
         (MissionWorldInputs(coverage) with { Generation = ++missionGeneration }).WithOverlay(MissionOverlay());
 
-    /// <summary>The snapshot of the names of the game data for the mission checks, without an overlay and without a
-    /// new generation. The mission editor keeps it until the names change.</summary>
+    /// <summary>The snapshot of the names of the game data for the mission checks, with the voice data of W, without an
+    /// overlay and without a new generation. The mission editor keeps it until the names change.</summary>
     internal MissionInputs MissionWorldInputs(IEngineCoverage coverage)
     {
         var files = EditView.CreateFileSystem();
@@ -62,8 +62,10 @@ public sealed partial class EditSession
         var names = WorldLists.ToDictionary(l => l.Kind, l => (IEnumerable<string>)ListNames(l.List));
         names[MissionValueKind.SystemObject] = Nicknames.All.Where(n => !n.IsZone).Select(n => n.Name).ToList();
         var ini = FreelancerIni;
+        // The voice rules read the voice data of W from the world, so the worker does not read the session.
         var world = new MissionWorld(names, relative =>
-            DataPaths.Resolve(ini, relative) is { } path && files.FileExists(path), BaseSystems(), SystemObjects());
+                DataPaths.Resolve(ini, relative) is { } path && files.FileExists(path), BaseSystems(), SystemObjects())
+            .WithVoices(Voices.Facts());
         var removed = RemovedNames(baseFiles, world);
         var targets = ActiveMod?.Manifest.Targets;
         return new MissionInputs
