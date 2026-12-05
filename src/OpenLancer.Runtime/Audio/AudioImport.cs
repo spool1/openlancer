@@ -10,6 +10,14 @@ using OpenLancer.Data.Editing.Commands;
 
 namespace OpenLancer.Runtime.Audio;
 
+/// <summary>The facts of an audio file that the engine decoder reads (see <see cref="AudioImport.Describe"/>).</summary>
+/// <param name="Format">The container and the codec, for example <c>wav</c>, <c>wav_mp3</c>, <c>mp3</c>,
+/// <c>ogg_vorbis</c> or <c>flac</c>, or null when the decoder does not give them.</param>
+/// <param name="Channels">The channels: 1 or 2.</param>
+/// <param name="SampleRate">The sample rate in Hz.</param>
+/// <param name="Seconds">The length of the decoded audio in seconds.</param>
+public sealed record AudioFacts(string? Format, int Channels, int SampleRate, double Seconds);
+
 /// <summary>
 /// Makes the audio of a new line from a file of the user. The import reads WAV (PCM or MP3 data), MP3, Ogg Vorbis and
 /// FLAC through the engine decoder. It mixes the channels to mono, changes the sample rate to 22,050 Hz, removes the
@@ -83,36 +91,15 @@ public static class AudioImport
     public static ImportedAudio? Import(AudioSource source, out EditError? refusal, bool trimSilence = true,
         bool normalize = true, double maxSeconds = DefaultMaxSeconds)
     {
-        refusal = SizeProblem(source.Name, source.Size);
-        if (refusal != null)
+        var decoder = Open(source, out refusal);
+        if (decoder == null)
             return null;
-        AudioDecoder decoder;
-        try
-        {
-            decoder = new AudioDecoder(new MemoryStream(source.Bytes, false));
-        }
-        catch (Exception e)
-        {
-            refusal = UnreadableError(source.Name, DecoderReason(e.Message));
-            return null;
-        }
         Collected collected;
         int rate, channels;
         using (decoder)
         {
             rate = decoder.Frequency;
-            channels = decoder.Format is LdFormat.Mono8 or LdFormat.Mono16 ? 1 : 2;
-            if (decoder.Format is not (LdFormat.Mono8 or LdFormat.Mono16 or LdFormat.Stereo8 or LdFormat.Stereo16))
-            {
-                refusal = UnreadableError(source.Name,
-                    "the file does not have 8-bit or 16-bit samples with 1 or 2 channels");
-                return null;
-            }
-            if (rate <= 0)
-            {
-                refusal = UnreadableError(source.Name, "the file has no sample rate");
-                return null;
-            }
+            channels = ChannelsOf(decoder.Format);
             var collector = new Collector(rate, trimSilence, maxSeconds);
             Decode(decoder, collector);
             collected = collector.Finish();
@@ -155,6 +142,73 @@ public static class AudioImport
             source.Size, trimSilence, normalize);
     }
 
+    /// <summary>
+    /// The facts of an audio file that the decoder reads, or null with the refusal: <see cref="TooLarge"/> has the kind
+    /// <see cref="EditErrorKind.Limit"/>, <see cref="Unreadable"/> has the kind <see cref="EditErrorKind.InvalidValue"/>.
+    /// The decoder reads the whole file for the length. An import of a readable file can still refuse it, for example
+    /// a silent file or a file that is too long.
+    /// </summary>
+    /// <param name="source">The input file.</param>
+    /// <param name="refusal">Why the decoder cannot read the file, or null.</param>
+    public static AudioFacts? Describe(AudioSource source, out EditError? refusal)
+    {
+        using var decoder = Open(source, out refusal);
+        if (decoder == null)
+            return null;
+        var channels = ChannelsOf(decoder.Format);
+        var frameBytes = (decoder.Format is LdFormat.Mono16 or LdFormat.Stereo16 ? 2 : 1) * channels;
+        var buffer = new byte[64 * 1024];
+        long bytes = 0;
+        int read;
+        while ((read = decoder.Read(buffer, 0, buffer.Length)) > 0)
+            bytes += read;
+        return new AudioFacts(FormatOf(decoder), channels, decoder.Frequency,
+            bytes / frameBytes / (double)decoder.Frequency);
+    }
+
+    /// <summary>
+    /// The decoder of an input file with 8-bit or 16-bit samples in 1 or 2 channels and a sample rate, or null with the
+    /// refusal of <see cref="Import"/>.
+    /// </summary>
+    private static AudioDecoder? Open(AudioSource source, out EditError? refusal)
+    {
+        refusal = SizeProblem(source.Name, source.Size);
+        if (refusal != null)
+            return null;
+        AudioDecoder decoder;
+        try
+        {
+            decoder = new AudioDecoder(new MemoryStream(source.Bytes, false));
+        }
+        catch (Exception e)
+        {
+            refusal = UnreadableError(source.Name, DecoderReason(e.Message));
+            return null;
+        }
+        if (decoder.Format is not (LdFormat.Mono8 or LdFormat.Mono16 or LdFormat.Stereo8 or LdFormat.Stereo16))
+            refusal = UnreadableError(source.Name, "the file does not have 8-bit or 16-bit samples with 1 or 2 channels");
+        else if (decoder.Frequency <= 0)
+            refusal = UnreadableError(source.Name, "the file has no sample rate");
+        if (refusal == null)
+            return decoder;
+        decoder.Dispose();
+        return null;
+    }
+
+    /// <summary>The channels of a sample format that <see cref="Open"/> takes.</summary>
+    private static int ChannelsOf(LdFormat format) => format is LdFormat.Mono8 or LdFormat.Mono16 ? 1 : 2;
+
+    /// <summary>The container and the codec of the file in one name, for example <c>wav</c> for PCM samples in a WAV
+    /// file, <c>wav_mp3</c> for MP3 data in a WAV file, <c>mp3</c>, <c>ogg_vorbis</c> or <c>flac</c>. Null when the
+    /// decoder does not give them.</summary>
+    private static string? FormatOf(AudioDecoder decoder)
+    {
+        if (!decoder.GetString(AudioProperty.Container, out var container) ||
+            !decoder.GetString(AudioProperty.Codec, out var codec))
+            return null;
+        return codec == "pcm" || codec == container ? container : $"{container}_{codec}";
+    }
+
     /// <summary>The refusal of a file that is larger than <see cref="MaxInputBytes"/>, or null.</summary>
     public static EditError? SizeProblem(string name, long size) =>
         size <= MaxInputBytes
@@ -194,7 +248,7 @@ public static class AudioImport
     private static void Decode(AudioDecoder decoder, Collector collector)
     {
         var sixteen = decoder.Format is LdFormat.Mono16 or LdFormat.Stereo16;
-        var channels = decoder.Format is LdFormat.Mono8 or LdFormat.Mono16 ? 1 : 2;
+        var channels = ChannelsOf(decoder.Format);
         var frameBytes = (sixteen ? 2 : 1) * channels;
         var buffer = new byte[64 * 1024];
         var runs = new int[channels];

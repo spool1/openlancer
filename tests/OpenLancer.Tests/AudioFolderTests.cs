@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Runtime.Audio;
@@ -57,6 +58,16 @@ public sealed class AudioFolderTests : IDisposable
         Assert.Equal(Path.Combine(root, "outside"), new AudioFolder(profile, Path.Combine(root, "outside")).FullPath);
     }
 
+    /// <summary>A blank setting gives the default folder, not the folder of the profile file. Else the agent could
+    /// read the audio files of each mod of the profile.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ABlankFolderGivesTheDefaultFolder(string blank)
+    {
+        Assert.Equal(folder.FullPath, new AudioFolder(Path.Combine(root, "profiles", "test.json"), blank).FullPath);
+    }
+
     [Fact]
     public void ANameAndARelativePathInTheFolderPass()
     {
@@ -101,20 +112,58 @@ public sealed class AudioFolderTests : IDisposable
     [Fact]
     public void AJunctionInTheFolderFails()
     {
+        var link = Junction();
+
+        Assert.True(File.Exists(Path.Combine(link, "x.wav")));
+        Assert.Equal(AudioFolder.PathNotAllowed, Refused(@"link\x.wav").Detail);
+    }
+
+    /// <summary>Makes the junction <c>link</c> in the folder to the folder <c>outside</c>. The test skips on a system
+    /// without junctions.</summary>
+    private string Junction()
+    {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Junctions are a Windows feature.");
         var link = Path.Combine(folder.FullPath, "link");
         var info = new ProcessStartInfo("cmd.exe") { RedirectStandardOutput = true, UseShellExecute = false };
         foreach (var argument in new[] { "/c", "mklink", "/J", link, Path.Combine(root, "outside") })
             info.ArgumentList.Add(argument);
-        using (var process = Process.Start(info)!)
-        {
-            process.StandardOutput.ReadToEnd();
-            Assert.True(process.WaitForExit(TimeSpan.FromSeconds(30)));
-            Assert.True(process.ExitCode == 0, "mklink /J failed.");
-        }
+        using var process = Process.Start(info)!;
+        process.StandardOutput.ReadToEnd();
+        Assert.True(process.WaitForExit(TimeSpan.FromSeconds(30)));
+        Assert.True(process.ExitCode == 0, "mklink /J failed.");
+        return link;
+    }
 
-        Assert.True(File.Exists(Path.Combine(link, "x.wav")));
-        Assert.Equal(AudioFolder.PathNotAllowed, Refused(@"link\x.wav").Detail);
+    /// <summary>The list of the files has each file of the folder and its subfolders, by name without letter case, with
+    /// the names that <see cref="AudioFolder.Read"/> takes. A file with another extension is in the list too.</summary>
+    [Fact]
+    public void TheListHasEachFileOfTheFolderAndItsSubfoldersByName()
+    {
+        File.WriteAllText(Path.Combine(folder.FullPath, "Notes.txt"), "text");
+
+        var files = folder.Files();
+
+        Assert.Equal([("line.wav", (long)wav.Length), ("Notes.txt", 4L), (@"vane\line_01.wav", (long)wav.Length)],
+            files.Select(f => (f.Name, f.Size)));
+        Assert.All(files.Where(f => f.Name.EndsWith(".wav", StringComparison.Ordinal)), f => folder.Read(f.Name));
+    }
+
+    /// <summary>The list leaves out hidden files and does not go into a junction, because a read refuses a link.</summary>
+    [Fact]
+    public void TheListLeavesOutHiddenFilesAndLinks()
+    {
+        var hidden = Path.Combine(folder.FullPath, "hidden.wav");
+        File.WriteAllBytes(hidden, wav);
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+        Junction();
+
+        Assert.Equal(["line.wav", @"vane\line_01.wav"], folder.Files().Select(f => f.Name));
+    }
+
+    [Fact]
+    public void AFolderThatDoesNotExistHasNoFiles()
+    {
+        Assert.Empty(new AudioFolder(Path.Combine(root, "profiles", "test.json"), "missing").Files());
     }
 
     [Fact]

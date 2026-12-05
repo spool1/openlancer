@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OpenLancer.Data.Audio;
@@ -32,14 +33,18 @@ public sealed class AudioFolder
     /// <summary>The longest part of a path that Windows allows, in UTF-16 code units.</summary>
     private const int MaxPartLength = 255;
 
+    /// <summary>The default folder, relative to the folder of the profile file.</summary>
+    public static readonly string DefaultFolder = Path.Combine("import", "audio");
+
     /// <param name="profilePath">The path of the profile file.</param>
-    /// <param name="folder">The import folder, or null for <c>import\audio</c> next to the profile file. A relative
-    /// folder is relative to the folder of the profile file.</param>
+    /// <param name="folder">The import folder, or null or a blank text for <see cref="DefaultFolder"/>. A relative
+    /// folder is relative to the folder of the profile file. A blank text does not give the folder of the profile
+    /// file, because the agent could then read the files of each mod of the profile.</param>
     public AudioFolder(string profilePath, string? folder = null)
     {
         var profileFolder = Path.GetDirectoryName(Path.GetFullPath(profilePath))!;
         FullPath = Path.TrimEndingDirectorySeparator(
-            Path.GetFullPath(folder ?? Path.Combine("import", "audio"), profileFolder));
+            Path.GetFullPath(string.IsNullOrWhiteSpace(folder) ? DefaultFolder : folder, profileFolder));
     }
 
     /// <summary>The absolute path of the folder.</summary>
@@ -99,6 +104,26 @@ public sealed class AudioFolder
         return VoiceCommands.ReadFile(path, name);
     }
 
+    /// <summary>
+    /// The files of the folder and of its subfolders, ordered by name without letter case. The list leaves out hidden
+    /// files, system files and links. It does not go into a linked folder, because <see cref="Read"/> refuses a link. A
+    /// folder that does not exist has no files.
+    /// </summary>
+    public IReadOnlyList<AudioFolderFile> Files()
+    {
+        if (!Directory.Exists(FullPath))
+            return [];
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
+        };
+        return new DirectoryInfo(FullPath).EnumerateFiles("*", options)
+            .Select(f => new AudioFolderFile(VfsPath.Normalize(Path.GetRelativePath(FullPath, f.FullName))!, f.Length))
+            .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     private EditException NotAllowed() =>
         new(new EditError(EditErrorKind.InvalidArgument, PathNotAllowed,
             $"The audio file must be a name inside the import folder {FullPath}, with no drive, no '..' and no link. Copy the file there, then call the tool again."));
@@ -107,3 +132,8 @@ public sealed class AudioFolder
         new(new EditError(EditErrorKind.NotFound, Missing,
             $"The import folder has no file {name}. list_audio_files gives the files."));
 }
+
+/// <summary>A file of the audio import folder.</summary>
+/// <param name="Name">The name for <c>audio_file</c>: the path in the folder, with <c>\</c> between the parts.</param>
+/// <param name="Size">The size in bytes.</param>
+public sealed record AudioFolderFile(string Name, long Size);

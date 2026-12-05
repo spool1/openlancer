@@ -16,8 +16,8 @@ namespace OpenLancer.Tests;
 /// The audio import of new lines (sections B.4, E.1 and H.1 of the dialogue design). Most fixtures are WAV files that
 /// the tests make in code. The MP3, Ogg Vorbis and FLAC fixtures are the tone files of <see cref="AudioSamples"/>. The
 /// engine decoder reads them, the import makes 16-bit PCM WAV files, mono, at 22,050 Hz, and the tests read the result
-/// with the engine decoder again. The tests cover the four formats, the trim, the level, the peak limit, the refusals
-/// and a run while the host without a window is open.
+/// with the engine decoder again. The tests cover the four formats, the trim, the level, the peak limit, the refusals,
+/// the facts of a file without an import and a run while the host without a window is open.
 /// </summary>
 public sealed class AudioImportTests
 {
@@ -321,6 +321,44 @@ public sealed class AudioImportTests
         Assert.Equal(
             "OpenLancer cannot read notes.wav: unable to detect file type. Give a WAV, MP3, Ogg or FLAC file.",
             refusal.Message);
+    }
+
+    /// <summary>The facts of a file come from the decoder without an import: the container and the codec, the channels,
+    /// the sample rate and the length of the decoded audio.</summary>
+    [Fact]
+    public void TheFactsOfAFileComeFromTheDecoder()
+    {
+        static AudioFacts Facts(string name, byte[] bytes) => AudioImport.Describe(AudioSource.Of(name, bytes),
+            out var refusal) ?? throw new InvalidOperationException(refusal!.Message);
+
+        Assert.Equal(new AudioFacts("wav", 2, 44100, 1.5), Facts("line.wav", Wav(44100, 2, 1.5, Sine(0.25))));
+        Assert.Equal(new AudioFacts("wav", 1, 22050, 0.5), Facts("line.wav", Wav(22050, 1, 0.5, Sine(0.25), bits: 8)));
+        Assert.Equal(new AudioFacts("flac", 2, 16000, 0.5), Facts("tone.flac", AudioSamples.Flac));
+        var ogg = Facts("tone.ogg", AudioSamples.Ogg);
+        Assert.Equal(("ogg_vorbis", 1, 48000), (ogg.Format, ogg.Channels, ogg.SampleRate));
+        Assert.Equal(0.75, ogg.Seconds, 0.001);
+        // The decoder keeps the delay, the padding and the silent frame of the tag of an MP3 file from ffmpeg.
+        var mp3 = Facts("tone.mp3", AudioSamples.Mp3);
+        Assert.Equal(("mp3", 2, 44100), (mp3.Format, mp3.Channels, mp3.SampleRate));
+        Assert.Equal((44100 + 576 + 1404 + 1152) / 44100.0, mp3.Seconds, 0.001);
+        Assert.Equal(1, Facts("tone-lame.mp3", AudioSamples.Mp3WithLameName).Seconds, 0.001);
+    }
+
+    /// <summary>A file that the decoder cannot read gives no facts and the refusal of the import.</summary>
+    [Fact]
+    public void AFileThatTheDecoderCannotReadGivesNoFactsAndTheRefusal()
+    {
+        var notAudio = AudioImport.Describe(AudioSource.Of("notes.wav", Encoding.ASCII.GetBytes("This text is not audio.")),
+            out var notAudioRefusal);
+        var deep = AudioImport.Describe(AudioSource.Of("line.wav", Wav(22050, 1, 1, Sine(0.5), bits: 24)),
+            out var deepRefusal);
+
+        Assert.Null(notAudio);
+        Assert.Equal((EditErrorKind.InvalidValue, AudioImport.Unreadable), (notAudioRefusal!.Kind, notAudioRefusal.Detail));
+        Assert.Null(deep);
+        Assert.Equal(
+            "OpenLancer cannot read line.wav: the file does not have 8-bit or 16-bit samples with 1 or 2 channels. Give a WAV, MP3, Ogg or FLAC file.",
+            deepRefusal!.Message);
     }
 
     [Fact]
