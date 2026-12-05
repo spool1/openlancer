@@ -1154,6 +1154,7 @@ A comm line is a `[Sound]` section after its `[Voice]`, with `msg = <line name>`
 - A line name has letters, digits, `_` and `-`, and at most 63 characters. The name and its FLHash must be new in the voice. Without a name, the editor gives the first free name `<voice>_<nn>`, for example `my_mod_vane_01`.
 - The volume (`attenuation`) is a whole number from -30 to 0 dB. A new line has -6 dB, as most retail mission lines.
 - A change of a line can give it new audio, a new volume, a new transcript or a new source. The name stays, so the mission lines that name the line stay valid.
+- A rename of a voice, a line or a sound changes each line that names it (see "Rename of voices, comm lines and sounds").
 
 ### Sounds
 
@@ -1553,6 +1554,24 @@ The rules of a new base nickname apply (see "Base names"). The rename asks first
 A delete of a character of a base of the active mod removes its `[GF_NPC]` with its fixture lines and its crowd lines. These lines are parts of the character, so the delete does not ask.
 
 The name of a base and the name of its dock object keep one text key. The games link a base to its object only when both have the same name id. A new text of one of them goes to the other too. When an edit breaks the link, a new name of the base links the objects of the active mod again (see "Base names"). The file line of a `[Base]` is locked, as the file of a `[system]` is, because a change moves all rooms of the base. A copy of a base needs the agent tool `base_create` with the base as the template.
+
+#### Rename of voices, comm lines and sounds
+
+The editor renames only a voice, a comm line or a sound that the active mod adds (see "Voices and sounds"). Each rename is one entry of the edit history, so one Undo takes back each file that it changes. A voice, a line or a sound of the base game or of a lower mod keeps its name, because its audio is in a file of that layer.
+
+A rename of a voice changes these parts:
+
+- The `nickname` line of the `[Voice]`, and the `extend` line of each `[Voice]` of the mod that adds lines to the voice.
+- The bank. It moves from `DATA/AUDIO/<old name>.utf` to `DATA/AUDIO/<new name>.utf`, because the games find a bank only by the voice name.
+- The voice values of the mission scripts: the `voice` of an `[NPC]` and of an `[MsnSolar]`, and the voice of Send comm line and of Send comm line with a face.
+- Each line of the data lists that names the voice, for example the `voice` of an `[Object]` in a system file.
+- The entries of the lines of the voice in `audio/lines.json`.
+
+A rename of a comm line changes the `msg` line, the leaf of the line in the bank and the entry. The leaf gets the name of the new FLHash and keeps its audio. The mission lines that send the line with this voice get the new name. These are Send comm line, Send comm line with a face and the lines of a conversation. A line that waits for the comm line (After a comm line) gets the new name when its script sends the line with this voice. A comm line name is a name in one voice. So a line of another voice with the same name keeps its name, and the mission lines of that voice keep it too.
+
+A rename of a sound changes the `nickname` line and the entry. When the `file` line names the WAV file of the old name, the file moves to the path of the new name, and the line follows. The template of each SOUND entity of the cutscenes, the sound values of the mission scripts and each line of the data lists that names the sound get the new name. A cutscene of a lower layer gets the change as a THN patch at the save.
+
+The new name follows the rule of a new item of its kind. It must differ from the old name in more than letter case, because the games find these names without letter case. A rename that changes another file, for example a mission script or a cutscene, asks first. A line that the editor cannot change keeps the old name, and a warning tells it.
 
 #### Components
 
