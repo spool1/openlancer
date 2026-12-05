@@ -88,8 +88,8 @@ public sealed partial class VoiceSaveGateTests
         Act_ChangeState = SUCCEED
         """;
 
-    private const string Stops = "The game plays nothing and never ends this line, so a trigger that waits for it never " +
-                                 "starts and the conversation stops.";
+    private const string Stops = "The game plays nothing and ends this line only when another comm line plays at that " +
+                                 "time. Else a trigger that waits for it never starts, and the conversation stops.";
 
     /// <summary>The mission test data of <see cref="MissionEdits"/> with <see cref="MissionVoices"/> as the voices file of
     /// the base data.</summary>

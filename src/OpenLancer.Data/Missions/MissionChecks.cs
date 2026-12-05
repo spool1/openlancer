@@ -457,8 +457,8 @@ public static class MissionChecks
                     continue;
                 var who = speaker ?? "This Send comm line with a face";
                 var message = $"{who} talks with the voice {voice}, and that voice has no comm line {name}. The game " +
-                              "plays nothing and never ends this line, so a trigger that waits for it never starts and " +
-                              "the conversation stops.";
+                              "plays nothing and ends this line only when another comm line plays at that time. Else a " +
+                              "trigger that waits for it never starts, and the conversation stops.";
                 if (fromSpeaker && SpeakerVoices.IsPlayer(who))
                     message += " For a new line of the player, use Send comm line from Player with a voice of the mod " +
                                "and a head.";

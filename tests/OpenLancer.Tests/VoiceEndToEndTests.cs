@@ -140,8 +140,8 @@ public sealed class VoiceEndToEndTests
         var error = Assert.Single(refused.Problems, p => p.Severity == DiagnosticSeverity.Error);
         Assert.Equal("V09", error.Rule);
         Assert.Equal("Li01_01 talks with the voice pilot_f, and that voice has no comm line act_vane_01. The game plays " +
-                     "nothing and never ends this line, so a trigger that waits for it never starts and the conversation " +
-                     "stops.", error.Message);
+                     "nothing and ends this line only when another comm line plays at that time. Else a trigger that " +
+                     "waits for it never starts, and the conversation stops.", error.Message);
         Assert.Empty(refused.Written);
     }
 }
