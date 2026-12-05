@@ -88,6 +88,10 @@ public sealed record ModRow(string Folder, ModGroup Group, int? Place, ModManife
     /// <summary>The page fingerprint of the saved files, or empty when the mod does not load.</summary>
     public string Page { get; init; } = "";
 
+    /// <summary>True when a speech service made the audio of a line or a sound of the saved files (see
+    /// <see cref="ChecklistInput.HasSpeechServiceAudio"/>).</summary>
+    public bool SpeechServiceAudio { get; init; }
+
     public bool Has(ChipKind kind) => Chips.Any(c => c.Kind == kind);
 }
 
@@ -227,10 +231,12 @@ public static class ModCatalog
         var historyFolder = PublishHistory.FolderOf(input.Workspace, manifest.Id);
         var (history, historyProblem) = PublishHistory.Load(historyFolder, manifest.Id);
         string content = "", page = "";
+        var speechService = false;
         try
         {
             content = input.Fingerprints.Content(manifest, folder);
             page = input.Fingerprints.Page(manifest, folder, settings);
+            speechService = ChecklistInput.HasSpeechServiceAudio(folder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -279,6 +285,7 @@ public static class ModCatalog
             HistoryProblem = historyProblem ?? history.FolderWarning(folder),
             Content = content,
             Page = page,
+            SpeechServiceAudio = speechService,
         };
     }
 

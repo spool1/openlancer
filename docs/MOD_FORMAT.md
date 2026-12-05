@@ -1220,6 +1220,8 @@ The import refuses a file larger than 50 MB, a file that does not decode and a f
 }
 ```
 
+When an entry of the saved `audio/lines.json` has the source `speech_service`, the publish checklist recommends to say so on the mod page (see "The Mods window").
+
 ## Rules
 
 - INI content and THN content in a mod must be ASCII. Text in `strings.json` can use any characters.
@@ -1273,6 +1275,8 @@ The page of the selected mod has these parts:
 | Checks for each target | The last check of each target has the current content, the current linked game and no error. |
 | Test play in the game | The history has a test play of the current content in a retail game, or a mark "tested". A mod with only the target OpenLancer has no such step. |
 | Export made | The exports of the current version with the current content and texts have a package for each target. |
+
+The recommended items tell what makes the Nexus page better, for example a description, the authors and screenshots. When an entry of the saved `audio/lines.json` has the source `speech_service`, the item "This mod has voice lines or sounds from a speech service. Say so on the mod page." shows. Its **Go to** selects the description. The checklist cannot read the page, so the item stays while the mod has such audio.
 
 The Settings tab edits a draft, as the import settings of Unity do. A changed field has a blue bar and a blue label until you click **Apply**. **Revert** drops the changes. A change of the selected mod or of the active mod asks first: Apply, Revert or Cancel. A close of the window, of the profile or of the editor asks the same. The title of the window has `*` while the draft has changes.
 

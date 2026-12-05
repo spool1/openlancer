@@ -264,12 +264,14 @@ internal sealed partial class ModsWindow : IDisposable
     /// <summary>
     /// What the publish checklist of a mod reads (section 11 of the M11c design): the files of the mod, the history,
     /// the base of each retail target, and the targets that "Play this mod alone" can start. The Mods window and the
-    /// Export dialog use it, so both count the same steps.
+    /// Export dialog use it, so both count the same steps and show the same recommended items.
     /// </summary>
+    /// <param name="speechServiceAudio">The result of <see cref="ChecklistInput.HasSpeechServiceAudio"/>.</param>
     public ChecklistInput ChecklistInputOf(ModManifest manifest, PublishSettings settings, PublishHistory history,
-        string content, string page)
+        string content, string page, bool speechServiceAudio)
     {
-        return ChecklistInput.Of(manifest, settings, history, content, page, LinkedReports, PlayTargets(manifest));
+        return ChecklistInput.Of(manifest, settings, history, content, page, LinkedReports, PlayTargets(manifest),
+            speechServiceAudio);
     }
 
     /// <summary>The retail targets that "Play this mod alone" can start for a mod: the targets of its linked games with

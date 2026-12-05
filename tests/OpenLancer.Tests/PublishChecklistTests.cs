@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Publishing;
@@ -46,11 +48,11 @@ public sealed class PublishChecklistTests
 
     private static PublishChecklist Of(ModManifest? manifest = null, PublishSettings? settings = null,
         PublishHistory? history = null, Func<ExportTarget, string?>? baseOf = null, string content = Content,
-        string page = Page)
+        string page = Page, bool speechService = false)
     {
         manifest ??= Manifest();
         return PublishChecklist.Of(new ChecklistInput(manifest, settings ?? Settings, history ?? History(manifest), content,
-            page, baseOf ?? (_ => Base), [ExportTarget.Vanilla]));
+            page, baseOf ?? (_ => Base), [ExportTarget.Vanilla], speechService));
     }
 
     private static ChecklistStep Step(PublishChecklist checklist, string name) => checklist.Steps.Single(s => s.Name == name);
@@ -278,6 +280,43 @@ public sealed class PublishChecklistTests
         Assert.Equal([PublishField.DisplayName, PublishField.Summary], checklist.Recommended.Skip(4).Take(2).Select(r => r.Button!.Field));
         Assert.Null(checklist.Recommended[^1].Button);
         Assert.Empty(Of().Recommended);
+    }
+
+    /// <summary>A mod with audio from a speech service gets a recommended item. Go to selects the description, the main
+    /// text of the mod page. The item does not count.</summary>
+    [Fact]
+    public void AudioFromASpeechServiceGivesARecommendedItem()
+    {
+        var checklist = Of(speechService: true);
+
+        var item = Assert.Single(checklist.Recommended);
+        Assert.Equal("This mod has voice lines or sounds from a speech service. Say so on the mod page.", item.Text);
+        Assert.Equal((ChecklistAction.GoTo, PublishField.Description), (item.Button!.Action, item.Button.Field));
+        Assert.True(checklist.AllComplete);
+    }
+
+    /// <summary>The source of the audio comes from the saved editor file of the voices. A line or a sound from a speech
+    /// service gives the item. Recordings, no file and a file that does not read give no item.</summary>
+    [Fact]
+    public void TheSourceOfTheAudioComesFromTheSavedLinesFile()
+    {
+        using var ws = new TestWorkspace();
+        var folder = Path.Combine(ws.Root, "mod");
+        var file = Path.Combine(folder, "audio", "lines.json");
+        bool Has(string text)
+        {
+            File.WriteAllText(file, text);
+            return ChecklistInput.HasSpeechServiceAudio(folder);
+        }
+        var service = new LineSource("local Kokoro, am_adam");
+        var recorded = AudioLines.Empty.With(new AudioLineEntry("ol_vane", "ol_vane_01", null, LineSource.Recorded, null));
+
+        Assert.False(ChecklistInput.HasSpeechServiceAudio(folder));
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        Assert.False(Has(recorded.ToText()));
+        Assert.True(Has(recorded.With(new AudioSoundEntry("ol_hello", null, service, null)).ToText()));
+        Assert.True(Has(recorded.With(new AudioLineEntry("ol_vane", "ol_vane_02", null, service, null)).ToText()));
+        Assert.False(Has("{ \"version\": 1, \"lines\": ["));
     }
 
     [Fact]

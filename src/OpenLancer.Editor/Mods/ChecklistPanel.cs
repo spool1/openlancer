@@ -36,7 +36,8 @@ internal sealed class ChecklistPanel(ModsWindow mods)
         }
 
         var checklist =
-            PublishChecklist.Of(mods.ChecklistInputOf(manifest, row.Settings, row.History, row.Content, row.Page));
+            PublishChecklist.Of(mods.ChecklistInputOf(manifest, row.Settings, row.History, row.Content, row.Page,
+                row.SpeechServiceAudio));
         if (openFolder != row.Folder)
         {
             openFolder = row.Folder;

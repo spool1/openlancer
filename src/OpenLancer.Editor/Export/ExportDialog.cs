@@ -77,7 +77,7 @@ internal sealed class ExportDialog : ModalDialog
     }
 
     /// <summary>What the publish checklist reads from the files of the mod.</summary>
-    private sealed record ChecklistFiles(PublishHistory History, string Content, string Page);
+    private sealed record ChecklistFiles(PublishHistory History, string Content, string Page, bool SpeechServiceAudio);
 
     protected override string Title => mod == null
         ? "Export mod###export"
@@ -151,8 +151,9 @@ internal sealed class ExportDialog : ModalDialog
         checklistRead = Task.Run(() => ReadChecklistFiles(loaded, read, historyFolder, fingerprints));
     }
 
-    /// <summary>The history and the fingerprints of a mod for the publish checklist. It runs on a worker thread, with
-    /// the file hashes of the Mods window, so that a new open of the dialog reads only the changed files.</summary>
+    /// <summary>The history, the fingerprints and the audio source of a mod for the publish checklist. It runs on a
+    /// worker thread, with the file hashes of the Mods window, so that a new open of the dialog reads only the changed
+    /// files.</summary>
     private static ChecklistFiles ReadChecklistFiles(Mod mod, PublishSettings settings, string historyFolder,
         ModFingerprint fingerprints)
     {
@@ -160,12 +161,13 @@ internal sealed class ExportDialog : ModalDialog
         try
         {
             return new ChecklistFiles(history, fingerprints.Content(mod.Manifest, mod.Folder),
-                fingerprints.Page(mod.Manifest, mod.Folder, settings));
+                fingerprints.Page(mod.Manifest, mod.Folder, settings),
+                ChecklistInput.HasSpeechServiceAudio(mod.Folder));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // A file that OpenLancer cannot read now. The checklist then counts no check and no export.
-            return new ChecklistFiles(history, "", "");
+            return new ChecklistFiles(history, "", "", false);
         }
     }
 
@@ -181,7 +183,7 @@ internal sealed class ExportDialog : ModalDialog
         checklistRead = null;
         checklistSummary = read.IsCompletedSuccessfully
             ? PublishChecklist.Of(window.Mods.ChecklistInputOf(loaded.Manifest, settings, read.Result.History,
-                read.Result.Content, read.Result.Page)).Summary
+                read.Result.Content, read.Result.Page, read.Result.SpeechServiceAudio)).Summary
             : $"OpenLancer could not read the mod: {ErrorText.Of(read.Exception!.GetBaseException())}";
     }
 

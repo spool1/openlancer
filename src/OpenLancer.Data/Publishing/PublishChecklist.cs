@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using OpenLancer.Data.Audio;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Games;
 using OpenLancer.Data.Mods;
@@ -53,6 +55,8 @@ public sealed record ChecklistItem(string Text, ChecklistButton? Button);
 /// <param name="BaseOf">The base key (see <see cref="TargetCheck.BaseKey"/>) of the linked game that gives a retail
 /// target, or null when no linked game gives it.</param>
 /// <param name="PlayTargets">The retail targets whose linked game has a game program, for Play.</param>
+/// <param name="SpeechServiceAudio">True when a speech service made the audio of a line or a sound of the saved files
+/// (see <see cref="HasSpeechServiceAudio"/>).</param>
 public sealed record ChecklistInput(
     ModManifest Manifest,
     PublishSettings Settings,
@@ -60,7 +64,8 @@ public sealed record ChecklistInput(
     string Content,
     string Page,
     Func<ExportTarget, string?> BaseOf,
-    IReadOnlyList<ExportTarget> PlayTargets)
+    IReadOnlyList<ExportTarget> PlayTargets,
+    bool SpeechServiceAudio)
 {
     /// <summary>How the program of the checklist links a game. The step "Checks for each target" tells this way for a
     /// retail target without a linked game.</summary>
@@ -73,10 +78,24 @@ public sealed record ChecklistInput(
     /// </summary>
     /// <param name="reports">The checks of the linked games.</param>
     /// <param name="playTargets">The retail targets whose linked game has a game program, for Play.</param>
+    /// <param name="speechServiceAudio">The result of <see cref="HasSpeechServiceAudio"/> for the mod folder.</param>
     public static ChecklistInput Of(ModManifest manifest, PublishSettings settings, PublishHistory history, string content,
-        string page, IReadOnlyList<GameReport> reports, IReadOnlyList<ExportTarget> playTargets) =>
+        string page, IReadOnlyList<GameReport> reports, IReadOnlyList<ExportTarget> playTargets,
+        bool speechServiceAudio) =>
         new(manifest, settings, history, content, page,
-            target => target.BaseIn(reports) is { } report ? TargetCheck.BaseKey(report) : null, playTargets);
+            target => target.BaseIn(reports) is { } report ? TargetCheck.BaseKey(report) : null, playTargets,
+            speechServiceAudio);
+
+    /// <summary>
+    /// True when an entry of the saved editor file <c>audio\lines.json</c> of a mod folder has the source
+    /// <c>speech_service</c>. The checklist then recommends to say so on the mod page. A file that does not read gives
+    /// false, because the checklist cannot tell the source. It reads a file, so a window calls it on a worker thread.
+    /// </summary>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file cannot be read.</exception>
+    public static bool HasSpeechServiceAudio(string modFolder) =>
+        AudioLines.Parse(ModFileDocument.Open(modFolder, ModFileDocument.AudioLinesPath).Text, out _)?.HasSpeechService
+        == true;
 
     /// <summary>
     /// The input of a mod from its saved files: its <c>publish.json</c>, the publish history of a folder and the
@@ -97,7 +116,8 @@ public sealed record ChecklistInput(
         problems = [.. publish.Problems.Append(history.Problem).OfType<string>()];
         var fingerprint = new ModFingerprint();
         return Of(mod.Manifest, publish.Settings, history.History, fingerprint.Content(mod.Manifest, mod.Folder),
-            fingerprint.Page(mod.Manifest, mod.Folder, publish.Settings), reports, playTargets);
+            fingerprint.Page(mod.Manifest, mod.Folder, publish.Settings), reports, playTargets,
+            HasSpeechServiceAudio(mod.Folder));
     }
 }
 
@@ -113,6 +133,11 @@ public sealed record PublishChecklist(IReadOnlyList<ChecklistStep> Steps, IReadO
 
     /// <summary>For example "4 of 6 steps complete".</summary>
     public string Summary => $"{CompleteCount} of {Steps.Count} steps complete";
+
+    /// <summary>The recommended item of a mod with audio from a speech service. The mod page must say that a service
+    /// made the audio. Go to selects the description, the main text of the page.</summary>
+    public const string SpeechServiceItem =
+        "This mod has voice lines or sounds from a speech service. Say so on the mod page.";
 
     public static PublishChecklist Of(ChecklistInput input)
     {
@@ -258,6 +283,8 @@ public sealed record PublishChecklist(IReadOnlyList<ChecklistStep> Steps, IReadO
             foreach (var lost in new PublishTexts(input.Manifest, settings).FlmmLost())
                 items.Add(new ChecklistItem(lost.Message, GoTo(lost.Field)));
         }
+        if (input.SpeechServiceAudio)
+            items.Add(new ChecklistItem(SpeechServiceItem, GoTo(PublishField.Description)));
         if (input.History.Published.Count > 0 && settings.PageUrl.Length == 0)
             items.Add(new ChecklistItem("Add the page link after the upload.", GoTo(PublishField.PageUrl)));
         if (!FlmmPackage.Checked && input.History.ValidExports(version).Any(e => e.Packages.Any(p => p.Form == PackageForms.Flmm)))

@@ -149,7 +149,7 @@ public sealed class ExportTargetTests
         var fingerprint = new ModFingerprint();
         var parts = ChecklistInput.Of(mod.Manifest, PublishSettings.Empty, new PublishHistory { ModId = mod.Id },
             fingerprint.Content(mod.Manifest, mod.Folder), fingerprint.Page(mod.Manifest, mod.Folder, PublishSettings.Empty),
-            [report], [ExportTarget.Vanilla]);
+            [report], [ExportTarget.Vanilla], ChecklistInput.HasSpeechServiceAudio(mod.Folder));
 
         Assert.Empty(problems);
         Assert.Equal(TargetCheck.BaseKey(report), read.BaseOf(ExportTarget.Vanilla));

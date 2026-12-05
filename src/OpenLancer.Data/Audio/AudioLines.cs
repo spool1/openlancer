@@ -108,6 +108,11 @@ internal sealed class AudioLines
     /// <summary>True when the file has no entries.</summary>
     public bool IsEmpty => Lines.IsEmpty && Sounds.IsEmpty;
 
+    /// <summary>True when a speech service made the audio of a line or a sound. The mod page must then say
+    /// so.</summary>
+    public bool HasSpeechService =>
+        Lines.Any(e => e.Source.IsSpeechService) || Sounds.Any(e => e.Source.IsSpeechService);
+
     /// <summary>The entry of a line of a voice, or null.</summary>
     public AudioLineEntry? Find(string voice, string line) => Lines.FirstOrDefault(e => e.Is(voice, line));
 
