@@ -245,18 +245,62 @@ internal sealed class VoiceIndex
     /// <param name="line">The line.</param>
     public string? LineVoice(MissionDocument script, MissionLine line)
     {
+        if (!Sends(line))
+            return null;
         if (line.Section.Kind == MissionSectionKind.Conversation)
-            return Is(line.Key, "line") && line.Value(0) is { } speaker ? SpeakerVoice(script, speaker) : null;
+            return line.Value(0) is { } speaker ? SpeakerVoice(script, speaker) : null;
         if (Is(line.Key, "Act_EtherComm"))
             return NonEmpty(line.Value(0));
-        if (!Is(line.Key, "Act_SendComm"))
-            return null;
         // The game reads the head only after a voice value, and it uses the voice only with a head of the body parts.
         if (NonEmpty(line.Value(4)) is { } voice && NonEmpty(line.Value(6)) is { } head &&
             !head.Equals("NO_HEAD", StringComparison.OrdinalIgnoreCase) && session.Lists.List("head")?.Find(head) != null)
             return voice;
         return line.Value(0) is { } sender ? SpeakerVoice(script, sender) : null;
     }
+
+    /// <summary>
+    /// True when the comm line value of a mission line names a line of a voice. A line that sends a comm line names the
+    /// line of its own voice (see <see cref="LineVoice"/>). The game finds the line that another line waits for, for
+    /// example <c>Cnd_CommComplete</c>, by its name only. So such a line names the line of each voice that its script
+    /// sends the line with.
+    /// </summary>
+    /// <param name="script">The mission script of the line.</param>
+    /// <param name="line">The line, with the spec of its key.</param>
+    /// <param name="voice">The nickname of the voice.</param>
+    public bool NamesLineOf(MissionDocument script, MissionLine line, string voice)
+    {
+        if (Sends(line))
+            return IsVoice(LineVoice(script, line), voice);
+        if (CommLineOf(line) is not { } name)
+            return false;
+        var schema = MissionSchema.Retail;
+        foreach (var section in script.Sections)
+        {
+            for (var i = 0; i < section.Section.Count; i++)
+            {
+                var other = MissionLine.Of(section, i, schema, schema.Section(section.Type));
+                if (Sends(other) && CommLineOf(other) is { } sent && Is(sent, name) &&
+                    IsVoice(LineVoice(script, other), voice))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>True for a mission line that sends a comm line: <c>Act_SendComm</c>, <c>Act_EtherComm</c> or a line of
+    /// a <c>[Dialog]</c>.</summary>
+    private static bool Sends(MissionLine line) => line.Section.Kind == MissionSectionKind.Conversation
+        ? Is(line.Key, "line")
+        : Is(line.Key, "Act_SendComm") || Is(line.Key, "Act_EtherComm");
+
+    /// <summary>The comm line that a mission line names, or null.</summary>
+    private static string? CommLineOf(MissionLine line) =>
+        line.Specs.FirstOrDefault(s => s.Kind == MissionValueKind.CommLine) is { } spec ? line.Value(spec.Index) : null;
+
+    /// <summary>True when a voice value names the voice. The game finds a voice by the FLHash of its name, so the
+    /// letter case does not count.</summary>
+    private static bool IsVoice(string? value, string voice) =>
+        value != null && FLHash.CreateID(value.Trim()) == FLHash.CreateID(voice.Trim());
 
     /// <summary>
     /// True when the game finds audio for a line of a voice: the bank of the voice has a leaf for the line. A voice

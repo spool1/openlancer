@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibreLancer.Data.Ini;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
@@ -35,19 +36,46 @@ public sealed class MissionReferences
     /// label rule that are not items of the script.</summary>
     public static readonly IReadOnlyList<MissionValueKind> ObjectKinds = [MissionValueKind.SystemObject, MissionValueKind.Object];
 
+    /// <summary>The kinds of the mission values that name a voice: the <c>voice</c> of an <c>[NPC]</c> and of an
+    /// <c>[MsnSolar]</c>, and the voice values of <c>Act_SendComm</c> and <c>Act_EtherComm</c>.</summary>
+    public static readonly IReadOnlyList<MissionValueKind> VoiceKinds = [MissionValueKind.Voice];
+
+    /// <summary>The kinds of the mission values that name a comm line: the line values of <c>Act_SendComm</c>,
+    /// <c>Act_EtherComm</c> and <c>Cnd_CommComplete</c>, and the line of a <c>[Dialog]</c>. A comm line name is a name
+    /// in one voice, so give these kinds with the filter of <see cref="OfVoice"/>.</summary>
+    public static readonly IReadOnlyList<MissionValueKind> CommLineKinds = [MissionValueKind.CommLine];
+
+    /// <summary>The kinds of the mission values that name a sound: the sound of <c>Act_PlaySoundEffect</c> and the
+    /// tracks of <c>Act_PlayMusic</c>.</summary>
+    public static readonly IReadOnlyList<MissionValueKind> SoundKinds = [MissionValueKind.Sound];
+
     /// <summary>The values of the lines of the mission scripts that name a name of some kinds, without letter case. A
     /// name of the label rule counts only when the script has no ship, formation, solar, loot or label with the
     /// name.</summary>
-    public IReadOnlyList<MissionNameUse> Uses(IReadOnlyCollection<MissionValueKind> kinds, string name)
+    /// <param name="filter">Gets the script and each line with such a value, and gives false for a line that does not
+    /// count, or null when each line counts. An example is <see cref="OfVoice"/>.</param>
+    public IReadOnlyList<MissionNameUse> Uses(IReadOnlyCollection<MissionValueKind> kinds, string name,
+        Func<MissionDocument, MissionLine, bool>? filter = null)
     {
         var result = new List<MissionNameUse>();
         foreach (var document in Scripts())
         {
+            MissionDocument? script = null;
             foreach (var (section, row, value) in MissionLinks.Naming(MissionSchema.Retail, document.Working, kinds, name))
             {
                 if (kinds.Contains(MissionValueKind.Object) && !kinds.Contains(MissionValueKind.Ship) &&
                     NamesScriptItem(document, name))
                     continue;
+                if (filter != null)
+                {
+                    script ??= MissionDocument.Of(document.Path, document.Working, document.IsBinary);
+                    var at = script.Sections[section];
+                    var spec = MissionIndex.Is(at.Type, "NPCShipArch")
+                        ? MissionSchema.Retail.ShipBuild
+                        : MissionSchema.Retail.Section(at.Type);
+                    if (!filter(script, MissionLine.Of(at, row, MissionSchema.Retail, spec)))
+                        continue;
+                }
                 result.Add(new MissionNameUse(document.Path, new SectionRef(document.Path, document.IdentityAt(section)), row,
                     value, document.Working[section][row].Name));
             }
@@ -61,11 +89,12 @@ public sealed class MissionReferences
     /// </summary>
     /// <param name="changed">Gets each section of a mission script whose lines the command changes, once, for example a
     /// trigger. Null drops them.</param>
+    /// <param name="filter">Gives false for a line that keeps the old name, as in <see cref="Uses"/>.</param>
     internal EditCommand? Rename(IReadOnlyCollection<MissionValueKind> kinds, string oldName, string newName,
-        List<Diagnostic> warnings, List<SectionRef>? changed = null)
+        List<Diagnostic> warnings, List<SectionRef>? changed = null, Func<MissionDocument, MissionLine, bool>? filter = null)
     {
         var commands = new List<MissionCommand>();
-        foreach (var use in Uses(kinds, oldName))
+        foreach (var use in Uses(kinds, oldName, filter))
         {
             var document = session.OpenDocument(use.Script)!;
             var index = document.IndexOf(use.Section.Id);
@@ -93,6 +122,15 @@ public sealed class MissionReferences
                 ItemRefs.Canonical(session, use.Section), use.Key,
                 "The game ignores this line, because the game data has no item with this name.", true))
             .ToList();
+
+    /// <summary>
+    /// The filter of the mission lines whose comm line value names a line of a voice (see
+    /// <see cref="VoiceIndex.NamesLineOf"/>). A line that sends a comm line counts when it sends it with the voice. A line
+    /// that waits for a comm line counts when its script sends the line with the voice. The filter reads the voices of W
+    /// when it runs.
+    /// </summary>
+    internal Func<MissionDocument, MissionLine, bool> OfVoice(string voice) =>
+        (script, line) => session.Voices.NamesLineOf(script, line, voice);
 
     /// <summary>The mission files of the session: the mission scripts of W and their ship build files.</summary>
     private IEnumerable<EditDocument> Scripts() =>

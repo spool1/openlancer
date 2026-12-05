@@ -61,6 +61,21 @@ public sealed class MissionLine
         KeySpec = key;
     }
 
+    /// <summary>
+    /// The line at an index of a section, with the spec of its key: the condition or the action of a line of a
+    /// <c>[Trigger]</c>, the order of a line of an <c>[ObjList]</c>, else the key of the section spec.
+    /// </summary>
+    /// <param name="spec">The spec of the section, or null when the schema has none.</param>
+    internal static MissionLine Of(MissionSection section, int entry, MissionSchema schema, MissionSectionSpec? spec)
+    {
+        var key = section.Section[entry].Name;
+        if (section.Kind == MissionSectionKind.Trigger && (TriggerRules.IsCondition(key) || TriggerRules.IsAction(key)))
+            return new MissionLine(section, entry, schema.Name(key), null);
+        return section.Kind == MissionSectionKind.OrderList && schema.Directive(key) is { } directive
+            ? new MissionLine(section, entry, directive, null)
+            : new MissionLine(section, entry, null, spec?.Key(key));
+    }
+
     public MissionSection Section { get; }
 
     /// <summary>The index of the line in its section.</summary>
@@ -436,17 +451,8 @@ public sealed class MissionIndex
             var spec = SpecOf(section);
             for (var i = 0; i < section.Section.Count; i++)
             {
-                var key = section.Section[i].Name;
-                MissionName? name = null;
-                MissionKeySpec? keySpec = null;
-                if (section.Kind == MissionSectionKind.Trigger && (TriggerRules.IsCondition(key) || TriggerRules.IsAction(key)))
-                    name = Schema.Name(key);
-                else if (section.Kind == MissionSectionKind.OrderList && Schema.Directive(key) is { } directive)
-                    name = directive;
-                else
-                    keySpec = spec?.Key(key);
-                var line = new MissionLine(section, i, name, keySpec);
-                if (name is { Kind: not MissionNameKind.Directive })
+                var line = MissionLine.Of(section, i, Schema, spec);
+                if (line.Name is { Kind: not MissionNameKind.Directive } name)
                     line.Mark = Coverage.Of(name.Name);
                 lines.Add(line);
                 if (!linesOf.TryGetValue(section, out var list))

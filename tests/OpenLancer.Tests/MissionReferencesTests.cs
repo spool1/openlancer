@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
@@ -179,6 +180,132 @@ public sealed class MissionReferencesTests
         Assert.Empty(m.Missions.References.Uses(MissionReferences.ObjectKinds, "ol_ship_1"));
         Assert.Single(m.Missions.References.Uses([MissionValueKind.ShipArch], "ol_arch"),
             u => u.Script.EndsWith(@"OL_TEST\npcships.ini", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private const string VoiceScript = @"DATA\MISSIONS\OL_VOICE\ol_voice_1.ini";
+
+    private const string OtherVoiceScript = @"DATA\MISSIONS\OL_VOICE\ol_voice_2.ini";
+
+    /// <summary>
+    /// Two scripts that name the comm line ol_hello of two voices. The first script sends it with ol_voice_a from a
+    /// ship and with ol_voice_b from a solar and a face line, and waits for it. The second script sends it and waits for
+    /// it with ol_voice_b only.
+    /// </summary>
+    private static TestWorkspace Voices()
+    {
+        var ws = ListWorkspace.Create();
+        ws.WriteBase(VoiceScript, """
+            [Mission]
+
+            [NPC]
+            nickname = ol_npc_a
+            voice = ol_voice_a
+
+            [MsnShip]
+            nickname = ol_ship_a
+            NPC = ol_npc_a
+
+            [MsnSolar]
+            nickname = ol_solar_b
+            voice = ol_voice_b
+
+            [Dialog]
+            nickname = ol_talk
+            system = Li01
+            line = ol_ship_a, Player, ol_hello
+            line = ol_solar_b, Player, ol_hello
+
+            [Trigger]
+            nickname = ol_a
+            InitState = ACTIVE
+            Cnd_True = no_params
+            Act_SendComm = ol_ship_a, Player, ol_hello
+            Act_EtherComm = ol_voice_b, 0, Player, ol_hello, -1, ol_head, ol_body
+            Act_PlaySoundEffect = ol_snd
+
+            [Trigger]
+            nickname = ol_b
+            Cnd_CommComplete = ol_hello
+            Act_ChangeState = SUCCEED
+            """);
+        ws.WriteBase(OtherVoiceScript, """
+            [Mission]
+
+            [MsnSolar]
+            nickname = ol_solar_c
+            voice = ol_voice_b
+
+            [Trigger]
+            nickname = ol_c
+            InitState = ACTIVE
+            Cnd_True = no_params
+            Act_SendComm = ol_solar_c, Player, ol_hello
+
+            [Trigger]
+            nickname = ol_d
+            Cnd_CommComplete = ol_hello
+            Act_ChangeState = SUCCEED
+            """);
+        return ws;
+    }
+
+    private static List<(string Script, string Key, int Row)> Shown(IEnumerable<MissionNameUse> uses) =>
+        uses.Select(u => (u.Script.Equals(VoiceScript, StringComparison.OrdinalIgnoreCase) ? "1" : "2", u.Key, u.Row))
+            .Order().ToList();
+
+    [Fact]
+    public void TheReferenceProviderFindsTheVoicesAndTheSoundsOfTheMissionLines()
+    {
+        using var ws = Voices();
+        var references = ws.Session("act").Missions.References;
+
+        Assert.Equal([("1", "Act_EtherComm", 4), ("1", "voice", 1), ("2", "voice", 1)],
+            Shown(references.Uses(MissionReferences.VoiceKinds, "OL_VOICE_B")));
+        Assert.Equal([("1", "voice", 1)], Shown(references.Uses(MissionReferences.VoiceKinds, "ol_voice_a")));
+        Assert.Equal([("1", "Act_PlaySoundEffect", 5)], Shown(references.Uses(MissionReferences.SoundKinds, "ol_snd")));
+        Assert.Equal(7, references.Uses(MissionReferences.CommLineKinds, "ol_hello").Count);
+    }
+
+    /// <summary>The voice filter keeps the lines that send the comm line with the voice. A line that waits for the comm
+    /// line counts for each voice that its script sends the line with.</summary>
+    [Fact]
+    public void TheVoiceFilterKeepsTheCommLinesOfOneVoice()
+    {
+        using var ws = Voices();
+        var references = ws.Session("act").Missions.References;
+
+        Assert.Equal([("1", "Act_SendComm", 3), ("1", "Cnd_CommComplete", 1), ("1", "line", 2)],
+            Shown(references.Uses(MissionReferences.CommLineKinds, "ol_hello", references.OfVoice("ol_voice_a"))));
+        Assert.Equal(
+            [
+                ("1", "Act_EtherComm", 4), ("1", "Cnd_CommComplete", 1), ("1", "line", 3), ("2", "Act_SendComm", 3),
+                ("2", "Cnd_CommComplete", 1),
+            ],
+            Shown(references.Uses(MissionReferences.CommLineKinds, "ol_hello", references.OfVoice("OL_VOICE_B"))));
+        Assert.Empty(references.Uses(MissionReferences.CommLineKinds, "ol_hello", references.OfVoice("ol_voice_c")));
+    }
+
+    [Fact]
+    public void ARenameWithTheVoiceFilterChangesOnlyTheCommLinesOfTheVoice()
+    {
+        using var ws = Voices();
+        var session = ws.Session("act");
+        var references = session.Missions.References;
+        var warnings = new List<Diagnostic>();
+        var changed = new List<SectionRef>();
+
+        var command = references.Rename(MissionReferences.CommLineKinds, "ol_hello", "ol_hi", warnings, changed,
+            references.OfVoice("ol_voice_a"));
+        session.Execute(command!);
+
+        Assert.Empty(warnings);
+        Assert.Equal(["[Dialog] nickname = ol_talk", "[Trigger] nickname = ol_a", "[Trigger] nickname = ol_b"],
+            changed.Select(c => c.Id.ToString()));
+        Assert.Equal(3, references.Uses(MissionReferences.CommLineKinds, "ol_hi").Count);
+        Assert.Equal([("1", "Act_EtherComm", 4), ("1", "line", 3), ("2", "Act_SendComm", 3), ("2", "Cnd_CommComplete", 1)],
+            Shown(references.Uses(MissionReferences.CommLineKinds, "ol_hello")));
+        session.Undo();
+        Assert.Empty(references.Uses(MissionReferences.CommLineKinds, "ol_hi"));
     }
 
     private const string StoryScript = @"DATA\MISSIONS\OL_REF\ol_ref.ini";
