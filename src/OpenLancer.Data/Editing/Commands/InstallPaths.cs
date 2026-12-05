@@ -49,17 +49,24 @@ public static class InstallPaths
             return Refuse("It goes above the game folder.");
         if (normal.Length == 0)
             return Refuse("It names no file.");
+        foreach (var part in normal.Split('\\'))
+        {
+            if (PartProblem(part) is { } problem)
+                return Refuse(problem);
+        }
+        return null;
+    }
+
+    /// <summary>Why a part of a normal path cannot be a part of an install path, as a sentence, or null for a good
+    /// part. The part is not empty.</summary>
+    public static string? PartProblem(string part)
+    {
         // Windows removes a space or a dot at the end of a part when it opens a file. So such a part names the file of
         // another path, and two keys of the session could save one file. No path of the game data has a part that
         // starts with a space or a dot.
-        foreach (var part in normal.Split('\\'))
-        {
-            if (part[0] is ' ' or '.' || part[^1] is ' ' or '.')
-                return Refuse($"The part '{part}' starts or ends with a space or a dot.");
-            if (IsDeviceName(part))
-                return Refuse($"The part '{part}' is the name of a Windows device.");
-        }
-        return null;
+        if (part[0] is ' ' or '.' || part[^1] is ' ' or '.')
+            return $"The part '{part}' starts or ends with a space or a dot.";
+        return IsDeviceName(part) ? $"The part '{part}' is the name of a Windows device." : null;
     }
 
     /// <summary>

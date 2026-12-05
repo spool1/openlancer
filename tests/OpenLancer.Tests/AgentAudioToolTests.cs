@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Threading;
 using LibreLancer;
 using OpenLancer.Editor;
 using OpenLancer.Editor.Agent;
@@ -159,6 +160,47 @@ public sealed class AgentAudioToolTests
         Assert.Equal("vane_01.wav", (string?)second["rows"]![0]!["name"]);
         Assert.Null(second["next_cursor"]);
         Assert.Equal("invalid_argument", Error(host, "list_audio_files", """{ "cursor": "x" }""").Code);
+    }
+
+    /// <summary>A file of the folder with a name that the name rules refuse is a row whose reason names the rule. The
+    /// reason does not tell the agent to copy the file into the folder, because the file is there.</summary>
+    [Theory]
+    [InlineData(".take1.wav")]
+    [InlineData(" take1.wav")]
+    public void AFileWithANameThatTheRulesRefuseGivesTheRule(string name)
+    {
+        var (ws, host, folder) = WithFiles();
+        using var _ = ws;
+        File.WriteAllBytes(Path.Combine(folder, name), AudioImportTests.Wav(44100, 1, 0.5, AudioImportTests.Sine(0.25)));
+
+        var row = Row(Ok(host, "list_audio_files"), name);
+
+        Assert.False((bool)row["readable"]!);
+        Assert.Equal(
+            $"OpenLancer cannot read an audio file with this name. The part '{name}' starts or ends with a space or a dot. Rename the file in the import folder, then call the tool again.",
+            (string?)row["reason"]);
+    }
+
+    /// <summary>The session part of the call only finds the folder and checks the limit, so a large folder does not
+    /// stop the editor. The tail lists the folder: a file that comes after the session part is in the rows.</summary>
+    [Fact]
+    public void TheTailListsTheFolderAndTheSessionPartChecksTheLimit()
+    {
+        var (ws, host, folder) = WithFiles();
+        using var _ = ws;
+
+        var step = AgentTools.Run(host, "list_audio_files", new JsonObject());
+        File.WriteAllBytes(Path.Combine(folder, "vane_04.wav"), AudioImportTests.Wav(44100, 1, 0.5, AudioImportTests.Sine(0.25)));
+        using var limit = new CancellationTokenSource(AgentTools.Find("list_audio_files")!.TailLimit(host.Limits));
+        var result = step.Tail!(limit.Token, ToolProgress.None).WaitAsync(limit.Token).GetAwaiter().GetResult();
+
+        Assert.Null(step.Result);
+        Assert.False(result.IsError, result.Text);
+        Assert.Equal(5, (int)result.Content["total"]!);
+        Assert.Contains(result.Content["rows"]!.AsArray(), r => (string?)r!["name"] == "vane_04.wav");
+        var small = new TestAgentHost(host.Session) { TestLimits = new AgentLimits { MaxListRows = 1 } };
+        var tooMany = AgentTools.Run(small, "list_audio_files", JsonNode.Parse("""{ "limit": 2 }""")!.AsObject());
+        Assert.Equal("limit", (string?)tooMany.Result?.Content["code"]);
     }
 
     /// <summary>A folder that does not exist yet gives no rows, and the result names the folder, so the agent can make

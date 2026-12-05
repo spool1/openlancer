@@ -64,9 +64,10 @@ public sealed class AudioFolder
     /// <see cref="AudioImport.TooLarge"/>: the file is larger than <see cref="AudioImport.MaxInputBytes"/>.</exception>
     public AudioSource Read(string? audioFile)
     {
-        if (audioFile == null || audioFile.Split('\\', '/').Contains("..") || InstallPaths.Problem(audioFile) != null ||
-            audioFile.IndexOfAny(NameCharsNotAllowed) >= 0)
+        if (audioFile == null || audioFile.Split('\\', '/').Contains("..") || audioFile.IndexOfAny(NameCharsNotAllowed) >= 0)
             throw NotAllowed();
+        if (InstallPaths.Problem(audioFile) != null)
+            throw NotAllowed(PartRule(audioFile));
         var name = VfsPath.Normalize(audioFile)!;
         if (name.Split('\\').Any(part => part.Length > MaxPartLength))
             throw NotAllowed();
@@ -124,9 +125,18 @@ public sealed class AudioFolder
             .ToList();
     }
 
-    private EditException NotAllowed() =>
-        new(new EditError(EditErrorKind.InvalidArgument, PathNotAllowed,
-            $"The audio file must be a name inside the import folder {FullPath}, with no drive, no '..' and no link. Copy the file there, then call the tool again."));
+    /// <summary>The rule of <see cref="InstallPaths.PartProblem"/> that a part of the name breaks, or null. A file of
+    /// the folder can have such a name, for example <c>.take1.wav</c>, so its row then names the rule.</summary>
+    private static string? PartRule(string audioFile) =>
+        VfsPath.Normalize(audioFile)?.Split('\\').Where(part => part.Length > 0).Select(InstallPaths.PartProblem)
+            .FirstOrDefault(problem => problem != null);
+
+    /// <param name="rule">The rule that a part of the name breaks, or null for a name that is not a name inside the
+    /// folder.</param>
+    private EditException NotAllowed(string? rule = null) =>
+        new(new EditError(EditErrorKind.InvalidArgument, PathNotAllowed, rule == null
+            ? $"The audio file must be a name inside the import folder {FullPath}, with no drive, no '..' and no link. Copy the file there, then call the tool again."
+            : $"OpenLancer cannot read an audio file with this name. {rule} Rename the file in the import folder, then call the tool again."));
 
     private static EditException MissingFile(string name) =>
         new(new EditError(EditErrorKind.NotFound, Missing,

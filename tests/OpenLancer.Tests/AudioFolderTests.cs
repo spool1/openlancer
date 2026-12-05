@@ -88,10 +88,6 @@ public sealed class AudioFolderTests : IDisposable
     [InlineData("line.wav:stream")]
     [InlineData(@"\line.wav")]
     [InlineData(@"\\server\share\x.wav")]
-    [InlineData("CON.wav")]
-    [InlineData("vane/nul.WAV")]
-    [InlineData("com1.wav")]
-    [InlineData("line.wav.")]
     [InlineData("x*.wav")]
     [InlineData("line?.wav")]
     [InlineData("a|b.wav")]
@@ -106,6 +102,27 @@ public sealed class AudioFolderTests : IDisposable
         Assert.Equal((EditErrorKind.InvalidArgument, AudioFolder.PathNotAllowed), (error.Kind, error.Detail));
         Assert.Equal(
             $"The audio file must be a name inside the import folder {folder.FullPath}, with no drive, no '..' and no link. Copy the file there, then call the tool again.",
+            error.Message);
+    }
+
+    /// <summary>A name with a part that names a Windows device, or that starts or ends with a space or a dot, fails with
+    /// the rule of that part. A file of the folder can have such a name, for example <c>.take1.wav</c>. Its row in the
+    /// list then names the rule, not a path outside the folder.</summary>
+    [Theory]
+    [InlineData("CON.wav", "The part 'CON.wav' is the name of a Windows device.")]
+    [InlineData("vane/nul.WAV", "The part 'nul.WAV' is the name of a Windows device.")]
+    [InlineData("com1.wav", "The part 'com1.wav' is the name of a Windows device.")]
+    [InlineData("line.wav.", "The part 'line.wav.' starts or ends with a space or a dot.")]
+    [InlineData(".take1.wav", "The part '.take1.wav' starts or ends with a space or a dot.")]
+    [InlineData(@".takes\line.wav", "The part '.takes' starts or ends with a space or a dot.")]
+    [InlineData(@"vane\ take1.wav", "The part ' take1.wav' starts or ends with a space or a dot.")]
+    public void ANameWithADevicePartOrAPartWithASpaceOrADotAtAnEndFailsWithTheRule(string name, string rule)
+    {
+        var error = Refused(name);
+
+        Assert.Equal((EditErrorKind.InvalidArgument, AudioFolder.PathNotAllowed), (error.Kind, error.Detail));
+        Assert.Equal(
+            $"OpenLancer cannot read an audio file with this name. {rule} Rename the file in the import folder, then call the tool again.",
             error.Message);
     }
 

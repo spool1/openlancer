@@ -34,17 +34,19 @@ internal static class AudioTools
 {
     /// <summary>
     /// One page of the files of the import folder, with the facts of each file that the engine decoder reads. A file
-    /// that it cannot read is a row with the reason, not an error. The session part lists the folder and takes the page.
-    /// The tail decodes the files of the page on a thread of its own (<see cref="OwnThread"/>), because a decode of a
-    /// large file takes time.
+    /// that it cannot read is a row with the reason, not an error. The session part only finds the folder and checks
+    /// the limit. The tail lists the folder, takes the page and decodes the files of the page on a thread of its own
+    /// (<see cref="OwnThread"/>), because the folder can be large and a decode of a large file takes time. The tail
+    /// reads only the folder, the arguments and the limits, not the session.
     /// </summary>
     public static ToolStep ListAudioFiles(ToolCall call)
     {
         var folder = call.ImportFolder;
         var text = call.Args.Text("text");
-        var page = call.Paged(folder.Files().Where(f => ToolCall.Matches(text, f.Name)).ToList(), file => file);
+        call.RowLimit();
         return ToolStep.Then(cancel => OwnThread.Run(() =>
         {
+            var page = call.Paged(folder.Files().Where(f => ToolCall.Matches(text, f.Name)).ToList(), file => file);
             var rows = new List<AudioFileRow>();
             foreach (var file in page.Rows)
             {

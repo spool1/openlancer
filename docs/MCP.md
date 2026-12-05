@@ -234,9 +234,10 @@ The name of an audio file follows these rules:
 - It is a file name or a relative path in the folder.
 - It has no drive, no root, no `:`, no `..` part and no device name, for example `CON`.
 - It has no character that Windows does not allow in a file name.
+- No part of it starts or ends with a space or a dot, for example `.take1.wav`.
 - Its path goes through no link: no junction and no symbolic link.
 
-A name outside the rules gives `invalid_argument` with the detail `AudioPathNotAllowed`. A name with no file in the folder gives `not_found` with the detail `AudioMissing`.
+A name outside the rules gives `invalid_argument` with the detail `AudioPathNotAllowed`. The row of a file of the folder with such a name has `readable` false, and its `reason` names the rule. Rename the file, then call `list_audio_files` again. A name with no file in the folder gives `not_found` with the detail `AudioMissing`.
 
 ### The tools of the editor
 
