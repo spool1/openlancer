@@ -120,6 +120,12 @@ internal static class ObjectKinds
     /// <summary>A bar character of a base.</summary>
     public static readonly ObjectKind Character = Lists.Character;
 
+    /// <summary>A voice of the voices files: the speaker of comm lines (content phase C9).</summary>
+    public static readonly ObjectKind Voice = new("Voice", EditorIcons.Microphone, EditorTheme.Text);
+
+    /// <summary>A comm line of a voice: one <c>[Sound]</c> of a voices file.</summary>
+    public static readonly ObjectKind CommLine = new("Comm line", EditorIcons.Comment, EditorTheme.Text);
+
     // A light glyph is at least this bright, so that a dark light stays visible.
     private const float MinLightBrightness = 0.5f;
 
@@ -282,7 +288,8 @@ internal static class ObjectKinds
         "star" => Sun,
         "starpart" => Lists.StarPart,
         "pilot" => Lists.Pilot,
-        "voice" or "sound" => Lists.Sound,
+        "voice" => Voice,
+        "sound" => Lists.Sound,
         "effect" => Equip.Effect,
         "explosion" => Lists.Explosion,
         "equipment" => AnyEquipment,

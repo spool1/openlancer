@@ -70,6 +70,7 @@ internal sealed class InspectorPanel : IDisposable
     private readonly AssetPage assetPage;
     private readonly MissionPage missionPage;
     private readonly PlayStartPage playStartPage;
+    private readonly VoicePage voicePage;
 
     public InspectorPanel(EditorWindow window)
     {
@@ -92,6 +93,7 @@ internal sealed class InspectorPanel : IDisposable
         assetPage = new AssetPage(window);
         missionPage = new MissionPage(window, grid);
         playStartPage = new PlayStartPage(window, grid);
+        voicePage = new VoicePage(window, grid);
     }
 
     /// <summary>True while a field edit or a drag of a curve point is open. The edit history waits for its end. A save
@@ -122,6 +124,7 @@ internal sealed class InspectorPanel : IDisposable
         fieldPage.Reset();
         missionPage.Reset();
         thnPage.Reset();
+        voicePage.Reset();
     }
 
     /// <summary>Frees the native editors of the pages.</summary>
@@ -226,6 +229,10 @@ internal sealed class InspectorPanel : IDisposable
                     break;
                 case BaseMarket market:
                     basePage.DrawMarket(market);
+                    break;
+                // A [Voice] of a voices file has the voice page (section F.1 of the dialogue design).
+                case SectionRef section when window.Session is { } owner && VoicePage.Shows(owner.Edits, section):
+                    voicePage.Draw(section);
                     break;
                 // A section of a nebula file or an asteroid field file has the plain rows of the nebula page.
                 case SectionRef section when window.Session is { } owner && FieldPage.ShowsSection(owner.Edits, section):

@@ -130,6 +130,10 @@ internal static class EditorIcons
     public const char User = '\uf007';
     public const char VolumeUp = '\uf028';
     public const char VolumeMute = '\uf6a9';
+
+    // The voices and the comm lines of the Database and the Inspector (content phase C9).
+    public const char Microphone = '\uf130';
+    public const char Comment = '\uf075';
     public const char Desktop = '\uf108';
     public const char Image = '\uf03e';
     public const char Filter = '\uf0b0';
