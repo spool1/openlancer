@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using ImGuiNET;
@@ -41,9 +40,6 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>The most characters of a transcript that a line row shows.</summary>
     internal const int TranscriptChars = 40;
-
-    /// <summary>The most mission lines that the Used by section shows.</summary>
-    private const int MaxMissionRows = 100;
 
     /// <summary>The most characters that the Name field takes. The rename plan checks the rules of a voice name.</summary>
     private const uint MaxName = 64;
@@ -89,18 +85,6 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
     internal const string ImportTip =
         "Pick an audio file. The editor adds it as a new comm line of this voice. It takes WAV, MP3, Ogg and FLAC " +
         "files and makes 22,050 Hz mono audio.";
-
-    /// <summary>The tooltip of a Play button that cannot play.</summary>
-    internal const string NoAudioTip = "The line has no audio that the game can play.";
-
-    /// <summary>The tooltip of the Play button of a line that does not play now: what Play plays.</summary>
-    internal static string PlayTip(LinePlaySource source) => source switch
-    {
-        LinePlaySource.None => NoAudioTip,
-        LinePlaySource.Staged => "Play the line from memory. The game plays it after the save.",
-        LinePlaySource.LooseFile => "Play the loose file of the line, as the retail games play it.",
-        _ => "Play the line as the game plays it.",
-    };
 
     /// <summary>The file types of the file dialog of "Import audio...".</summary>
     private static readonly FileDialogFilters AudioFilters =
@@ -470,15 +454,9 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
         var audio = window.Audio;
         var loaded = !session.IsBusy && EditorAudio.HasLine(session.GameData, view.Nickname, line.Name);
         var source = EditorAudio.SourceOf(line.Audio, loaded);
-        var playing = audio.IsPlaying(line.Section);
-        ImGui.BeginDisabled(source == LinePlaySource.None);
-        if (ImGui.SmallButton(playing ? $"{EditorIcons.Stop}##play" : $"{EditorIcons.Play}##play"))
+        AudioPageParts.PlayButton(audio, line.Section, source, "line", () =>
         {
-            if (playing)
-            {
-                audio.Stop();
-            }
-            else if (source == LinePlaySource.Loaded)
+            if (source == LinePlaySource.Loaded)
             {
                 audio.PlayLoaded(line.Section, session.GameData!, view.Nickname, line.Name, line.Attenuation ?? 0);
             }
@@ -486,58 +464,12 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
             {
                 audio.PlayBytes(line.Section, line.Wav, line.Attenuation ?? 0);
             }
-        }
-
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            ImGui.SetTooltip(playing ? "Stop the line." : PlayTip(source));
-        }
+        });
     }
 
-    /// <summary>The lines of the INI files and of the mission scripts that name the voice. A row of an INI line selects
-    /// its section. A row of a mission line opens the mission at the line in the Mission tab.</summary>
-    private void UsedBy(VoicePageView view)
-    {
-        var count = view.IniUsers.Count + view.MissionUsers.Count;
-        if (count == 0)
-        {
-            return;
-        }
-
-        using (grid.Bind(null))
-        {
-            if (!grid.BeginSection(Key + ".UsedBy", EditorIcons.Link,
-                    $"Used by ({count.ToString(CultureInfo.InvariantCulture)})"))
-            {
-                return;
-            }
-
-            foreach (var use in view.IniUsers.Take(MaxMissionRows))
-            {
-                grid.Reference(use.Key, ObjectKinds.OfSection(use.Section.Id.Type),
-                    use.Section.Id.Key ?? $"[{use.Section.Id.Type}]", Path.GetFileName(use.Section.Path), use.Section);
-            }
-
-            foreach (var use in view.MissionUsers.Take(MaxMissionRows))
-            {
-                if (grid.Link(Path.GetFileName(use.Script), $"{use.Section.Id.Key ?? use.Section.Id.Type}: {use.Key}",
-                        "Open the mission at this line in the Mission tab."))
-                {
-                    window.Missions.GoTo(use.Section, use.Row);
-                }
-            }
-
-            var more = Math.Max(0, view.IniUsers.Count - MaxMissionRows) +
-                       Math.Max(0, view.MissionUsers.Count - MaxMissionRows);
-            if (more > 0)
-            {
-                grid.Text("More", $"{more.ToString(CultureInfo.InvariantCulture)} more lines");
-            }
-
-            grid.EndSection();
-        }
-    }
+    /// <summary>The lines of the INI files and of the mission scripts that name the voice.</summary>
+    private void UsedBy(VoicePageView view) =>
+        AudioPageParts.UsedBy(window, grid, Key + ".UsedBy", view.IniUsers, view.MissionUsers);
 
     /// <summary>The closed section "Advanced": the raw <c>script</c> lines of the face (UI rule 4).</summary>
     private void Advanced(VoicePageView view)

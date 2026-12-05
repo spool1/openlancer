@@ -405,8 +405,8 @@ public sealed class VoicePageTests
         foreach (var text in new[]
                  {
                      VoicePage.NameTip, VoicePage.LockedNameTip, VoicePage.FaceTip, VoicePage.FileTip,
-                     VoicePage.ImportTip, VoicePage.NoAudioTip,
-                 }.Concat(Enum.GetValues<LinePlaySource>().Select(VoicePage.PlayTip)))
+                     VoicePage.ImportTip,
+                 }.Concat(Enum.GetValues<LinePlaySource>().Select(s => AudioPageParts.PlayTip(s, "line"))))
         {
             Assert.Empty(SteLint.Problems(text));
         }
