@@ -320,6 +320,14 @@ internal sealed class AgentMenu(EditorWindow window, AgentController controller)
             "How long an export of the agent can take. A longer export gives the agent an error. A write of the packages " +
             "that started goes on to its end.", limits.ExportMinutes, AgentLimits.ExportMinutesRange,
             v => limits = limits with { ExportMinutes = v });
+        changed |= RangeField("Audio of one call (s)",
+            "The most seconds of new audio that one agent call imports, in all steps of a batch. The editor keeps the " +
+            "new audio in memory until you save. A larger call changes nothing and gives the agent an error.",
+            limits.AudioSeconds, AgentLimits.AudioSecondsRange, v => limits = limits with { AudioSeconds = v });
+        changed |= RangeField("Length of one audio file (s)",
+            "The most seconds of one audio file that the agent imports as a comm line or a sound, after the silence at " +
+            "the start and the end is removed. A longer file gives the agent an error.", limits.LineSeconds,
+            AgentLimits.LineSecondsRange, v => limits = limits with { LineSeconds = v });
         if (changed)
         {
             settings.Limits = limits.Clamped();

@@ -74,10 +74,10 @@ internal static class BatchTool
                     });
                 }
                 catch (EditException e) when (e.Error.Detail is MissionEditTools.MissionBudget or MissionEditTools.InverseBudget
-                                                  or EditTools.CutsceneFields)
+                                                  or EditTools.CutsceneFields or VoiceEditTools.AudioSeconds)
                 {
-                    // The budget of the mission commands and the limit of the cutscene fields are limits of the call, not
-                    // of the step.
+                    // The budget of the mission commands, the limit of the cutscene fields and the limit of the new audio
+                    // are limits of the call, not of the step.
                     throw new EditException(e.Error with
                     {
                         Index = i,

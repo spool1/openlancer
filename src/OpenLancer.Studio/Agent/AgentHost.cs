@@ -70,6 +70,16 @@ public sealed record AgentLimits
     /// packages that started goes on to its end.</summary>
     public int ExportMinutes { get; init; } = 10;
 
+    /// <summary>The most seconds of new audio that one call imports, in all steps of <c>edit_batch</c> (section C.4 of
+    /// the dialogue design). A larger call gives the error <c>limit</c> and changes nothing. The session keeps the PCM
+    /// data of each new line in memory until the save, about 44 KB for each second, so the default keeps one call below
+    /// about 27 MB.</summary>
+    public int AudioSeconds { get; init; } = 600;
+
+    /// <summary>The most seconds of one imported audio file after the trim: one comm line or one sound. A longer file
+    /// gives the error <c>limit</c> with the detail <c>AudioTooLong</c>.</summary>
+    public int LineSeconds { get; init; } = (int)Runtime.Audio.AudioImport.DefaultMaxSeconds;
+
     /// <summary>The allowed range of <see cref="MaxListRows"/>. <see cref="ListRows"/> goes from 1 to
     /// <see cref="MaxListRows"/>.</summary>
     public static readonly (int Min, int Max) MaxListRowsRange = (1, 1000);
@@ -108,6 +118,13 @@ public sealed record AgentLimits
     /// <summary>The allowed range of <see cref="ExportMinutes"/>.</summary>
     public static readonly (int Min, int Max) ExportMinutesRange = (1, 120);
 
+    /// <summary>The allowed range of <see cref="AudioSeconds"/>. The largest value keeps one call below about
+    /// 80 MB of PCM data.</summary>
+    public static readonly (int Min, int Max) AudioSecondsRange = (1, 1800);
+
+    /// <summary>The allowed range of <see cref="LineSeconds"/>.</summary>
+    public static readonly (int Min, int Max) LineSecondsRange = (1, 600);
+
     /// <summary>The limits with each value in its allowed range: from the smallest useful value to the largest value
     /// that keeps the editor responsive and the result small enough for a model. The settings file can hold any
     /// value.</summary>
@@ -129,6 +146,8 @@ public sealed record AgentLimits
             BatchSteps = Clamp(BatchSteps, BatchStepsRange),
             RouteLegs = Clamp(RouteLegs, RouteLegsRange),
             ExportMinutes = Clamp(ExportMinutes, ExportMinutesRange),
+            AudioSeconds = Clamp(AudioSeconds, AudioSecondsRange),
+            LineSeconds = Clamp(LineSeconds, LineSecondsRange),
         };
     }
 

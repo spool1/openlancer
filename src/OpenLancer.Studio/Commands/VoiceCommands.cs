@@ -66,10 +66,14 @@ internal static class VoiceCommands
         new(AudioImport.UnreadableError(name, "the file does not open (" + e.Message.TrimEnd('.') + ")"));
 
     /// <summary>The audio of a line or a sound from an audio file. See <see cref="AudioImport.Import"/>.</summary>
+    /// <param name="maxSeconds">The largest length of the audio after the trim. An agent call gives the line limit of
+    /// its host (<see cref="AgentLimits.LineSeconds"/>).</param>
     /// <exception cref="EditException">The import refuses the file. The error has the detail code of the
     /// import.</exception>
-    internal static ImportedAudio Import(AudioSource audio, bool trimSilence = true, bool normalize = true) =>
-        AudioImport.Import(audio, out var refusal, trimSilence, normalize) ?? throw new EditException(refusal!);
+    internal static ImportedAudio Import(AudioSource audio, bool trimSilence = true, bool normalize = true,
+        double maxSeconds = AudioImport.DefaultMaxSeconds) =>
+        AudioImport.Import(audio, out var refusal, trimSilence, normalize, maxSeconds) ??
+        throw new EditException(refusal!);
 
     /// <summary>Plans a new voice of the active mod. See <see cref="VoicePlans.CreateVoice"/>.</summary>
     internal static VoicePlan CreateVoice(EditSession session, string nickname, VoiceFace? face = null,
@@ -81,9 +85,9 @@ internal static class VoiceCommands
     /// <exception cref="EditException">The import refuses the file.</exception>
     internal static VoicePlan AddLine(EditSession session, string voice, string? line, AudioSource audio,
         string? transcript, LineSource source, int attenuation = VoicePlans.DefaultAttenuation, bool trimSilence = true,
-        bool normalize = true) =>
-        VoicePlans.AddLine(session, VoiceBankWriter.Instance, voice, line, Import(audio, trimSilence, normalize),
-            transcript, source, attenuation);
+        bool normalize = true, double maxSeconds = AudioImport.DefaultMaxSeconds) =>
+        VoicePlans.AddLine(session, VoiceBankWriter.Instance, voice, line,
+            Import(audio, trimSilence, normalize, maxSeconds), transcript, source, attenuation);
 
     /// <summary>Plans a change of a comm line of a voice of the active mod. New audio comes from an import of the
     /// file. See <see cref="VoicePlans.SetLine"/>.</summary>
@@ -91,18 +95,19 @@ internal static class VoiceCommands
     /// <exception cref="EditException">The import refuses the file.</exception>
     internal static VoicePlan SetLine(EditSession session, string voice, string line, AudioSource? audio = null,
         string? transcript = null, int? attenuation = null, LineSource? source = null, bool trimSilence = true,
-        bool normalize = true) =>
+        bool normalize = true, double maxSeconds = AudioImport.DefaultMaxSeconds) =>
         VoicePlans.SetLine(session, VoiceBankWriter.Instance, voice, line,
-            audio == null ? null : Import(audio, trimSilence, normalize), transcript, attenuation, source);
+            audio == null ? null : Import(audio, trimSilence, normalize, maxSeconds), transcript, attenuation, source);
 
     /// <summary>Imports an audio file and plans a new sound of the active mod with it. See
     /// <see cref="VoicePlans.CreateSound"/>.</summary>
     /// <exception cref="EditException">The import refuses the file.</exception>
     internal static VoicePlan CreateSound(EditSession session, string nickname, AudioSource audio, string? transcript,
         LineSource source, SoundKind kind = SoundKind.Voice, bool is2d = true,
-        int attenuation = VoicePlans.DefaultSoundAttenuation, bool trimSilence = true, bool normalize = true) =>
-        VoicePlans.CreateSound(session, nickname, Import(audio, trimSilence, normalize), transcript, source, kind, is2d,
-            attenuation);
+        int attenuation = VoicePlans.DefaultSoundAttenuation, bool trimSilence = true, bool normalize = true,
+        double maxSeconds = AudioImport.DefaultMaxSeconds) =>
+        VoicePlans.CreateSound(session, nickname, Import(audio, trimSilence, normalize, maxSeconds), transcript, source,
+            kind, is2d, attenuation);
 
     /// <summary>Plans a new name for a voice, a comm line or a sound of the active mod. See
     /// <see cref="VoicePlans.Rename"/>.</summary>

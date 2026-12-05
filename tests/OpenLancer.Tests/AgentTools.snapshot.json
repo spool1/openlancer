@@ -238,6 +238,14 @@
               "export_minutes": {
                 "type": "integer",
                 "description": "How long one export can take, in minutes."
+              },
+              "audio_seconds": {
+                "type": "integer",
+                "description": "The most seconds of new audio that one call imports, in all steps of edit_batch."
+              },
+              "line_seconds": {
+                "type": "integer",
+                "description": "The most seconds of one imported audio file after the trim: one comm line or one sound."
               }
             },
             "description": "The limits of one call."
@@ -56468,7 +56476,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB."
+            "description": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. After the trim, one file has at most limits.line_seconds of studio_status. One call, also edit_batch, adds at most limits.audio_seconds of audio."
           },
           "transcript": {
             "type": "string",
@@ -57139,7 +57147,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB."
+            "description": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. After the trim, one file has at most limits.line_seconds of studio_status. One call, also edit_batch, adds at most limits.audio_seconds of audio."
           },
           "transcript": {
             "type": "string",
@@ -62241,7 +62249,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB."
+            "description": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. After the trim, one file has at most limits.line_seconds of studio_status. One call, also edit_batch, adds at most limits.audio_seconds of audio."
           },
           "transcript": {
             "type": "string",

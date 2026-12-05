@@ -42,7 +42,7 @@
     "if_revision": "Refuse the edit when the edit view changed after this revision. Give the rev of a result that you read.",
     "with_patch": "With preview: also give the patch text of each INI file and each cutscene that the edit changes.",
     "confirm": "Apply an edit that changes more than its targets. Without it, such an edit gives needs_confirmation.",
-    "audio_file": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB.",
+    "audio_file": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. After the trim, one file has at most limits.line_seconds of studio_status. One call, also edit_batch, adds at most limits.audio_seconds of audio.",
     "transcript": "What the line or the sound says, at most 1,000 characters. Only the editor shows it. The games show no text.",
     "speech_service": "The service and the voice that made the audio, for example local Kokoro, am_adam. Give it only with source speech_service, and then it is necessary.",
     "trim_silence": "Remove the silence at the start and the end of the audio file, and keep 50 ms of it. Give it only with audio_file. The default is true.",
@@ -2047,6 +2047,7 @@
     "voice_import_flag": "The argument '{name}' changes only the import of a new audio file. Give audio_file too, or remove {name}.",
     "voice_speech_service_recorded": "The argument 'speech_service' needs source speech_service. Give that source, or remove speech_service.",
     "voice_speech_service_missing": "Give speech_service when source is speech_service.",
+    "limit_audio_seconds": "This call adds {seconds} s of audio. One call adds at most {max} s. Use more calls.",
     "trace_since_play": "The argument 'since' is a sequence number in one play. Also give the play number of the last result in play, or remove since."
   },
   "resources": {
@@ -3100,6 +3101,8 @@
     "ChecklistStepRow.complete": "True when the step is done.",
     "ChecklistStepRow.missing": "What is missing and why it is necessary. Empty when the step is done.",
     "AgentLimits.export_minutes": "How long one export can take, in minutes.",
+    "AgentLimits.audio_seconds": "The most seconds of new audio that one call imports, in all steps of edit_batch.",
+    "AgentLimits.line_seconds": "The most seconds of one imported audio file after the trim: one comm line or one sound.",
     "ExportView.version": "The version of the mod that the export wrote.",
     "ExportView.folder": "The folder of the packages, relative to the workspace of the profile.",
     "ExportView.succeeded": "True when the export wrote each package without an error.",

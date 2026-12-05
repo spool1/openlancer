@@ -70,11 +70,19 @@ internal sealed class EditScope
     /// <summary>The most sections that one call changes (<see cref="AgentLimits.EditSections"/>).</summary>
     private readonly int sectionLimit;
 
+    /// <summary>The seconds of new audio that the imports of the call gave until now (see
+    /// <see cref="CountAudio"/>).</summary>
+    private double audioSeconds;
+
+    /// <summary>The most seconds of new audio of one call (<see cref="AgentLimits.AudioSeconds"/>).</summary>
+    private readonly int audioLimit;
+
     internal EditScope(EditSession session, EditBatch batch, AgentLimits limits)
     {
         Session = session;
         Batch = batch;
         sectionLimit = limits.EditSections;
+        audioLimit = limits.AudioSeconds;
         checks = new EditChecks(session, batch, limits.EditSections);
         batch.AddCommitCheck(checks);
         cutscenes = new CutsceneResults(session);
@@ -211,6 +219,27 @@ internal sealed class EditScope
             });
         }
         cutsceneFields += count;
+    }
+
+    /// <summary>
+    /// Counts the seconds of an imported audio file. The audio of all imports of the call, also of all steps of
+    /// <c>edit_batch</c>, counts against the audio limit of a call (section C.4 of the dialogue design). The session
+    /// keeps the PCM data of each new line in memory until the save, so the limit bounds the memory of one call.
+    /// </summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.Limit"/> with the detail
+    /// <see cref="VoiceEditTools.AudioSeconds"/> and the field <c>audio_file</c>. The caller cancels the batch, so
+    /// nothing changes.</exception>
+    public void CountAudio(double seconds)
+    {
+        audioSeconds += seconds;
+        if (audioSeconds > audioLimit)
+        {
+            throw new EditException(new EditError(EditErrorKind.Limit, VoiceEditTools.AudioSeconds,
+                AgentTexts.Error("limit_audio_seconds", ("seconds", Math.Round(audioSeconds, 3)), ("max", audioLimit)))
+            {
+                Field = "audio_file",
+            });
+        }
     }
 
     /// <summary>The mission commands of a command: the command itself, and each command of a command group at each

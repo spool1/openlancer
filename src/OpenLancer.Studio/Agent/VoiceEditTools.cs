@@ -69,6 +69,10 @@ internal sealed record VoiceEditResult : EditResult
 /// the same result, and changes nothing.</remarks>
 internal static class VoiceEditTools
 {
+    /// <summary>The detail code of a call that imports more seconds of audio than the audio limit of the host (see
+    /// <see cref="EditScope.CountAudio"/>). The limit is for the whole call, also in <c>edit_batch</c>.</summary>
+    public const string AudioSeconds = "AudioSeconds";
+
     /// <summary>The faces of a new voice, in the order of the help.</summary>
     public static readonly IReadOnlyList<string> Faces = ["male", "female", "none"];
 
@@ -219,7 +223,7 @@ internal static class VoiceEditTools
             var audio = Read(call);
             var plan = EditTools.At("audio_file", () => VoiceCommands.AddLine(session, voice.Nickname,
                 args.Text("line"), audio, args.Text("transcript"), source, (int)args.Whole("volume_db")!.Value,
-                args.Flag("trim_silence"), args.Flag("normalize")));
+                args.Flag("trim_silence"), args.Flag("normalize"), call.Limits.LineSeconds));
             Run(scope, plan, AddLineRefusals);
             finish = result => Shaped(result, plan);
         }, result => finish(result));
@@ -244,7 +248,7 @@ internal static class VoiceEditTools
             var source = args.Has("source") || args.Has("speech_service") ? SourceOf(args) : null;
             var plan = EditTools.At("audio_file", () => VoiceCommands.SetLine(session, voice.Nickname, line.Name, audio,
                 args.Text("transcript"), (int?)args.Whole("volume_db"), source, args.Flag("trim_silence"),
-                args.Flag("normalize")));
+                args.Flag("normalize"), call.Limits.LineSeconds));
             if (plan.Refusals is [{ Rule: MarketPlans.NoChange } same, ..])
             {
                 scope.Report(new EditResult(EditStatus.Applied) { Notes = [same.Message] });
@@ -276,7 +280,7 @@ internal static class VoiceEditTools
             var kind = Enum.Parse<SoundKind>(args.Text("kind")!, ignoreCase: true);
             var plan = EditTools.At("audio_file", () => VoiceCommands.CreateSound(session, args.Text("nickname")!, audio,
                 args.Text("transcript"), source, kind, args.Flag("is_2d"), (int)args.Whole("volume_db")!.Value,
-                args.Flag("trim_silence"), args.Flag("normalize")));
+                args.Flag("trim_silence"), args.Flag("normalize"), call.Limits.LineSeconds));
             Run(scope, plan, CreateSoundRefusals);
             finish = result => Shaped(result, plan);
         }, result => finish(result));
@@ -321,11 +325,18 @@ internal static class VoiceEditTools
     });
 
     /// <summary>Runs a plan in the scope. A plan that refuses throws its refusal with the error kind and the argument of
-    /// its detail code in the table.</summary>
+    /// its detail code in the table. Then the new audio of the plan counts against the audio limit of the call, so a
+    /// refusal of the plan comes first.</summary>
+    /// <exception cref="EditException">The refusal of the plan, or <see cref="EditErrorKind.Limit"/>
+    /// <see cref="AudioSeconds"/>. The caller cancels the batch, so nothing changes.</exception>
     private static void Run(EditScope scope, VoicePlan plan,
-        IReadOnlyDictionary<string, (EditErrorKind Kind, string? Field)> refusals) =>
+        IReadOnlyDictionary<string, (EditErrorKind Kind, string? Field)> refusals)
+    {
         UniverseTools.Run(scope, plan,
             error => refusals.TryGetValue(error.Detail ?? "", out var cause) ? cause : null);
+        if (plan.Audio is { } audio)
+            scope.CountAudio(audio.Seconds);
+    }
 
     /// <summary>The result of a call with the references, the audio and the files of its plan.</summary>
     private static VoiceEditResult Shaped(EditResult result, VoicePlan plan) => new(result)
