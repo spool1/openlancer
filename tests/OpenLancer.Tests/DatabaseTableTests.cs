@@ -6,6 +6,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Universe;
 using OpenLancer.Editor;
 using OpenLancer.Editor.Database;
+using OpenLancer.Editor.Inspector;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Studio.Commands;
 using Xunit;
@@ -223,5 +224,93 @@ public sealed class DatabaseTableTests
         session.Undo();
         Assert.Equal(["Ol01_01_Base", "Ol01_02_Base", "Ol02_01_Base"],
             DatabasePanel.BasesTable(session, texts.NameOf).Rows.Select(r => r.Nickname));
+    }
+
+    /// <summary>A row opens into its child rows. A table that replaces it after an edit keeps the open rows.</summary>
+    [Fact]
+    public void ARowOpensIntoItsChildRowsAndANewTableKeepsThemOpen()
+    {
+        DatabaseTable Table() => DatabaseTable.Create<string>("##t", "voices", ["a_voice", "b_voice"],
+            [new("Voice", s => s, 100), new("Origin", _ => "Base data", 100)], _ => ObjectKinds.Voice,
+            children: s => s == "a_voice"
+                ? [new DatabaseChild("a_line_1", ObjectKinds.CommLine, ["a_line_1", ""]),
+                   new DatabaseChild("a_line_2", ObjectKinds.CommLine, ["a_line_2", ""])]
+                : [],
+            named: false);
+        var table = Table();
+        table.SetView("", null);
+
+        Assert.True(table.Rows[0].HasChildren);
+        Assert.False(table.Rows[1].HasChildren);
+        Assert.Equal(["a_voice", "b_voice"], Nicknames(table.DrawnRows()));
+        table.SetOpen("a_voice", true);
+        Assert.Equal(["a_voice", "a_line_1", "a_line_2", "b_voice"], Nicknames(table.DrawnRows()));
+
+        var next = Table();
+        next.KeepOpenRows(table);
+        next.SetView("", null);
+        Assert.True(next.IsOpen("a_voice"));
+        Assert.Equal(4, next.DrawnRows().Count);
+        next.SetOpen("a_voice", false);
+        Assert.Equal(["a_voice", "b_voice"], Nicknames(next.DrawnRows()));
+    }
+
+    /// <summary>The filter of a table without names reads only the first column, and a row matches by a child row
+    /// too.</summary>
+    [Fact]
+    public void TheFilterOfATableWithoutNamesMatchesTheFirstColumnAndTheChildRows()
+    {
+        var parent = new DatabaseRow(0, "a_voice", ObjectKinds.Voice, ["a_voice", "Base data"], [0, 0], false,
+            [new DatabaseRow(0, "dock_line", ObjectKinds.CommLine, ["dock_line", ""], [0, 0])]);
+        var other = new DatabaseRow(1, "b_voice", ObjectKinds.Voice, ["b_voice", "Base data"], [0, 0]);
+
+        Assert.Empty(DatabaseTable.Filter([parent, other], "base", null, named: false));
+        Assert.Equal(["a_voice"], Nicknames(DatabaseTable.Filter([parent, other], "DOCK", null, named: false)));
+        Assert.Equal(["b_voice"], Nicknames(DatabaseTable.Filter([parent, other], "b_v", null, named: false)));
+        Assert.Equal(2, DatabaseTable.Filter([parent, other], "base", null).Count());
+    }
+
+    /// <summary>
+    /// The Voices table reads the voices of the edit view (section F.1 of the dialogue design). So a new voice shows at
+    /// once, before the save, with the dot of an unsaved edit. A row opens into its comm lines, and a line without audio
+    /// says so. A row and a line row select their sections. The robot glyph follows the agent edits.
+    /// </summary>
+    [Fact]
+    public void TheVoicesTableShowsANewVoiceAndOpensIntoItsLines()
+    {
+        using var ws = VoicePageTests.Workspace();
+        var session = ws.Session("act");
+        var voice = VoicePageTests.NewVoice(session);
+        var import = VoicePage.ImportPlan(session, "act_vane", VoicePageTests.ToneFile(ws), out _)!;
+        session.Execute(import.Command!);
+        var agent = new HashSet<SectionRef> { voice };
+
+        var table = DatabasePanel.VoicesTable(session, agent.Contains);
+
+        Assert.Equal(["pilot_f", "low_voice", "act_vane"], table.Rows.Select(r => r.Nickname));
+        Assert.False(table.Named);
+        Assert.Equal(["pilot_f", "Base data", "Other", "1", "1"], table.Rows[0].Texts);
+        Assert.Equal(["low_voice", "Mod lower", "No face", "1", "1"], table.Rows[1].Texts);
+        var vane = table.Rows[2];
+        Assert.Equal(["act_vane", "Active mod act", "Male", "1", "0"], vane.Texts);
+        Assert.Equal(voice, vane.Item);
+        Assert.Equal([false, false, true], table.Rows.Select(r => r.Marked));
+        Assert.Equal(DatabasePanel.UnsavedVoiceMark, table.MarkTip);
+        Assert.Empty(SteLint.Problems(DatabasePanel.UnsavedVoiceMark));
+        Assert.Equal(1, vane.Values[3]);
+        Assert.Equal(0, vane.Values[4]);
+        Assert.True(table.IsAgentMarked(vane));
+        Assert.False(table.IsAgentMarked(table.Rows[0]));
+
+        var line = Assert.Single(vane.Children!);
+        Assert.Equal(("act_vane_01", ObjectKinds.CommLine), (line.Nickname, line.Kind));
+        Assert.Equal("Sound", ((SectionRef)line.Item).Id.Type);
+        Assert.Equal("", line.Texts[4]);
+        Assert.Equal(DatabasePanel.NoAudioText, table.Rows[0].Children![0].Texts[4]);
+
+        Assert.True(session.Save().Saved);
+        Assert.False(DatabasePanel.VoicesTable(session, agent.Contains).Rows[2].Marked);
+        session.Undo();
+        Assert.Empty(DatabasePanel.VoicesTable(session, _ => false).Rows[2].Children ?? []);
     }
 }

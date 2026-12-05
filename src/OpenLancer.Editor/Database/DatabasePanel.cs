@@ -18,23 +18,33 @@ using OpenLancer.Studio.Commands;
 namespace OpenLancer.Editor.Database;
 
 /// <summary>
-/// Tables of the game data. A category list at the left selects the systems, the bases, the ships, the goods, all the
-/// equipment or one type of equipment. The table at the right shows the items of the category.
+/// Tables of the game data. A category list at the left selects the systems, the bases, the ships, the goods, the
+/// voices, all the equipment or one type of equipment. The table at the right shows the items of the category.
 /// </summary>
 /// <remarks>
-/// The systems, the bases and the goods come from the edit view, not from the game data, so they show each edit at once.
+/// The systems, the bases, the goods and the voices come from the edit view, not from the game data, so they show each
+/// edit at once.
 /// A dot marks a good that the active mod adds or changes. It also marks a new system that the mod has not saved, and a
 /// base that the active mod adds. A good row selects its section. A system row selects the system, or the <c>[system]</c> of a new
-/// system. A base row selects its <c>[Base]</c>, so the base page shows.
+/// system. A base row selects its <c>[Base]</c>, so the base page shows. A voice row selects its <c>[Voice]</c>, so the
+/// voice page shows, and it opens into the rows of its comm lines.
 /// </remarks>
 internal sealed class DatabasePanel(EditorWindow window)
 {
     private const string SystemsId = "systems";
     private const string GoodsId = "goods";
     private const string BasesId = "bases";
+    private const string VoicesId = "voices";
 
     /// <summary>The tooltip of the mark of a base that the active mod adds.</summary>
     internal const string NewBaseMark = "New. The active mod adds this base. Play shows it after the save.";
+
+    /// <summary>The tooltip of the dot of a voice with an unsaved edit.</summary>
+    internal const string UnsavedVoiceMark =
+        "Unsaved. The active mod changes this voice, a comm line of it or its audio. Play uses the change after the save.";
+
+    /// <summary>The text of a comm line without audio in the column "Lines without audio".</summary>
+    internal const string NoAudioText = "No audio";
 
     /// <summary>The empty state of a table whose rows the filter hides (#56). The next action is a link.</summary>
     internal static readonly EmptyState NoRowMatch = new($"No rows match '{EmptyState.TextPlace}'.", "Clear filter");
@@ -193,6 +203,7 @@ internal sealed class DatabasePanel(EditorWindow window)
             !session.Edits.InTransaction)
         {
             var made = remake(session);
+            made.Table.KeepOpenRows(current.Table);
             categories[Array.FindIndex(categories, c => c.Id == made.Id)] = made;
             current = made;
         }
@@ -297,6 +308,52 @@ internal sealed class DatabasePanel(EditorWindow window)
             session.Version);
     }
 
+    /// <summary>The voices category: the voices of the edit view (section F.1 of the dialogue design).</summary>
+    private Category VoicesCategory(EditorSession session)
+    {
+        var table = VoicesTable(session.Edits, window.AgentMarks.Marked);
+        return new Category(VoicesId, "Voices", ObjectKinds.Voice, table, null, 0, table.RowCount, VoicesCategory,
+            session.Version);
+    }
+
+    /// <summary>
+    /// The voices category of a data load before the user selects it: the count of the voices and no rows. The table
+    /// reads the bank of each voice, which takes time with the base game. So the table comes only when the category
+    /// shows: the version of the placeholder never matches the session, so <see cref="CurrentCategory"/> makes it
+    /// again.
+    /// </summary>
+    private Category VoicesPlaceholder(EditorSession session)
+    {
+        var empty = DatabaseTable.Create<SectionRef>("##db-voices-wait", "voices", [],
+            [new("Voice", _ => "", NicknameWidth)], _ => ObjectKinds.Voice, named: false);
+        return new Category(VoicesId, "Voices", ObjectKinds.Voice, empty, null, 0, VoiceViews.Count(session.Edits),
+            VoicesCategory, -1);
+    }
+
+    /// <summary>
+    /// The Voices table: each voice of the edit view, in load order. A row opens into the comm lines that the game keeps.
+    /// A voice with an unsaved edit has the dot and the tooltip <see cref="UnsavedVoiceMark"/>, also before the save. A
+    /// voice or a line that an agent edit changed after the last save has the robot glyph. A row selects the
+    /// <c>[Voice]</c>, so the voice page shows, and a line row selects its <c>[Sound]</c>.
+    /// </summary>
+    /// <param name="agentMarked">True for a section that an agent edit changed after the last save.</param>
+    internal static DatabaseTable VoicesTable(EditSession edits, Func<SectionRef, bool> agentMarked)
+    {
+        var rows = VoiceViews.Rows(edits).ToDictionary(r => r.Section);
+        return DatabaseTable.Create<SectionRef>("##db-voices", "voices", rows.Keys,
+        [
+            new("Voice", s => rows[s].Nickname, NicknameWidth),
+            new("Origin", s => LayerText.Of((rows[s].Origin, rows[s].Mod)), 140),
+            new("Face", s => rows[s].Face, 80),
+            new("Lines", s => DatabaseTable.Count(rows[s].Lines.Count), 60, s => rows[s].Lines.Count),
+            new("Lines without audio", s => DatabaseTable.Count(rows[s].LinesWithoutAudio), 130,
+                s => rows[s].LinesWithoutAudio),
+        ], _ => ObjectKinds.Voice, marked: s => rows[s].Unsaved, markTip: UnsavedVoiceMark,
+            children: s => rows[s].Lines.Select(l => new DatabaseChild(l.Section, ObjectKinds.CommLine,
+                [l.Name, "", "", "", l.HasAudio ? "" : NoAudioText])),
+            agentMarked: item => item is SectionRef section && agentMarked(section), named: false);
+    }
+
     private static string? First(SectionView view, string name) =>
         view.Lines(name) is [{ Values: [var value, ..] }, ..] ? FieldEdit.FormatValue(value) : null;
 
@@ -317,6 +374,7 @@ internal sealed class DatabasePanel(EditorWindow window)
             BasesCategory(session),
             new("ships", "Ships", ObjectKinds.Ship, ships, null, 0, ships.RowCount),
             GoodsCategory(session),
+            VoicesPlaceholder(session),
         };
         var types = equipment.Kinds.OrderBy(k => k.Kind.Label, StringComparer.OrdinalIgnoreCase).ToList();
         list.Add(new Category("equipment", "Equipment", ObjectKinds.AnyEquipment, equipment, null, 0,

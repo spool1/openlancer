@@ -23,14 +23,25 @@ internal sealed record Column<T>(string Name, Func<T, string> Text, float Width,
 /// <param name="Applies">True for an item whose row has the menu item.</param>
 internal sealed record RowAction<T>(char Icon, string Label, Func<T, bool> Applies, Action<T> Run);
 
+/// <summary>A row under a row of a Database table, for example a comm line under its voice. It has a text for each
+/// column.</summary>
+/// <param name="Marked">True for a row with the dot of the table next to its glyph.</param>
+internal sealed record DatabaseChild(object Item, ObjectKind Kind, string[] Texts, bool Marked = false);
+
 /// <summary>One row of a Database table, with all its cell texts and numbers made once for each data load.</summary>
 /// <param name="Index">The position of the row in the game data. Rows with the same sort keys keep this order.</param>
 /// <param name="Marked">True for a row with a dot next to its glyph, for example a good that the active mod
 /// changes.</param>
-internal sealed record DatabaseRow(int Index, object Item, ObjectKind Kind, string[] Texts, double[] Values, bool Marked = false)
+/// <param name="Children">The rows that show under the row when the user opens it. A child row has no
+/// children.</param>
+internal sealed record DatabaseRow(int Index, object Item, ObjectKind Kind, string[] Texts, double[] Values,
+    bool Marked = false, IReadOnlyList<DatabaseRow>? Children = null)
 {
     public string Nickname => Texts[0];
     public string Name => Texts[1];
+
+    /// <summary>True for a row that opens into child rows.</summary>
+    public bool HasChildren => Children is { Count: > 0 };
 }
 
 /// <summary>A sort key of a table: the index of a data column and the direction.</summary>
@@ -42,8 +53,10 @@ internal readonly record struct SortKey(int Column, bool Descending);
 /// settings under the table id.
 /// </summary>
 /// <remarks>
-/// The rows are made once for each data load. The filter applies again only when the filter text or the kind changes.
-/// The rows sort again only when the user changes the sort or the filter applies again.
+/// <para>The rows are made once for each data load. The filter applies again only when the filter text or the kind
+/// changes. The rows sort again only when the user changes the sort or the filter applies again.</para>
+/// <para>A row can open into child rows, for example a voice into its comm lines. The child rows keep the order of
+/// the items under their row.</para>
 /// </remarks>
 internal sealed class DatabaseTable
 {
@@ -64,7 +77,16 @@ internal sealed class DatabaseTable
     private readonly Action<object>? open;
     private readonly string openLabel;
     private readonly RowAction<object>? action;
+    private readonly Func<object, bool>? agentMarked;
+    private readonly bool hasChildRows;
     private readonly List<DatabaseRow> shown = [];
+
+    // The items of the rows that the user opened.
+    private readonly HashSet<object> opened = [];
+
+    // The shown rows with the child rows of each open row, in the order that the table draws them. Null when it must be
+    // made again.
+    private List<DatabaseRow>? drawn;
     private string filter = "";
     private ObjectKind? kind;
     private bool filtered;
@@ -73,7 +95,8 @@ internal sealed class DatabaseTable
     private SortKey[]? sortKeys;
 
     private DatabaseTable(string id, string noun, (string, float, bool)[] columns, DatabaseRow[] rows,
-        Action<object>? open, string openLabel, RowAction<object>? action, string? markTip)
+        Action<object>? open, string openLabel, RowAction<object>? action, string? markTip, bool named,
+        Func<object, bool>? agentMarked)
     {
         this.id = id;
         Noun = noun;
@@ -82,8 +105,15 @@ internal sealed class DatabaseTable
         this.open = open;
         this.openLabel = openLabel;
         this.action = action;
+        this.agentMarked = agentMarked;
+        hasChildRows = rows.Any(r => r.HasChildren);
         MarkTip = markTip;
+        Named = named;
     }
+
+    /// <summary>True when the second column is the name of the item. The filter then matches it too, and the row menu
+    /// has "Copy name".</summary>
+    public bool Named { get; }
 
     /// <summary>The word for the items in the count of the toolbar strip, for example "ships".</summary>
     public string Noun { get; }
@@ -116,23 +146,59 @@ internal sealed class DatabaseTable
     /// <param name="marked">True for an item whose row has a dot next to its glyph, or null for no dots.</param>
     /// <param name="action">One more item of the context menu of the rows, or null.</param>
     /// <param name="markTip">The tooltip of a row with the dot, which tells what the dot means, or null.</param>
+    /// <param name="children">The child rows of an item, or null for a table without child rows.</param>
+    /// <param name="agentMarked">True for the item of a row that an agent edit changed after the last save, or null.
+    /// The row then shows the robot glyph. The table asks again in each frame, so an undo or a save removes the
+    /// glyph at once.</param>
+    /// <param name="named">False when the second column is not a name (see <see cref="Named"/>).</param>
     public static DatabaseTable Create<T>(string id, string noun, IEnumerable<T> items,
         IReadOnlyList<Column<T>> columns, Func<T, ObjectKind> kind, Action<T>? open = null, string openLabel = "Open",
-        Func<T, bool>? marked = null, RowAction<T>? action = null, string? markTip = null)
+        Func<T, bool>? marked = null, RowAction<T>? action = null, string? markTip = null,
+        Func<T, IEnumerable<DatabaseChild>>? children = null, Func<object, bool>? agentMarked = null,
+        bool named = true)
         where T : notnull
     {
         var rows = items.Select((item, index) => new DatabaseRow(index, item, kind(item),
                 columns.Select(c => c.Text(item)).ToArray(),
                 columns.Select(c => c.Value?.Invoke(item) ?? double.NaN).ToArray(),
-                marked?.Invoke(item) ?? false))
+                marked?.Invoke(item) ?? false,
+                children?.Invoke(item).Select((child, at) => new DatabaseRow(at, child.Item, child.Kind, child.Texts,
+                    child.Texts.Select(_ => double.NaN).ToArray(), child.Marked)).ToArray()))
             .ToArray();
         return new DatabaseTable(id, noun, columns.Select(c => (c.Name, c.Width, c.Value != null)).ToArray(), rows,
             open == null ? null : item => open((T)item), openLabel,
             action == null
                 ? null
                 : new RowAction<object>(action.Icon, action.Label, item => action.Applies((T)item),
-                    item => action.Run((T)item)), markTip);
+                    item => action.Run((T)item)), markTip, named, agentMarked);
     }
+
+    /// <summary>True for a row that an agent edit changed after the last save, so it shows the robot glyph.</summary>
+    internal bool IsAgentMarked(DatabaseRow row) => agentMarked?.Invoke(row.Item) == true;
+
+    /// <summary>True when the row of an item shows its child rows.</summary>
+    public bool IsOpen(object item) => opened.Contains(item);
+
+    /// <summary>Opens or closes the child rows of the row of an item.</summary>
+    public void SetOpen(object item, bool open)
+    {
+        if (open ? opened.Add(item) : opened.Remove(item))
+        {
+            drawn = null;
+        }
+    }
+
+    /// <summary>Keeps the open rows of the table that this table replaces, for example after an edit.</summary>
+    public void KeepOpenRows(DatabaseTable previous)
+    {
+        opened.UnionWith(previous.opened);
+        drawn = null;
+    }
+
+    /// <summary>The shown rows with the child rows of each open row, in the order that the table draws them.</summary>
+    internal IReadOnlyList<DatabaseRow> DrawnRows() =>
+        drawn ??= shown.SelectMany(r => r.HasChildren && opened.Contains(r.Item) ? r.Children!.Prepend(r) : [r])
+            .ToList();
 
     /// <summary>
     /// Sets the filter text and the kind of the rows that show. Null shows all kinds. The filter matches the nickname
@@ -147,16 +213,24 @@ internal sealed class DatabaseTable
 
         (filter, kind, filtered) = (text, rowKind, true);
         shown.Clear();
-        shown.AddRange(Filter(rows, text, rowKind));
+        shown.AddRange(Filter(rows, text, rowKind, Named));
+        drawn = null;
         Total = rowKind == null ? rows.Length : rows.Count(r => r.Kind == rowKind);
         sortKeys = null;
     }
 
-    /// <summary>The rows of the kind (null for all kinds) whose nickname or name contains the text.</summary>
-    internal static IEnumerable<DatabaseRow> Filter(IEnumerable<DatabaseRow> rows, string text, ObjectKind? kind) =>
+    /// <summary>The rows of the kind (null for all kinds) whose nickname or name contains the text. A row also matches
+    /// when the nickname of a child row contains the text.</summary>
+    /// <param name="named">False when the second column is not a name, so the filter does not read it.</param>
+    internal static IEnumerable<DatabaseRow> Filter(IEnumerable<DatabaseRow> rows, string text, ObjectKind? kind,
+        bool named = true) =>
         rows.Where(r => (kind == null || r.Kind == kind) &&
-                        (text.Length == 0 || r.Nickname.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                         r.Name.Contains(text, StringComparison.OrdinalIgnoreCase)));
+                        (text.Length == 0 || Matches(r, text, named) ||
+                         r.Children?.Any(c => Matches(c, text, named: false)) == true));
+
+    private static bool Matches(DatabaseRow row, string text, bool named) =>
+        row.Nickname.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+        named && row.Name.Contains(text, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Sorts the rows by the keys, the first key first. A numeric column sorts by its number and a text column by its
@@ -225,13 +299,14 @@ internal sealed class DatabaseTable
         ImGui.TableHeadersRow();
         ApplySort();
 
+        var list = DrawnRows();
         var clipper = new ImGuiListClipper();
-        clipper.Begin(shown.Count);
+        clipper.Begin(list.Count);
         while (clipper.Step())
         {
             for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
-                Row(window, shown[i], focused);
+                Row(window, list[i], focused, i);
             }
         }
 
@@ -261,15 +336,18 @@ internal sealed class DatabaseTable
             sortKeys = keys;
             specs.SpecsDirty = false;
             Sort(shown, keys, columns.Select(c => c.Numeric).ToArray());
+            drawn = null;
         }
     }
 
-    private void Row(EditorWindow window, DatabaseRow row, bool focused)
+    /// <param name="position">The position of the row in the drawn rows, for its id. A child row has the index of its
+    /// place under its row, so the index of a row is not unique.</param>
+    private void Row(EditorWindow window, DatabaseRow row, bool focused, int position)
     {
         var scale = ImGuiHelper.Scale;
         ImGui.TableNextRow();
         ImGui.TableSetColumnIndex(0);
-        ImGui.PushID(row.Index);
+        ImGui.PushID(position);
         // A section reference is a value, so a row of a new goods table stays selected.
         var selected = Equals(window.Selection, row.Item);
         var cell = ImGui.GetCursorScreenPos();
@@ -283,6 +361,8 @@ internal sealed class DatabaseTable
             ImGui.PushStyleColor(ImGuiCol.HeaderHovered, selection);
         }
 
+        // The arrow of a row with child rows draws over the row, so it takes its own clicks.
+        ImGui.SetNextItemAllowOverlap();
         if (ImGui.Selectable("##row", selected,
                 ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowDoubleClick))
         {
@@ -335,6 +415,7 @@ internal sealed class DatabaseTable
             var text = row.Texts[c];
             if (c == 0)
             {
+                FirstCell(row);
                 ImGui.PushFont(ImGuiHelper.SystemMonospace, 0);
                 ImGui.Text(text);
                 ImGui.PopFont();
@@ -354,6 +435,58 @@ internal sealed class DatabaseTable
         ImGui.PopID();
     }
 
+    /// <summary>
+    /// The start of the first data cell. A row with child rows has an arrow that opens or closes them. In a table with
+    /// child rows, another row has the indent of the arrow, and a child row has one more level. The robot glyph of an
+    /// agent edit takes the right end of the cell.
+    /// </summary>
+    private void FirstCell(DatabaseRow row)
+    {
+        var indent = ImGui.GetStyle().IndentSpacing;
+        var start = ImGui.GetCursorScreenPos();
+        if (IsAgentMarked(row))
+        {
+            AgentMark(start, start.X + ImGui.GetContentRegionAvail().X);
+        }
+
+        if (row.HasChildren)
+        {
+            var open = opened.Contains(row.Item);
+            if (ImGui.InvisibleButton("##open", new Vector2(indent, ImGui.GetTextLineHeight())))
+            {
+                SetOpen(row.Item, !open);
+            }
+
+            ImGui.SetItemTooltip(open ? "Hide the rows under this row." : "Show the rows under this row.");
+            var glyph = (open ? EditorIcons.CaretDown : EditorIcons.CaretRight).ToString();
+            ImGui.GetWindowDrawList().AddText(start + new Vector2(MathF.Truncate((indent - ImGui.CalcTextSize(glyph).X) / 2), 0),
+                ImGui.GetColorU32(ImGuiCol.Text), glyph);
+            ImGui.SameLine(0, 0);
+        }
+        else if (hasChildRows)
+        {
+            // A row without child rows starts its text where the rows with an arrow start theirs.
+            ImGui.SetCursorScreenPos(start + new Vector2(IsTopRow(row) ? indent : 2 * indent, 0));
+        }
+    }
+
+    /// <summary>True for a row of an item of the table, false for a child row.</summary>
+    private bool IsTopRow(DatabaseRow row) => row.Index < rows.Length && ReferenceEquals(rows[row.Index], row);
+
+    /// <summary>The robot glyph of a row that an agent edit changed after the last save, at the right end of the
+    /// cell, with the tooltip of the Hierarchy.</summary>
+    private static void AgentMark(Vector2 start, float right)
+    {
+        var text = EditorIcons.Robot.ToString();
+        var size = ImGui.CalcTextSize(text);
+        var min = new Vector2(right - size.X, start.Y);
+        ImGui.GetWindowDrawList().AddText(min, ImGui.GetColorU32(EditorTheme.Agent), text);
+        if (ImGui.IsMouseHoveringRect(min, min + size))
+        {
+            ImGui.SetTooltip(Hierarchy.HierarchyPanel.AgentMarkTip);
+        }
+    }
+
     private void ContextMenu(DatabaseRow row)
     {
         if (Theme.IconMenuItem(EditorIcons.Copy, "Copy nickname", true))
@@ -361,7 +494,7 @@ internal sealed class DatabaseTable
             ImGui.SetClipboardText(row.Nickname);
         }
 
-        if (MenuItems.Item(EditorIcons.Copy, "Copy name", row.Name.Length == 0 ? MenuItems.NoName : null))
+        if (Named && MenuItems.Item(EditorIcons.Copy, "Copy name", row.Name.Length == 0 ? MenuItems.NoName : null))
         {
             ImGui.SetClipboardText(row.Name);
         }
