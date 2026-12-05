@@ -170,6 +170,33 @@ public sealed class GraphModelTests
         Assert.Equal((0, 0, 1), (node.Errors, node.Warnings, node.Muted));
     }
 
+    /// <summary>A row of a comm line gets the start of the transcript right after the comm line value, so a narrow card
+    /// cuts the values after it first. A line without a comm line value gets the text at its end.</summary>
+    [Fact]
+    public void TheTextOfACommLineComesRightAfterTheCommLineValue()
+    {
+        var index = MissionTestData.Index("""
+            [Mission]
+
+            [Trigger]
+            nickname = t_comm
+            Cnd_CommComplete = ol_line_01
+            Act_EtherComm = ol_voice, 0, Player, ol_line_01, -1, ol_head, ol_body
+            Act_SetTitle = 1
+            """);
+        MissionLine Line(string key) => index.Lines.Single(l => l.Key == key);
+        const string Card = "  \"Hold the lane.\" 2.35 s";
+
+        var ether = Line("Act_EtherComm");
+        Assert.Equal(MissionGraph.LineText(ether), MissionGraph.LineText(ether, ""));
+        Assert.Equal($"{ether.Plain}: ol_voice, 0, Player, ol_line_01{Card}, -1, ol_head, ol_body",
+            MissionGraph.LineText(ether, Card));
+        var wait = Line("Cnd_CommComplete");
+        Assert.Equal($"{wait.Plain}: ol_line_01{Card}", MissionGraph.LineText(wait, Card));
+        var title = Line("Act_SetTitle");
+        Assert.Equal(MissionGraph.LineText(title) + Card, MissionGraph.LineText(title, Card));
+    }
+
     [Fact]
     public void TheLinesLevelShowsTheIgnoredLinesTheConditionAndTheActions()
     {

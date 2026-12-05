@@ -269,8 +269,8 @@ internal sealed record PageAudio(CommLineAudio Line, string? State, string? Stat
     /// <summary>The most characters of a transcript that a row of a trigger card shows.</summary>
     public const int CardChars = 60;
 
-    /// <summary>The text after the line name of a comm line in a row of a trigger card: the start of the transcript in
-    /// quotes and the length. An empty text without a transcript and without a known length.</summary>
+    /// <summary>The text after the comm line value of a row of a trigger card: the start of the transcript in quotes and
+    /// the length (see <see cref="MissionGraph.LineText(MissionLine, string)"/>). An empty text without a transcript and without a known length.</summary>
     /// <param name="seconds">The length of the audio, NaN while it is not known (see
     /// <see cref="AudioTexts.LengthText"/>).</param>
     public static string CardText(string? transcript, double seconds)

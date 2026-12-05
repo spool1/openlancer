@@ -858,13 +858,34 @@ public sealed class MissionGraph
     /// <summary>The plain name (<see cref="MissionLine.Plain"/>) and the values of a line, for example "Repeats: true".
     /// A name without values in the schema, for example Cnd_True, shows its plain name only, because its value is only a
     /// placeholder.</summary>
-    public static string LineText(MissionLine line)
+    public static string LineText(MissionLine line) => LineText(line, "");
+
+    /// <summary>The text of a line (see <see cref="LineText(MissionLine)"/>) with more text right after its comm line
+    /// value, for example the start of the transcript of the comm line. A line without a comm line value gets the more
+    /// text at its end.</summary>
+    public static string LineText(MissionLine line, string afterCommLine)
     {
         var plain = line.Plain;
         if (line.Name is { Values.Count: 0 })
-            return plain;
-        var values = Enumerable.Range(0, line.Count).Select(line.Value).OfType<string>().ToList();
-        return values.Count == 0 ? plain : $"{plain}: {string.Join(", ", values)}";
+            return plain + afterCommLine;
+        var commLine = afterCommLine.Length > 0
+            ? line.Specs.FirstOrDefault(s => s.Kind == MissionValueKind.CommLine)?.Index
+            : null;
+        var placed = afterCommLine.Length == 0;
+        var values = new List<string>();
+        for (var i = 0; i < line.Count; i++)
+        {
+            if (line.Value(i) is not { } value)
+                continue;
+            if (i == commLine)
+            {
+                value += afterCommLine;
+                placed = true;
+            }
+            values.Add(value);
+        }
+        var text = values.Count == 0 ? plain : $"{plain}: {string.Join(", ", values)}";
+        return placed ? text : text + afterCommLine;
     }
 
     /// <summary>The trigger name of a start, stop or checkpoint line, or null.</summary>

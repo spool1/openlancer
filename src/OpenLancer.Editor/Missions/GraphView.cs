@@ -1113,11 +1113,12 @@ internal sealed partial class GraphView : IDisposable
 
             right = LinkChips(script, node, graphRow, i, drawList, font, min, right, width / 2);
 
-            // A comm line shows the start of its transcript and its length after the line name (section F.1 of the
-            // dialogue design).
+            // A comm line shows the start of its transcript and its length right after the comm line value (section F.1
+            // of the dialogue design). So a narrow card cuts the values after it first.
             var comm = audio is var (lines, index) ? lines.Of(index, graphRow.Line) : null;
             var seconds = comm?.Audio?.Wav is { } wav ? window.Audio.Lengths.Of(wav) : double.NaN;
-            var text = Shown(graphRow.Text) + (comm != null ? PageAudio.CardText(comm.Audio?.Transcript, seconds) : "");
+            var card = comm != null ? PageAudio.CardText(comm.Audio?.Transcript, seconds) : "";
+            var text = Shown(card.Length > 0 ? MissionGraph.LineText(graphRow.Line, card) : graphRow.Text);
             var textWidth = TextFit.AddText(drawList, font, SmallSize, new Vector2(textX, textY), EditorTheme.ToAbgr(color),
                 text, right - textX);
             if (graphRow.Kind == GraphRowKind.IgnoredCondition)
