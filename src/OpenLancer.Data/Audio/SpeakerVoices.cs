@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using LibreLancer.Data;
 using LibreLancer.Data.Ini;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Missions;
 
 namespace OpenLancer.Data.Audio;
@@ -140,6 +141,11 @@ internal static class SpeakerVoices
     private static MissionSection? Item(MissionDocument script, MissionSectionKind kind, string nickname,
         StringComparison comparison) =>
         script.OfKind(kind).FirstOrDefault(s => s.Nickname?.Trim().Equals(nickname, comparison) == true);
+
+    /// <summary>The <c>[Object] voice</c> of an object of a system: value 0 of its first <c>voice</c> line, or null
+    /// without a value.</summary>
+    internal static string? ObjectVoice(SectionView view) =>
+        view.Lines("voice").FirstOrDefault(l => l.Values.Count > 0) is { } line ? NonEmpty(line.Values[0].ToString()) : null;
 
     /// <summary>Value 0 of the first line of a key, or null without a value.</summary>
     internal static string? Value(Section section, string key) =>

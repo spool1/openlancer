@@ -5,6 +5,7 @@ using System.Numerics;
 using LibreLancer;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing.Assets;
 using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.Editing.Scene;
@@ -62,10 +63,11 @@ public sealed partial class EditSession
         var names = WorldLists.ToDictionary(l => l.Kind, l => (IEnumerable<string>)ListNames(l.List));
         names[MissionValueKind.SystemObject] = Nicknames.All.Where(n => !n.IsZone).Select(n => n.Name).ToList();
         var ini = FreelancerIni;
+        var objects = SystemObjects(out var objectVoices);
         // The voice rules read the voice data of W from the world, so the worker does not read the session.
         var world = new MissionWorld(names, relative =>
-                DataPaths.Resolve(ini, relative) is { } path && files.FileExists(path), BaseSystems(), SystemObjects())
-            .WithVoices(Voices.Facts());
+                DataPaths.Resolve(ini, relative) is { } path && files.FileExists(path), BaseSystems(), objects)
+            .WithVoices(Voices.Facts(objectVoices));
         var removed = RemovedNames(baseFiles, world);
         var targets = ActiveMod?.Manifest.Targets;
         return new MissionInputs
@@ -375,12 +377,18 @@ public sealed partial class EditSession
     /// <summary>The objects of the system files of W, in file order, with their system, point, heading, jump and dock. The
     /// suggested start place of a mission play reads the point near an object and the jump gate or hole of a jump. The
     /// setup of a mission play puts the companions of the player in front of the dock object of a base.</summary>
-    private List<WorldObject> SystemObjects()
+    /// <param name="voices">The voice of each object, also of an object without a point, by its nickname without letter
+    /// case. The first object of a nickname counts, as the game finds a speaker.</param>
+    private List<WorldObject> SystemObjects(out Dictionary<string, string?> voices)
     {
         var objects = new List<WorldObject>();
+        voices = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in Nicknames.All.Where(n => !n.IsZone))
         {
-            if (Systems.NicknameOf(name.Section.Path) is not { } system || Get(name.Section) is not { } view ||
+            if (Get(name.Section) is not { } view)
+                continue;
+            voices.TryAdd(name.Name, SpeakerVoices.ObjectVoice(view));
+            if (Systems.NicknameOf(name.Section.Path) is not { } system ||
                 view.Lines("pos").LastOrDefault() is not { } pos || !PropGroupFile.TryPosition(pos.Values, out var point))
                 continue;
             var rotation = view.Lines("rotate").LastOrDefault() is { } rotate &&

@@ -5,7 +5,6 @@ using LibreLancer.Data;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
-using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Missions;
 
 namespace OpenLancer.Data.Audio;
@@ -261,11 +260,11 @@ internal sealed class VoiceIndex : ISpeakerFacts
     /// A copy of the voice data of W for the worker of the mission checks: the voice of the player, the voice of each
     /// object of the systems, the heads, and the comm lines of each voice. It reads no bank.
     /// </summary>
-    internal VoiceFacts Facts()
+    /// <param name="objects">The voice of each object of the systems, or null, by its nickname without letter case (see
+    /// <see cref="SpeakerVoices.ObjectVoice"/>). The snapshot of the mission checks reads the objects once for all
+    /// its parts.</param>
+    internal VoiceFacts Facts(IReadOnlyDictionary<string, string?> objects)
     {
-        var objects = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in session.Nicknames.All.Where(n => !n.IsZone))
-            objects.TryAdd(name.Name, ObjectVoice(name));
         var heads = (session.Lists.List("head")?.Entries.Select(e => e.Value.Trim()) ?? [])
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var lines = Voices.ToDictionary(v => FLHash.CreateID(v.Nickname),
@@ -288,17 +287,11 @@ internal sealed class VoiceIndex : ISpeakerFacts
     bool ISpeakerFacts.TryObjectVoice(string name, out string? voice)
     {
         var found = session.Nicknames.Find(name.Trim(), zone: false);
-        voice = found != null ? ObjectVoice(found) : null;
+        voice = found != null && session.Get(found.Section) is { } view ? SpeakerVoices.ObjectVoice(view) : null;
         return found != null;
     }
 
     bool ISpeakerFacts.IsHead(string name) => session.Lists.List("head")?.Find(name.Trim()) != null;
-
-    /// <summary>The <c>[Object] voice</c> of an object of a system in W, or null.</summary>
-    private string? ObjectVoice(SceneName name) =>
-        session.OpenDocument(name.Section.Path) is { } document && document.IndexOf(name.Section.Id) is >= 0 and var at
-            ? SpeakerVoices.Value(document.Working[at], "voice")
-            : null;
 
     private static bool Is(string a, string b) => a.Trim().Equals(b, StringComparison.OrdinalIgnoreCase);
 
