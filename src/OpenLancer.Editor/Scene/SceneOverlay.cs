@@ -34,7 +34,6 @@ internal sealed class SceneOverlay(EditorWindow window, IReadOnlyDictionary<Syst
 
     // The pulse ring of an agent edit grows from the brackets to this factor of their radius in each period.
     private const float PulseGrowth = 0.6f;
-    private const float PulsePeriod = 1;
     private static readonly Vector2 PillPadding = new(5, 1);
     private static readonly Vector2 ShadowOffset = new(1, 1);
 
@@ -246,9 +245,7 @@ internal sealed class SceneOverlay(EditorWindow window, IReadOnlyDictionary<Syst
         var scale = ImGuiHelper.Scale;
         var radius = MathF.Max(Vector2.Distance(min, max) / 2, BracketMinSize * scale / 2) + BracketPadding * scale;
         var center = (min + max) / 2;
-        var seconds = (float)age.TotalSeconds;
-        var fade = Math.Clamp(1 - seconds / (float)AgentMarks.PulseTime.TotalSeconds, 0, 1);
-        var cycle = seconds % PulsePeriod / PulsePeriod;
+        var (fade, cycle) = AgentMarks.PulseAt(age);
         var thickness = PulseThickness * scale;
         drawList.AddCircle(center, radius, ImGui.GetColorU32(PulseColor with { W = fade }), 0, thickness);
         drawList.AddCircle(center, radius * (1 + PulseGrowth * cycle),

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using LibreLancer.ImUI;
+using OpenLancer.Editor.Agent;
 using OpenLancer.Editor.Ui;
 
 namespace OpenLancer.Editor.Database;
@@ -63,6 +64,10 @@ internal sealed class DatabaseTable
     // Sizes in unscaled points.
     private const float IconWidth = 20;
     private const float MarkRadius = 2.5f;
+    private const float PulseThickness = 2;
+
+    // The wave of a pulse ring grows from this factor of the radius of the ring to the ring.
+    private const float WaveStart = 0.4f;
 
     private const ImGuiTableFlags Flags = ImGuiTableFlags.Resizable | ImGuiTableFlags.Reorderable |
                                           ImGuiTableFlags.Hideable | ImGuiTableFlags.Sortable |
@@ -78,6 +83,7 @@ internal sealed class DatabaseTable
     private readonly string openLabel;
     private readonly RowAction<object>? action;
     private readonly Func<object, bool>? agentMarked;
+    private readonly Func<object, TimeSpan?>? agentPulse;
     private readonly bool hasChildRows;
     private readonly List<DatabaseRow> shown = [];
 
@@ -94,9 +100,12 @@ internal sealed class DatabaseTable
     // The sort of the shown rows. Null when the rows must sort again with the sort of the table.
     private SortKey[]? sortKeys;
 
+    // The item of the row that the next draw scrolls to, or null.
+    private object? revealed;
+
     private DatabaseTable(string id, string noun, (string, float, bool)[] columns, DatabaseRow[] rows,
         Action<object>? open, string openLabel, RowAction<object>? action, string? markTip, bool named,
-        Func<object, bool>? agentMarked)
+        Func<object, bool>? agentMarked, Func<object, TimeSpan?>? agentPulse)
     {
         this.id = id;
         Noun = noun;
@@ -106,6 +115,7 @@ internal sealed class DatabaseTable
         this.openLabel = openLabel;
         this.action = action;
         this.agentMarked = agentMarked;
+        this.agentPulse = agentPulse;
         hasChildRows = rows.Any(r => r.HasChildren);
         MarkTip = markTip;
         Named = named;
@@ -151,11 +161,14 @@ internal sealed class DatabaseTable
     /// The row then shows the robot glyph. The table asks again in each frame, so an undo or a save removes the
     /// glyph at once.</param>
     /// <param name="named">False when the second column is not a name (see <see cref="Named"/>).</param>
+    /// <param name="agentPulse">The time since the start of the pulse of an agent edit of the item of a row, or null
+    /// when no pulse runs (see <see cref="AgentMarks.PulseAge"/>). The row then shows the pulse ring around its glyph.
+    /// The table asks again in each frame.</param>
     public static DatabaseTable Create<T>(string id, string noun, IEnumerable<T> items,
         IReadOnlyList<Column<T>> columns, Func<T, ObjectKind> kind, Action<T>? open = null, string openLabel = "Open",
         Func<T, bool>? marked = null, RowAction<T>? action = null, string? markTip = null,
         Func<T, IEnumerable<DatabaseChild>>? children = null, Func<object, bool>? agentMarked = null,
-        bool named = true)
+        bool named = true, Func<object, TimeSpan?>? agentPulse = null)
         where T : notnull
     {
         var rows = items.Select((item, index) => new DatabaseRow(index, item, kind(item),
@@ -170,7 +183,7 @@ internal sealed class DatabaseTable
             action == null
                 ? null
                 : new RowAction<object>(action.Icon, action.Label, item => action.Applies((T)item),
-                    item => action.Run((T)item)), markTip, named, agentMarked);
+                    item => action.Run((T)item)), markTip, named, agentMarked, agentPulse);
     }
 
     /// <summary>True for a row that an agent edit changed after the last save, so it shows the robot glyph.</summary>
@@ -194,6 +207,29 @@ internal sealed class DatabaseTable
         opened.UnionWith(previous.opened);
         drawn = null;
     }
+
+    /// <summary>
+    /// Opens the row of the parent of an item, and makes the next draw scroll to the row of the item, for follow mode.
+    /// Returns false when the shown rows do not have the item, for example when the filter hides it.
+    /// </summary>
+    /// <param name="parent">The item of the row that has the row of the item as a child row, or null for a row of the
+    /// table.</param>
+    public bool Reveal(object item, object? parent)
+    {
+        if (parent != null)
+        {
+            SetOpen(parent, true);
+        }
+
+        revealed = PositionOf(DrawnRows(), item) >= 0 ? item : null;
+        return revealed != null;
+    }
+
+    /// <summary>The position of the row that the next draw scrolls to in the drawn rows, or -1.</summary>
+    internal int RevealPosition => revealed == null ? -1 : PositionOf(DrawnRows(), revealed);
+
+    /// <summary>The time since the start of the pulse of the row, or null when no pulse runs.</summary>
+    internal TimeSpan? PulseOf(DatabaseRow row) => agentPulse?.Invoke(row.Item);
 
     /// <summary>The shown rows with the child rows of each open row, in the order that the table draws them.</summary>
     internal IReadOnlyList<DatabaseRow> DrawnRows() =>
@@ -300,13 +336,20 @@ internal sealed class DatabaseTable
         ApplySort();
 
         var list = DrawnRows();
+        var reveal = RevealPosition;
+        revealed = null;
         var clipper = new ImGuiListClipper();
         clipper.Begin(list.Count);
+        if (reveal >= 0)
+        {
+            clipper.IncludeItemByIndex(reveal);
+        }
+
         while (clipper.Step())
         {
             for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
             {
-                Row(window, list[i], focused, i);
+                Row(window, list[i], focused, i, i == reveal);
             }
         }
 
@@ -342,7 +385,8 @@ internal sealed class DatabaseTable
 
     /// <param name="position">The position of the row in the drawn rows, for its id. A child row has the index of its
     /// place under its row, so the index of a row is not unique.</param>
-    private void Row(EditorWindow window, DatabaseRow row, bool focused, int position)
+    /// <param name="reveal">True to scroll the table so that the row is in the middle.</param>
+    private void Row(EditorWindow window, DatabaseRow row, bool focused, int position, bool reveal)
     {
         var scale = ImGuiHelper.Scale;
         ImGui.TableNextRow();
@@ -374,6 +418,11 @@ internal sealed class DatabaseTable
         }
 
         ImGui.PopStyleColor(selected ? 2 : 1);
+        if (reveal)
+        {
+            ImGui.SetScrollHereY(0.5f);
+        }
+
         if (row.Marked && MarkTip != null)
         {
             ImGui.SetItemTooltip(MarkTip);
@@ -402,6 +451,13 @@ internal sealed class DatabaseTable
             var radius = MarkRadius * scale;
             drawList.AddCircleFilled(new Vector2(cell.X + cellWidth - radius, cell.Y + radius), radius,
                 ImGui.GetColorU32(EditorTheme.AccentText));
+        }
+
+        if (PulseOf(row) is { } age)
+        {
+            var lineHeight = ImGui.GetTextLineHeight();
+            AgentPulse(drawList, new Vector2(cell.X + cellWidth / 2, cell.Y + lineHeight / 2), lineHeight / 2 + scale,
+                age);
         }
 
         for (var c = 0; c < columns.Length; c++)
@@ -433,6 +489,33 @@ internal sealed class DatabaseTable
         }
 
         ImGui.PopID();
+    }
+
+    /// <summary>
+    /// The pulse ring of an agent edit around the glyph of a row, in the agent color, as the Scene draws it around an
+    /// item. The ring fades over the time of the pulse. A wave grows from the glyph to the ring once in each second.
+    /// </summary>
+    private static void AgentPulse(ImDrawListPtr drawList, Vector2 center, float radius, TimeSpan age)
+    {
+        var (fade, wave) = AgentMarks.PulseAt(age);
+        var thickness = PulseThickness * ImGuiHelper.Scale;
+        drawList.AddCircle(center, radius, ImGui.GetColorU32(EditorTheme.Agent with { W = fade }), 0, thickness);
+        drawList.AddCircle(center, radius * (WaveStart + (1 - WaveStart) * wave),
+            ImGui.GetColorU32(EditorTheme.Agent with { W = fade * (1 - wave) }), 0, thickness);
+    }
+
+    /// <summary>The position of the row of an item in rows, or -1.</summary>
+    private static int PositionOf(IReadOnlyList<DatabaseRow> rows, object item)
+    {
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (Equals(rows[i].Item, item))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>

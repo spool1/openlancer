@@ -36,6 +36,9 @@ internal sealed class DatabasePanel(EditorWindow window)
     private const string BasesId = "bases";
     private const string VoicesId = "voices";
 
+    /// <summary>The id of the panel in the layout.</summary>
+    internal const string PanelId = "database";
+
     /// <summary>The tooltip of the mark of a base that the active mod adds.</summary>
     internal const string NewBaseMark = "New. The active mod adds this base. Play shows it after the save.";
 
@@ -67,6 +70,10 @@ internal sealed class DatabasePanel(EditorWindow window)
     // True when the category list must scroll to the current category, after a data load.
     private bool revealCurrent;
 
+    // The row that the next draw shows (see Reveal): the [Voice] of a voice row, and the [Sound] of a comm line row under
+    // it. Null when no row waits.
+    private (SectionRef Voice, SectionRef? Line)? reveal;
+
     /// <summary>One entry of the category list.</summary>
     /// <param name="Id">The id that the settings keep, for example "equipment/Gun".</param>
     /// <param name="RowKind">The kind of the rows that show, or null for all the rows of the table.</param>
@@ -83,6 +90,26 @@ internal sealed class DatabasePanel(EditorWindow window)
         loadedData = null;
         categories = [];
         current = null;
+        reveal = null;
+    }
+
+    /// <summary>
+    /// Shows the row of a voice or of a comm line in the category "Voices" at the next draw, for follow mode and
+    /// <c>open_view</c> (section F.1 of the dialogue design). The draw selects the category, opens the row of the voice
+    /// of a comm line and scrolls to the row. A filter that hides the row goes. The caller selects the section and
+    /// shows the panel.
+    /// </summary>
+    /// <returns>False without the game data, or when the category has no row for the section (see
+    /// <see cref="VoiceViews.RowOf"/>).</returns>
+    public bool Reveal(SectionRef section)
+    {
+        if (window.Session is not { GameData: not null } session || VoiceViews.RowOf(session.Edits, section) is not { } row)
+        {
+            return false;
+        }
+
+        reveal = row;
+        return true;
     }
 
     /// <summary>Draws the items of the toolbar strip: the filter field and the row count at the right.</summary>
@@ -199,6 +226,14 @@ internal sealed class DatabasePanel(EditorWindow window)
             Build(data);
         }
 
+        if (reveal != null && current!.Id != VoicesId)
+        {
+            current = categories.First(c => c.Id == VoicesId);
+            window.Settings.DatabaseCategory = VoicesId;
+            window.Settings.Save();
+            revealCurrent = true;
+        }
+
         if (current!.Remake is { } remake && window.Session is { } session && session.Version != current.Version &&
             !session.Edits.InTransaction)
         {
@@ -208,7 +243,27 @@ internal sealed class DatabasePanel(EditorWindow window)
             current = made;
         }
 
+        if (reveal is ({ } voice, var line) && current.Id == VoicesId && window.Session?.Version == current.Version)
+        {
+            reveal = null;
+            RevealRow(line ?? voice, line != null ? voice : null);
+        }
+
         return current!;
+    }
+
+    /// <summary>Opens the row of the parent of an item of the current table and scrolls to the row of the item. A
+    /// filter that hides the row goes. A row that the table does not have keeps the filter.</summary>
+    private void RevealRow(SectionRef item, SectionRef? parent)
+    {
+        ApplyView();
+        var table = current!.Table;
+        if (!table.Reveal(item, parent) && filter.Length > 0 && table.Rows.Any(r => Equals(r.Item, parent ?? item)))
+        {
+            filter = "";
+            ApplyView();
+            table.Reveal(item, parent);
+        }
     }
 
     /// <summary>The systems category: the <c>[system]</c> sections of the edit view, with the counts of the loaded game
@@ -311,7 +366,7 @@ internal sealed class DatabasePanel(EditorWindow window)
     /// <summary>The voices category: the voices of the edit view (section F.1 of the dialogue design).</summary>
     private Category VoicesCategory(EditorSession session)
     {
-        var table = VoicesTable(session.Edits, window.AgentMarks.Marked);
+        var table = VoicesTable(session.Edits, window.AgentMarks.Marked, window.AgentMarks.PulseAge);
         return new Category(VoicesId, "Voices", ObjectKinds.Voice, table, null, 0, table.RowCount, VoicesCategory,
             session.Version);
     }
@@ -333,11 +388,14 @@ internal sealed class DatabasePanel(EditorWindow window)
     /// <summary>
     /// The Voices table: each voice of the edit view, in load order. A row opens into the comm lines that the game keeps.
     /// A voice with an unsaved edit has the dot and the tooltip <see cref="UnsavedVoiceMark"/>, also before the save. A
-    /// voice or a line that an agent edit changed after the last save has the robot glyph. A row selects the
-    /// <c>[Voice]</c>, so the voice page shows, and a line row selects its <c>[Sound]</c>.
+    /// voice or a line that an agent edit changed after the last save has the robot glyph, and the pulse ring while its
+    /// pulse runs. A row selects the <c>[Voice]</c>, so the voice page shows, and a line row selects its
+    /// <c>[Sound]</c>.
     /// </summary>
     /// <param name="agentMarked">True for a section that an agent edit changed after the last save.</param>
-    internal static DatabaseTable VoicesTable(EditSession edits, Func<SectionRef, bool> agentMarked)
+    /// <param name="agentPulse">The time since the start of the pulse of an agent edit of a section, or null.</param>
+    internal static DatabaseTable VoicesTable(EditSession edits, Func<SectionRef, bool> agentMarked,
+        Func<SectionRef, TimeSpan?>? agentPulse = null)
     {
         var rows = VoiceViews.Rows(edits).ToDictionary(r => r.Section);
         return DatabaseTable.Create<SectionRef>("##db-voices", "voices", rows.Keys,
@@ -351,7 +409,8 @@ internal sealed class DatabasePanel(EditorWindow window)
         ], _ => ObjectKinds.Voice, marked: s => rows[s].Unsaved, markTip: UnsavedVoiceMark,
             children: s => rows[s].Lines.Select(l => new DatabaseChild(l.Section, ObjectKinds.CommLine,
                 [l.Name, "", "", "", l.HasAudio ? "" : NoAudioText])),
-            agentMarked: item => item is SectionRef section && agentMarked(section), named: false);
+            agentMarked: item => item is SectionRef section && agentMarked(section), named: false,
+            agentPulse: item => item is SectionRef section ? agentPulse?.Invoke(section) : null);
     }
 
     private static string? First(SectionView view, string name) =>

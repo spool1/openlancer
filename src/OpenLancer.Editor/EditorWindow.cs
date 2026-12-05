@@ -277,7 +277,7 @@ internal sealed partial class EditorWindow : Game
                 new EditorPanel(AssetsPanel.PanelId, "Assets", EditorIcons.Images, assets.Draw, assets.Toolbar,
                     padding: false,
                     tooltip: "The assets of the game data and the mods, as the Unity Project window shows them."),
-                new EditorPanel("database", "Database", EditorIcons.Database, () => database.Draw(Session?.GameData),
+                new EditorPanel(DatabasePanel.PanelId, "Database", EditorIcons.Database, () => database.Draw(Session?.GameData),
                     database.Toolbar, padding: false),
                 new EditorPanel(UniversePanel.PanelId, "Universe", EditorIcons.Map, universe.Draw, universe.Toolbar,
                     padding: false,

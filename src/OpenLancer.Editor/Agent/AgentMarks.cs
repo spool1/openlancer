@@ -9,7 +9,8 @@ namespace OpenLancer.Editor.Agent;
 
 /// <summary>
 /// The marks of the agent edits (section 8.5 of the MCP1 design, decision D718). The Scene draws a pulse ring around each
-/// item of an agent entry for 4 seconds. The Hierarchy shows the robot glyph on each row that an agent entry changed
+/// item of an agent entry for 4 seconds, and the Database draws it on the row of a voice or a comm line. The Hierarchy
+/// shows the robot glyph on each row that an agent entry changed
 /// since the last save, also on a row of a mission and on the row of a cutscene. The marks follow
 /// <see cref="EditSession.Changed"/>: an undo of the entry removes them, a redo puts them back, and a save clears them.
 /// The blue mark of an unsaved edit stays as it is.
@@ -19,6 +20,9 @@ internal sealed class AgentMarks(Func<DateTime> clock)
 {
     /// <summary>How long the pulse of an agent edit runs.</summary>
     public static readonly TimeSpan PulseTime = TimeSpan.FromSeconds(4);
+
+    /// <summary>How long one wave of a pulse ring runs.</summary>
+    public static readonly TimeSpan WaveTime = TimeSpan.FromSeconds(1);
 
     /// <summary>The start of the pulse of each section.</summary>
     private readonly Dictionary<SectionRef, DateTime> pulses = [];
@@ -53,6 +57,24 @@ internal sealed class AgentMarks(Func<DateTime> clock)
                 pulses.Remove(section);
         }
         return pulses.Select(p => (p.Key, now - p.Value)).ToList();
+    }
+
+    /// <summary>The time since the start of the pulse of a section, or null when no pulse of the section runs. A pulse
+    /// ends as <see cref="Pulses"/> tells.</summary>
+    public TimeSpan? PulseAge(SectionRef section) =>
+        pulses.TryGetValue(section, out var start) && clock() - start is var age && age < PulseTime && Marked(section)
+            ? age
+            : null;
+
+    /// <summary>
+    /// The look of a pulse ring at an age: the alpha of the ring, which falls from 1 to 0 over <see cref="PulseTime"/>,
+    /// and the part of the wave that runs now, which goes from 0 to 1 in each <see cref="WaveTime"/>.
+    /// </summary>
+    public static (float Fade, float Wave) PulseAt(TimeSpan age)
+    {
+        var seconds = (float)age.TotalSeconds;
+        var wave = (float)WaveTime.TotalSeconds;
+        return (Math.Clamp(1 - seconds / (float)PulseTime.TotalSeconds, 0, 1), seconds % wave / wave);
     }
 
     /// <summary>True when an agent entry changed the section after the last save, so its Hierarchy row shows the robot

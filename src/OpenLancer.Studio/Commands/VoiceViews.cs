@@ -102,6 +102,19 @@ internal static class VoiceViews
             .ToList();
     }
 
+    /// <summary>
+    /// The row of a section in the Database category "Voices": the <c>[Voice]</c> that defines the voice, and the
+    /// <c>[Sound]</c> of a comm line row under the row of its voice. Null for a section without a row, for example an
+    /// <c>extend</c> section or a line that the game drops. It reads no bank.
+    /// </summary>
+    public static (SectionRef Voice, SectionRef? Line)? RowOf(EditSession session, SectionRef section)
+    {
+        var voices = session.Voices;
+        if (voices.DefinedAt(section) is { } voice && voice.Section.Equals(section))
+            return (voice.Section, null);
+        return voices.LineAt(section) is ({ } owner, { } line) ? (owner.Section, line.Section) : null;
+    }
+
     /// <summary>The number of voices of W. It reads no bank.</summary>
     public static int Count(EditSession session) => session.Voices.Voices.Count;
 

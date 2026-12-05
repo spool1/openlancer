@@ -313,4 +313,44 @@ public sealed class DatabaseTableTests
         session.Undo();
         Assert.Empty(DatabasePanel.VoicesTable(session, _ => false).Rows[2].Children ?? []);
     }
+
+    /// <summary>
+    /// The Database target of follow mode (section F.1 of the dialogue design). A voice has the row of its
+    /// <c>[Voice]</c>, and a comm line has a row under the row of its voice. A reveal of a line opens the row of its
+    /// voice and gives the position of the line row for the scroll. The filter can hide a row, and then the reveal
+    /// fails. A row whose section has a running pulse gives its age, so the row draws the pulse ring.
+    /// </summary>
+    [Fact]
+    public void ARevealOpensTheRowOfTheVoiceAndScrollsToTheRowOfTheLine()
+    {
+        using var ws = VoicePageTests.Workspace();
+        var session = ws.Session("act");
+        var voice = VoicePageTests.NewVoice(session);
+        var import = VoicePage.ImportPlan(session, "act_vane", VoicePageTests.ToneFile(ws), out _)!;
+        session.Execute(import.Command!);
+        var line = session.Voices.Voices.Single(v => v.Nickname == "act_vane").Lines.Single().Section;
+        var pulse = TimeSpan.FromSeconds(1);
+
+        Assert.Equal((voice, (SectionRef?)null), VoiceViews.RowOf(session, voice));
+        Assert.Equal((voice, (SectionRef?)line), VoiceViews.RowOf(session, line));
+        var other = new SectionRef(ListWorkspace.Li01Path, new SectionIdentity("Object", "Li01_01"));
+        Assert.Null(VoiceViews.RowOf(session, other));
+        var table = DatabasePanel.VoicesTable(session, _ => false, s => s.Equals(line) ? pulse : null);
+        table.SetView("", null);
+        Assert.Equal(-1, table.RevealPosition);
+
+        Assert.True(table.Reveal(line, voice));
+        Assert.True(table.IsOpen(voice));
+        Assert.Equal(3, table.RevealPosition);
+        Assert.Equal(line, table.DrawnRows()[3].Item);
+        Assert.Equal(pulse, table.PulseOf(table.DrawnRows()[3]));
+        Assert.Null(table.PulseOf(table.DrawnRows()[2]));
+
+        table.SetView("pilot", null);
+        Assert.False(table.Reveal(line, voice));
+        Assert.Equal(-1, table.RevealPosition);
+        table.SetView("", null);
+        Assert.True(table.Reveal(voice, null));
+        Assert.Equal(2, table.RevealPosition);
+    }
 }

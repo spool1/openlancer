@@ -84,6 +84,49 @@ public sealed class AgentMarksTests
         Assert.False(marks.Marked(Station));
     }
 
+    /// <summary>The age of the pulse of one section, for the rows of the Database: it ends after 4 seconds, at an undo
+    /// and at a save, as <see cref="AgentMarks.Pulses"/> does. A change of the user starts no pulse.</summary>
+    [Fact]
+    public void ThePulseAgeOfASectionEndsAsThePulsesDo()
+    {
+        using var ws = Create();
+        var session = ws.Session("act");
+        var marks = Marks();
+        marks.Track(session);
+        Run(session, Station, "1, 2, 3", EditOrigin.Agent);
+        Run(session, Dock, "4, 5, 6", EditOrigin.User);
+
+        now += TimeSpan.FromSeconds(1.5);
+        Assert.Equal(TimeSpan.FromSeconds(1.5), marks.PulseAge(Station));
+        Assert.Null(marks.PulseAge(Dock));
+        now += TimeSpan.FromSeconds(2.5);
+        Assert.Null(marks.PulseAge(Station));
+
+        now -= TimeSpan.FromSeconds(3);
+        session.Undo();
+        session.Undo();
+        Assert.Null(marks.PulseAge(Station));
+        session.Redo();
+        Assert.Equal(TimeSpan.Zero, marks.PulseAge(Station));
+        Assert.True(session.Save().Saved);
+        Assert.Null(marks.PulseAge(Station));
+    }
+
+    /// <summary>The ring of a pulse fades from 1 to 0 over 4 seconds, and its wave runs from 0 to 1 in each
+    /// second.</summary>
+    [Theory]
+    [InlineData(0, 1, 0)]
+    [InlineData(0.5, 0.875, 0.5)]
+    [InlineData(2.25, 0.4375, 0.25)]
+    [InlineData(4, 0, 0)]
+    [InlineData(5, 0, 0)]
+    public void ThePulseRingFadesOverItsTimeAndItsWaveRunsEachSecond(double seconds, double fade, double wave)
+    {
+        var (shownFade, shownWave) = AgentMarks.PulseAt(TimeSpan.FromSeconds(seconds));
+        Assert.Equal(fade, shownFade, 4);
+        Assert.Equal(wave, shownWave, 4);
+    }
+
     [Fact]
     public void ThePulseEndsAfterFourSecondsAndTheGlyphStays()
     {
