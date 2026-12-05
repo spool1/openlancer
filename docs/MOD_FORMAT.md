@@ -1131,7 +1131,7 @@ A mod can add voices with comm lines for the missions, and sounds for the room c
 | `patches/EXE/freelancer.ini` | The `[Data]` lines `voices = MODS\<mod id>\AUDIO\voices.ini` and `sounds = MODS\<mod id>\AUDIO\sounds.ini` (see "freelancer.ini"). |
 | `audio/lines.json` | The audio data of the editor (see "Editor files of missions"). The games do not read it. |
 
-Each new voice, comm line or sound is one undo step. That step also covers the `[Data]` line, the bank or the WAV file, and `audio/lines.json`. The save writes the bank and the WAV files into `files/` (see "How a save writes the files"). When the active mod is in the OpenLancer repo, the save refuses them. Before it writes, the save gate checks the voices, the comm lines, the banks and the sounds of the active mod (see "The save gate").
+The Database and the Inspector show the voices before the save (see "Voices in the editor"). Each new voice, comm line or sound is one undo step. That step also covers the `[Data]` line, the bank or the WAV file, and `audio/lines.json`. The save writes the bank and the WAV files into `files/` (see "How a save writes the files"). When the active mod is in the OpenLancer repo, the save refuses them. Before it writes, the save gate checks the voices, the comm lines, the banks and the sounds of the active mod (see "The save gate").
 
 ### Voice banks
 
@@ -2060,6 +2060,55 @@ Each error tells what the game does with the data, for example "The game stops l
 `[LightSource] nickname = System_LIGHT: 'atten_curve = DYNAMIC_DIRECTION': Curve 'DYNAMIC_DIRECTION' is not usable: the [IGraph] 'DYNAMIC_DIRECTION' has no 'point' line. The game stops loading with this value. Fix 'DYNAMIC_DIRECTION', or pick another value.`
 
 The Console lists each error with its section. A click on the line selects the section, and the Inspector shows the error below the row of its key. The Select button of the row selects the unusable entry. An edit with an error stays in the editor and in the recovery file until you correct it or undo it. A delete never stops at a check: the references to the deleted entry show as "Missing", as in Unity, and one Undo heals them. One Undo of the edit that made an entry unusable also heals each line that names the entry.
+
+### Voices in the editor
+
+The Database and the Inspector show the voices of the edit view (see "Voices and sounds"). They read the voices files of all layers, so a voice or a comm line that an agent adds shows before the save.
+
+#### The Voices category of the Database
+
+The Database has the category "Voices". It has a row for each voice that the game keeps, in load order, with these columns:
+
+| Column | What it shows |
+|---|---|
+| Voice | The nickname of the voice. |
+| Origin | The layer of its `[Voice]`: "Base data", "Mod" or "Active mod", with the id of the mod. |
+| Face | The face in the comm window: "Male", "Female", "No face" or "Other". |
+| Lines | The number of comm lines that the game keeps. |
+| Lines without audio | The number of comm lines for which the game finds no audio. These lines are silent. |
+
+The arrow of a row opens the comm lines of the voice. A line without audio says "No audio". The filter matches the name of a voice or of a comm line. A dot marks a voice with an unsaved edit of its sections or its bank. The robot glyph marks a voice or a line that an agent edit changed after the last save. A voice row selects the `[Voice]`, and a line row selects its `[Sound]`.
+
+The table reads the bank of each voice. So the category makes its rows only when you select it.
+
+#### The voice page
+
+A voice row selects the `[Voice]`, and the Inspector shows the voice page. Another selection of a `[Voice]` shows it too, for example a click on a Console line. The page has these parts, from the top:
+
+- The completeness panel, with an info icon. It has three steps: the `[Voice]` without an error of the checks, the bank of the voice, and comm lines with audio. Each missing step gives what is missing and the reason. A step with a section has "Go to". A missing bank and a voice without lines also have "Import audio...".
+- "Voice": the name, the face animation and the voices file. A new name renames the voice, its bank and each line that names it, as one undo step. The face animation is a dropdown with "Male", "Female", "No face" and "Same as" the voice of each other set of animations. A choice writes the `script` lines of the `[Voice]`.
+- "Comm lines": "Import audio..." and a row for each comm line. A row has the name, the length, the audio state, a Play button and the start of the transcript. A click on the name selects the `[Sound]` of the line.
+- "Used by": the INI lines and the mission lines that name the voice. A mission line opens the mission at the line in the Mission tab.
+- "Advanced", closed: the `script` lines of the face.
+- The raw INI block of the `[Voice]`.
+
+"Import audio..." opens a file dialog for a WAV, MP3, Ogg or FLAC file. The editor adds the file as a new comm line of the voice, with the first free name `<voice>_<nn>`. The import of the file follows "The audio import", and the new line is one undo step. To add a transcript, ask the agent (`voice_set_line`).
+
+The audio state of a line is one of these:
+
+| State | What the game does |
+|---|---|
+| Audio | The bank has the audio, and the game plays it. |
+| Unsaved | The bank has new audio that the save writes. The game plays it after the save. |
+| Loose file | The voice has no bank, so the retail games play the loose file of the line. OpenLancer Play plays only the bank. |
+| No audio | The game finds no audio, so the line is silent. |
+| Cannot play | The game cannot play the audio, so the line is silent. |
+
+Play plays a line with an unsaved state from the memory of the editor, so you hear an agent line before the save. It plays a saved line from the loaded game data, as the game plays it. A second click stops the line.
+
+A voice of the base game or of a lower mod is read-only. The page gives the reason, and Play still plays its lines. The completeness panel of a voice of the base game hides the steps that the base game misses too.
+
+An `extend` section and a `[Voice]` that the game drops have no voice page. They show their keys with a note. The note of an `extend` section links to the voice that it adds lines to.
 
 ### Cutscenes in the editor
 
