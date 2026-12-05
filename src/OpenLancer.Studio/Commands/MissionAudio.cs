@@ -76,6 +76,7 @@ internal sealed class MissionAudio
     private readonly int cacheRevision;
     private readonly Lazy<Dictionary<(string Voice, string Line), string?>> transcripts;
     private readonly Dictionary<Voice, VoiceTools.AudioOfLines> banks = [];
+    private readonly Dictionary<(Voice Voice, VoiceLine Line), CommLineAudio> audioOf = [];
     private readonly Dictionary<MissionLine, MissionCommLine?> ofLine = new(ReferenceEqualityComparer.Instance);
     private (MissionIndex? Index, IReadOnlyList<MissionCommLine> Lines) script = (null, []);
     private IReadOnlyList<CommLineChoice>? choices;
@@ -100,7 +101,8 @@ internal sealed class MissionAudio
     public static string NotInVoiceReason(string? speaker, string voice, string line) =>
         SpeakerVoices.NotInVoiceText(speaker ?? "This line", voice, line);
 
-    /// <summary>The comm line of a voice with its audio, or null when the voice does not have the line.</summary>
+    /// <summary>The comm line of a voice with its audio, or null when the voice does not have the line. The object keeps
+    /// the audio of each line that it found, so a Play button can ask for it in each frame.</summary>
     public CommLineAudio? Line(string voice, string line) =>
         voices.Find(voice) is { } found && found.Line(line) is { } kept ? AudioOf(found, kept) : null;
 
@@ -220,11 +222,13 @@ internal sealed class MissionAudio
 
     private CommLineAudio AudioOf(Voice voice, VoiceLine line)
     {
+        if (audioOf.TryGetValue((voice, line), out var known))
+            return known;
         if (!banks.TryGetValue(voice, out var bank))
             banks[voice] = bank = new VoiceTools.AudioOfLines(session, voice);
         var found = bank.Of(line);
-        return new CommLineAudio(voice.Nickname, line.Name, line.Section, line.Section.Path, line.Attenuation,
-            found.State, TranscriptOf(voice.Nickname, line.Name), found.Wav);
+        return audioOf[(voice, line)] = new CommLineAudio(voice.Nickname, line.Name, line.Section, line.Section.Path,
+            line.Attenuation, found.State, TranscriptOf(voice.Nickname, line.Name), found.Wav);
     }
 
     private string? TranscriptOf(string voice, string line) =>

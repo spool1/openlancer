@@ -140,6 +140,27 @@ public sealed class MissionAudioTests
         Assert.Null(audio.SpeakerVoice(index.Document, "nobody"));
     }
 
+    /// <summary>The object keeps the audio of each line that it found, so the Play button of a picker row does not read
+    /// the bank or the loose file again in each frame.</summary>
+    [Fact]
+    public void TheAudioOfALineIsFoundOnceForEachObject()
+    {
+        using var ws = VoicePageTests.Workspace();
+        var session = Session(ws);
+        var audio = new MissionAudio(session);
+
+        var vane = audio.Line("act_vane", "act_vane_01");
+        var low = audio.Line("low_voice", "low_line");
+
+        Assert.Equal((LineAudioState.Unsaved, Transcript), (vane!.Audio, vane.Transcript));
+        Assert.Same(vane, audio.Line("ACT_VANE", "act_vane_01"));
+        Assert.Same(vane, audio.Lines(MissionTestData.Index(Script))[0].Audio);
+        Assert.Equal(LineAudioState.Missing, low!.Audio);
+        Assert.Same(low, audio.Line("low_voice", "low_line"));
+        Assert.Null(audio.Line("act_vane", "low_line"));
+        Assert.NotSame(vane, new MissionAudio(session).Line("act_vane", "act_vane_01"));
+    }
+
     [Fact]
     public void ThePickerChoicesHoldEachLineOfEachVoiceWithItsTranscript()
     {
