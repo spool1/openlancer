@@ -2077,7 +2077,7 @@ The Database has the category "Voices". It has a row for each voice that the gam
 | Lines | The number of comm lines that the game keeps. |
 | Lines without audio | The number of comm lines for which the game finds no audio. These lines are silent. |
 
-The arrow of a row opens the comm lines of the voice. A line without audio says "No audio". The filter matches the name of a voice or of a comm line. A dot marks a voice with an unsaved edit of its sections or its bank. The robot glyph marks a voice or a line that an agent edit changed after the last save. A voice row selects the `[Voice]`, and a line row selects its `[Sound]`.
+The arrow of a row opens the comm lines of the voice. A line without audio says "No audio". The filter matches the name of a voice or of a comm line. A dot marks a voice with an unsaved edit of its sections or its bank. The robot glyph marks a voice or a line that an agent edit changed after the last save. A voice row selects the `[Voice]`, and a line row selects its `[Sound]`. The Inspector then shows the voice page or the comm line page.
 
 The table reads the bank of each voice. So the category makes its rows only when you select it.
 
@@ -2087,12 +2087,12 @@ A voice row selects the `[Voice]`, and the Inspector shows the voice page. Anoth
 
 - The completeness panel, with an info icon. It has three steps: the `[Voice]` without an error of the checks, the bank of the voice, and comm lines with audio. Each missing step gives what is missing and the reason. A step with a section has "Go to". A missing bank and a voice without lines also have "Import audio...".
 - "Voice": the name, the face animation and the voices file. A new name renames the voice, its bank and each line that names it, as one undo step. The face animation is a dropdown with "Male", "Female", "No face" and "Same as" the voice of each other set of animations. A choice writes the `script` lines of the `[Voice]`.
-- "Comm lines": "Import audio..." and a row for each comm line. A row has the name, the length, the audio state, a Play button and the start of the transcript. A click on the name selects the `[Sound]` of the line.
+- "Comm lines": "Import audio..." and a row for each comm line. A row has the name, the length, the audio state, a Play button and the start of the transcript. A click on the name selects the `[Sound]` of the line and shows the comm line page.
 - "Used by": the INI lines and the mission lines that name the voice. A mission line opens the mission at the line in the Mission tab.
 - "Advanced", closed: the `script` lines of the face.
 - The raw INI block of the `[Voice]`.
 
-"Import audio..." opens a file dialog for a WAV, MP3, Ogg or FLAC file. The editor adds the file as a new comm line of the voice, with the first free name `<voice>_<nn>`. The import of the file follows "The audio import", and the new line is one undo step. To add a transcript, ask the agent (`voice_set_line`).
+"Import audio..." opens a file dialog for a WAV, MP3, Ogg or FLAC file. The editor adds the file as a new comm line of the voice, with the first free name `<voice>_<nn>`. The import of the file follows "The audio import", and the new line is one undo step. To add a transcript, type it on the comm line page, or ask the agent (`voice_set_line`).
 
 The audio state of a line is one of these:
 
@@ -2111,6 +2111,40 @@ A mod cannot rename a voice of the base game or of a lower mod, remove it or add
 A bank that the game cannot read gives an error in the completeness panel. "Import audio..." does not replace such a bank. Correct or delete the bank file of the mod first.
 
 An `extend` section and a `[Voice]` that the game drops have no voice page. They show their keys with a note. The note of an `extend` section links to the voice that it adds lines to.
+
+#### The comm line page
+
+A line row of the Database or of the voice page selects the `[Sound]` of the line, and the Inspector shows the comm line page. Another selection of a `[Sound]` of a voices file shows it too, for example a click on a Console line. The first part, "Comm line", has an info icon and these rows:
+
+| Row | What it shows | What it changes |
+|---|---|---|
+| Name | The name of the line. | A new name renames the line, its audio in the bank and each mission line that names the line of this voice, as one undo step. |
+| Voice | The voice of the line. The button selects its `[Voice]`. | Nothing. |
+| Audio | The audio state (see the table of "The voice page") and a Play button. | Nothing. Play writes nothing. |
+| Length | The length of the audio. A trigger that waits for the line waits this long. | Nothing. |
+| Format | The audio format and the sample rate, for example "WAV, 22,050 Hz". | Nothing. |
+| Level | A bar of the average (RMS) level. The text also gives the highest sample. | Nothing. |
+| Transcript | What the line says, in a field with many lines. The game does not show it. | The entry of the line in `audio/lines.json`, when you leave the field. An empty field removes the transcript. |
+| Volume (dB) | A slider from -30 to 0 dB. The tooltip names the key `attenuation`. | The `attenuation` line of the `[Sound]`, when you release the slider. |
+| Source | How the audio was made: "Recorded", "Speech service" or "Not known". | Nothing. |
+
+Then come "Delete comm line" and the part "Used by" with the mission lines that name the line with its voice, for example an `Act_SendComm` and a `Cnd_CommComplete`. A mission line opens the mission at the line in the Mission tab. The raw INI block of the `[Sound]` comes last.
+
+The Transcript and Volume rows change the line as the agent tool `voice_set_line` does. Each change is one undo step. A rename that changes the lines of other files asks first. A delete removes the `[Sound]`, the audio in the bank and the entry. When a mission line names the line, the delete asks first and lists the lines that then show "Missing". To replace the audio of a line, delete the line and use "Import audio..." on the voice page, or ask the agent.
+
+A mod cannot change, rename or delete a comm line of a voice of the base game or of a lower mod. The page gives the reason, and its rows are read-only. Play still plays the line. A `[Sound]` of a voices file that the game drops has no comm line page. It shows its keys with a note.
+
+#### The sound page
+
+A selection of a `[Sound]` of a sounds file shows the sound page. It has the parts of the comm line page with these differences:
+
+- No Voice row.
+- "Volume type": a dropdown with "Voice" and "Sound effect". It sets the volume of the game options that the sound uses. The tooltip names the key `type`. A sound without a `type` line plays as a sound effect.
+- The Transcript row is read-only. The agent writes the transcript when it makes the sound.
+- "Used by" also lists the INI lines that name the sound.
+- "Cutscenes": a link for each SOUND entity of a cutscene that plays the sound. A click opens the cutscene in the Cutscene tab and selects the entity. The part shows after the editor reads the cutscenes.
+
+The Volume and Volume type rows change the `attenuation` and `type` lines as the agent tool `set_fields` does. A mod cannot rename or delete a sound of the base game or of a lower mod. A patch can still change its volume and its volume type, so these two rows stay open. A rename of a sound of the mod also renames its WAV file and the template of each SOUND entity that plays it. It asks first when it changes a cutscene or another file. A `[Sound]` that the list of the sounds does not keep, for example a second sound with the same nickname, has no sound page. It shows its keys with a note.
 
 ### Cutscenes in the editor
 
