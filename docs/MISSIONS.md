@@ -36,6 +36,8 @@ Each row is one mission script.
 | Triggers, Errors, Warnings | The counts of the script. The number in brackets counts the hidden base-game messages. |
 | OpenLancer | What the OpenLancer engine runs of the script. The retail game runs all lines. |
 
+Open a row to see the triggers and the bundle of the mission. The bundle row "Voice lines" counts the comm lines of the script, the comm lines that no voices file has, and the comm lines that the game plays without audio. Double-click it to show the list on the Mission page.
+
 The toggle "base-game messages" shows the problems that the base game has too. They are hidden by default, because a mod does not cause them. The Console and all mission views use the same toggle.
 
 ## The Mission tab
@@ -44,7 +46,7 @@ The Mission tab shows the open mission as a graph. The Scene part is at its righ
 
 ### The graph
 
-- Each node is one trigger. Its header has the glyph of its event, its name, and the chips "Start" and "Repeats". When the name or a chip does not fit, hover the name to read all of the header. Its body shows the event and the actions as a summary. With "Show lines", it shows each line by its plain name and its values, for example "After a delay: 5" or "Repeats: true".
+- Each node is one trigger. Its header has the glyph of its event, its name, and the chips "Start" and "Repeats". When the name or a chip does not fit, hover the name to read all of the header. Its body shows the event and the actions as a summary. With "Show lines", it shows each line by its plain name and its values, for example "After a delay: 5" or "Repeats: true". A line that names a comm line also shows the first 60 characters of the transcript and the length of the audio. Hover the line to read all of the transcript.
 - The pins at the left take a start, a stop, a load from a checkpoint and a watch. The pins at the right give them. The "+" pin in the header starts or stops another trigger. The green Play button of a node plays the mission from its trigger (see "Set the play start and play").
 - A frame groups triggers: an act, the frame "Not started by the mission", or a behavior prefab. Click the arrow of a frame to collapse it into one node.
 - The marks at the right of a header show errors, warnings, the muted base-game messages, "Never starts" and "Watched state". Hover a mark to read the reasons.
@@ -424,6 +426,27 @@ The Inspector shows the page of the selected item. Each page has the same parts:
 4. The INI block of the section, with the marks of the checks.
 
 A field that the active mod sets has a blue bar at the left of its label. A prefab override has a violet bar and a bold label (see "Behavior prefabs").
+
+### Comm lines and their audio
+
+The section "Voice lines" of the Mission page has one row for each comm line of the script. The lines of a conversation have the same rows under their list.
+
+- The Play button plays the line with the voice that plays it in the game. A line that you did not save plays from memory.
+- The length of the audio shows after the editor measures it.
+- The start of the transcript comes from `audio/lines.json` of the active mod. Hover it to read all of the transcript.
+- Hover the name of the line to see its voice and its voices file.
+
+A row can show a state:
+
+| State | What the game does |
+|---|---|
+| No audio, Cannot play | The voice has the line, but the game finds no audio for it that it can play. So the line is silent. |
+| Not in the voice of the speaker | A line of the script sends the comm line with a voice that does not have it. The game plays nothing. It ends the line only when another comm line plays at that time. The save checks give the same problem. Play plays the line of the first voice that has it. |
+| Unsaved | The audio of the line is new. The game plays it after the save. |
+| Loose file | The voice has no bank, so the retail games play the loose file of the line. |
+| Missing | No voices file has the comm line. |
+
+The picker of a comm line shows the lines of the voice of the speaker first. Then it shows the lines of each other voice in a group, and the group header tells that it is not the voice of the speaker. Each row shows the start of its transcript, and the footer shows all of it. The Play button at the right of a row plays the line. The picker of a voice shows the face and the number of comm lines of each voice.
 
 ## Edit a mission
 
