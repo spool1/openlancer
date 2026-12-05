@@ -117,8 +117,11 @@ public sealed class MissionReferences
 
     /// <summary>The mission lines that show "Missing" after a delete of names (decision D81). The save stops at each of
     /// them until a fix (rule M23).</summary>
-    public IReadOnlyList<ResultMissing> Missing(IReadOnlyCollection<MissionValueKind> kinds, IEnumerable<string> names) =>
-        names.SelectMany(name => Uses(kinds, name)).Select(use => new ResultMissing(
+    /// <param name="filter">Gives false for a line that does not name a deleted item, as in <see cref="Uses"/>. An
+    /// example is <see cref="OfVoice"/> for the comm lines of one voice.</param>
+    public IReadOnlyList<ResultMissing> Missing(IReadOnlyCollection<MissionValueKind> kinds, IEnumerable<string> names,
+        Func<MissionDocument, MissionLine, bool>? filter = null) =>
+        names.SelectMany(name => Uses(kinds, name, filter)).Select(use => new ResultMissing(
                 ItemRefs.Canonical(session, use.Section), use.Key,
                 "The game ignores this line, because the game data has no item with this name.", true))
             .ToList();

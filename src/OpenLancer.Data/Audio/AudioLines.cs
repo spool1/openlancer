@@ -105,6 +105,9 @@ internal sealed class AudioLines
     /// <summary>The entries of the sounds, in file order.</summary>
     public ImmutableArray<AudioSoundEntry> Sounds { get; }
 
+    /// <summary>True when the file has no entries.</summary>
+    public bool IsEmpty => Lines.IsEmpty && Sounds.IsEmpty;
+
     /// <summary>The entry of a line of a voice, or null.</summary>
     public AudioLineEntry? Find(string voice, string line) => Lines.FirstOrDefault(e => e.Is(voice, line));
 
@@ -130,6 +133,17 @@ internal sealed class AudioLines
     /// <summary>A copy in which the entry of a sound has the new name of the sound, in its place.</summary>
     public AudioLines RenameSound(string sound, string name) =>
         new(Lines, Sounds.Select(e => e.Is(sound) ? e with { Sound = name } : e).ToImmutableArray());
+
+    /// <summary>A copy without the entries of the lines of a voice.</summary>
+    public AudioLines WithoutVoice(string voice) =>
+        new(Lines.Where(e => !e.Voice.Equals(voice, StringComparison.OrdinalIgnoreCase)).ToImmutableArray(), Sounds);
+
+    /// <summary>A copy without the entry of a line of a voice.</summary>
+    public AudioLines WithoutLine(string voice, string line) =>
+        new(Lines.Where(e => !e.Is(voice, line)).ToImmutableArray(), Sounds);
+
+    /// <summary>A copy without the entry of a sound.</summary>
+    public AudioLines WithoutSound(string sound) => new(Lines, Sounds.Where(e => !e.Is(sound)).ToImmutableArray());
 
     private static ImmutableArray<T> Put<T>(ImmutableArray<T> entries, T entry, Func<T, bool> same)
     {

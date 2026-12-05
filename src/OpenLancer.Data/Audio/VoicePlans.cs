@@ -42,12 +42,12 @@ internal sealed class VoicePlan : EditPlan
     public IReadOnlyList<string> NewFiles { get; internal set; } = [];
 
     /// <summary>The install paths of the files that the command changes as a whole: a bank, or
-    /// <c>EXE\freelancer.ini</c> for a new <c>[Data]</c> line. The sections that it changes are in
+    /// <c>EXE\freelancer.ini</c> for a new or a removed <c>[Data]</c> line. The sections that it changes are in
     /// <see cref="EditPlan.Changes"/>.</summary>
     public IReadOnlyList<string> ChangedFiles { get; internal set; } = [];
 
     /// <summary>The install paths of the files that the command deletes: the old bank of a voice or the old WAV file of
-    /// a sound after a rename.</summary>
+    /// a sound after a rename, and the bank, the WAV file, the voices file or the sounds file of a delete.</summary>
     public IReadOnlyList<string> DeletedFiles { get; internal set; } = [];
 
     /// <summary>Gives the plan a refusal, so it cannot run.</summary>
@@ -62,9 +62,9 @@ internal sealed class VoicePlan : EditPlan
 
 /// <summary>
 /// The plans of the voices, the comm lines and the sounds of the active mod (content phase C8). They make a voice, add a
-/// comm line with its audio, change a line and make a sound. Each plan gives one command, which runs as one entry of the
-/// edit history, also when it changes the voices file, <c>freelancer.ini</c>, a bank and <c>audio\lines.json</c>
-/// together.
+/// comm line with its audio, change a line and make a sound. They also rename and delete these items. Each plan gives
+/// one command, which runs as one entry of the edit history, also when it changes the voices file,
+/// <c>freelancer.ini</c>, a bank and <c>audio\lines.json</c> together.
 /// </summary>
 /// <remarks>
 /// <para>The voices of the mod are in one whole file, <c>DATA\MODS\&lt;mod id&gt;\AUDIO\voices.ini</c> (see
@@ -320,20 +320,9 @@ internal static partial class VoicePlans
             return plan.Refuse("", "Give at least one value to change.", detail: NothingToSet);
         if (EntryProblem(plan, LineWord, transcript, source ?? LineSource.Recorded, attenuation ?? DefaultAttenuation))
             return plan;
-        if (session.Voices.Find(voice.Trim()) is not { } found)
-            return plan.Refuse("", $"The game data has no voice {voice.Trim()}.", detail: MissionErrors.ItemNotFound);
-        if (found.Line(line.Trim()) is not { } kept)
-        {
-            return plan.Refuse(found.Section.Path, $"The voice {found.Nickname} has no comm line {line.Trim()}.",
-                found.Section, MissionErrors.ItemNotFound);
-        }
-        if (found.Origin != ValueOrigin.ActiveMod)
-        {
-            return plan.Refuse(kept.Section.Path, found.Origin == ValueOrigin.Base
-                ? "A comm line of the base game keeps its audio. Its audio is in a file of the game."
-                : $"A comm line of the mod {found.ModId} keeps its audio. Its audio is in a file of that mod.", kept.Section,
-                BaseGameLine);
-        }
+        if (FindLine(session, plan, voice, line) is not ({ } found, { } kept) ||
+            RefuseLowerLine(plan, found, kept, "keeps its audio"))
+            return plan;
         if (OwnFileProblem(session, active, found) is { } fileProblem)
             return plan.Refuse(found.Section.Path, fileProblem, found.Section, NotOwnFile);
 
@@ -435,6 +424,63 @@ internal static partial class VoicePlans
     /// <summary>The layer of an item in a message: "the base game" or "the mod &lt;id&gt;".</summary>
     private static string OwnerOf(ValueOrigin origin, string? modId) =>
         origin == ValueOrigin.Base ? "the base game" : $"the mod {modId}";
+
+    /// <summary>The voice and the comm line of W with these names, or null after a refusal of the plan: W has no such
+    /// voice, or the voice has no such line.</summary>
+    private static (Voice Voice, VoiceLine Line)? FindLine(EditSession session, VoicePlan plan, string voice, string line)
+    {
+        if (session.Voices.Find(voice.Trim()) is not { } found)
+        {
+            plan.Refuse("", $"The game data has no voice {voice.Trim()}.", detail: MissionErrors.ItemNotFound);
+            return null;
+        }
+        if (found.Line(line.Trim()) is not { } kept)
+        {
+            plan.Refuse(found.Section.Path, $"The voice {found.Nickname} has no comm line {line.Trim()}.", found.Section,
+                MissionErrors.ItemNotFound);
+            return null;
+        }
+        return (found, kept);
+    }
+
+    /// <summary>True after a refusal of the plan for a voice of the base game or of a lower mod.</summary>
+    /// <param name="verb">The edit in the message, for example "rename" or "remove".</param>
+    private static bool RefuseLowerVoice(VoicePlan plan, Voice voice, string verb)
+    {
+        if (voice.Origin == ValueOrigin.ActiveMod)
+            return false;
+        plan.Refuse(voice.Section.Path, $"The voice {voice.Nickname} is a voice of {OwnerOf(voice.Origin, voice.ModId)}. A " +
+                                        $"mod cannot {verb} it.", voice.Section, BaseGameVoice);
+        return true;
+    }
+
+    /// <summary>The voice of W with a nickname, or null after a refusal of the plan: W has no such voice, the voice is
+    /// not a voice of the active mod, or it is not in the voices file of the mod (see <see cref="OwnFileProblem"/>).</summary>
+    /// <param name="verb">The edit in the message, for example "rename" or "remove".</param>
+    private static Voice? OwnVoice(EditSession session, VoicePlan plan, Mod active, string nickname, string verb)
+    {
+        if (session.Voices.Find(nickname.Trim()) is not { } found)
+            plan.Refuse("", $"The game data has no voice {nickname.Trim()}.", detail: MissionErrors.ItemNotFound);
+        else if (RefuseLowerVoice(plan, found, verb))
+            return null;
+        else if (OwnFileProblem(session, active, found) is { } fileProblem)
+            plan.Refuse(found.Section.Path, fileProblem, found.Section, NotOwnFile);
+        else
+            return found;
+        return null;
+    }
+
+    /// <summary>True after a refusal of the plan for a comm line of a voice of the base game or of a lower mod.</summary>
+    /// <param name="stays">What the line does in the message, for example "keeps its name" or "stays".</param>
+    private static bool RefuseLowerLine(VoicePlan plan, Voice voice, VoiceLine line, string stays)
+    {
+        if (voice.Origin == ValueOrigin.ActiveMod)
+            return false;
+        plan.Refuse(line.Section.Path, voice.Origin == ValueOrigin.Base
+            ? $"A comm line of the base game {stays}. Its audio is in a file of the game."
+            : $"A comm line of the mod {voice.ModId} {stays}. Its audio is in a file of that mod.", line.Section, BaseGameLine);
+        return true;
+    }
 
     /// <summary>The first free line name <c>&lt;voice&gt;_&lt;nn&gt;</c> of a voice, with two digits or more.</summary>
     private static string FreeLineName(Voice voice)
@@ -553,22 +599,26 @@ internal static partial class VoicePlans
     private static (int Place, SectionRef Sound) SoundPlace(EditSession session, Voice voice, IReadOnlyList<EntryView> entries)
     {
         var path = voice.Section.Path;
-        var all = session.Sections(path);
-        var place = all.Count;
-        var after = false;
-        for (var i = 0; i < all.Count; i++)
-        {
-            if (all[i].Equals(voice.Section))
-                after = true;
-            else if (after && all[i].Id.Type.Equals(VoiceType, StringComparison.OrdinalIgnoreCase))
-            {
-                place = i;
-                break;
-            }
-        }
+        var place = BlockEnd(session.Sections(path), voice.Section);
         var sections = session.WorkingSections(path)!.ToList();
         sections.Insert(place, SectionEdits.Build(SoundType, entries));
         return (place, new SectionRef(path, SectionIdentity.Of(sections, place)));
+    }
+
+    /// <summary>The index of the first <c>[Voice]</c> after a <c>[Voice]</c> in the sections of its file, or the count
+    /// of the sections when no <c>[Voice]</c> follows. The game files each <c>[Sound]</c> between them under the first
+    /// <c>[Voice]</c>.</summary>
+    private static int BlockEnd(IReadOnlyList<SectionRef> all, SectionRef voice)
+    {
+        var after = false;
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (all[i].Equals(voice))
+                after = true;
+            else if (after && all[i].Id.Type.Equals(VoiceType, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+        return all.Count;
     }
 
     /// <summary>
@@ -673,6 +723,22 @@ internal static partial class VoicePlans
         ReadLines(session, plan) is { } lines
             ? EditCommand.SetModFile(ModFileDocument.AudioLinesPath, change(lines).ToText())
             : null;
+
+    /// <summary>
+    /// Adds the command that writes <c>audio\lines.json</c> with a change of its entries, when an entry changes. A file
+    /// without entries goes, as before the first line or sound of the mod. False after a refusal of the plan, when the
+    /// file does not read.
+    /// </summary>
+    private static bool ChangeEntries(EditSession session, VoicePlan plan, Func<AudioLines, AudioLines> change,
+        List<EditCommand> commands)
+    {
+        if (ReadLines(session, plan) is not { } lines)
+            return false;
+        var changed = change(lines);
+        if (!changed.Lines.SequenceEqual(lines.Lines) || !changed.Sounds.SequenceEqual(lines.Sounds))
+            commands.Add(EditCommand.SetModFile(ModFileDocument.AudioLinesPath, changed.IsEmpty ? null : changed.ToText()));
+        return true;
+    }
 
     /// <summary>The entries of <c>audio\lines.json</c> of the active mod, or null after a refusal of the plan, when the
     /// file does not read. <see cref="AudioLines.Empty"/> without the file.</summary>

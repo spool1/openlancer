@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
@@ -107,4 +108,9 @@ internal static class VoiceCommands
     /// <see cref="VoicePlans.Rename"/>.</summary>
     internal static VoicePlan Rename(EditSession session, VoiceItem item, string newName) =>
         VoicePlans.Rename(session, VoiceBankWriter.Instance, item, newName);
+
+    /// <summary>Plans the delete of voices, comm lines and sounds of the active mod, with their parts. The lines that
+    /// name them show "Missing". See <see cref="VoicePlans.Delete"/>.</summary>
+    internal static VoicePlan Delete(EditSession session, IReadOnlyList<VoiceItem> targets) =>
+        VoicePlans.Delete(session, VoiceBankWriter.Instance, targets);
 }

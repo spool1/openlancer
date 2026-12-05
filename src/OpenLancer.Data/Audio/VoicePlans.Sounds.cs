@@ -1,10 +1,14 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Mods;
 
 namespace OpenLancer.Data.Audio;
 
@@ -102,6 +106,57 @@ internal static partial class VoicePlans
         plan.SelectAfter = sound;
         plan.Command = EditCommand.Group(plan.Label, commands, session.Snapshot());
         return plan;
+    }
+
+    /// <summary>
+    /// The nickname and the section of a sound of the active mod, or null after a refusal of the plan: W has no such
+    /// sound, the sound is a sound of the base game or of a lower mod, or it is not in the whole sounds file of the mod
+    /// (see <see cref="ContentPaths.SoundsFile"/>), or that file is read-only.
+    /// </summary>
+    /// <param name="stays">What a sound of a lower layer does in the message, for example "keeps its name".</param>
+    /// <param name="verb">The edit of the editor in the message, for example "renames".</param>
+    private static (string Name, SectionRef Section)? OwnSound(EditSession session, VoicePlan plan, Mod active,
+        string nickname, string stays, string verb)
+    {
+        if (session.Lists.List(SoundList)?.Find(nickname.Trim()) is not { Section: { } section } found)
+        {
+            plan.Refuse("", $"The game data has no sound {nickname.Trim()}.", detail: MissionErrors.ItemNotFound);
+            return null;
+        }
+        if (found.Origin != ValueOrigin.ActiveMod)
+        {
+            plan.Refuse(section.Path, found.Origin == ValueOrigin.Base
+                ? $"A sound of the base game {stays}. Its audio is in a file of the game."
+                : $"A sound of the mod {found.ModId} {stays}. Its audio is in a file of that mod.", section, BaseGameSound);
+            return null;
+        }
+        var own = ContentPaths.SoundsFile(active.Id);
+        if (!VfsPath.Comparer.Equals(section.Path, own) || session.OpenDocument(own) is not { IsWholeFile: true } document)
+        {
+            plan.Refuse(section.Path, $"The sound {found.Value} is in {section.Path}. The editor {verb} a sound of the mod " +
+                                      $"only in the whole file {own}.", section, NotOwnFile);
+            return null;
+        }
+        if (document.ReadOnlyReason is { } locked)
+        {
+            plan.Refuse(own, $"{SceneSections.FileName(own)}: {locked}", section);
+            return null;
+        }
+        return (found.Value, section);
+    }
+
+    /// <summary>The WAV file of a sound of the active mod that goes with the sound: the file at the path of its name
+    /// (see <see cref="ContentPaths.SoundAudioFile"/>) when its <c>file</c> line names that path and the lower layer
+    /// has no file there. Null for a file line that names another file.</summary>
+    private static string? SoundWav(EditSession session, Mod active, SectionRef section, string name)
+    {
+        var wav = ContentPaths.SoundAudioFile(active.Id, name);
+        var file = session.Get(section)?.Entries.FirstOrDefault(e => e.Name.Equals(FileKey, StringComparison.OrdinalIgnoreCase))
+            ?.Values.FirstOrDefault()?.ToString();
+        return file != null && session.DataPath(file) is { } path && VfsPath.Comparer.Equals(VfsPath.Normalize(path), wav) &&
+               !session.LowerLayerHas(wav)
+            ? wav
+            : null;
     }
 
     /// <summary>Why a text cannot be the nickname of a new sound, or null. The name follows the rule of a line name,

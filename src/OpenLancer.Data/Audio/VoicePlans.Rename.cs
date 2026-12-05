@@ -76,16 +76,8 @@ internal static partial class VoicePlans
         var plan = new VoicePlan($"Rename {nickname} to {name}");
         if (ActiveModOf(session, plan) is not { } active)
             return plan;
-        if (session.Voices.Find(nickname) is not { } found)
-            return plan.Refuse("", $"The game data has no voice {nickname}.", detail: MissionErrors.ItemNotFound);
-        if (found.Origin != ValueOrigin.ActiveMod)
-        {
-            return plan.Refuse(found.Section.Path, $"The voice {found.Nickname} is a voice of " +
-                                                   $"{OwnerOf(found.Origin, found.ModId)}. A mod cannot rename it.",
-                found.Section, BaseGameVoice);
-        }
-        if (OwnFileProblem(session, active, found) is { } fileProblem)
-            return plan.Refuse(found.Section.Path, fileProblem, found.Section, NotOwnFile);
+        if (OwnVoice(session, plan, active, nickname, "rename") is not { } found)
+            return plan;
         var old = found.Nickname;
         if (RefuseSameName(plan, found.Section, old, name))
             return plan;
@@ -143,7 +135,7 @@ internal static partial class VoicePlans
             { } mission)
             commands.Add(mission);
         changes.AddRange(missionSections);
-        if (!RenameEntries(session, plan, lines => lines.RenameVoice(old, name), commands))
+        if (!ChangeEntries(session, plan, lines => lines.RenameVoice(old, name), commands))
             return plan;
 
         plan.Voice = name;
@@ -155,20 +147,9 @@ internal static partial class VoicePlans
         var plan = new VoicePlan($"Rename {line} to {name}");
         if (ActiveModOf(session, plan) is not { } active)
             return plan;
-        if (session.Voices.Find(voice) is not { } found)
-            return plan.Refuse("", $"The game data has no voice {voice}.", detail: MissionErrors.ItemNotFound);
-        if (found.Line(line) is not { } kept)
-        {
-            return plan.Refuse(found.Section.Path, $"The voice {found.Nickname} has no comm line {line}.", found.Section,
-                MissionErrors.ItemNotFound);
-        }
-        if (found.Origin != ValueOrigin.ActiveMod)
-        {
-            return plan.Refuse(kept.Section.Path, found.Origin == ValueOrigin.Base
-                ? "A comm line of the base game keeps its name. Its audio is in a file of the game."
-                : $"A comm line of the mod {found.ModId} keeps its name. Its audio is in a file of that mod.", kept.Section,
-                BaseGameLine);
-        }
+        if (FindLine(session, plan, voice, line) is not ({ } found, { } kept) ||
+            RefuseLowerLine(plan, found, kept, "keeps its name"))
+            return plan;
         if (OwnFileProblem(session, active, found) is { } fileProblem)
             return plan.Refuse(found.Section.Path, fileProblem, found.Section, NotOwnFile);
         var old = kept.Name;
@@ -203,7 +184,7 @@ internal static partial class VoicePlans
         if (references.Rename(MissionReferences.CommLineKinds, old, name, warnings, missionSections,
                 references.OfVoice(found.Nickname)) is { } mission)
             commands.Add(mission);
-        if (!RenameEntries(session, plan, lines => lines.RenameLine(found.Nickname, old, name), commands))
+        if (!ChangeEntries(session, plan, lines => lines.RenameLine(found.Nickname, old, name), commands))
             return plan;
 
         plan.Voice = found.Nickname;
@@ -220,24 +201,9 @@ internal static partial class VoicePlans
         var plan = new VoicePlan($"Rename {nickname} to {name}");
         if (ActiveModOf(session, plan) is not { } active)
             return plan;
-        if (session.Lists.List(SoundList)?.Find(nickname) is not { Section: { } section } found)
-            return plan.Refuse("", $"The game data has no sound {nickname}.", detail: MissionErrors.ItemNotFound);
-        if (found.Origin != ValueOrigin.ActiveMod)
-        {
-            return plan.Refuse(section.Path, found.Origin == ValueOrigin.Base
-                ? "A sound of the base game keeps its name. Its audio is in a file of the game."
-                : $"A sound of the mod {found.ModId} keeps its name. Its audio is in a file of that mod.", section,
-                BaseGameSound);
-        }
+        if (OwnSound(session, plan, active, nickname, "keeps its name", "renames") is not ({ } old, { } section))
+            return plan;
         var own = ContentPaths.SoundsFile(active.Id);
-        if (!VfsPath.Comparer.Equals(section.Path, own) || session.OpenDocument(own) is not { IsWholeFile: true } document)
-        {
-            return plan.Refuse(section.Path, $"The sound {found.Value} is in {section.Path}. The editor renames a sound of " +
-                                             $"the mod only in the whole file {own}.", section, NotOwnFile);
-        }
-        if (document.ReadOnlyReason is { } locked)
-            return plan.Refuse(own, $"{SceneSections.FileName(own)}: {locked}", section);
-        var old = found.Value;
         if (RefuseSameName(plan, section, old, name))
             return plan;
         if (SoundNameProblem(name) is { } nameProblem)
@@ -254,12 +220,8 @@ internal static partial class VoicePlans
         var commands = new List<EditCommand>();
         RenameReferences(session, SoundList, old, name, warnings, changes, commands);
         // The WAV file of the old name moves when the file line names it. A file line that names another file stays.
-        var oldWav = ContentPaths.SoundAudioFile(active.Id, old);
         var newWav = ContentPaths.SoundAudioFile(active.Id, name);
-        var file = session.Get(section)?.Entries.FirstOrDefault(e => e.Name.Equals(FileKey, StringComparison.OrdinalIgnoreCase))
-            ?.Values.FirstOrDefault()?.ToString();
-        if (file != null && session.DataPath(file) is { } path && VfsPath.Comparer.Equals(VfsPath.Normalize(path), oldWav) &&
-            !session.LowerLayerHas(oldWav))
+        if (SoundWav(session, active, section, old) is { } oldWav)
         {
             if (!ReadAsset(session, plan, oldWav, section, null, out var wav))
                 return plan;
@@ -286,7 +248,7 @@ internal static partial class VoicePlans
             { } mission)
             commands.Add(mission);
         changes.AddRange(missionSections);
-        if (!RenameEntries(session, plan, lines => lines.RenameSound(old, name), commands))
+        if (!ChangeEntries(session, plan, lines => lines.RenameSound(old, name), commands))
             return plan;
 
         plan.Sound = name;
@@ -394,19 +356,6 @@ internal static partial class VoicePlans
         commands.Add(EditCommand.NewAsset(to, bytes));
         plan.NewFiles = [to];
         plan.DeletedFiles = [from];
-        return true;
-    }
-
-    /// <summary>Adds the command that writes <c>audio\lines.json</c> with the entries of a rename, when an entry
-    /// changes. False after a refusal of the plan, when the file does not read.</summary>
-    private static bool RenameEntries(EditSession session, VoicePlan plan, Func<AudioLines, AudioLines> rename,
-        List<EditCommand> commands)
-    {
-        if (ReadLines(session, plan) is not { } lines)
-            return false;
-        var renamed = rename(lines);
-        if (!renamed.Lines.SequenceEqual(lines.Lines) || !renamed.Sounds.SequenceEqual(lines.Sounds))
-            commands.Add(EditCommand.SetModFile(ModFileDocument.AudioLinesPath, renamed.ToText()));
         return true;
     }
 }
