@@ -43,7 +43,10 @@ public sealed record PlayData(ModOverlay Overlay, GameItemDb Items, INavmapIcons
 /// <param name="Data">The game data.</param>
 /// <param name="Ui">The data of the Lua UI. It keeps copies of the texts and other tables of the items.</param>
 /// <param name="Saves">The save list of the main menu. It keeps a copy of the texts of the items.</param>
-public sealed record PlayGame(FileSystem Files, GameDataManager Data, UiData Ui, SaveGameFolder Saves);
+/// <param name="UnloadSounds">Makes the sound manager of the game forget the sounds and the voice banks that it loaded
+/// (<c>SoundManager.UnloadSounds</c>, engine change OL-0092). The next play then reads the files of the new data, so a
+/// new or changed voice line plays its new audio.</param>
+public sealed record PlayGame(FileSystem Files, GameDataManager Data, UiData Ui, SaveGameFolder Saves, Action UnloadSounds);
 
 /// <summary>
 /// The core of a hot reload (section 12.2 of the M4 design), without a window. The play host calls these steps in
@@ -147,7 +150,8 @@ public static class PlayReload
     /// <para>Else the file system shows the files of the new overlay, and the game data has the new items. The UI and the
     /// save list show the texts and the other tables of the new items, because the UI copied them from the items at its
     /// start (UiData.cs:51-64). The Lua UI reads its texts through <see cref="UiData.Infocards"/>, for example the names
-    /// of the goods of a shop.</para>
+    /// of the goods of a shop. The sound manager forgets its loaded sounds, so a changed voice line plays its new
+    /// audio.</para>
     /// <para>The autosave of the place then gets the lines that the new server can load (<see cref="PlaySave.Equip"/>).
     /// When the new data makes a mounted good combinable, its <c>equip</c> line becomes a <c>cargo</c> line. Else the
     /// new server would throw on its thread at the load of the save, and the game would end.</para>
@@ -191,9 +195,10 @@ public static class PlayReload
         return Swap(data, game);
     }
 
-    /// <summary>Gives the game the files and the items of new data, and the tables of the UI that copy the items.</summary>
+    /// <summary>Gives the game the files and the items of new data, and the tables of the UI that copy the items. The
+    /// sound manager then forgets its loaded sounds, so it reads the sounds and the voice banks of the new files.</summary>
     /// <returns>Null, or the failure when the profile names another base folder now. Then nothing changed.</returns>
-    private static Exception? Swap(PlayData data, PlayGame game)
+    internal static Exception? Swap(PlayData data, PlayGame game)
     {
         try
         {
@@ -213,6 +218,7 @@ public static class PlayReload
         game.Ui.NavmapIcons = data.NavmapIcons;
         game.Ui.RolloverMap = ini.Rollover.Map;
         game.Saves.Infocards = ini.Infocards;
+        game.UnloadSounds();
         return null;
     }
 

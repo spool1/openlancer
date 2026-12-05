@@ -148,6 +148,7 @@ public sealed class PlayReloadRetailTests(ITestOutputHelper output)
         output.WriteLine($"Buffer pool of the old world: {poolBefore} bytes before Leave, {poolAfter} bytes after it.");
 
         Assert.Null(failure);
+        Assert.Equal(1, game.SoundUnloads);
 
         // The new price is in the items and in the base prices of the new server.
         Assert.Equal(oldPrice, (int)oldBaseline);
@@ -342,6 +343,7 @@ public sealed class PlayReloadRetailTests(ITestOutputHelper output)
                      "data.", Assert.IsType<InvalidOperationException>(dock).Message);
         Assert.Equal(before, game.Parts());
         Assert.Equal(2, game.Live.FileProviders.Count);
+        Assert.Equal(0, game.SoundUnloads);
     }
 
     /// <summary>
@@ -503,7 +505,7 @@ public sealed class PlayReloadRetailTests(ITestOutputHelper output)
                 RolloverMap = Data.Items.Ini.Rollover.Map,
             };
             Saves = new SaveGameFolder { Infocards = Data.Items.Ini.Infocards };
-            Target = new PlayGame(Live, Data, Ui, Saves);
+            Target = new PlayGame(Live, Data, Ui, Saves, () => SoundUnloads++);
         }
 
         public RetailWorkspace Workspace { get; }
@@ -522,6 +524,9 @@ public sealed class PlayReloadRetailTests(ITestOutputHelper output)
 
         /// <summary>The parts of the game that a reload gives the new data.</summary>
         public PlayGame Target { get; }
+
+        /// <summary>The number of times that a reload made the sound manager forget its loaded sounds.</summary>
+        public int SoundUnloads { get; private set; }
 
         /// <summary>The objects that the game has now.</summary>
         public GameParts Parts() => new(Data.Items, Live.FileProviders[1], Ui.Infocards, Ui.NavmapIcons,

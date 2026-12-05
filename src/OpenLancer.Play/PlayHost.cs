@@ -393,7 +393,7 @@ internal sealed class PlayHost
         // The server stopped. The host drops it, and the state change drops its session, so the old play can go.
         server = null;
         arrived = false;
-        var target = new PlayGame(files, game.GameData, game.Ui.Data, game.Saves);
+        var target = new PlayGame(files, game.GameData, game.Ui.Data, game.Saves, game.Sound.UnloadSounds);
         // A reload of a mission play reads its test layer again, so the saved triggers of the setup still exist (section
         // 5.4 of the M6c design).
         game.ChangeState(new PlayReloadState(game, () => PlayReload.Load(args.Profile, args.ActiveMod, args.TestLayer),
@@ -460,7 +460,7 @@ internal sealed class PlayHost
 
         server = null;
         arrived = false;
-        var target = new PlayGame(files, game.GameData, game.Ui.Data, game.Saves);
+        var target = new PlayGame(files, game.GameData, game.Ui.Data, game.Saves, game.Sound.UnloadSounds);
         game.ChangeState(new PlayReloadState(game, () => PlayReload.Load(args.Profile, args.ActiveMod, args.TestLayer),
             load => StartAgain(save, start, left, PlayReload.ApplyStart(load, start, args.Package, target), clock)));
     }

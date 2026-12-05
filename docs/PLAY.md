@@ -197,11 +197,11 @@ A reload loads all INI data and the texts of the mods again. Some data loads onl
 | A changed cutscene (`.thn`) file that the mod had at the last load or reload | New, also without a reload. The game reads the file each time it plays the cutscene. |
 | A cutscene (`.thn`) file that is new in the mod, also the first change of a vanilla cutscene | New after a reload. The game makes the list of the mod files when it loads them. |
 | Models, textures and `.sur` files | Old. Stop and Play. |
-| Sounds | Old for a sound that the game played before. Stop and Play. |
+| Sounds, voices and voice banks (`.utf`) | New. After a reload, the game reads the sound files and the voice banks again. So a changed comm line plays its new audio. |
 | Fonts, the key map, the cursors, effect shapes and character animations | Old. Stop and Play. |
 | The interface code, its stylesheet and its resources | Old. Stop and Play. |
 
-The editor writes only INI patches, cutscene (`.thn`) files and `strings.json`. So each save of the editor needs only a reload.
+The editor writes only INI patches, cutscene (`.thn`) files, voice banks, WAV files and `strings.json`. So each save of the editor needs only a reload.
 
 A reload keeps what a save keeps: the position, the cargo, the reputation, the story and the active mission triggers. Ships that a mission made come again from the triggers, so they can differ from the ships before the reload. A trade lane or a jump does not continue after a reload.
 
@@ -252,6 +252,8 @@ OpenLancer Play ends a comm line of a mission as the retail games do:
 A Send comm line with a voice and a head of the body parts other than `NO_HEAD` plays with its own voice, as in the retail games. So a line from `Player` with a voice of the mod and a head plays the voice of the mod. Another line plays with the voice of its speaker.
 
 OpenLancer Play finds the voice of the player, of a mission ship and of a mission solar. For another speaker, for example an object of a system, it uses the voice `trent_voice`. Such a line ends when its audio ends, or at once without audio. A line of the player without its own voice plays with `trent_voice`. OpenLancer Play does not read the `[Pilot] voice` of `NewCharacter.ini`.
+
+A save during Play reloads the voices and their banks. The next comm line then plays its new audio (see "What needs Stop and Play").
 
 Known difference: the comm window of OpenLancer Play does not show the name text and the head of Send comm line and Send comm line with a face. It also ignores the delay of Send comm line. A line to the player from a mission ship shows the face of that ship. The retail games show the name and the head of the line.
 
