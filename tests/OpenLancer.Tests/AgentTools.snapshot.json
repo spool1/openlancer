@@ -8212,6 +8212,13 @@
                   ],
                   "description": "The sample rate in Hz, or none when OpenLancer cannot read the file."
                 },
+                "format": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The container and the codec, for example wav, wav_mp3, mp3, ogg_vorbis or flac, or none when OpenLancer cannot read the file."
+                },
                 "readable": {
                   "type": "boolean",
                   "description": "True when OpenLancer can read the file. An edit tool can still refuse a silent file or a file that is too long."

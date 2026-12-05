@@ -270,14 +270,16 @@ public sealed class StudioTool
         return schema;
     }
 
-    /// <summary>Removes each property that can be null from the <c>required</c> list of its object, and each
-    /// <c>format</c>, in the whole schema.</summary>
+    /// <summary>Removes each property that can be null from the <c>required</c> list of its object, and each keyword
+    /// <c>format</c>, in the whole schema. The keyword has a text value. A property with the name <c>format</c> has a
+    /// schema value, so it stays.</summary>
     private static void OptionalNulls(JsonNode? node)
     {
         switch (node)
         {
             case JsonObject obj:
-                obj.Remove("format");
+                if (obj["format"] is JsonValue keyword && keyword.GetValueKind() == JsonValueKind.String)
+                    obj.Remove("format");
                 if (obj["required"] is JsonArray required && obj["properties"] is JsonObject properties)
                 {
                     foreach (var name in required.Select(r => (string)r!).ToList())

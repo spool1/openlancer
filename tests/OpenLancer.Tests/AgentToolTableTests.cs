@@ -406,6 +406,38 @@ public sealed class AgentToolTableTests
         Assert.Empty(found);
     }
 
+    /// <summary>The output schemas have no keyword <c>format</c>. A property with the name <c>format</c> stays, with its
+    /// help, for example the format of a file of the audio import folder.</summary>
+    [Fact]
+    public void TheOutputSchemasDropTheKeywordFormatButKeepAPropertyWithThatName()
+    {
+        var keywords = new List<string>();
+        void Walk(JsonNode? node, string path)
+        {
+            if (node is JsonArray array)
+            {
+                for (var i = 0; i < array.Count; i++)
+                    Walk(array[i], $"{path}[{i}]");
+                return;
+            }
+            if (node is not JsonObject obj)
+                return;
+            if (obj["format"] is JsonValue)
+                keywords.Add(path);
+            foreach (var (name, child) in obj)
+                Walk(child, $"{path}.{name}");
+        }
+
+        foreach (var tool in AgentTools.All)
+            Walk(tool.OutputSchema, tool.Name);
+
+        Assert.Empty(keywords);
+        var format = AgentTools.Find("list_audio_files")!.OutputSchema["properties"]!["rows"]!["items"]!["properties"]!["format"];
+        Assert.NotNull(format);
+        Assert.Equal(["string", "null"], format["type"]!.AsArray().Select(t => (string?)t));
+        Assert.StartsWith("The container and the codec", (string?)format["description"]);
+    }
+
     /// <summary>The structured content of a tool error fits the output schema of each tool (section 5.7 of the MCP1
     /// design). A client that checks the structured content of each call then gets the message of the error.</summary>
     [Fact]
