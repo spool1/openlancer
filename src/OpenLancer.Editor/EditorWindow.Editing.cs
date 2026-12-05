@@ -226,6 +226,8 @@ internal sealed partial class EditorWindow : IClosePromptHost, ISaveCommandHost,
         };
         // The preview builds again with the new data (section 8.4 of the M8 design).
         Cutscenes.DataReplaced();
+        // The Play buttons of the comm lines forget the sound manager of the old data.
+        Audio.Use(data);
         // The checks of the mission scripts run again after each reload (section 12.3 of the M6a design).
         Missions.Run();
         // The scene keeps the game data of the open. A section that waits for the reload shows only in a new open of the
