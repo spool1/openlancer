@@ -374,7 +374,8 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
 
     private void Bundle(MissionRunResult result, MissionAnalysis analysis)
     {
-        var rows = model.Bundle(result, analysis);
+        var rows = model.Bundle(result, analysis,
+            window.Session?.Edits is { } edits ? window.Audio.CommLines(edits) : null);
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];

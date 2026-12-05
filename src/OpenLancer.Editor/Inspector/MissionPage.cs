@@ -248,7 +248,8 @@ internal sealed partial class MissionPage(EditorWindow window, PropertyGrid grid
         var context = new PageContext(result, analysis, showBaseGame, hidesOpenLancer)
         {
             Text = id => session.Name(id),
-            CommFile = CommFile,
+            CommLines = index => window.Audio.CommLines(session.Edits).Lines(index),
+            CommLineOf = line => window.Audio.CommLines(session.Edits).Of(analysis.Index, line),
             SystemName = session.SystemName,
             NameOf = NameOf,
             // A section of a template has the reason of its prefab only.
@@ -400,7 +401,11 @@ internal sealed partial class MissionPage(EditorWindow window, PropertyGrid grid
             return;
         }
 
-        if (field.Severity != null && field.Link is LineLink)
+        if (field.Audio is { } audio)
+        {
+            AudioRow(id, field.Label, audio);
+        }
+        else if (field.Severity != null && field.Link is LineLink)
         {
             Problem(field);
         }
@@ -480,6 +485,68 @@ internal sealed partial class MissionPage(EditorWindow window, PropertyGrid grid
         {
             grid.Text(field.Label, field.Value);
         }
+    }
+
+    /// <summary>
+    /// The row of a comm line in the mission studio (section F.1 of the dialogue design): the Play button, the length of
+    /// the audio, the state of a line that the game plays silent or that the session did not save, and the start of the
+    /// transcript. The tooltip of the transcript shows all of it. A thread of its own measures the length, so the length
+    /// shows when it is known.
+    /// </summary>
+    private void AudioRow(string id, string label, PageAudio audio)
+    {
+        grid.Row(label, () =>
+        {
+            ImGui.PushID(id);
+            ImGui.AlignTextToFramePadding();
+            var line = audio.Line;
+            var first = true;
+            void Next()
+            {
+                if (!first)
+                {
+                    ImGui.SameLine();
+                }
+
+                first = false;
+            }
+
+            if (window.Session is { } session)
+            {
+                Next();
+                AudioPageParts.LineButton(window.Audio, session, line);
+            }
+
+            if (line.Wav is { } wav && AudioTexts.LengthText(window.Audio.Lengths.Of(wav)) is { Length: > 0 } length)
+            {
+                Next();
+                ImGui.Text(length);
+            }
+
+            if (audio.State is { } state)
+            {
+                Next();
+                ImGui.TextColored(audio.Severity switch
+                {
+                    DiagnosticSeverity.Error => EditorTheme.Error,
+                    DiagnosticSeverity.Warning => EditorTheme.Warning,
+                    _ => EditorTheme.TextDim,
+                }, state);
+                if (audio.StateTip != null)
+                {
+                    ImGui.SetItemTooltip(audio.StateTip);
+                }
+            }
+
+            if (AudioTexts.TranscriptStart(line.Transcript) is { Length: > 0 } start)
+            {
+                Next();
+                ImGui.TextDisabled(start);
+                ImGui.SetItemTooltip(line.Transcript!.Trim());
+            }
+
+            ImGui.PopID();
+        });
     }
 
     /// <summary>A heading row, for example "Line 3: Spawn ship", with a link to the line when it has one. A heading
@@ -693,12 +760,6 @@ internal sealed partial class MissionPage(EditorWindow window, PropertyGrid grid
         step.Fix is { } subject
             ? MissionPageModel.FixActions(analysis, subject).Select(a => (a.Label, (Action)(() => Run(a.Batch)))).ToList()
             : [];
-
-    /// <summary>The voices file of a comm line, from the comm line list of the edit view, or null.</summary>
-    private string? CommFile(string line) =>
-        window.Session?.Edits.Lists.List("comm_line")?.Find(line)?.Section?.Path is { } path
-            ? MissionFiles.Display(path)
-            : null;
 
     /// <summary>The name text of an item of the game data: a system, a base, a faction or a ship archetype. Null for
     /// another kind or an item that the game data does not have.</summary>

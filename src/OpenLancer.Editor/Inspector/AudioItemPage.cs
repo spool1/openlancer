@@ -291,8 +291,8 @@ internal abstract class AudioItemPage
         {
             ImGui.AlignTextToFramePadding();
             var silent = state is LineAudioState.Missing or LineAudioState.Unreadable;
-            ImGui.TextColored(silent ? EditorTheme.Warning : EditorTheme.Text, VoicePage.StateText(state));
-            ImGui.SetItemTooltip(VoicePage.StateTip(state));
+            ImGui.TextColored(silent ? EditorTheme.Warning : EditorTheme.Text, AudioTexts.StateText(state));
+            ImGui.SetItemTooltip(AudioTexts.StateTip(state));
             ImGui.SameLine();
             AudioPageParts.PlayButton(Window.Audio, view.Section, source, Noun, play);
         });
@@ -302,7 +302,7 @@ internal abstract class AudioItemPage
         }
 
         Grid.Help(LengthTip);
-        Grid.Text("Length", VoicePage.LengthText(measured == null ? double.NaN : measured.Seconds ?? -1));
+        Grid.Text("Length", AudioTexts.LengthText(measured == null ? double.NaN : measured.Seconds ?? -1));
         Grid.Help(FormatTip);
         Grid.Text("Format", measured == null ? "" : FormatText(measured.Format, measured.SampleRate));
         if (measured is { RmsDb: { } rms, PeakDb: { } peak })

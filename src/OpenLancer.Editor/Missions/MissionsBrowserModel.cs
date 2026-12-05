@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data.Missions;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor.Missions;
 
@@ -37,7 +38,8 @@ internal sealed class MissionsBrowserModel
     private (MissionRunResult? Result, string Search, Dictionary<string, IReadOnlyList<MissionTrigger>> Matches) matches =
         (null, "", []);
     private (MissionRunResult? Result, IReadOnlyList<string> Systems) systems = (null, []);
-    private (MissionRunResult? Result, Dictionary<string, IReadOnlyList<MissionBundleRow>> Rows) bundles = (null, []);
+    private (MissionRunResult? Result, MissionAudio? Audio, Dictionary<string, IReadOnlyList<MissionBundleRow>> Rows)
+        bundles = (null, null, []);
 
     /// <summary>The rows of the scripts of a run, in the order of <see cref="MissionSummary.Rows"/>.</summary>
     /// <param name="showBaseGame">True while the base-game messages show.</param>
@@ -74,13 +76,16 @@ internal sealed class MissionsBrowserModel
         return systems.Systems;
     }
 
-    /// <summary>The bundle of a mission (see <see cref="MissionSummary.Bundle"/>).</summary>
-    public IReadOnlyList<MissionBundleRow> Bundle(MissionRunResult result, MissionAnalysis analysis)
+    /// <summary>The bundle of a mission (see <see cref="MissionSummary.Bundle"/>). The comm lines of W with their
+    /// audio give the number of comm lines without audio. Without them, the bundle gives no such number.</summary>
+    public IReadOnlyList<MissionBundleRow> Bundle(MissionRunResult result, MissionAnalysis analysis, MissionAudio? audio)
     {
-        if (!ReferenceEquals(bundles.Result, result))
-            bundles = (result, new Dictionary<string, IReadOnlyList<MissionBundleRow>>(StringComparer.OrdinalIgnoreCase));
+        if (!ReferenceEquals(bundles.Result, result) || !ReferenceEquals(bundles.Audio, audio))
+            bundles = (result, audio,
+                new Dictionary<string, IReadOnlyList<MissionBundleRow>>(StringComparer.OrdinalIgnoreCase));
         if (!bundles.Rows.TryGetValue(analysis.Script.Path, out var found))
-            bundles.Rows[analysis.Script.Path] = found = MissionSummary.Bundle(result, analysis);
+            bundles.Rows[analysis.Script.Path] = found = MissionSummary.Bundle(result, analysis,
+                audio?.Lines(analysis.Index).Count(l => l.State is CommLineState.NoAudio or CommLineState.NotInVoice));
         return found;
     }
 
@@ -90,6 +95,6 @@ internal sealed class MissionsBrowserModel
         rows = (null, false, []);
         matches = (null, "", []);
         systems = (null, []);
-        bundles = (null, []);
+        bundles = (null, null, []);
     }
 }

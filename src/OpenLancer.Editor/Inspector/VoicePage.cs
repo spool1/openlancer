@@ -38,9 +38,6 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
 {
     private const string Key = "Section.Voice";
 
-    /// <summary>The most characters of a transcript that a line row shows.</summary>
-    internal const int TranscriptChars = 40;
-
     /// <summary>The most characters that the Name field takes. The rename plan checks the rules of a voice name.</summary>
     private const uint MaxName = 64;
 
@@ -105,47 +102,6 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>True for a section that has this page: a <c>[Voice]</c> of a voices file.</summary>
     public static bool Shows(EditSession session, SectionRef section) => VoiceViews.IsVoiceSection(session, section);
-
-    /// <summary>The audio state of a line in plain words.</summary>
-    internal static string StateText(LineAudioState state) => state switch
-    {
-        LineAudioState.Ok => "Audio",
-        LineAudioState.Unsaved => "Unsaved",
-        LineAudioState.LooseFile => "Loose file",
-        LineAudioState.Missing => "No audio",
-        _ => "Cannot play",
-    };
-
-    /// <summary>The tooltip of the audio state of a line: what the game does with it.</summary>
-    internal static string StateTip(LineAudioState state) => state switch
-    {
-        LineAudioState.Ok => "The bank has the audio of the line, and the game plays it.",
-        LineAudioState.Unsaved => "The bank has new audio for the line. The game plays it after the save.",
-        LineAudioState.LooseFile => "The voice has no bank, so the retail games play the loose file of the line. " +
-                                    "OpenLancer Play plays only the bank.",
-        LineAudioState.Missing => "The game finds no audio for the line, so the line is silent.",
-        _ => "The game cannot play the audio of the line, so the line is silent.",
-    };
-
-    /// <summary>The length of a line: "2.35 s", an empty text while it is not known, and "?" when the decoder cannot
-    /// read the audio.</summary>
-    internal static string LengthText(double seconds) =>
-        double.IsNaN(seconds) ? "" : seconds < 0 ? "?" : seconds.ToString("0.00", CultureInfo.InvariantCulture) + " s";
-
-    /// <summary>The start of a transcript for a line row: at most <see cref="TranscriptChars"/> characters of its first
-    /// line, with "..." when the text is longer.</summary>
-    internal static string TranscriptStart(string? transcript)
-    {
-        if (string.IsNullOrWhiteSpace(transcript))
-        {
-            return "";
-        }
-
-        var text = transcript.Trim();
-        var line = text.Split('\n')[0].TrimEnd();
-        return line.Length > TranscriptChars ? line[..TranscriptChars].TrimEnd() + "..." :
-            line.Length < text.Length ? line + "..." : line;
-    }
 
     /// <summary>
     /// The plan of "Import audio...": the file at a path that the user picked becomes a new comm line of the voice,
@@ -455,15 +411,15 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
 
         ImGui.SetItemTooltip("Select the [Sound] of this comm line.");
         ImGui.TableNextColumn();
-        ImGui.Text(LengthText(seconds));
+        ImGui.Text(AudioTexts.LengthText(seconds));
         ImGui.TableNextColumn();
         var silent = line.Audio is LineAudioState.Missing or LineAudioState.Unreadable;
-        ImGui.TextColored(silent ? EditorTheme.Warning : EditorTheme.Text, StateText(line.Audio));
-        ImGui.SetItemTooltip(StateTip(line.Audio));
+        ImGui.TextColored(silent ? EditorTheme.Warning : EditorTheme.Text, AudioTexts.StateText(line.Audio));
+        ImGui.SetItemTooltip(AudioTexts.StateTip(line.Audio));
         ImGui.TableNextColumn();
         PlayButton(session, view, line);
         ImGui.TableNextColumn();
-        var start = TranscriptStart(line.Transcript);
+        var start = AudioTexts.TranscriptStart(line.Transcript);
         ImGui.TextDisabled(start);
         if (start.Length > 0 && start != line.Transcript?.Trim())
         {
@@ -475,23 +431,9 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>The Play button of a line. A playing line shows Stop. A line of W that the session did not save plays
     /// its bytes, and a saved line plays from the loaded game data (see <see cref="EditorAudio.SourceOf"/>).</summary>
-    private void PlayButton(EditorSession session, VoicePageView view, VoiceLineView line)
-    {
-        var audio = window.Audio;
-        var loaded = !session.IsBusy && EditorAudio.HasLine(session.GameData, view.Nickname, line.Name);
-        var source = EditorAudio.SourceOf(line.Audio, loaded);
-        AudioPageParts.PlayButton(audio, line.Section, source, "line", () =>
-        {
-            if (source == LinePlaySource.Loaded)
-            {
-                audio.PlayLoaded(line.Section, session.GameData!, view.Nickname, line.Name, line.Attenuation ?? 0);
-            }
-            else if (line.Wav != null)
-            {
-                audio.PlayBytes(line.Section, line.Wav, line.Attenuation ?? 0);
-            }
-        });
-    }
+    private void PlayButton(EditorSession session, VoicePageView view, VoiceLineView line) =>
+        AudioPageParts.LineButton(window.Audio, session, view.Nickname, line.Name, line.Section, line.Audio, line.Wav,
+            line.Attenuation);
 
     /// <summary>The lines of the INI files and of the mission scripts that name the voice.</summary>
     private void UsedBy(VoicePageView view) =>

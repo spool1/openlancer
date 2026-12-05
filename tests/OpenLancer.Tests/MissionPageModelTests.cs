@@ -1,8 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Missions;
+using OpenLancer.Editor;
 using OpenLancer.Editor.Missions;
+using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
 
@@ -41,13 +46,21 @@ public sealed class MissionPageModelTests
 
     /// <summary>The Mission page of a run with the texts of <see cref="TextOf"/>.</summary>
     private static MissionPageModel MissionPage(MissionRunResult result, MissionAnalysis analysis, bool showBaseGame = false,
-        bool hidesOpenLancer = false, Func<string, string?>? commFile = null, Func<string, string?>? systemName = null) =>
+        bool hidesOpenLancer = false, Func<MissionIndex, IReadOnlyList<MissionCommLine>>? commLines = null,
+        Func<string, string?>? systemName = null) =>
         MissionPageModel.Mission(new PageContext(result, analysis, showBaseGame, hidesOpenLancer)
         {
             Text = TextOf,
-            CommFile = commFile ?? (_ => null),
+            CommLines = commLines,
             SystemName = systemName,
         });
+
+    /// <summary>A comm line of an invented voice with an invented audio state.</summary>
+    internal static CommLineAudio Audio(string line, LineAudioState state, string? transcript = null) =>
+        new("ol_voice", line, new SectionRef(VoicesFile, new SectionIdentity("Sound", line)), VoicesFile, -6, state,
+            transcript, state is LineAudioState.Missing or LineAudioState.Unreadable ? null : [1, 2, 3]);
+
+    private const string VoicesFile = @"DATA\AUDIO\ol_voices.ini";
 
     private static string TextOf(int id) => id switch
     {
@@ -200,16 +213,82 @@ public sealed class MissionPageModelTests
     {
         var (result, analysis) = Run(Full + "\n[Trigger]\nnickname = t_comm\nCnd_True = no_params\n" +
                                      "Act_SendComm = s1, Player, comm_known\nAct_SendComm = s1, Player, comm_gone\n");
-        string? CommFile(string name) => name == "comm_known" ? @"AUDIO\invented_voice.utf" : null;
+        IReadOnlyList<MissionCommLine> CommLines(MissionIndex index) =>
+        [
+            new("comm_known", CommLineState.Audio, Audio("comm_known", LineAudioState.Ok), null),
+            new("comm_gone", CommLineState.Missing, null, null),
+        ];
 
-        var voice = MissionPage(result, analysis, commFile: CommFile).Section("voice")!;
-        var empty = MissionPage(Run(Full).Result, Run(Full).Analysis, commFile: CommFile)
-            .Section("voice")!;
+        var voice = MissionPage(result, analysis, commLines: CommLines).Section("voice")!;
+        var unknown = MissionPage(result, analysis).Section("voice")!;
+        var empty = MissionPage(Run(Full).Result, Run(Full).Analysis).Section("voice")!;
 
         Assert.Equal(["comm_known", "comm_gone"], voice.Fields.Select(f => f.Label));
-        Assert.Equal(@"AUDIO\invented_voice.utf", voice.Fields[0].Value);
+        Assert.Equal(MissionFiles.Display(VoicesFile), voice.Fields[0].Value);
         Assert.Null(voice.Fields[0].Severity);
         Assert.Equal(("Missing", DiagnosticSeverity.Error), (voice.Fields[1].Value, voice.Fields[1].Severity));
+        Assert.Null(voice.Fields[1].Audio);
+        // Without the voices of W, each comm line of the script is missing.
+        Assert.Equal(["Missing", "Missing"], unknown.Fields.Select(f => f.Value));
         Assert.Equal(["The script names no comm line."], empty.Notes);
+    }
+
+    /// <summary>The rows of the section "Voice lines" (section F.1 of the dialogue design): each row has the audio part
+    /// with the Play button, the length and the transcript. A silent line shows "No audio" or "Cannot play" as a
+    /// warning. A line that is not in the voice of its speaker shows that state as an error, with the reason.</summary>
+    [Fact]
+    public void TheVoiceLinesRowsGiveTheAudioPartWithItsState()
+    {
+        var (result, analysis) = Run(Full);
+        const string reason = "s1 talks with the voice ol_voice, and that voice has no comm line comm_c.";
+        IReadOnlyList<MissionCommLine> CommLines(MissionIndex index) =>
+        [
+            new("comm_a", CommLineState.Audio, Audio("comm_a", LineAudioState.Ok, "Hold the lane."), null),
+            new("comm_b", CommLineState.NoAudio, Audio("comm_b", LineAudioState.Missing), "No audio here."),
+            new("comm_c", CommLineState.NotInVoice, Audio("comm_c", LineAudioState.Ok), reason),
+            new("comm_d", CommLineState.Audio, Audio("comm_d", LineAudioState.Unsaved), null),
+            new("comm_e", CommLineState.NoAudio, Audio("comm_e", LineAudioState.Unreadable), "Cannot play here."),
+        ];
+
+        var fields = MissionPage(result, analysis, commLines: CommLines).Section("voice")!.Fields;
+
+        var audio = fields.Select(f => f.Audio!).ToList();
+        Assert.Equal(["comm_a", "comm_b", "comm_c", "comm_d", "comm_e"], audio.Select(a => a.Line.Line));
+        Assert.Equal("Hold the lane.", audio[0].Line.Transcript);
+        Assert.Equal((null, null, null), (audio[0].State, audio[0].StateTip, audio[0].Severity));
+        Assert.Equal(("No audio", "No audio here.", DiagnosticSeverity.Warning),
+            (audio[1].State, audio[1].StateTip, audio[1].Severity));
+        Assert.Equal((PageAudio.NotInVoice, reason, DiagnosticSeverity.Error),
+            (audio[2].State, audio[2].StateTip, audio[2].Severity));
+        Assert.Equal(("Unsaved", (DiagnosticSeverity?)null), (audio[3].State, audio[3].Severity));
+        Assert.Equal(AudioTexts.StateTip(LineAudioState.Unsaved), audio[3].StateTip);
+        Assert.Equal(("Cannot play", DiagnosticSeverity.Warning), (audio[4].State, audio[4].Severity));
+        Assert.Equal($"The comm line comm_a of the voice ol_voice, in {MissionFiles.Display(VoicesFile)}.",
+            fields[0].Help);
+        Assert.All(fields, f => Assert.Null(f.Severity));
+        Assert.Empty(SteLint.Problems(PageAudio.NotInVoice));
+    }
+
+    /// <summary>The row "Voice lines" of the section "Files" counts the comm lines that the game plays without audio,
+    /// only when the page knows the audio.</summary>
+    [Fact]
+    public void TheFilesRowOfTheVoiceLinesCountsTheLinesWithoutAudio()
+    {
+        var (result, analysis) = Run(Full + "\n[Trigger]\nnickname = t_comm\nCnd_True = no_params\n" +
+                                     "Act_SendComm = s1, Player, comm_a\nAct_SendComm = s1, Player, comm_b\n" +
+                                     "Act_SendComm = s1, Player, comm_c\n");
+        IReadOnlyList<MissionCommLine> CommLines(MissionIndex index) =>
+        [
+            new("comm_a", CommLineState.Audio, Audio("comm_a", LineAudioState.Ok), null),
+            new("comm_b", CommLineState.NoAudio, Audio("comm_b", LineAudioState.Missing), "No audio here."),
+            new("comm_c", CommLineState.NotInVoice, Audio("comm_c", LineAudioState.Ok), "Not in the voice."),
+        ];
+
+        var known = MissionPage(result, analysis, commLines: CommLines).Section("files")!.Fields
+            .Single(f => f.Label == "Voice lines");
+        var unknown = MissionPage(result, analysis).Section("files")!.Fields.Single(f => f.Label == "Voice lines");
+
+        Assert.Equal("3 comm lines, 0 missing, 2 without audio", known.Value);
+        Assert.Equal("3 comm lines, 0 missing", unknown.Value);
     }
 }

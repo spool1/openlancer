@@ -75,6 +75,7 @@ internal sealed partial record MissionPageModel
         return edit with
         {
             Value = line.ValueOf(spec) ?? "",
+            Line = line,
             MakeText = edit.Widget == EditWidget.TextId
                 ? text => One(setLabel, new SetLineText(RowOf(line), spec.Name, text))
                 : null,

@@ -5,7 +5,9 @@ using LibreLancer.Data;
 using LibreLancer.Media;
 using LibreLancer.Sounds;
 using OpenLancer.Editor.Logs;
+using OpenLancer.Data.Editing;
 using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor;
 
@@ -54,8 +56,19 @@ internal sealed class EditorAudio(IUIThread ui, ConsoleLog log) : IDisposable
     /// <summary>The item of the line or the sound that plays now, or null.</summary>
     private object? playingItem;
 
+    /// <summary>The comm lines of W with their audio for the revision of W that made them, or null.</summary>
+    private MissionAudio? commLines;
+
     /// <summary>The audio manager of the window. The first use makes it.</summary>
     public AudioManager Manager => audio ??= new AudioManager(ui);
+
+    /// <summary>The lengths of the audio of the comm lines of the mission studio.</summary>
+    public AudioLengths Lengths { get; } = new();
+
+    /// <summary>The comm lines of W with their audio, for the rows of the mission studio and the pickers (see
+    /// <see cref="MissionAudio"/>). A new revision of W makes new facts.</summary>
+    public MissionAudio CommLines(EditSession session) =>
+        commLines is { } known && known.Fits(session) ? known : commLines = new MissionAudio(session);
 
     /// <summary>
     /// The source of the Play button of a comm line. A line without audio that the game can play has none. A line that
@@ -158,6 +171,8 @@ internal sealed class EditorAudio(IUIThread ui, ConsoleLog log) : IDisposable
     {
         Stop();
         Use(null);
+        commLines = null;
+        Lengths.Reset();
     }
 
     /// <summary>Disposes the sound manager and the audio manager of the window.</summary>

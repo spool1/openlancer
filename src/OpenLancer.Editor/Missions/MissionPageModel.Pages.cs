@@ -10,6 +10,7 @@ using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Editor.Ui;
+using OpenLancer.Studio.Commands;
 using static OpenLancer.Editor.Missions.MissionCommandRefs;
 
 namespace OpenLancer.Editor.Missions;
@@ -26,8 +27,23 @@ internal sealed record PageContext(MissionRunResult Result, MissionAnalysis Anal
     /// <summary>Gives the text of a text id, or an empty text.</summary>
     public Func<int, string> Text { get; init; } = _ => "";
 
-    /// <summary>Gives the voices file of a comm line, or null when no voices file has it.</summary>
-    public Func<string, string?> CommFile { get; init; } = _ => null;
+    /// <summary>Gives the comm lines of a script with their audio (see <see cref="MissionAudio.Lines"/>), or null.
+    /// Without a function, the section "Voice lines" shows each comm line of the script as missing, as a view without
+    /// the voices of W.</summary>
+    public Func<MissionIndex, IReadOnlyList<MissionCommLine>>? CommLines { get; init; }
+
+    /// <summary>Gives the comm line of a mission line with its audio (see <see cref="MissionAudio.Of"/>), or null.
+    /// Without a function, the rows of a conversation get no audio part.</summary>
+    public Func<MissionLine, MissionCommLine?> CommLineOf { get; init; } = _ => null;
+
+    /// <summary>The comm lines of a script for the section "Voice lines" (see <see cref="CommLines"/>).</summary>
+    public IReadOnlyList<MissionCommLine> CommLinesOf(MissionIndex index) => CommLines?.Invoke(index) ??
+        MissionSummary.CommLines(index).Select(n => new MissionCommLine(n, CommLineState.Missing, null, null)).ToList();
+
+    /// <summary>The number of comm lines of a script that the game plays without audio, or null without
+    /// <see cref="CommLines"/>.</summary>
+    public int? WithoutAudio(MissionIndex index) =>
+        CommLines?.Invoke(index).Count(l => l.State is CommLineState.NoAudio or CommLineState.NotInVoice);
 
     /// <summary>Gives the name of a system, or null. Null when the page knows no system names.</summary>
     public Func<string, string?>? SystemName { get; init; }
@@ -1311,15 +1327,19 @@ internal sealed partial record MissionPageModel
     }
 
     /// <summary>The page of a conversation (section 10.12 of the M6a design): its completeness, its system and its
-    /// lines as a list field. It also lists the lines that start it.</summary>
+    /// lines as a list field. Under the list, each line has a row with its Play button, its length, its state and its
+    /// transcript (section F.1 of the dialogue design). It also lists the lines that start it.</summary>
     private static MissionPageModel Conversation(PageContext context, MissionSection section)
     {
         var schema = MissionSchema.Retail;
+        var lines = KeyFields(context, section, "line");
+        lines.AddRange(context.Analysis.Index.LinesOf(section).Where(l => MissionIndex.Is(l.Key, "line"))
+            .Select(context.CommLineOf).OfType<MissionCommLine>().Select(l => CommLineField(l, l.Name)));
         var sections = new List<PageSection>
         {
             new("conversation", "Conversation", EditorIcons.Comments, schema.Help["conversation"],
                 KeyFields(context, section, "system"), []),
-            new("lines", "Lines", EditorIcons.VolumeUp, schema.Help["conversationLines"], KeyFields(context, section, "line"), []),
+            new("lines", "Lines", EditorIcons.VolumeUp, schema.Help["conversationLines"], lines, []),
         };
         return ItemPage(context, section, "Conversation", EditorIcons.Comments, schema.Help["conversation"],
             MissionCompleteness.OfConversation(context.Analysis, section), sections, null, "Started by");

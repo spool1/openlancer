@@ -4,9 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using ImGuiNET;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Editor.Ui;
+using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor.Inspector;
 
@@ -54,6 +57,38 @@ internal static class AudioPageParts
             ImGui.SetTooltip(playing ? $"Stop the {noun}." : PlayTip(source, noun));
         }
     }
+
+    /// <summary>
+    /// The Play button of a comm line of a voice. A line of W that the session did not save plays its bytes, and a
+    /// saved line plays from the loaded game data (see <see cref="EditorAudio.SourceOf"/>). The item of the button is
+    /// the <c>[Sound]</c> of the line, so each page that shows the line shows Stop while it plays.
+    /// </summary>
+    /// <param name="section">The <c>[Sound]</c> of the line.</param>
+    /// <param name="state">The audio of the line in W.</param>
+    /// <param name="wav">The WAV bytes of the line in W, or null.</param>
+    /// <param name="attenuation">The volume of the line in dB, or null.</param>
+    internal static void LineButton(EditorAudio audio, EditorSession session, string voice, string line,
+        SectionRef section, LineAudioState state, byte[]? wav, int? attenuation)
+    {
+        var loaded = !session.IsBusy && EditorAudio.HasLine(session.GameData, voice, line);
+        var source = EditorAudio.SourceOf(state, loaded);
+        PlayButton(audio, section, source, "line", () =>
+        {
+            if (source == LinePlaySource.Loaded)
+            {
+                audio.PlayLoaded(section, session.GameData!, voice, line, attenuation ?? 0);
+            }
+            else if (wav != null)
+            {
+                audio.PlayBytes(section, wav, attenuation ?? 0);
+            }
+        });
+    }
+
+    /// <summary>The Play button of a comm line of the mission studio (see <see cref="LineButton(EditorAudio,
+    /// EditorSession, string, string, SectionRef, LineAudioState, byte[], int?)"/>).</summary>
+    internal static void LineButton(EditorAudio audio, EditorSession session, CommLineAudio line) =>
+        LineButton(audio, session, line.Voice, line.Line, line.Section, line.Audio, line.Wav, line.Attenuation);
 
     /// <summary>The section "Used by": the lines of the INI files and of the mission scripts that name an item. A row of
     /// an INI line selects its section. A row of a mission line opens the mission at the line in the Mission tab. The

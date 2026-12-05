@@ -280,7 +280,10 @@ public static class MissionSummary
 
     /// <summary>The bundle of a mission (section 5.2 of the M6a design): script, mission ships, base scenes, space
     /// cutscenes, voice lines, text, and news and rumors.</summary>
-    public static IReadOnlyList<MissionBundleRow> Bundle(MissionRunResult result, MissionAnalysis analysis)
+    /// <param name="withoutAudio">The number of comm lines of the script that the game plays without audio, or null
+    /// when the caller does not know the audio. The row "Voice lines" then gives no such count.</param>
+    public static IReadOnlyList<MissionBundleRow> Bundle(MissionRunResult result, MissionAnalysis analysis,
+        int? withoutAudio = null)
     {
         var index = analysis.Index;
         var rows = new List<MissionBundleRow>
@@ -303,10 +306,14 @@ public static class MissionSummary
         var missing = comms.Count(name => index.Lines.SelectMany(l => l.References)
             .Any(r => r.Kind == MissionValueKind.CommLine && r.State == MissionReferenceState.Missing &&
                       r.Name.Equals(name, StringComparison.OrdinalIgnoreCase)));
-        rows.Add(new MissionBundleRow("Voice lines",
-            $"{(comms.Count == 1 ? "1 comm line" : $"{comms.Count} comm lines")}, {missing} missing",
-            "The comm lines that the script names, and the comm lines that no voices file has.",
-            MissionBundleAction.ShowSection, [], "voice"));
+        var lines = $"{(comms.Count == 1 ? "1 comm line" : $"{comms.Count} comm lines")}, {missing} missing";
+        rows.Add(withoutAudio is { } silent
+            ? new MissionBundleRow("Voice lines", $"{lines}, {silent} without audio",
+                "The comm lines that the script names, the comm lines that no voices file has, and the comm lines that " +
+                "the game plays without audio.", MissionBundleAction.ShowSection, [], "voice")
+            : new MissionBundleRow("Voice lines", lines,
+                "The comm lines that the script names, and the comm lines that no voices file has.",
+                MissionBundleAction.ShowSection, [], "voice"));
         var texts = index.TextIds();
         rows.Add(new MissionBundleRow("Text", texts.Count == 1 ? "1 text id" : $"{texts.Count} text ids",
             "The text ids that the script names.", MissionBundleAction.ShowSection, [], "text"));

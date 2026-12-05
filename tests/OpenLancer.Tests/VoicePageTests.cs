@@ -373,8 +373,8 @@ public sealed class VoicePageTests
     public void EachAudioStateHasAPlainWordAndATooltip(string state, string text)
     {
         var audio = Enum.Parse<LineAudioState>(state);
-        Assert.Equal(text, VoicePage.StateText(audio));
-        Assert.Empty(SteLint.Problems(VoicePage.StateTip(audio)));
+        Assert.Equal(text, AudioTexts.StateText(audio));
+        Assert.Empty(SteLint.Problems(AudioTexts.StateTip(audio)));
     }
 
     [Theory]
@@ -384,14 +384,14 @@ public sealed class VoicePageTests
     [InlineData("Dock now.\nThen wait.", "Dock now....")]
     [InlineData("This text has more than forty characters in its first line.", "This text has more than forty characters...")]
     public void ALineRowShowsTheStartOfItsTranscript(string? transcript, string start) =>
-        Assert.Equal(start, VoicePage.TranscriptStart(transcript));
+        Assert.Equal(start, AudioTexts.TranscriptStart(transcript));
 
     [Theory]
     [InlineData(double.NaN, "")]
     [InlineData(-1, "?")]
     [InlineData(2.345, "2.35 s")]
     public void ALineRowShowsTheLengthOfItsAudio(double seconds, string text) =>
-        Assert.Equal(text, VoicePage.LengthText(seconds));
+        Assert.Equal(text, AudioTexts.LengthText(seconds));
 
     [Fact]
     public void TheHelpTextsAndTooltipsOfThePageAreSimpleEnglish()

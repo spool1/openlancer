@@ -46,7 +46,7 @@ public sealed class MissionsBrowserModelTests
         Assert.Same(matches, model.MatchingTriggers(result, analysis, "succeed"));
         Assert.Empty(model.MatchingTriggers(result, analysis, "nothing_here"));
         Assert.True(model.Matches(result, model.Rows(result, false)[0], "succeed"));
-        Assert.Same(model.Bundle(result, analysis), model.Bundle(result, analysis));
+        Assert.Same(model.Bundle(result, analysis, null), model.Bundle(result, analysis, null));
         Assert.Contains("M01a", model.Rows(result, false).Select(r => r.Slot));
 
         model.Reset();

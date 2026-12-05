@@ -9,6 +9,8 @@ using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Editor.Ui;
+using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
 using static OpenLancer.Editor.Missions.MissionCommandRefs;
 
 namespace OpenLancer.Editor.Missions;
@@ -98,6 +100,10 @@ internal sealed record FieldEdit(EditWidget Widget, string Label)
 
     /// <summary>The file that scopes the mission lists of a picker: the script.</summary>
     public string? Scope { get; init; }
+
+    /// <summary>The mission line of a value of a line, or null. The comm line picker shows the lines of the voice of
+    /// this line first.</summary>
+    public MissionLine? Line { get; init; }
 
     /// <summary>True when the picker offers "None", which writes <see cref="NoneWord"/>.</summary>
     public string? NoneWord { get; init; }
@@ -239,6 +245,38 @@ internal sealed record PageField(string Label, string Value, string? Help = null
 
     /// <summary>The items of the row menu of the field, for example "Move up" of an action line.</summary>
     public IReadOnlyList<PageAction> Actions { get; init; } = [];
+
+    /// <summary>The audio of a comm line row in place of the value: the Play button, the length, the state and the
+    /// transcript. Null for another field.</summary>
+    public PageAudio? Audio { get; init; }
+}
+
+/// <summary>
+/// The audio part of a comm line row of the mission studio (section F.1 of the dialogue design): the Play button and the
+/// length of the line, its state, and the start of its transcript with all of it in the tooltip.
+/// </summary>
+/// <param name="Line">The line in the voice that plays it.</param>
+/// <param name="State">The state in plain words, for example "No audio", or null for audio that the session
+/// saved.</param>
+/// <param name="StateTip">What the game does with the line in this state, or null.</param>
+/// <param name="Severity">The color of the state: an error for a line that is not in the voice of its speaker, a warning
+/// for a silent line, and null for a plain note, for example "Unsaved".</param>
+internal sealed record PageAudio(CommLineAudio Line, string? State, string? StateTip, DiagnosticSeverity? Severity)
+{
+    /// <summary>The state of a line that is not in the voice of its speaker.</summary>
+    public const string NotInVoice = "Not in the voice of the speaker";
+
+    /// <summary>The audio part of a comm line of a script, or null for a line that no voice has.</summary>
+    public static PageAudio? Of(MissionCommLine line) => line.Audio is not { } audio
+        ? null
+        : line.State switch
+        {
+            CommLineState.NotInVoice => new PageAudio(audio, NotInVoice, line.Reason, DiagnosticSeverity.Error),
+            CommLineState.NoAudio => new PageAudio(audio, AudioTexts.StateText(audio.Audio), line.Reason,
+                DiagnosticSeverity.Warning),
+            _ when audio.Audio == LineAudioState.Ok => new PageAudio(audio, null, null, null),
+            _ => new PageAudio(audio, AudioTexts.StateText(audio.Audio), AudioTexts.StateTip(audio.Audio), null),
+        };
 }
 
 /// <summary>
@@ -367,10 +405,10 @@ internal sealed partial record MissionPageModel(string Title, string Kind, char 
         sections.Add(Problems(analysis, analysis.Problems, showBaseGame));
         if (!context.HidesOpenLancer)
             sections.Add(OpenLancer(index));
-        sections.Add(VoiceLines(index, context.CommFile));
+        sections.Add(VoiceLines(index, context));
         sections.Add(Texts(index, text));
         var header = analysis.Document.OfKind(MissionSectionKind.Mission).FirstOrDefault();
-        var files = MissionSummary.Bundle(result, analysis).Select(b => new PageField(b.Name, b.Value, FileTooltip(b),
+        var files = MissionSummary.Bundle(result, analysis, context.WithoutAudio(index)).Select(b => new PageField(b.Name, b.Value, FileTooltip(b),
             b.ActionPhrase != null ? new BundleLink(analysis.Script.Path, b) : null)).ToList();
         if (header != null && context.Editable(header.Ref))
             files.Insert(0, ShipBuildFileField(context, header));
@@ -599,15 +637,26 @@ internal sealed partial record MissionPageModel(string Title, string Kind, char 
             report.HasGaps ? [] : ["OpenLancer runs all lines of this mission."]);
     }
 
-    private static PageSection VoiceLines(MissionIndex index, Func<string, string?> commFile)
+    private static PageSection VoiceLines(MissionIndex index, PageContext context)
     {
-        var fields = MissionSummary.CommLines(index).Select(n => commFile(n) is { } file
-            ? new PageField(n, file)
-            : new PageField(n, "Missing", MissionSchema.Retail.Notes["missingCommLine"],
-                Severity: DiagnosticSeverity.Error)).ToList();
+        var fields = context.CommLinesOf(index).Select(l => CommLineField(l, l.Name)).ToList();
         return new PageSection("voice", "Voice lines", EditorIcons.VolumeUp, MissionSchema.Retail.Help["voiceLines"],
             fields, fields.Count == 0 ? ["The script names no comm line."] : []);
     }
+
+    /// <summary>
+    /// The row of a comm line of the mission studio: the audio part with the voices file and the voice in the tooltip.
+    /// A line that no voice has shows "Missing" as an error.
+    /// </summary>
+    /// <param name="label">The label of the row, for example the name of the line.</param>
+    internal static PageField CommLineField(MissionCommLine line, string label) => PageAudio.Of(line) is { } audio
+        ? new PageField(label, MissionFiles.Display(audio.Line.File),
+            $"The comm line {line.Name} of the voice {audio.Line.Voice}, in {MissionFiles.Display(audio.Line.File)}.")
+        {
+            Audio = audio,
+        }
+        : new PageField(label, "Missing", MissionSchema.Retail.Notes["missingCommLine"],
+            Severity: DiagnosticSeverity.Error);
 
     /// <summary>The text ids of a script, grouped as titles, offers, objectives, fail texts and log lines.</summary>
     private static PageSection Texts(MissionIndex index, Func<int, string> text)

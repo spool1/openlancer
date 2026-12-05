@@ -4,6 +4,8 @@ using OpenLancer.Data;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
 using OpenLancer.Editor.Missions;
+using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
 
@@ -316,6 +318,37 @@ public sealed class MissionPagesTests
         foreach (var label in new[] { "Encounter type", "Attacker faction", "Target", "Starts by", "Formations", "Form count", "Labels" })
             Assert.Contains(label, keys);
         Assert.Equal(["odd_key"], Labels(encounter, "advanced"));
+    }
+
+    /// <summary>Under the list of the lines of a conversation, each line has a row with its audio part: the Play button,
+    /// the length, the state and the transcript (section F.1 of the dialogue design). Without the voices of W, the
+    /// section has only the list.</summary>
+    [Fact]
+    public void EachLineOfAConversationGetsARowWithItsAudio()
+    {
+        MissionCommLine? CommLineOf(MissionLine line) => line.Value(2) switch
+        {
+            "comm_a" => new MissionCommLine("comm_a", CommLineState.Audio,
+                MissionPageModelTests.Audio("comm_a", LineAudioState.Ok, "Form up on me."), null),
+            "comm_b" => new MissionCommLine("comm_b", CommLineState.NotInVoice,
+                MissionPageModelTests.Audio("comm_b", LineAudioState.Ok), "Not in the voice."),
+            _ => null,
+        };
+        var item = RefOf(MissionSectionKind.Conversation, "d_one");
+
+        var page = MissionPageModel.For(new PageContext(Run.Result, Run.Analysis, false, false)
+        {
+            CommLineOf = CommLineOf,
+        }, item);
+
+        var fields = page.Section("lines")!.Fields;
+        Assert.Equal(3, fields.Count);
+        Assert.Equal(2, fields[0].List!.Rows.Count);
+        Assert.Equal(["comm_a", "comm_b"], fields.Skip(1).Select(f => f.Label));
+        Assert.Equal("Form up on me.", fields[1].Audio!.Line.Transcript);
+        Assert.Null(fields[1].Audio!.State);
+        Assert.Equal((PageAudio.NotInVoice, "Not in the voice."), (fields[2].Audio!.State, fields[2].Audio!.StateTip));
+        Assert.Single(Page(item).Section("lines")!.Fields);
     }
 
     [Fact]
