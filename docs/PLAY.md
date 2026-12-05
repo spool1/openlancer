@@ -257,6 +257,16 @@ A save during Play reloads the voices and their banks. The next comm line then p
 
 Known difference: the comm window of OpenLancer Play does not show the name text and the head of Send comm line and Send comm line with a face. It also ignores the delay of Send comm line. A line to the player from a mission ship shows the face of that ship. The retail games show the name and the head of the line.
 
+### Base scenes
+
+A base scene shows its characters in the room. OpenLancer Play places them as the retail games do:
+
+- A spot of `[Reserve]` counts only when the room has it.
+- A character without its own spot takes the next free spot of `[Reserve]`. A `[Char]` spot that the room does not have counts as no spot.
+- A character uses the NPC that its `npc` names. When `npc` does not name a known NPC, the character uses the NPC with the name of its `actor`.
+
+Known difference: OpenLancer Play does not show a character with no free spot, no known NPC or no `actor`. The game log gets a warning for each such character. It also gets a warning for a `[Char]` spot that the room does not have. The retail games show a character with no spot, and they need a known NPC for each character.
+
 ### A save during a mission play
 
 During a mission play, a save whose validation passes starts the mission again at the start of the play. The game does not reload at the place of the player. So you can change a mission and test it again from the same point.
