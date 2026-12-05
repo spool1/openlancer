@@ -90,9 +90,9 @@ internal sealed class SoundCatalog(Func<string, bool?> entry, Func<string, strin
 }
 
 /// <summary>
-/// The engine output of the sound of the preview (section 5.3 of the M8b design): one <see cref="AudioManager"/> for
-/// the editor window, made at the first use, and one <see cref="SoundManager"/> for each load of the game data, as
-/// LancerEdit has them. The engine disables sound when the machine has no audio device.
+/// The engine output of the sound of the preview (section 5.3 of the M8b design): the <see cref="AudioManager"/> of the
+/// editor window (see <see cref="EditorAudio.Manager"/>), and one <see cref="SoundManager"/> for each load of the game
+/// data, as LancerEdit has them. The engine disables sound when the machine has no audio device.
 /// </summary>
 /// <remarks>A new load of the game data gets a new sound manager. The cache of a manager keeps the decoded sounds and
 /// voice files of its data, so a manager of the old data would play the old sound of a changed <c>[Sound]</c> entry
@@ -102,7 +102,6 @@ internal sealed class CutsceneSound(EditorWindow window) : ISoundOutput, IDispos
     /// <summary>The source of the Console lines of the sound.</summary>
     public const string Source = "Sound";
 
-    private AudioManager? audio;
     private GameDataManager? data;
     private SoundManager? manager;
     private SoundCatalog? catalog;
@@ -132,8 +131,7 @@ internal sealed class CutsceneSound(EditorWindow window) : ISoundOutput, IDispos
             return;
         }
 
-        audio ??= new AudioManager(window);
-        manager = new SoundManager(gameData, audio, window);
+        manager = new SoundManager(gameData, window.Audio.Manager, window);
         catalog = SoundCatalog.Of(gameData, (severity, message) => window.Log.Add(severity, Source, message));
     }
 
@@ -191,13 +189,8 @@ internal sealed class CutsceneSound(EditorWindow window) : ISoundOutput, IDispos
         single = null;
     }
 
-    /// <summary>Disposes the sound manager and the audio of the window.</summary>
-    public void Dispose()
-    {
-        Use(null);
-        audio?.Dispose();
-        audio = null;
-    }
+    /// <summary>Disposes the sound manager. The audio manager of the window stays (see <see cref="EditorAudio"/>).</summary>
+    public void Dispose() => Use(null);
 
     /// <summary>A new sound instance of a cue, or null.</summary>
     private SoundInstance? Instance(SoundCue cue) =>

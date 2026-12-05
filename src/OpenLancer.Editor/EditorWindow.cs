@@ -114,6 +114,7 @@ internal sealed partial class EditorWindow : Game
         Links = new GameLinks(this, enabled: !options.Bench);
         gameLinkWindow = new GameLinkWindow(this);
         newProfileDialog = new NewProfileDialog(this);
+        Audio = new EditorAudio(this, Log);
         Cutscenes = new CutsceneWorkspace(this);
         Missions = new MissionWorkspace(this);
         centerSelections = new CenterSelections(OwnerOf);
@@ -138,6 +139,10 @@ internal sealed partial class EditorWindow : Game
 
     public EditorSession? Session { get; private set; }
     public SceneView Scene { get; private set; } = null!;
+
+    /// <summary>The audio of the window: the Play buttons of the comm lines, and the audio manager that the Cutscene
+    /// preview shares.</summary>
+    public EditorAudio Audio { get; }
 
     /// <summary>The open cutscene and its preview.</summary>
     public CutsceneWorkspace Cutscenes { get; }
@@ -387,6 +392,8 @@ internal sealed partial class EditorWindow : Game
         missionView?.Dispose();
         baseRun.Dispose();
         Cutscenes.Dispose();
+        // The Cutscene preview shares the audio manager, so the audio ends after it.
+        Audio.Dispose();
         assets?.Dispose();
         Scene.Dispose();
         // A close of the window waits for the running load (see ClosePrompt). A crash, or "Close now" in the dialog of
@@ -615,6 +622,7 @@ internal sealed partial class EditorWindow : Game
         // The panels forget the game data of the profile, so that it does not stay in memory while no profile is
         // open. The panels do not draw while the Welcome screen shows, so they cannot do this themselves.
         Scene.Close();
+        Audio.Reset();
         Cutscenes.Reset();
         cutsceneView.Reset();
         timeline.Reset();
