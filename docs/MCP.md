@@ -101,6 +101,8 @@ When another program uses the port, the server does not start. The status bar th
 | Steps of one batch | 100 | The most steps of one `edit_batch` call, and the most commands of one `mission_edit` call. |
 | Legs of one route | 50 | The most legs of one `scene_place_patrol_route` call. Each leg is one zone. A retail route has at most 12 legs. |
 | Time of an export (min) | 10 | How long one `export_mod` call can take. A longer export gives the error `limit`. A write of the packages that started goes on to its end. |
+| Audio of one call (s) | 600 | The most seconds of new audio that one call imports, also in all steps of `edit_batch`. The editor keeps the new audio in memory until you save. A larger call gives the error `limit` with `AudioSeconds` and changes nothing. |
+| Length of one audio file (s) | 60 | The most seconds of one audio file that the agent imports as a comm line or a sound, after the trim of the silence. A longer file gives the error `limit` with `AudioTooLong`. |
 
 ## Make a new system with an agent
 
@@ -230,6 +232,8 @@ Copy the audio files into the folder, or let the agent program make them there. 
 
 OpenLancer reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. An edit tool can still refuse a readable file, for example a silent file.
 
+An edit tool imports at most 60 s of one file after the trim. One call imports at most 600 s of audio, also in all steps of `edit_batch`. **Agent > Agent settings > Advanced** changes both limits, and `studio_status` gives them in `limits`. The audit log keeps the SHA-256 and the size of each file that a call reads. So a replay finds a file that changed after the call (see "The audit log").
+
 The name of an audio file follows these rules:
 
 - It is a file name or a relative path in the folder.
@@ -292,7 +296,7 @@ The tools refuse these requests. Each error gives the argument that causes it in
 - `voice_add_line`: a voice of the base game or of another mod gives `refused` with `BaseGameVoice`. The game reads the lines of such a voice only from its own bank. A line name that the voice has gives `name_taken` with `LineTaken`. A name with the hash of another line of the voice gives `HashTaken`, because the game plays only one of them.
 - `voice_set_line`: a line of the base game or of another mod gives `refused` with `BaseGameLine`. A call without a value to change gives `invalid_argument` with `NothingToSet`. `trim_silence` or `normalize` without `audio_file` gives `invalid_argument`.
 - `sound_create`: the name of a sound that exists, or a name whose WAV file exists, gives `name_taken` with `SoundTaken`. A Windows device name gives `invalid_value` with `NameInvalid`.
-- The audio: a name outside the rules gives `AudioPathNotAllowed`, and a name with no file gives `AudioMissing`. A file that OpenLancer cannot read gives `invalid_value` with `AudioUnreadable`. Silent audio gives `AudioSilent`. Audio of more than 60 s after the trim gives `limit` with `AudioTooLong`.
+- The audio: a name outside the rules gives `AudioPathNotAllowed`, and a name with no file gives `AudioMissing`. A file that OpenLancer cannot read gives `invalid_value` with `AudioUnreadable`. Silent audio gives `AudioSilent`. Audio that is longer than the limit of one file after the trim (60 s by default) gives `limit` with `AudioTooLong`. A call that imports more audio than the limit of one call (600 s by default) gives `limit` with `AudioSeconds` and changes nothing. In `edit_batch`, this limit counts the audio of all steps, and the error names the step that goes above it.
 - The source: `source: speech_service` without `speech_service` gives `invalid_argument` with `SpeechServiceMissing`. `speech_service` without that source gives `invalid_argument`.
 
 ### The tools of the editor
@@ -408,7 +412,7 @@ When one step fails, the error `step_failed` gives its index and its error, and 
 
 #### Limits and pauses
 
-One call names at most 200 items or cutscene events, changes at most 2000 sections and sets at most 2000 fields of cutscene items. One batch has at most 100 steps, one `mission_edit` call has at most 100 commands, and one route has at most 50 legs. **Agent > Agent settings > Advanced** changes these limits. One call also runs at most 1000 mission commands, and no setting changes this budget (see "The mission tools"). A call above a limit gives the error `limit` and changes nothing. The size limit of a result applies to an edit too. The edit checks the size of its result before it applies, so a larger edit also changes nothing.
+One call names at most 200 items or cutscene events, changes at most 2000 sections and sets at most 2000 fields of cutscene items. One batch has at most 100 steps, one `mission_edit` call has at most 100 commands, and one route has at most 50 legs. One call imports at most 600 s of audio, and one audio file has at most 60 s. **Agent > Agent settings > Advanced** changes these limits. One call also runs at most 1000 mission commands, and no setting changes this budget (see "The mission tools"). A call above a limit gives the error `limit` and changes nothing. The size limit of a result applies to an edit too. The edit checks the size of its result before it applies, so a larger edit also changes nothing.
 
 While you pause the agent edits, each tool that changes data, writes files or starts a play gives the error `paused`. Examples are the edit tools, `undo`, `redo`, `save`, `export_mod`, `play` and `mission_play`. The read tools still work, also `publish_checklist`, `mission_play_trace` and `play_capture`. `play_stop` also works. It stops each game of Play, also a game that you started. Pick **Agent > Pause agent edits** to pause the agent edits, and **Resume agent edits** to let the agent edit again.
 
@@ -1602,9 +1606,11 @@ The oltool host never edits a mod in the OpenLancer repo, because it cannot ask 
 
 ## The audit log
 
-The editor writes each call of an agent into an audit log: one file for each run of the editor, for example `%LOCALAPPDATA%\OpenLancer\logs\agent-20261020-142233.jsonl`. Each line holds the time, the tool, the arguments and a summary of the result. A call that did not run, for example a call above the rate limit, has no arguments in the log. A call that gives an error has its arguments only up to 16 KB, because it changed nothing. The log holds no token. At 64 MB, the log stops, and the Console tells you.
+The editor writes each call of an agent into an audit log: one file for each run of the editor, for example `%LOCALAPPDATA%\OpenLancer\logs\agent-20261020-142233.jsonl`. Each line holds the time, the tool, the arguments and a summary of the result. A call that did not run, for example a call above the rate limit, has no arguments in the log. A call that gives an error has its arguments only up to 16 KB, because it changed nothing. A call that reads audio files of the import folder also has `inputs`: the name, the SHA-256 and the size of each file. The log holds no token. At 64 MB, the log stops, and the Console tells you.
 
 `oltool mcp replay <profile.json> --mod <id> <log>` runs the calls of a log again and compares each result with the recorded result. It exits with the code 1 at the first result that differs. The edit calls of the log change the profile that the replay gets, so give it a copy of the profile and its mods. The replay saves only at a recorded `save` call, and it writes no recovery file. With `--preview`, the replay changes no file. The edits change only the data in memory, so a later call can still use the items of an earlier call. The replay then skips the calls that write files: `save`, `export_mod`, `prop_group_save`, `prop_group_rename` and `prop_group_delete`.
+
+The replay reads the audio files of a call in the import folder of the profile that it gets. So copy that folder with the profile. The oltool host uses the default folder, `import\audio` next to the profile file. Before a call with `inputs`, the replay compares each file with the hash and the size of the log. When a file is different or is not there, the replay stops with the code 1 before the call: "The audio file {file} changed after the recorded call."
 
 ## Safety
 
