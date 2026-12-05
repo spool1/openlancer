@@ -463,6 +463,23 @@ public sealed partial class VoiceSaveGateTests
         Assert.False(session.Save().Saved);
     }
 
+    /// <summary>A bank of the active mod for a voice of the base game makes a line of the base game silent. The file of
+    /// the mod causes the problem, so it is an error of the mod and not a warning of the base game.</summary>
+    [Fact]
+    public void ABankOfTheModThatLacksALineOfTheBaseGameIsAnError()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        session.Execute(EditCommand.NewAsset(@"DATA\AUDIO\base_loose.utf", Bank(("other_line", Wav()))));
+
+        var problems = VoiceChecks.SaveProblems(session);
+
+        var error = Assert.Single(problems, p => p.Message.Contains("has no audio for the comm line base_quiet"));
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.NotEqual(MessageOrigin.BaseGame, error.Origin);
+        Assert.False(session.Save().Saved);
+    }
+
     /// <summary>A bank of the mod with a leaf that no comm line names, and a new comm line whose name another voice also
     /// has, give warnings. They do not stop the save. A line of the base game with a shared name gives no
     /// warning.</summary>

@@ -298,4 +298,71 @@ public sealed class FreelancerIniDataTests
         Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
         Assert.Equal([ListWorkspace.VoicesPath, VoicesFile], session.DataFiles.Paths("voices"), StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>The lines go into the freelancer.ini of the lower layer. When that file changes after the open, the
+    /// patch would apply to old data, so the save stops and writes no patch.</summary>
+    [Fact]
+    public void AChangeOfTheLowerFreelancerIniAfterTheOpenStopsTheSave()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        session.Execute(NewVoices());
+        ws.WriteBase(@"EXE\freelancer.ini", ListWorkspace.FreelancerIni + "\n; changed on the disk\n");
+
+        var result = session.Save();
+
+        Assert.False(result.Saved);
+        Assert.Contains(result.Problems, p => p.Severity == DiagnosticSeverity.Error &&
+                                              p.Message.StartsWith("The base data, a lower mod or the mod list of the " +
+                                                                   "profile changed after the profile opened"));
+        Assert.False(File.Exists(PatchFile(ws)));
+    }
+
+    /// <summary>A mod has either a whole freelancer.ini or a patch of it, never both. When the mod gets a whole file
+    /// after the open, the save stops and writes no patch.</summary>
+    [Fact]
+    public void AWholeFreelancerIniThatTheModGetsAfterTheOpenStopsTheSave()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        session.Execute(NewVoices());
+        var whole = Path.Combine(ws.ModFolder("act"), Mod.FilesFolder, "EXE", "freelancer.ini");
+        Directory.CreateDirectory(Path.GetDirectoryName(whole)!);
+        File.WriteAllText(whole, ListWorkspace.FreelancerIni);
+
+        var result = session.Save();
+
+        Assert.False(result.Saved);
+        Assert.Contains(result.Problems, p => p.Severity == DiagnosticSeverity.Error &&
+                                              p.Message == @"The active mod now replaces EXE\freelancer.ini with a " +
+                                                           "whole file. Open the profile again.");
+        Assert.False(File.Exists(PatchFile(ws)));
+    }
+
+    /// <summary>The save does not overwrite a patch that something outside the editor changed after the editor read
+    /// it. A save with overwrite replaces it.</summary>
+    [Fact]
+    public void TheSaveDoesNotOverwriteAPatchThatChangedOnTheDisk()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        session.Execute(NewVoices());
+        AssertSaved(session.Save());
+        var byHand = PatchText + "; changed by hand\r\n";
+        File.WriteAllText(PatchFile(ws), byHand);
+        session.Execute(EditCommand.Group("Delete voices",
+        [
+            FreelancerIniData.RemoveLine("voices", VoicesValue),
+            EditCommand.DeleteFile(VoicesFile),
+        ]));
+
+        var result = session.Save();
+
+        Assert.False(result.Saved);
+        Assert.Contains(result.Problems, p => p.Severity == DiagnosticSeverity.Error &&
+                                              p.Message.StartsWith("Something outside the editor changed this file"));
+        Assert.Equal(byHand, File.ReadAllText(PatchFile(ws)));
+        AssertSaved(session.Save(overwrite: true));
+        Assert.False(File.Exists(PatchFile(ws)));
+    }
 }
