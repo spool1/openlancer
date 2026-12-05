@@ -1157,6 +1157,14 @@ A comm line is a `[Sound]` section after its `[Voice]`, with `msg = <line name>`
 - A rename of a voice, a line or a sound changes each line that names it (see "Rename of voices, comm lines and sounds").
 - A delete of a voice, a line or a sound takes its parts, and each line that names it shows "Missing" (see "Delete of voices, comm lines and sounds").
 
+A mission line plays a comm line with one voice, and that voice must have the line. The game finds the voice as follows:
+
+- A `[Dialog]` row uses the voice of its speaker. `Send comm line` uses the voice of its sender. It uses its own voice only when it also has a head of the body parts other than `NO_HEAD`.
+- `Send comm line with a face` uses its own voice.
+- `Player` talks with the `[Pilot] voice` of `CHARACTERS/NewCharacter.ini`, or with `trent_voice` without one. A mission ship talks with the voice of its `[NPC]`, and a formation with the voice of its first ship. A mission solar talks with its `voice`, and an object of a system with its `[Object] voice`. A loot has no voice.
+
+When the voice does not have the comm line, the game plays nothing and never ends the line. So a trigger that waits for the line never starts, and the conversation stops. The save gate stops such a line (see "The save gate"). The voice of the player cannot get new lines. For a new line of the player, use `Send comm line` from `Player` with a voice of the mod and a head.
+
 ### Sounds
 
 A sound is a `[Sound]` section of the sounds file of the mod. A room cutscene plays it through a SOUND entity whose template is the nickname of the sound, and a START_SOUND event. A new sound has these lines:
@@ -1946,6 +1954,7 @@ Each save runs the save gate first, also a save with nothing to write, and also 
   The error comes only from the active mod. The same problem of the base game is a warning. This is true when each line that the problem reads has the value of the base data, and the active mod does not add, change or delete a file that the problem reads. For example, the active mod changes the face of a voice of the base game, and a comm line of that voice has no audio in the base game too.
 - An error of the format checks of the export or of the content checks of the retail game, when the active mod adds it. See "Format checks" and "Content checks of the retail game". These checks run only for a tier-1 mod that names a retail target. They compare the data with the active mod with the data of the mods that load before it. They do not merge on the files of each target game. Play in the game and the export do that. For example, a good with the price 0 blocks the save, because the retail game can crash when a player buys or sells it.
 - An error of the mission checks in a mission script that the active mod changes. Examples are a trigger without a condition (rule M01) and two triggers whose names have one game id (rule M27). A line of any script that names a name that the active mod removes or renames is an error too. A mission problem that the base game or a lower mod also has is a warning, so it does not block the save.
+- A mission line of the active mod that plays a comm line that is not in the voice of its speaker. This includes a `[Dialog]` row of `Player` with a new line. The game plays nothing and never ends the line, so a trigger that waits for it never starts and the conversation stops (see "Voices and comm lines"). A comm line that no voice has is a "Missing" line of the mission checks. The same problem in the base version of the script is a warning.
 - A mission patch that does not merge on the game of a retail target of `mod.json` (rule T01). The check runs for each target with a linked game. It merges the lower mods of the profile on that game first, as Play in the game does. For example, the patch changes a trigger that the game of the target does not have. A section of the target that differs from the `ol.base` of the patch gives a warning (rule T02), because the changes of the target in the section go away. A target without a linked game gives one info line in the Console.
 - An error of the checks of a cutscene, when the lower cutscene does not have the error. For example, a LIGHT has no `spatialprops.pos`. The gate checks each cutscene that the active mod changes. It also checks each cutscene of the edit view that a change of the active mod in the game data breaks. A whole cutscene file of the active mod that the engine cannot read is an error too. The game crashes when it plays such a cutscene, so the message starts with "The game crashes when it plays this cutscene."
 - A template of a cutscene that the gate checks, when the template names no entry of its data list (see "Data lists and pickers"). The check reads the lists with the unsaved edits, so an unsaved INI edit counts, for example a new costume. A template whose item the active mod deletes, renames or makes unusable blocks the save, also when the template does not change. A room, a prop or a cart that a petalDB file of the active mod removes counts too. A rename of a ship or equipment with `rename_item` or the data API also changes such a template. A template that the rename changes gives no error (see "New items, renames and text").
@@ -2013,6 +2022,17 @@ The checks of the nebulae and asteroid fields also give warnings, which do not b
 - A field has loot but no `[DynamicAsteroids]` section with a listed asteroid and a count. Only the moving asteroids drop loot, so the retail games drop nothing.
 
 The save also gives a warning for an unused INI file in `SOLAR\NEBULA` or `SOLAR\ASTEROIDS` of the folder of the active mod. No `[Nebula]` or `[Asteroids]` names such a file. The export still copies such a file. An agent deletes such a file with `scene_delete_volume_file` (see `docs/MCP.md`). A shape file in these folders gives no warning.
+
+The save also gives these warnings about voices. They do not block the save:
+
+- A bank of the active mod has a leaf that no comm line of its voice names. The packages ship the leaf anyway.
+- A comm line that the active mod adds or changes has the name of a line of another voice. A trigger that waits for the line starts after either line.
+- A comm line of the active mod plays from a loose `file` value, because its voice has no bank. The retail games play it, but OpenLancer Play plays only the bank `DATA/AUDIO/<voice>.utf`.
+
+The mission checks give these warnings for a line of a mission script that the active mod adds or changes. The agent tool `check` with the scope `mission` gives them, and strict mode of the agent tools with `reject_new_warnings` counts a new one:
+
+- `Send comm line` has a voice and no head, or the head `NO_HEAD`. The voice has no effect, and the game uses the voice of the sender.
+- A speaker of a comm line has no voice, for example a mission ship whose `[NPC]` has no `voice`, or a loot. The game plays no sound for the comm line.
 
 A field-check error or a missing required key that the base game has too does not block the save. This is true when the key has the value of the base data, no lower mod changes the section, and the same check of the base version of the section gives the same error. For example, the active mod changes the loadout of a retail object, and the position of the object in the base data has a value that is not a number. The save continues with a warning that ends with "The base game has the same problem, so the save continues." Each other error blocks the save, also when it is a value of the base data: an error of a key that the active mod writes again, an error that a key of the active mod causes, an error of a key that a lower mod changes, and each error that reads another section.
 
