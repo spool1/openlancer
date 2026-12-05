@@ -321,6 +321,31 @@ public sealed class ListPickerModelTests
         Assert.Equal([0], model.Visible("form up"));
     }
 
+    /// <summary>A line name of another voice that the voice of the speaker also has plays with the voice of the speaker,
+    /// because the picker writes only the name. So the footer of that row does not say that the voice of the speaker has
+    /// no such line.</summary>
+    [Fact]
+    public void ALineNameThatTheVoiceOfTheSpeakerAlsoHasGetsATrueFooter()
+    {
+        CommLineChoice[] choices =
+        [
+            Choice("ol_pilot", "gcs_ack", "Roger."),
+            Choice("ol_ace", "GCS_ACK", "Copy that."),
+            Choice("ol_ace", "ol_ace_01", null),
+        ];
+
+        var model = CommLinePicker.Model(choices, new LineVoice("s_wing", "ol_pilot"), "", none: false);
+
+        Assert.Equal(["gcs_ack", "GCS_ACK", "ol_ace_01"], model.Rows.Select(r => r.Value));
+        var shared = model.Rows[1].Details;
+        Assert.Equal(CommLinePicker.AlsoInVoiceReason("s_wing", "ol_pilot", "GCS_ACK"), shared[^1]);
+        Assert.DoesNotContain(shared, d => d.Contains("has no comm line"));
+        Assert.Equal(MissionAudio.NotInVoiceReason("s_wing", "ol_pilot", "ol_ace_01"), model.Rows[2].Details[^1]);
+        Assert.Equal("This line talks with the voice ol_pilot, and that voice also has the comm line gcs_ack. The game " +
+                     "plays the line with that voice.", CommLinePicker.AlsoInVoiceReason(null, "ol_pilot", "gcs_ack"));
+        Assert.All(model.Rows.SelectMany(r => r.Details), d => Assert.Empty(SteLint.Problems(d)));
+    }
+
     /// <summary>A line with its own voice has no speaker, so the headers name the line. Without the voice of the line,
     /// the groups are the voices in name order without a reason. A value outside the lines gets the "Missing" row, and
     /// a value that can be empty gets "None".</summary>

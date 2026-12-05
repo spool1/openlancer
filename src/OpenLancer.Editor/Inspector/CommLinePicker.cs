@@ -29,9 +29,14 @@ internal static class CommLinePicker
     {
         var who = voice?.Speaker ?? "this line";
         var rows = new List<ListPickerRow>(choices.Count);
+        // The game finds a line in the voice of the speaker by its name, so a row of another voice with a name of that
+        // voice plays the line of that voice.
+        var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (voice != null)
         {
-            rows.AddRange(choices.Where(c => Is(c.Voice, voice.Voice)).OrderBy(c => c.Line, StringComparer.OrdinalIgnoreCase)
+            var mine = choices.Where(c => Is(c.Voice, voice.Voice)).ToList();
+            own.UnionWith(mine.Select(c => c.Line.Trim()));
+            rows.AddRange(mine.OrderBy(c => c.Line, StringComparer.OrdinalIgnoreCase)
                 .Select(c => Row(c, $"{voice.Voice}: the voice of {who}", null)));
         }
 
@@ -41,11 +46,20 @@ internal static class CommLinePicker
         {
             var header = voice == null ? group.Key : $"{group.Key}: not the voice of {who}";
             rows.AddRange(group.OrderBy(c => c.Line, StringComparer.OrdinalIgnoreCase).Select(c => Row(c, header,
-                voice == null ? null : MissionAudio.NotInVoiceReason(voice.Speaker, voice.Voice, c.Line))));
+                voice == null ? null
+                : own.Contains(c.Line.Trim()) ? AlsoInVoiceReason(voice.Speaker, voice.Voice, c.Line)
+                : MissionAudio.NotInVoiceReason(voice.Speaker, voice.Voice, c.Line))));
         }
 
         return rows;
     }
+
+    /// <summary>The footer text of a row of another voice when the voice of the speaker has a line with the same name.
+    /// The picker writes only the name, so the game plays the line of the voice of the speaker.</summary>
+    /// <param name="speaker">The speaker, or null for a line with its own voice value.</param>
+    public static string AlsoInVoiceReason(string? speaker, string voice, string line) =>
+        $"{speaker ?? "This line"} talks with the voice {voice}, and that voice also has the comm line {line}. The game " +
+        "plays the line with that voice.";
 
     /// <summary>The comm line picker for a value (see <see cref="Rows"/>).</summary>
     /// <param name="none">True when the value can be empty: the first row is "None".</param>

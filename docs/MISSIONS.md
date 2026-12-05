@@ -36,7 +36,7 @@ Each row is one mission script.
 | Triggers, Errors, Warnings | The counts of the script. The number in brackets counts the hidden base-game messages. |
 | OpenLancer | What the OpenLancer engine runs of the script. The retail game runs all lines. |
 
-Open a row to see the triggers and the bundle of the mission. The bundle row "Voice lines" counts the comm lines of the script, the comm lines that no voices file has, and the comm lines that the game plays without audio. Double-click it to show the list on the Mission page.
+Open a row to see the triggers and the bundle of the mission. The bundle row "Voice lines" gives three counts. They are the comm lines of the script, the lines that no voices file has, and the lines that the game plays without audio. Double-click it to show the list on the Mission page.
 
 The toggle "base-game messages" shows the problems that the base game has too. They are hidden by default, because a mod does not cause them. The Console and all mission views use the same toggle.
 
@@ -446,7 +446,7 @@ A row can show a state:
 | Loose file | The voice has no bank, so the retail games play the loose file of the line. |
 | Missing | No voices file has the comm line. |
 
-The picker of a comm line shows the lines of the voice of the speaker first. Then it shows the lines of each other voice in a group, and the group header tells that it is not the voice of the speaker. Each row shows the start of its transcript, and the footer shows all of it. The Play button at the right of a row plays the line. The picker of a voice shows the face and the number of comm lines of each voice.
+The picker of a comm line shows the lines of the voice of the speaker first. Then it shows a group for each other voice. The group header tells that it is not the voice of the speaker. A line name of another group can also be in the voice of the speaker. Then the footer of that row tells that the game plays the line with the voice of the speaker. Each row shows the start of its transcript, and the footer shows all of it. The Play button at the right of a row plays the line. The picker of a voice shows the face and the number of comm lines of each voice.
 
 ## Edit a mission
 
