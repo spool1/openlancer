@@ -122,6 +122,13 @@ internal static class SpeakerVoices
     public static string? CommLineOf(MissionLine line) =>
         line.Specs.FirstOrDefault(s => s.Kind == MissionValueKind.CommLine) is { } spec ? NonEmpty(line.Value(spec.Index)) : null;
 
+    /// <summary>What the game does with a comm line that is not in the voice that plays it (rule V09 of the save
+    /// checks). The mission studio and the comm line picker give the same text.</summary>
+    /// <param name="who">The speaker of the line, or a name of the line without a speaker.</param>
+    public static string NotInVoiceText(string who, string voice, string line) =>
+        $"{who} talks with the voice {voice}, and that voice has no comm line {line}. The game plays nothing and ends " +
+        "this line only when another comm line plays at that time.";
+
     /// <summary>True for the speaker name of the player, without letter case.</summary>
     public static bool IsPlayer(string label) => Is(label, Player);
 
