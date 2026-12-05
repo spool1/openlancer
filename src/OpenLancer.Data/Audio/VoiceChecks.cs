@@ -23,12 +23,12 @@ namespace OpenLancer.Data.Audio;
 /// <item>Two comm lines of one voice with the same name or the same FLHash. The game plays only the first one.</item>
 /// <item>A comm line of a voice without a bank, and without a <c>file</c> value. The line is silent.</item>
 /// <item>A comm line whose bank has no leaf for it. The line is silent.</item>
-/// <item>A leaf or a WAV file that the game cannot play (see <see cref="WavProblem"/>), and a bank of the active mod
-/// that the game does not read (see <see cref="VoiceBankFormat"/>).</item>
+/// <item>A leaf or a WAV file that the game cannot play (see <see cref="WavProblem"/>). A bank of the active mod that
+/// the game does not read (see <see cref="VoiceBankFormat"/>).</item>
 /// <item>A <c>script</c> or <c>file</c> line of a voices file without a value. The game reads a text from it and can
 /// close.</item>
-/// <item>A sound, or a <c>file</c> value of a comm line of a voice without a bank, that names a file that no layer
-/// has. The game plays nothing for it.</item>
+/// <item>A sound that names a file that no layer has. The same for a <c>file</c> value of a comm line of a voice
+/// without a bank. The game plays nothing for it.</item>
 /// <item>A sound type that the game does not know. The game logs a line and keeps the default type.</item>
 /// </list>
 /// <para>The checks give a warning for each of these problems:</para>

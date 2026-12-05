@@ -425,7 +425,7 @@ goods = MODS\my-mod\goods.ini
 - A line that `[Data]` already has, with the same key and the same path in any letter case, is an error.
 - Each other section or directive in a patch of `freelancer.ini` is an error. A mod of format version 1 cannot patch `freelancer.ini`.
 
-The editor writes the `[Data]` lines of the mod itself, but only for the voices file and the sounds file of the mod. It adds and removes only `voices` and `sounds` lines, and only in format version 2:
+The editor writes the `[Data]` lines of the mod itself, but only `voices` and `sounds` lines, and only in format version 2:
 
 - The patch has one `[Data]` section with `ol.append = true`. The editor keeps the other lines of the patch in their order. It does not keep the comments.
 - The lists of the editor read a new line at once, before the save. An undo of the line removes the file from the lists again.
@@ -1133,7 +1133,7 @@ Each new voice, comm line or sound is one undo step. That step also covers the `
 
 ### Voice banks
 
-The games look for the bank of a voice only at `DATA/AUDIO/<voice>.utf`. So the bank of a mod voice is not in the mod folder below `DATA/MODS`. Two mods with the same voice name write the same bank path. The bank of the later mod then replaces the other bank, and the game keeps only the first `[Voice]` of the name. So start each voice name with the id of the mod, for example `my_mod_vane`.
+The games look for the bank of a voice only at `DATA/AUDIO/<voice>.utf`. So the bank of a mod voice is not in the mod folder below `DATA/MODS`. Two mods with the same voice name write the same bank path. The bank of the later mod then replaces the other bank, and the game keeps only the first `[Voice]` of the name. So start each voice name with the id of the mod, with `_` in place of each `-`. For example, the mod `my-mod` has the voice `my_mod_vane`.
 
 A bank is a UTF file. Its root has one leaf for each comm line, and the leaf holds the WAV file of the line. The name of the leaf is `0x` and the FLHash of the line name in uppercase hex, with no leading zeros. The retail games find a line by this name. The OpenLancer engine also finds a leaf whose name is the line name itself.
 
@@ -1155,7 +1155,7 @@ A comm line is a `[Sound]` section after its `[Voice]`, with `msg = <line name>`
 - The volume (`attenuation`) is a whole number from -30 to 0 dB. A new line has -6 dB, as most retail mission lines.
 - A change of a line can give it new audio, a new volume, a new transcript or a new source. The name stays, so the mission lines that name the line stay valid.
 - A rename of a voice, a line or a sound changes each line that names it (see "Rename of voices, comm lines and sounds").
-- A delete of a voice, a line or a sound takes its parts, and each line that names it shows "Missing" (see "Delete of voices, comm lines and sounds").
+- A delete of a voice, a line or a sound takes its parts. Each line that names it shows "Missing" (see "Delete of voices, comm lines and sounds").
 
 A mission line plays a comm line with one voice, and that voice must have the line. The game finds the voice as follows:
 
@@ -1220,7 +1220,7 @@ The import refuses a file larger than 50 MB, a file that does not decode and a f
 }
 ```
 
-When an entry of the saved `audio/lines.json` has the source `speech_service`, the publish checklist recommends to say so on the mod page (see "The Mods window").
+An entry of the saved `audio/lines.json` can have the source `speech_service`. Then the publish checklist shows a recommended item: say so on the mod page (see "The Mods window").
 
 ## Rules
 
@@ -1570,25 +1570,25 @@ The name of a base and the name of its dock object keep one text key. The games 
 
 #### Rename of voices, comm lines and sounds
 
-The editor renames only a voice, a comm line or a sound that the active mod adds (see "Voices and sounds"). Each rename is one entry of the edit history, so one Undo takes back each file that it changes. A voice, a line or a sound of the base game or of a lower mod keeps its name, because its audio is in a file of that layer.
+The editor renames only a voice, a comm line or a sound that the active mod adds (see "Voices and sounds"). Each rename is one entry of the edit history, so one Undo takes back each file that it changes. A voice, a line or a sound of the base game or of a lower mod keeps its name. Its audio is in a file of that layer.
 
 A rename of a voice changes these parts:
 
 - The `nickname` line of the `[Voice]`, and the `extend` line of each `[Voice]` of the mod that adds lines to the voice.
 - The bank. It moves from `DATA/AUDIO/<old name>.utf` to `DATA/AUDIO/<new name>.utf`, because the games find a bank only by the voice name.
-- The voice values of the mission scripts: the `voice` of an `[NPC]` and of an `[MsnSolar]`, and the voice of Send comm line and of Send comm line with a face.
+- The voice values of the mission scripts. These are the `voice` of an `[NPC]` and of an `[MsnSolar]`. They are also the voice of Send comm line and of Send comm line with a face.
 - Each line of the data lists that names the voice, for example the `voice` of an `[Object]` in a system file.
 - The entries of the lines of the voice in `audio/lines.json`.
 
 A rename of a comm line changes the `msg` line, the leaf of the line in the bank and the entry. The leaf gets the name of the new FLHash and keeps its audio. The mission lines that send the line with this voice get the new name. These are Send comm line, Send comm line with a face and the lines of a conversation. A line that waits for the comm line (After a comm line) gets the new name when its script sends the line with this voice. A comm line name is a name in one voice. So a line of another voice with the same name keeps its name, and the mission lines of that voice keep it too.
 
-A rename of a sound changes the `nickname` line and the entry. When the `file` line names the WAV file of the old name, the file moves to the path of the new name, and the line follows. The template of each SOUND entity of the cutscenes, the sound values of the mission scripts and each line of the data lists that names the sound get the new name. A cutscene of a lower layer gets the change as a THN patch at the save.
+A rename of a sound changes the `nickname` line and the entry. When the `file` line names the WAV file of the old name, the file moves to the path of the new name. The line follows. The template of each SOUND entity of the cutscenes that names the sound gets the new name. The sound values of the mission scripts and the lines of the data lists that name the sound also get it. A cutscene of a lower layer gets the change as a THN patch at the save.
 
 The new name follows the rule of a new item of its kind. It must differ from the old name in more than letter case, because the games find these names without letter case. A rename that changes another file, for example a mission script or a cutscene, asks first. A line that the editor cannot change keeps the old name, and a warning tells it.
 
 #### Delete of voices, comm lines and sounds
 
-The editor deletes only a voice, a comm line or a sound that the active mod adds. Each delete is one entry of the edit history, also a delete of more items. So one Undo gives back each file that it changes. A voice, a line or a sound of the base game or of a lower mod stays, because its audio is in a file of that layer.
+The editor deletes only a voice, a comm line or a sound that the active mod adds. Each delete is one entry of the edit history, also a delete of more items. So one Undo gives back each file that it changes. A voice, a line or a sound of the base game or of a lower mod stays. Its audio is in a file of that layer.
 
 Each item goes with its parts, as a GameObject goes with its children in Unity:
 
@@ -1599,11 +1599,11 @@ Each item goes with its parts, as a GameObject goes with its children in Unity:
 
 A line that names an item that goes keeps the name and shows "Missing", as a reference to a deleted object does in Unity. One Undo heals it. These lines show "Missing":
 
-- For a voice: the `voice` of an `[NPC]` and of an `[MsnSolar]`, and the voice of Send comm line and of Send comm line with a face. The comm lines of the voice go with it, so the mission lines that name these comm lines show "Missing" too, as for a comm line below. The save stops at these lines until you fix them.
+- For a voice: the `voice` of an `[NPC]` and of an `[MsnSolar]`. Also the voice of Send comm line and of Send comm line with a face. The comm lines of the voice go with it. So the mission lines that name these comm lines show "Missing" too, as for a comm line below. The save stops at these lines until you fix them.
 - For a comm line: the mission lines that name the line of this voice. These are Send comm line, Send comm line with a face, After a comm line and the lines of a conversation. The save stops at these lines until you fix them. A line of another voice with the same name stays valid.
-- For a sound: the sound values of the mission scripts. The save does not stop at these lines, because the save checks do not check sound names. Each line of the data lists whose rule makes the game ignore an unknown sound also shows "Missing", for example the `space` music of a `[Music]` section. The save stops at such a line until you fix it.
+- For a sound: the sound values of the mission scripts. The save does not stop at these lines, because the save checks do not check sound names. Some lines of the data lists also show "Missing", for example the `space` music of a `[Music]` section. Their rule makes the game ignore an unknown sound. The save stops at such a line until you fix it.
 
-Some data list lines get no "Missing" mark, because the game reads them without the list. An example is the `voice` of an `[Object]` in a system file. The delete warns about each of them, because the game then plays no sound for that line. For example: "The object Li01_01 keeps the voice my_mod_vane, which is gone. The object then plays no sound." A delete with "Missing" lines, such warnings, or files that name the voice or the sound as text asks first. Another delete runs at once.
+Some data list lines get no "Missing" mark, because the game reads them without the list. An example is the `voice` of an `[Object]` in a system file. The delete warns about each of them, because the game then plays no sound for that line. For example: "The object Li01_01 keeps the voice my_mod_vane, which is gone. The object then plays no sound." A delete asks first when it gives "Missing" lines or such warnings. It also asks when files name the voice or the sound as text. Another delete runs at once.
 
 #### Components
 
@@ -1944,18 +1944,18 @@ Each save runs the save gate first, also a save with nothing to write, and also 
   - The file has `[AsteroidBillboards]`, but no `[Field]` with a `fill_dist` of 1 or more. OpenLancer Play draws no far asteroids in the field, and the retail result is not known.
 
   The error comes only from the active mod. The same problem of the base game or of a lower mod is a warning. A `[Cube]` `asteroid` line that names no asteroid or mine is an error of the data lists (see "Data lists and pickers"). The game crashes when it draws the field.
-- A voice, a comm line, a voice bank or a sound with one of these errors. The active mod adds or changes its section, its bank or its WAV file (see "Voices and sounds"):
+- A voice, a comm line, a voice bank or a sound with one of these errors. The active mod adds or changes its section or its bank (see "Voices and sounds"):
   - Two `[Voice]` sections have the same nickname, also in another letter case. The game keeps the first voice and drops each comm line of the second one.
   - An `extend` line names a voice that no earlier voices file has. The game drops the comm lines of that section.
   - One voice has two comm lines with the same name or with the same FLHash. The game plays only the first one.
   - A voice has no bank `DATA/AUDIO/<voice>.utf`, and one of its comm lines has no `file` value. The line is silent. The game waits 3 s and then goes on.
   - The bank of a voice has no leaf for a comm line. The line is silent. This is also true for a comm line that the active mod adds to a voice of the base game. The game reads that line only from the bank of the game.
-  - A leaf of a bank of the active mod, or the WAV file of a sound or of a comm line, is not a sound that the game can play. The game plays a RIFF WAV file with a `fmt` chunk and a `data` chunk, in PCM or MP3, at a sample rate of 65,535 Hz or less. A bank of the active mod that the game does not read is an error too (see "Voice banks").
+  - A leaf of a bank of the active mod is not a sound that the game can play. The same is true for the WAV file of a sound or of a comm line. The game plays a RIFF WAV file with a `fmt` chunk and a `data` chunk, in PCM or MP3. Its sample rate must be 65,535 Hz or less. A bank of the active mod that the game does not read is an error too (see "Voice banks").
   - A `script` or `file` line of a voices file has no value. The game reads a text from it and can close. The field checks also give an error for such a line, because OpenLancer Play ignores it.
-  - A sound, or the `file` value of a comm line of a voice without a bank, names a file that no mod and no game folder has. The game plays nothing for it.
+  - A sound names a file that no mod and no game folder has. The same is true for the `file` value of a comm line of a voice without a bank. The game plays nothing for it.
   - A sound has a `type` other than `normal`, `interface`, `voice`, `music` and `ambience`, for example a number. The game keeps the default type.
 
-  The error comes only from the active mod. The same problem of the base game is a warning. This is true when each line that the problem reads has the value of the base data, and the active mod does not add, change or delete a file that the problem reads. For example, the active mod changes the face of a voice of the base game, and a comm line of that voice has no audio in the base game too.
+  The error comes only from the active mod. The same problem of the base game is a warning. This is true when each line that the problem reads has the value of the base data. The active mod also must not add, change or delete a file that the problem reads. For example, the active mod changes the face of a voice of the base game. A comm line of that voice has no audio in the base game too.
 - An error of the format checks of the export or of the content checks of the retail game, when the active mod adds it. See "Format checks" and "Content checks of the retail game". These checks run only for a tier-1 mod that names a retail target. They compare the data with the active mod with the data of the mods that load before it. They do not merge on the files of each target game. Play in the game and the export do that. For example, a good with the price 0 blocks the save, because the retail game can crash when a player buys or sells it.
 - An error of the mission checks in a mission script that the active mod changes. Examples are a trigger without a condition (rule M01) and two triggers whose names have one game id (rule M27). A line of any script that names a name that the active mod removes or renames is an error too. A mission problem that the base game or a lower mod also has is a warning, so it does not block the save.
 - A mission line of the active mod whose comm line is not in the voice that plays it. This includes a `[Dialog]` row of `Player` with a new line. The game plays nothing and never ends the line. So a trigger that waits for it never starts, and the conversation stops (see "Voices and comm lines"). A comm line that no voice has is a "Missing" line of the mission checks. The same problem in the base version of the script is a warning.
@@ -2115,7 +2115,7 @@ A save writes all changed files of the mod, or none of them. These are the patch
 2. The editor writes the new files to the `.olsave/` folder of the mod. Then it writes the journal, `.olsave/journal`: each move and delete, the hash of each file before the save, and the hash of its new content.
 3. The editor moves each new file into place, deletes the files to delete, and then deletes the journal. Each move replaces its file in one step. oltool and the game of Play read mod files so that a move can replace a file while they read it. When another program writes a mod file in place at that moment, their read of the file fails, so they never read a part of it.
 
-A binary file of the mod is a voice bank, `DATA/AUDIO/<name>.utf`, or another file below `DATA/MODS/<mod id>/`, for example a sound file in WAV format. The save writes such a file into the `files/` folder of the mod with the same journal. It deletes a binary file that the edits removed. The editor does not replace a file of the game or of a lower mod at the same path.
+A binary file of the mod is a voice bank, `DATA/AUDIO/<name>.utf`, or another file below `DATA/MODS/<mod id>/`, for example a sound file in WAV format. It is not a binary INI file. The save writes such a file into the `files/` folder of the mod with the same journal. It deletes a binary file of the mod that the edits removed. The editor does not replace a file of the game or of a lower mod at the same path.
 
 When the editor stops after step 2, it completes the moves when it opens the profile again. Do not delete `.olsave/` while the journal is in it. Open the profile in the editor once, so that the editor completes the save. Until then, `oltool build`, `validate` and `deploy` show a warning for the mod.
 
@@ -2130,17 +2130,17 @@ A save also stops in these cases:
 - A file that the save writes is a folder now, a folder of its path is a file, or the file is read-only.
 - The active mod is in the OpenLancer repo, and the save would write a whole cutscene file into it. The content scan cannot tell such a file from a copy of a retail script. A THN patch is allowed.
 - The save would write a whole mission file, or a whole INI file below `DATA/MODS/<mod id>/`, into a mod in the OpenLancer repo. The content scan cannot tell such a file from a copy of a retail file.
-- The save would write a binary file of the mod, for example a voice bank or a sound file, into a mod in the OpenLancer repo. The content scan cannot tell such a file from a copy of a retail file. A delete of a binary file is allowed.
-- The base data or a mod that loads before the active mod got a file at the path of a new binary file of the active mod. The binary file would replace that file. Open the profile again.
+- The save would write a voice bank or a sound file into a mod in the OpenLancer repo. The content scan cannot tell such a file from a copy of a retail file. The editor refuses each edit of a binary file of the mod in such a mod. The save still deletes a binary file of the mod that an earlier edit removed.
+- A lower layer got a file at the path of a new binary file of the active mod. The binary file of the mod would replace that file. Open the profile again.
 - The save gate finds an error (see "The save gate"). For example, a light names an attenuation curve (`atten_curve`) that the engine cannot load: no FLOAT graph of `igraph.ini` has the name, more than one graph has it, or the graph has no points. The light can be a light of the active mod, or a light of any layer when the active mod removed the points of the curve. The game stops loading with such a light, so each later load of the profile would fail. The Console names the light, the curve and the file. The gate reads the curves from the edit view, so it needs no loaded game data.
 
-While the editor has unsaved edits, it keeps them in `.olsave/recovery.json`, a moment after each edit. When no unsaved edits remain, for example after an undo, the editor deletes the file. The recovery file also keeps the unsaved `[Data]` lines of the mod and the unsaved binary files of the mod, for example a voice bank. The bytes of each binary file go into a file of `.olsave/recovery-assets/`, and its name is the SHA-256 of the bytes. The editor deletes these files with the recovery file, also at a save. A close of the profile and a change of the active mod ask first: Save, Discard or Cancel. After a save, the action continues, also when the save needed your confirmation to overwrite a file.
+While the editor has unsaved edits, it keeps them in `.olsave/recovery.json`, a moment after each edit. When no unsaved edits remain, for example after an undo, the editor deletes the file. The recovery file also keeps the unsaved `[Data]` lines of the mod and the unsaved binary files of the mod, for example a voice bank. The bytes of each binary file of the mod go into a file of `.olsave/recovery-assets/`. Its name is the SHA-256 of its bytes, with the extension `.bin`. The editor deletes these files with the recovery file, also at a save. A close of the profile and a change of the active mod ask first: Save, Discard or Cancel. After a save, the action continues, also when the save needed your confirmation to overwrite a file.
 
 A close of the editor window asks too: the close button, `Alt+F4`, the taskbar and File > Exit. An active field or drag ends first. With unsaved edits, the window stays open, and the dialog asks `Save changes to <mod name> before you close?`. The name is the `name` of `mod.json`, or its `id` when it has no `name`. Save is the save of `Ctrl+S`, with its checks. When the save succeeds, the window closes. When the save fails or a check stops it, the window stays open, and the Console tells why. Don't Save closes the window and deletes the recovery file, so the next open does not offer the edits. Cancel and `Esc` keep the window open. Without unsaved edits, the window closes at once. The field that ends at the close asks no question, so a new text goes only to the section of the field, also when other sections of the item show the same text.
 
 While the game data loads, or loads again after a save, the window stays open until the load ends. Unity also ends a running import before it quits. Until the load ends, the dialog "The game data loads now. The editor closes when the load ends." blocks the window, as the progress bar of a Unity import does. You cannot edit, save or start Play then, and `Esc` does not close the dialog. Its button **Close now** closes the window at once, for example when a load does not end. The load then stops, and the saved files do not change.
 
-A crash or a kill of the editor cannot ask. Then the recovery file keeps the unsaved edits, and the next open of the mod offers to restore them. The editor restores them only when the files of the mod did not change after it wrote the recovery file. Each file of `.olsave/recovery-assets/` that the recovery file names must also have the bytes of its name. Else the editor restores no edit. Until you restore or discard them, the editor does not take new edits for the mod. So a second recovery file is never necessary.
+A crash or a kill of the editor cannot ask. Then the recovery file keeps the unsaved edits, and the next open of the mod offers to restore them. The editor restores them only when the files of the mod did not change after it wrote the recovery file. The SHA-256 of each file of `.olsave/recovery-assets/` that the recovery file names must agree with the name of the file. Else the editor restores no edit. Until you restore or discard them, the editor does not take new edits for the mod. So a second recovery file is never necessary.
 
 One editor at a time edits a mod. While an editor has a mod open as the active mod, it holds a lock on `.olsave/lock`, and `.olsave/lock.json` names its process and the time it opened the mod. A second editor on the same mod shows the data, but it takes no edits and does not save. Its Console names the first editor. The second editor does not change the save files or the recovery file of the first editor. A crash can leave the two lock files, but they do not block the next editor.
 
