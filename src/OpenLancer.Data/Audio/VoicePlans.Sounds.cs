@@ -61,7 +61,7 @@ internal static partial class VoicePlans
         var path = ContentPaths.SoundsFile(active.Id);
         if (session.Lists.List(SoundList)?.Find(nickname) is { } taken)
         {
-            var where = taken.Section is { } section ? $" in {SceneSections.FileName(section.Path)}" : "";
+            var where = taken.Section is { } section ? $" in {section.Path}" : "";
             return plan.Refuse(path, $"The sound {taken.Value} exists{where}. A cutscene finds a sound by its name, so use " +
                                      "a new name.", taken.Section, SoundTaken);
         }

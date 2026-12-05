@@ -196,8 +196,8 @@ public sealed partial class VoicePlansTests
         // 31 characters is the longest name.
         Assert.True(VoicePlans.CreateVoice(session, "a234567890123456789012345678901").CanRun);
         var taken = Refused(VoicePlans.CreateVoice(session, "PILOT_F"), VoicePlans.VoiceTaken);
-        Assert.Equal("The voice pilot_f exists in voices.ini. The game keeps only the first voice of a name, so use a new " +
-                     "name.", taken.Message);
+        Assert.Equal(@"The voice pilot_f exists in DATA\AUDIO\voices.ini. The game keeps only the first voice of a name, " +
+                     "so use a new name.", taken.Message);
         Assert.Equal(Voice(session, "pilot_f").Section, taken.Target);
         Refused(VoicePlans.CreateVoice(session, "low_voice"), VoicePlans.VoiceTaken);
         Assert.Equal(@"The game or a mod has the file DATA\AUDIO\base_bank.utf. A new voice needs a name with no such file.",
@@ -455,6 +455,9 @@ public sealed partial class VoicePlansTests
         });
         var session = ws.Session("act");
 
+        // A new volume alone does not give the line an entry.
+        Run(session, VoicePlans.SetLine(session, Banks, "act_hand", "act_hand_1", attenuation: -9));
+        Assert.Null(Entries(session).Find("act_hand", "act_hand_1"));
         Run(session, VoicePlans.SetLine(session, Banks, "act_hand", "act_hand_1", transcript: "By hand."));
         var plan = Run(session, VoicePlans.SetLine(session, Banks, "act_hand", "act_hand_1", Audio(4)));
 
@@ -476,6 +479,8 @@ public sealed partial class VoicePlansTests
             Refused(VoicePlans.SetLine(session, Banks, "act_vane", "act_vane_a"), VoicePlans.NothingToSet).Message);
         Refused(VoicePlans.SetLine(session, Banks, "act_vane", "act_vane_a", transcript: "Same.", attenuation: -6,
             source: LineSource.Recorded), MarketPlans.NoChange);
+        // The same audio again does not change the bank.
+        Refused(VoicePlans.SetLine(session, Banks, "act_vane", "act_vane_a", Audio(1)), MarketPlans.NoChange);
         Assert.Equal("A comm line of the base game keeps its audio. Its audio is in a file of the game.",
             Refused(VoicePlans.SetLine(session, Banks, "pilot_f", "pilot_line", transcript: "x"), VoicePlans.BaseGameLine)
                 .Message);
@@ -497,6 +502,30 @@ public sealed partial class VoicePlansTests
 
         Assert.Throws<InvalidOperationException>(() => session.Execute(stale.Command!));
         Assert.Equal("New plan.", Entries(session).Find("act_vane", "act_vane_a")!.Transcript);
+    }
+
+    /// <summary>A plan also does not run after another edit changed a binary file of the mod or the [Data] lines of the
+    /// mod.</summary>
+    [Fact]
+    public void APlanDoesNotRunAfterAnotherEditChangedABankOrTheDataLines()
+    {
+        using var ws = Workspace();
+        ws.WriteBase(@"DATA\AUDIO\extra_voices.ini", "[Voice]\nnickname = ol_extra\n");
+        var session = ws.Session("act");
+        Run(session, VoicePlans.CreateVoice(session, "act_vane"));
+        Run(session, AddLine(session, "act_vane", "act_vane_a"));
+        var bank = VoiceBankFormat.BankPath("act_vane");
+
+        var beforeBank = VoicePlans.SetLine(session, Banks, "act_vane", "act_vane_a", transcript: "Old plan.");
+        var other = Banks.Write([new VoiceBankLeaf(VoiceBankFormat.LeafName("act_vane_a"), Audio(7).Wav)], out _)!;
+        session.Execute(EditCommand.SetAsset(bank, other));
+        var beforeLine = VoicePlans.SetLine(session, Banks, "act_vane", "act_vane_a", transcript: "Old plan.");
+        session.Execute(FreelancerIniData.AddLine("voices", @"audio\extra_voices.ini"));
+
+        Assert.Throws<InvalidOperationException>(() => session.Execute(beforeBank.Command!));
+        Assert.Throws<InvalidOperationException>(() => session.Execute(beforeLine.Command!));
+        Assert.Equal(other, session.AssetBytes(bank));
+        Assert.Null(Entries(session).Find("act_vane", "act_vane_a")!.Transcript);
     }
 
     [Fact]
@@ -586,8 +615,8 @@ public sealed partial class VoicePlansTests
         var session = ws.Session("act");
 
         var taken = Refused(CreateSound(session, "BASE_SND"), VoicePlans.SoundTaken);
-        Assert.Equal("The sound base_snd exists in story_sounds.ini. A cutscene finds a sound by its name, so use a new " +
-                     "name.", taken.Message);
+        Assert.Equal(@"The sound base_snd exists in DATA\AUDIO\story_sounds.ini. A cutscene finds a sound by its name, " +
+                     "so use a new name.", taken.Message);
         Assert.Equal(session.Lists.List("sound")!.Find("base_snd")!.Section, taken.Target);
         Assert.Equal(@"The game or a mod has the file DATA\MODS\act\AUDIO\left_over.wav. A new sound needs a name with " +
                      "no such file.", Refused(CreateSound(session, "left_over"), VoicePlans.SoundTaken).Message);

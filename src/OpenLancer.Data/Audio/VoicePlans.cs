@@ -177,7 +177,7 @@ internal static partial class VoicePlans
         var path = ContentPaths.VoicesFile(active.Id);
         if (session.Voices.Find(nickname) is { } taken)
         {
-            return plan.Refuse(path, $"The voice {taken.Nickname} exists in {SceneSections.FileName(taken.Section.Path)}. " +
+            return plan.Refuse(path, $"The voice {taken.Nickname} exists in {taken.Section.Path}. " +
                                      "The game keeps only the first voice of a name, so use a new name.", taken.Section,
                 VoiceTaken);
         }
@@ -277,7 +277,8 @@ internal static partial class VoicePlans
         };
         List<string> newFiles = [];
         List<string> changedFiles = [];
-        if (BankCommand(session, banks, plan, active, found, name, audio.Wav, newFiles, changedFiles) is not { } bank)
+        if (ReadBank(session, banks, plan, found, out var old) is not { } leaves ||
+            BankCommand(banks, plan, active, found, leaves, old, name, audio.Wav, newFiles, changedFiles) is not { } bank)
             return plan;
         commands.Add(bank);
         var entry = new AudioLineEntry(found.Nickname, name, Transcript(transcript), source, AudioTake.Of(audio));
@@ -338,23 +339,33 @@ internal static partial class VoicePlans
         List<string> changedFiles = [];
         if (audio != null)
         {
-            if (BankCommand(session, banks, plan, active, found, kept.Name, audio.Wav, newFiles, changedFiles) is not
-                { } bank)
+            if (ReadBank(session, banks, plan, found, out var old) is not { } leaves)
                 return plan;
-            commands.Add(bank);
+            // The same audio again does not change the bank.
+            var hash = FLHash.CreateID(kept.Name);
+            if (!leaves.Any(l => VoiceBankFormat.LeafHash(l.Name) == hash && l.Wav.AsSpan().SequenceEqual(audio.Wav)))
+            {
+                if (BankCommand(banks, plan, active, found, leaves, old, kept.Name, audio.Wav, newFiles, changedFiles) is
+                    not { } bank)
+                    return plan;
+                commands.Add(bank);
+            }
         }
         var entryChanged = false;
         var lines = LinesCommand(session, plan, file =>
         {
-            var old = file.Find(found.Nickname, kept.Name) ??
-                      new AudioLineEntry(found.Nickname, kept.Name, null, LineSource.Recorded, null);
+            var known = file.Find(found.Nickname, kept.Name);
+            // A line without an entry gets one only for a value of the entry, not for a new volume.
+            if (known == null && audio == null && transcript == null && source == null)
+                return file;
+            var old = known ?? new AudioLineEntry(found.Nickname, kept.Name, null, LineSource.Recorded, null);
             var entry = old with
             {
                 Transcript = transcript == null ? old.Transcript : Transcript(transcript),
                 Source = source ?? old.Source,
                 Audio = audio == null ? old.Audio : AudioTake.Of(audio),
             };
-            entryChanged = !entry.Equals(file.Find(found.Nickname, kept.Name));
+            entryChanged = !entry.Equals(known);
             return file.With(entry);
         });
         if (lines == null)
@@ -626,11 +637,11 @@ internal static partial class VoicePlans
     /// plan. A leaf with the hash of the line takes the audio. Without a leaf, the leaf goes at the end. Without a bank,
     /// the command makes it.
     /// </summary>
-    private static EditCommand? BankCommand(EditSession session, IVoiceBankCodec banks, VoicePlan plan, Mod active,
-        Voice voice, string line, byte[] wav, List<string> newFiles, List<string> changedFiles)
+    /// <param name="leaves">The leaves of the bank in W (see <see cref="ReadBank"/>). The method changes the list.</param>
+    /// <param name="old">The bytes of the bank in W, or null without a bank.</param>
+    private static EditCommand? BankCommand(IVoiceBankCodec banks, VoicePlan plan, Mod active, Voice voice,
+        List<VoiceBankLeaf> leaves, byte[]? old, string line, byte[] wav, List<string> newFiles, List<string> changedFiles)
     {
-        if (ReadBank(session, banks, plan, voice, out var old) is not { } leaves)
-            return null;
         var hash = FLHash.CreateID(line);
         var leaf = new VoiceBankLeaf(VoiceBankFormat.LeafName(line), wav);
         var at = leaves.FindIndex(l => VoiceBankFormat.LeafHash(l.Name) == hash);

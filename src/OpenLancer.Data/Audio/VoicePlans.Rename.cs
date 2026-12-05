@@ -86,7 +86,7 @@ internal static partial class VoicePlans
         if (session.Voices.Find(name) is { } taken)
         {
             return plan.Refuse(found.Section.Path, $"The voice {taken.Nickname} exists in " +
-                                                   $"{SceneSections.FileName(taken.Section.Path)}. The game keeps only " +
+                                                   $"{taken.Section.Path}. The game keeps only " +
                                                    "the first voice of a name, so use a new name.", taken.Section,
                 VoiceTaken);
         }
@@ -210,7 +210,7 @@ internal static partial class VoicePlans
             return plan.Refuse(own, nameProblem, section, MissionErrors.NameInvalid);
         if (session.Lists.List(SoundList)?.Find(name) is { } taken)
         {
-            var where = taken.Section is { } other ? $" in {SceneSections.FileName(other.Path)}" : "";
+            var where = taken.Section is { } other ? $" in {other.Path}" : "";
             return plan.Refuse(own, $"The sound {taken.Value} exists{where}. A cutscene finds a sound by its name, so use " +
                                     "a new name.", taken.Section, SoundTaken);
         }
