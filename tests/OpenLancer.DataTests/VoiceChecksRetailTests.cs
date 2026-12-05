@@ -64,7 +64,7 @@ public sealed class VoiceChecksRetailTests(ITestOutputHelper output)
         using var workspace = new RetailWorkspace(baseFolder, modId);
         var session = workspace.Open();
         var clock = Stopwatch.StartNew();
-        var problems = VoiceChecks.AllProblems(session);
+        var problems = VoiceChecks.AllErrors(session);
         output.WriteLine($"{problems.Count} problems in {clock.ElapsedMilliseconds} ms");
         foreach (var problem in problems.Take(20))
             output.WriteLine(problem.ToString());
@@ -86,7 +86,7 @@ public sealed class VoiceChecksRetailTests(ITestOutputHelper output)
         File.AppendAllText(copy, "\r\n[Sound]\r\nnickname = ol_probe_missing\r\nfile = audio\\ol_probe_missing.wav\r\n" +
                                  $"[Sound]\r\nnickname = ol_probe_text\r\nfile = {text}\r\n");
         var changed = workspace.Open();
-        var found = VoiceChecks.AllProblems(changed);
+        var found = VoiceChecks.AllErrors(changed);
         Assert.Equal(known.Length + 2, found.Count);
         Assert.Contains(found, p => p.Message == "The sound ol_probe_missing names the file audio\\ol_probe_missing.wav, " +
                                                  "and no mod and no game folder has it. The game plays nothing for it.");

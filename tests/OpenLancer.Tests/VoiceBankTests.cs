@@ -184,4 +184,71 @@ public sealed class VoiceBankTests
         Assert.Null(VoiceBankWriter.Instance.Read(stream.ToArray(), out reason));
         Assert.Contains("folder node", reason);
     }
+
+    /// <summary>The bank with a value at a place of its header.</summary>
+    private static byte[] WithHeader(int at, int value)
+    {
+        var bank = Bank(ThreeLeaves());
+        BinaryPrimitives.WriteInt32LittleEndian(bank.AsSpan(at), value);
+        return bank;
+    }
+
+    /// <summary>The bank with a value at a place of its node block.</summary>
+    private static byte[] WithNode(Func<byte[], int> at, int value)
+    {
+        var bank = Bank(ThreeLeaves());
+        var nodes = BinaryPrimitives.ReadInt32LittleEndian(bank.AsSpan(8));
+        BinaryPrimitives.WriteInt32LittleEndian(bank.AsSpan(nodes + at(bank[nodes..])), value);
+        return bank;
+    }
+
+    private static int FirstLeaf(byte[] nodes) => BinaryPrimitives.ReadInt32LittleEndian(nodes.AsSpan(16));
+
+    /// <summary>A block of the header outside the file refuses the bank, as the engine does. The engine reader then
+    /// gives the reason too, and no exception.</summary>
+    [Theory]
+    [InlineData(12, 0x7FFF0000, "The node block of the bank is outside the file.")]
+    [InlineData(32, 0x7FFF0000, "The string block of the bank is outside the file.")]
+    [InlineData(36, 0x7FFF0000, "The data block of the bank is outside the file.")]
+    [InlineData(36, -4, "The data block of the bank is outside the file.")]
+    public void ABlockOutsideTheFileRefusesTheBank(int at, int value, string reason)
+    {
+        var bank = WithHeader(at, value);
+
+        Assert.Null(LeafNames(bank, out var found));
+        Assert.Equal(reason + " The game does not read the bank.", found);
+        Assert.Null(VoiceBankWriter.Instance.Read(bank, out found));
+        Assert.Equal(reason + " The game does not read the bank.", found);
+    }
+
+    /// <summary>A peer offset back to the first leaf, a name outside the string block, and a node entry that ends after
+    /// the node block refuse the bank.</summary>
+    [Fact]
+    public void ABrokenNodeBlockRefusesTheBank()
+    {
+        var broken = "The node block of the bank is broken. The game does not read the bank.";
+        var plain = Bank(ThreeLeaves());
+        var nodeSize = BinaryPrimitives.ReadInt32LittleEndian(plain.AsSpan(12));
+        var cycle = WithNode(FirstLeaf, FirstLeaf(plain[BinaryPrimitives.ReadInt32LittleEndian(plain.AsSpan(8))..]));
+        var name = WithNode(n => FirstLeaf(n) + 4, 0x7FFF0000);
+        var end = WithNode(_ => 16, nodeSize - 20);
+
+        foreach (var bank in new[] { cycle, name, end })
+        {
+            Assert.Null(LeafNames(bank, out var reason));
+            Assert.Equal(broken, reason);
+        }
+    }
+
+    /// <summary>A leaf whose size goes past the data block refuses the line in the engine reader.</summary>
+    [Fact]
+    public void TheEngineReaderRefusesALeafOutsideTheBank()
+    {
+        var bank = WithNode(n => FirstLeaf(n) + 24, 0x7FFF0000);
+
+        Assert.NotNull(LeafNames(bank, out _));
+        Assert.Null(VoiceBankWriter.Instance.Read(bank, out var reason));
+        Assert.Equal($"The data of the line \"{VoiceBankFormat.LeafName(Lines[0])}\" is outside the bank. The game does " +
+                     "not play the line.", reason);
+    }
 }

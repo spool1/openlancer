@@ -200,9 +200,10 @@ public sealed partial class EditSession
     /// 2026-10-18). For example, the active mod removes the points of a curve, and a retail light names the curve.
     /// See <see cref="DataLists.ReferrerErrors"/>.</item>
     /// <item>The mission errors of the active mod (section 6.10 of the M6b design): the errors of each script that it
-    /// changes, and of each script that names a name that it removes or renames. A mission problem of a lower mod or of
-    /// the base game is a warning by the origin rule (decision D551), so it does not block. The Console shows the
-    /// warnings of the scripts.</item>
+    /// changes, and of each script that names a name that it removes or renames. When it changes the voice data that the
+    /// comm lines read, also the errors of each other script. A mission problem of a lower mod or of the base game is a
+    /// warning by the origin rule (decision D551), so it does not block. The Console shows the warnings of the
+    /// scripts.</item>
     /// <item>The errors of the format checks and of the content checks that the active mod adds (milestone M11, see
     /// <see cref="TargetProblems"/>). They run for a tier-1 mod that names a retail target. For example, a good with the
     /// price 0 crashes the retail game.</item>
@@ -238,7 +239,8 @@ public sealed partial class EditSession
     /// value."</para>
     /// <para>A field-check error or a missing required key that the base game has too does not block the save. The list
     /// has it as a warning with the origin base game (the key rule, decision D508 of the console filter design, see
-    /// <see cref="IsBaseGameProblem(Diagnostic)"/>). All other errors block.</para>
+    /// <see cref="IsBaseGameProblem(Diagnostic)"/>). The voice checks apply the same key rule (see
+    /// <see cref="IsBaseGameKey"/>), and the mission checks apply the origin rule. All other errors block.</para>
     /// </remarks>
     public IReadOnlyList<Diagnostic> SaveProblems()
     {

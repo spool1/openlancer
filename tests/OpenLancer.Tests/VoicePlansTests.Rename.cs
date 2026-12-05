@@ -308,7 +308,7 @@ public sealed partial class VoicePlansTests
         session.Execute(EditCommand.AddSection(SoundsFile, "Sound",
         [
             new EntryView("nickname", [new StringValue("act_shared")]),
-            new EntryView("file", [new StringValue(@"audioase_snd.wav")]),
+            new EntryView("file", [new StringValue(@"audio\base_snd.wav")]),
         ]));
 
         var plan = Run(session, Rename(session, VoiceItem.OfSound("act_shared"), "act_common"));
@@ -316,7 +316,7 @@ public sealed partial class VoicePlansTests
         Assert.Empty(plan.NewFiles);
         Assert.Empty(plan.DeletedFiles);
         Assert.False(plan.NeedsConfirmation);
-        Assert.Equal(@"[Sound] nickname = act_common; file = audioase_snd.wav", Sections(session, SoundsFile)[1]);
+        Assert.Equal(@"[Sound] nickname = act_common; file = audio\base_snd.wav", Sections(session, SoundsFile)[1]);
     }
 
     /// <summary>The name and the hash of the audio of each leaf.</summary>

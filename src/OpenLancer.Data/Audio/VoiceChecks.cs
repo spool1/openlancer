@@ -44,8 +44,8 @@ namespace OpenLancer.Data.Audio;
 /// <see cref="SpeakerVoices"/>).</para>
 /// <para>The key rule of the base game: a problem that the base game has too is a warning with the origin base game,
 /// so it does not stop the save. That is true when each line that the problem reads comes from the base game (see
-/// <see cref="EditSession.IsBaseGameKey"/>), and each file that it reads comes from the lower layer. For example, the
-/// active mod changes the head of a voice of the base game, and a comm line of that voice has no audio in the base game
+/// <see cref="EditSession.IsBaseGameKey"/>). Each file that it reads must also come from the lower layer. For example,
+/// the active mod changes the face of a voice of the base game. A comm line of that voice has no audio in the base game
 /// too.</para>
 /// </remarks>
 internal static class VoiceChecks
@@ -77,7 +77,7 @@ internal static class VoiceChecks
 
     /// <summary>Each error of the voices, the banks and the sounds of W, also of the lower layer. The retail tests read
     /// it to prove that the checks report no error that the games do not have. It gives no warnings.</summary>
-    internal static IReadOnlyList<Diagnostic> AllProblems(EditSession session) =>
+    internal static IReadOnlyList<Diagnostic> AllErrors(EditSession session) =>
         new Checker(session, onlyActiveMod: false).Run().Select(f => f.Problem)
             .Where(p => p.Severity == DiagnosticSeverity.Error).ToList();
 

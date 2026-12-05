@@ -31,9 +31,10 @@ public static class VoiceBankFormat
     /// <summary>The other node entry size that the retail reader accepts.</summary>
     private const int ShortEntrySize = 0x0C;
 
-    /// <summary>The bytes of a node entry that the leaf walk reads: the next node, the name, the flags, a pad and
-    /// the first child.</summary>
-    private const int EntryHeadSize = 20;
+    /// <summary>The bytes of a node entry that the OpenLancer engine reads for each node: the next node, the name, the
+    /// flags, a pad, the first child or the data offset, and two sizes. A node must have them all in the node
+    /// block.</summary>
+    private const int EngineEntrySize = 28;
 
     private const int IntermediateFlag = 0x10;
 
@@ -86,7 +87,8 @@ public static class VoiceBankFormat
     /// <summary>
     /// The leaf names of a flat bank, in file order. The method reads only the header, the node block and the string
     /// block of the stream, never the data block. Null with the reason when the bank does not pass the header rules,
-    /// when a block is outside the stream, or when the root holds a folder node.
+    /// when a block is outside the stream, when a node entry is not complete in the node block, or when the root holds a
+    /// folder node. The editor also refuses a bank with node entries of 0x0C bytes.
     /// </summary>
     public static IReadOnlyList<string>? ReadLeafNames(Stream stream, out string? reason) =>
         ReadNodes(stream, out _, out _, out reason)?.ConvertAll(n => n.Name);
@@ -133,7 +135,13 @@ public static class VoiceBankFormat
             return null;
         if (BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(20)) != EntrySize)
         {
-            reason = $"The bank has node entries of 0x{ShortEntrySize:X} bytes. The OpenLancer engine reads only entries of 0x{EntrySize:X} bytes.";
+            reason = $"The bank has node entries of 0x{ShortEntrySize:X} bytes. The editor reads only banks with node entries of 0x{EntrySize:X} bytes.";
+            return null;
+        }
+        long data = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(36));
+        if (data < 0 || data > length)
+        {
+            reason = "The data block of the bank is outside the file. The game does not read the bank.";
             return null;
         }
         var nodeBlock = Block(stream, length, header, 8, 12, "node", out reason);
@@ -167,12 +175,12 @@ public static class VoiceBankFormat
     {
         var names = new List<(string Name, int Node)>();
         reason = "The node block of the bank is broken. The game does not read the bank.";
-        if (nodes.Length < EntryHeadSize || (Int(nodes, 8) & IntermediateFlag) == 0)
+        if (nodes.Length < EngineEntrySize || (Int(nodes, 8) & IntermediateFlag) == 0)
             return null;
         var next = Int(nodes, 16);
         while (next > 0)
         {
-            if (next + EntryHeadSize > nodes.Length || names.Count > nodes.Length / EntryHeadSize)
+            if (next > nodes.Length - EngineEntrySize || names.Count > nodes.Length / EngineEntrySize)
                 return null;
             var name = Name(strings, Int(nodes, next + 4));
             if (name == null)

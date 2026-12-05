@@ -310,8 +310,6 @@ public sealed class MissionSchemaTests
             f => Assert.NotEmpty(f.Spec(Schema)!.Columns));
     }
 
-    /// <summary>The schema marks the fields that are hard to understand (section 11.3 of the
-    /// M6a design).</summary>
     /// <summary>The sixth value of <c>Act_SendComm</c> is the name text of the comm window, as the second value of
     /// <c>Act_EtherComm</c> is. 0 means no name. So the mission text tool can give it the text of the mod.</summary>
     [Fact]
@@ -334,6 +332,8 @@ public sealed class MissionSchemaTests
         Assert.Equal("Juni", m.Session.Text(new StringPlaceholder(StringKind.String, "ol_test.ol_comm.act_sendcomm")));
     }
 
+    /// <summary>The schema marks the fields that are hard to understand (section 11.3 of the
+    /// M6a design).</summary>
     [Fact]
     public void TheSchemaMarksTheHardFields()
     {
