@@ -161,6 +161,14 @@ public static class AgentTools
             CutsceneQueries.GetCutscene),
         Query("list_audio_files", ToolGroup.Missions, new ToolInput(TextFilter, Cursor, Limit), typeof(AudioFilesView),
             AudioTools.ListAudioFiles),
+        Query("list_voices", ToolGroup.Missions, new ToolInput(
+                TextFilter,
+                new TextParam("origin", false, ["all", "base", "mod"], "all"),
+                new FlagParam("problems_only"),
+                Cursor, Limit),
+            typeof(Page<VoiceRow>), VoiceTools.ListVoices),
+        Query("get_voice", ToolGroup.Missions, new ToolInput(Text("voice", true), TextFilter, Cursor, Limit),
+            typeof(VoiceView), VoiceTools.GetVoice),
         Query("get_raw_ini", ToolGroup.Studio, new ToolInput(Text("ref"), Text("file")), typeof(RawIniView),
             ItemQueries.GetRawIni),
         Query("check", ToolGroup.Studio, new ToolInput(

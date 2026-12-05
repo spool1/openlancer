@@ -199,6 +199,23 @@
         "text": "Show only the files whose name holds this text, without letter case."
       }
     },
+    "list_voices": {
+      "title": "List the voices",
+      "description": "Lists the voices of the voices files in load order. Each voice gives its file, its layer, its face, its number of comm lines and the state of its bank. This tool changes nothing. Use get_voice for the comm lines of a voice.",
+      "fields": {
+        "text": "Show only the voices whose nickname holds this text, without letter case.",
+        "origin": "all gives each voice. base gives the voices of the base data. mod gives the voices of the mods.",
+        "problems_only": "Show only the voices with a comm line that has no audio, or with a bank that the game cannot read."
+      }
+    },
+    "get_voice": {
+      "title": "Get a voice",
+      "description": "Gives a voice with its bank, its problems and the lines that name it. It also gives a page of its comm lines with the audio of each line, its transcript and the mission lines that use it. This tool changes nothing.",
+      "fields": {
+        "voice": "The voice: its nickname or its voice: reference, for example my_mod_vane or voice:my_mod_vane.",
+        "text": "Show only the comm lines whose name or transcript holds this text, without letter case."
+      }
+    },
     "get_raw_ini": {
       "title": "Get the raw INI text",
       "description": "Gives the INI text of a section or of a whole file of the edit view, with the problems of each line. Give a reference or a file. This tool changes nothing.",
@@ -1979,6 +1996,7 @@
     "play_space_only": "The argument '{name}' is only for a start in space. Remove it, or use start: space.",
     "play_base_only": "The argument 'base' is only for a start at a base. Remove it, or use start: base.",
     "play_ref": "The argument '{name}' takes a nickname or a {name}: reference, not {ref}.",
+    "voice_ref": "The argument '{name}' takes a nickname or a voice: reference, not {ref}.",
     "trace_since_play": "The argument 'since' is a sequence number in one play. Also give the play number of the last result in play, or remove since."
   },
   "resources": {
@@ -2628,6 +2646,34 @@
     "AudioFileRow.format": "The container and the codec, for example wav, wav_mp3, mp3, ogg_vorbis or flac, or none when OpenLancer cannot read the file.",
     "AudioFileRow.readable": "True when OpenLancer can read the file. An edit tool can still refuse a silent file or a file that is too long.",
     "AudioFileRow.reason": "Why OpenLancer cannot read the file, or none.",
+    "VoiceRow.ref": "The voice: reference. get_voice takes it.",
+    "VoiceRow.file": "The install path of the voices file with the [Voice] section that makes the voice.",
+    "VoiceRow.face": "The animation of the head and the body in the comm window: male, female, other, or none without script lines.",
+    "VoiceRow.lines": "The number of comm lines of the voice that the game keeps.",
+    "VoiceRow.lines_without_audio": "The number of comm lines for which the game finds no audio. The game waits 3 s at such a line and then goes on.",
+    "VoiceRow.bank": "The state of the bank file DATA\\AUDIO\\<nickname>.utf: ok, missing, unsaved or unreadable. missing: no layer has the bank. unsaved: the active mod has an edit of it that is not saved. unreadable: the game cannot read it.",
+    "VoiceView.ref": "The voice: reference.",
+    "VoiceView.file": "The install path of the voices file with the [Voice] section that makes the voice.",
+    "VoiceView.extends": "The install paths of the voices files with a [Voice] section that adds comm lines to the voice with extend, in load order.",
+    "VoiceView.scripts": "The script values of the [Voice] section: the animations of the head and the body in the comm window.",
+    "VoiceView.face": "The animation of the head and the body in the comm window: male, female, other, or none without script lines.",
+    "VoiceView.bank": "The install path of the bank file, or none when the nickname cannot be part of a file name.",
+    "VoiceView.bank_state": "ok, missing, unsaved or unreadable. missing: no layer has the bank. unsaved: the active mod has an edit of it that is not saved. unreadable: the game cannot read it.",
+    "VoiceView.lines": "The comm lines of this page, in load order.",
+    "VoiceView.used_by": "The first lines that name the voice. The lines of the INI files come first, for example the voice of an object. Then come the lines of the mission scripts, each with a line: reference.",
+    "VoiceView.used_by_total": "The number of lines that name the voice.",
+    "VoiceView.problems": "The problems of the voice, its comm lines and its bank. A problem that the base game has too does not show.",
+    "VoiceLineRow.ref": "The comm: reference of the line.",
+    "VoiceLineRow.line": "The name of the comm line. A mission line names it, for example in Act_SendComm.",
+    "VoiceLineRow.attenuation": "The level of the line in dB, or none when the line has no whole number.",
+    "VoiceLineRow.seconds": "The length of the audio in seconds, or none when the line has no audio that OpenLancer can read.",
+    "VoiceLineRow.audio": "ok, missing, loose_file, unreadable or unsaved. missing: the game finds no audio. loose_file: the voice has no bank, and the line plays a WAV file that OpenLancer Play does not play. unreadable: the game cannot play the audio. unsaved: the audio is not saved.",
+    "VoiceLineRow.transcript": "What the line says, or none. Only the editor shows it.",
+    "VoiceLineRow.source": "recorded or speech_service, or none when the active mod does not tell it.",
+    "VoiceLineRow.speech_service": "The speech service and its voice that made the audio, or none.",
+    "VoiceLineRow.used_by": "The line: references of the mission lines that send the line with this voice or wait for it.",
+    "VoiceUseRow.ref": "The reference of the section of an INI line, or the line: reference of a mission line.",
+    "VoiceUseRow.key": "The key of the line, for example voice or Act_SendComm.",
     "CutsceneRow.ref": "The thn: reference.",
     "CutsceneRow.path": "The install path of the script.",
     "CutsceneRow.category": "The folder group of the Cutscenes tab, for example bases or mods.",

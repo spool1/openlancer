@@ -205,6 +205,13 @@ public static class ItemRefs
     public static string Of(SectionRef section) =>
         Format(new ItemReference(ItemRefKind.Section, "") { Path = section.Path, Section = section.Id });
 
+    /// <summary>The <c>voice:</c> form of a voice.</summary>
+    public static string OfVoice(string nickname) => Format(new ItemReference(ItemRefKind.Voice, nickname));
+
+    /// <summary>The <c>comm:</c> form of a comm line of a voice.</summary>
+    public static string OfCommLine(string voice, string line) =>
+        Format(new ItemReference(ItemRefKind.CommLine, line) { Scope = voice });
+
     /// <summary>The section part of a reference, for example <c>MBase/ol_base&gt;MRoom/bar~1</c>.</summary>
     public static string SectionText(SectionIdentity id)
     {
@@ -489,6 +496,12 @@ public static class ItemRefs
     /// them.</summary>
     private static SectionRef Stored(EditSession session, SectionRef target) =>
         session.Sections(target.Path).First(s => s.Equals(target));
+
+    /// <summary>The voice that a <c>voice:</c> reference names, as the game finds a voice (see
+    /// <see cref="Audio.VoiceIndex.Find"/>).</summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.NotFound"/> with the closest voice names.</exception>
+    internal static Audio.Voice ResolveVoice(EditSession session, ItemReference reference) =>
+        Voice(session, reference.ToString(), reference.Name);
 
     /// <summary>The voice with a nickname.</summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.NotFound"/> with the closest voice names.</exception>

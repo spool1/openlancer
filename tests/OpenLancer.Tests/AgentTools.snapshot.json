@@ -8359,6 +8359,674 @@
       }
     },
     {
+      "name": "list_voices",
+      "title": "List the voices",
+      "description": "Lists the voices of the voices files in load order. Each voice gives its file, its layer, its face, its number of comm lines and the state of its bank. This tool changes nothing. Use get_voice for the comm lines of a voice.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Show only the voices whose nickname holds this text, without letter case."
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "all",
+              "base",
+              "mod"
+            ],
+            "default": "all",
+            "description": "all gives each voice. base gives the voices of the base data. mod gives the voices of the mods."
+          },
+          "problems_only": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show only the voices with a comm line that has no audio, or with a bank that the game cannot read."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The next_cursor of the previous page. Without it, the list starts at the first row."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most rows of the page. studio_status gives the default and the largest value."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The voice: reference. get_voice takes it."
+                },
+                "nickname": {
+                  "type": "string",
+                  "description": "The nickname, as the data writes it."
+                },
+                "file": {
+                  "type": "string",
+                  "description": "The install path of the voices file with the [Voice] section that makes the voice."
+                },
+                "origin": {
+                  "type": "object",
+                  "properties": {
+                    "layer": {
+                      "enum": [
+                        "base",
+                        "lower_mod",
+                        "active_mod"
+                      ],
+                      "description": "The layer that gives the item: base for the base data, lower_mod for a lower mod, active_mod for the active mod."
+                    },
+                    "mod": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The id of the mod of the layer lower_mod or active_mod, else none."
+                    },
+                    "unsaved": {
+                      "type": "boolean",
+                      "description": "True when the item has an edit that the session did not save."
+                    }
+                  },
+                  "required": [
+                    "layer",
+                    "unsaved"
+                  ],
+                  "description": "The layer of the edit view that gives the item, and if the item has an edit that is not saved."
+                },
+                "face": {
+                  "enum": [
+                    "none",
+                    "male",
+                    "female",
+                    "other"
+                  ],
+                  "description": "The animation of the head and the body in the comm window: male, female, other, or none without script lines."
+                },
+                "lines": {
+                  "type": "integer",
+                  "description": "The number of comm lines of the voice that the game keeps."
+                },
+                "lines_without_audio": {
+                  "type": "integer",
+                  "description": "The number of comm lines for which the game finds no audio. The game waits 3 s at such a line and then goes on."
+                },
+                "bank": {
+                  "enum": [
+                    "ok",
+                    "missing",
+                    "unsaved",
+                    "unreadable"
+                  ],
+                  "description": "The state of the bank file DATA\\AUDIO\\\u003Cnickname\u003E.utf: ok, missing, unsaved or unreadable. missing: no layer has the bank. unsaved: the active mod has an edit of it that is not saved. unreadable: the game cannot read it."
+                }
+              },
+              "required": [
+                "ref",
+                "nickname",
+                "file",
+                "origin",
+                "face",
+                "lines",
+                "lines_without_audio",
+                "bank"
+              ]
+            },
+            "description": "The rows of this page."
+          },
+          "total": {
+            "type": "integer",
+            "description": "The number of rows of all pages."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cursor of the next page, or none on the last page. Give it as the argument cursor."
+          },
+          "rev": {
+            "type": "string",
+            "description": "The revision of the edit view that the tool read, as text. A save does not change it."
+          },
+          "code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed"
+            ],
+            "description": "The kind of the error. Each kind has a fixed meaning, for example not_found or invalid_argument."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The detail code of the error, for example ReferenceNotFound or BadArgument."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong and how to correct it."
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the step of a batch that failed, or none."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference or the text that the error is about, or none."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The argument or the field that the error is about, or none."
+          },
+          "step_code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed",
+              null
+            ],
+            "description": "For the error step_failed: the code of the error of the step, for example not_found. Else none."
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "rows",
+              "total"
+            ],
+            "description": "A result of the tool. The structured content of a call is a result or a tool error."
+          },
+          {
+            "description": "A tool error. The call has isError true. Read the message, then correct the call.",
+            "required": [
+              "code",
+              "detail",
+              "message"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "List the voices",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "get_voice",
+      "title": "Get a voice",
+      "description": "Gives a voice with its bank, its problems and the lines that name it. It also gives a page of its comm lines with the audio of each line, its transcript and the mission lines that use it. This tool changes nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "voice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The voice: its nickname or its voice: reference, for example my_mod_vane or voice:my_mod_vane."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Show only the comm lines whose name or transcript holds this text, without letter case."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The next_cursor of the previous page. Without it, the list starts at the first row."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most rows of the page. studio_status gives the default and the largest value."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "voice"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "The voice: reference."
+          },
+          "nickname": {
+            "type": "string",
+            "description": "The nickname, as the data writes it."
+          },
+          "file": {
+            "type": "string",
+            "description": "The install path of the voices file with the [Voice] section that makes the voice."
+          },
+          "origin": {
+            "type": "object",
+            "properties": {
+              "layer": {
+                "enum": [
+                  "base",
+                  "lower_mod",
+                  "active_mod"
+                ],
+                "description": "The layer that gives the item: base for the base data, lower_mod for a lower mod, active_mod for the active mod."
+              },
+              "mod": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The id of the mod of the layer lower_mod or active_mod, else none."
+              },
+              "unsaved": {
+                "type": "boolean",
+                "description": "True when the item has an edit that the session did not save."
+              }
+            },
+            "required": [
+              "layer",
+              "unsaved"
+            ],
+            "description": "The layer of the edit view that gives the item, and if the item has an edit that is not saved."
+          },
+          "extends": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The install paths of the voices files with a [Voice] section that adds comm lines to the voice with extend, in load order."
+          },
+          "scripts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The script values of the [Voice] section: the animations of the head and the body in the comm window."
+          },
+          "face": {
+            "enum": [
+              "none",
+              "male",
+              "female",
+              "other"
+            ],
+            "description": "The animation of the head and the body in the comm window: male, female, other, or none without script lines."
+          },
+          "bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The install path of the bank file, or none when the nickname cannot be part of a file name."
+          },
+          "bank_state": {
+            "enum": [
+              "ok",
+              "missing",
+              "unsaved",
+              "unreadable"
+            ],
+            "description": "ok, missing, unsaved or unreadable. missing: no layer has the bank. unsaved: the active mod has an edit of it that is not saved. unreadable: the game cannot read it."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The comm: reference of the line."
+                },
+                "line": {
+                  "type": "string",
+                  "description": "The name of the comm line. A mission line names it, for example in Act_SendComm."
+                },
+                "attenuation": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The level of the line in dB, or none when the line has no whole number."
+                },
+                "seconds": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The length of the audio in seconds, or none when the line has no audio that OpenLancer can read."
+                },
+                "audio": {
+                  "enum": [
+                    "ok",
+                    "missing",
+                    "loose_file",
+                    "unreadable",
+                    "unsaved"
+                  ],
+                  "description": "ok, missing, loose_file, unreadable or unsaved. missing: the game finds no audio. loose_file: the voice has no bank, and the line plays a WAV file that OpenLancer Play does not play. unreadable: the game cannot play the audio. unsaved: the audio is not saved."
+                },
+                "transcript": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What the line says, or none. Only the editor shows it."
+                },
+                "source": {
+                  "enum": [
+                    "recorded",
+                    "speech_service",
+                    null
+                  ],
+                  "description": "recorded or speech_service, or none when the active mod does not tell it."
+                },
+                "speech_service": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The speech service and its voice that made the audio, or none."
+                },
+                "used_by": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The line: references of the mission lines that send the line with this voice or wait for it."
+                }
+              },
+              "required": [
+                "ref",
+                "line",
+                "audio",
+                "used_by"
+              ]
+            },
+            "description": "The comm lines of this page, in load order."
+          },
+          "total": {
+            "type": "integer",
+            "description": "The number of rows of all pages."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cursor of the next page, or none on the last page. Give it as the argument cursor."
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The reference of the section of an INI line, or the line: reference of a mission line."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "The key of the line, for example voice or Act_SendComm."
+                }
+              },
+              "required": [
+                "ref",
+                "key"
+              ]
+            },
+            "description": "The first lines that name the voice. The lines of the INI files come first, for example the voice of an object. Then come the lines of the mission scripts, each with a line: reference."
+          },
+          "used_by_total": {
+            "type": "integer",
+            "description": "The number of lines that name the voice."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "warning",
+                    "error"
+                  ],
+                  "description": "error or warning. An error of the active mod stops a save."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The message of the check. The user reads the same message."
+                },
+                "ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The reference of the item or the line of the problem, or none."
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the rule of the check, for example M05, or none."
+                },
+                "origin": {
+                  "enum": [
+                    "base_game",
+                    "mod",
+                    "some_mod",
+                    "openlancer",
+                    "unknown",
+                    "pending"
+                  ],
+                  "description": "Who causes the problem: base_game, mod, some_mod, openlancer or unknown. A base_game problem does not stop a save."
+                },
+                "mod_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The mod that causes the problem when the origin is mod, else none."
+                },
+                "fixes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The ids of the fixes that the editor has for the problem."
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What causes the problem and how to correct it, or none. An error of a cutscene that the active mod does not change has the note of the Problems section of the Cutscene page. A fixed problem of a result has no note."
+                }
+              },
+              "required": [
+                "severity",
+                "message"
+              ]
+            },
+            "description": "The problems of the voice, its comm lines and its bank. A problem that the base game has too does not show."
+          },
+          "rev": {
+            "type": "string",
+            "description": "The revision of the edit view that the tool read, as text. A save does not change it."
+          },
+          "code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed"
+            ],
+            "description": "The kind of the error. Each kind has a fixed meaning, for example not_found or invalid_argument."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The detail code of the error, for example ReferenceNotFound or BadArgument."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong and how to correct it."
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the step of a batch that failed, or none."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference or the text that the error is about, or none."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The argument or the field that the error is about, or none."
+          },
+          "step_code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed",
+              null
+            ],
+            "description": "For the error step_failed: the code of the error of the step, for example not_found. Else none."
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "ref",
+              "nickname",
+              "file",
+              "origin",
+              "extends",
+              "scripts",
+              "face",
+              "bank_state",
+              "lines",
+              "total",
+              "used_by",
+              "used_by_total",
+              "problems"
+            ],
+            "description": "A result of the tool. The structured content of a call is a result or a tool error."
+          },
+          {
+            "description": "A tool error. The call has isError true. Read the message, then correct the call.",
+            "required": [
+              "code",
+              "detail",
+              "message"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "Get a voice",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      }
+    },
+    {
       "name": "get_raw_ini",
       "title": "Get the raw INI text",
       "description": "Gives the INI text of a section or of a whole file of the edit view, with the problems of each line. Give a reference or a file. This tool changes nothing.",

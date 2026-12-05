@@ -34,6 +34,21 @@ public sealed partial class EditSession
         return EditViewFiles.FileExists(normal) ? EditViewFiles.ReadAllBytes(normal) : null;
     }
 
+    /// <summary>
+    /// The bytes of a file in W at the last save: for a binary file of the active mod that the session opened, its
+    /// bytes before the edits that the session did not save (see <see cref="ModAssetDocument.Initial"/>). Else the same
+    /// bytes as <see cref="AssetBytes"/>. Null when W had no file at the path.
+    /// </summary>
+    /// <param name="path">An install path in any form.</param>
+    /// <exception cref="ArgumentException">The path is not an install path.</exception>
+    /// <exception cref="IOException">The file could not be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file could not be read.</exception>
+    internal byte[]? SavedAssetBytes(string path)
+    {
+        var normal = InstallPaths.TryParse(path) ?? throw new ArgumentException(InstallPaths.Problem(path), nameof(path));
+        return modAssets.TryGetValue(normal, out var asset) ? asset.Initial.ToArray() : AssetBytes(normal);
+    }
+
     /// <summary>What a command does with a binary file of the active mod (see <see cref="EditableAsset"/>).</summary>
     private enum AssetUse
     {

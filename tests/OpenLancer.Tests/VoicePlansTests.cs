@@ -60,7 +60,7 @@ public sealed partial class VoicePlansTests
     }
 
     /// <summary>Imported audio: a mono 16-bit PCM WAV file at 22,050 Hz whose samples follow the seed.</summary>
-    private static ImportedAudio Audio(int seed, string file = "vane_01.wav")
+    internal static ImportedAudio Audio(int seed, string file = "vane_01.wav")
     {
         var pcm = new byte[2205 * 2];
         for (var i = 0; i < pcm.Length; i++)

@@ -341,4 +341,21 @@ public sealed class HeadlessHostTests
         Assert.Contains(reader.Tools, t => t.Name == "mission_start_plan");
         Assert.DoesNotContain(reader.Tools, t => t.Name == "mission_place_prefab");
     }
+
+    /// <summary>The read tools of the voices are in the host without a window, also when it is read-only. They read
+    /// the voices of the profile.</summary>
+    [Fact]
+    public void TheVoiceToolsReadTheVoicesInTheHostWithoutAWindow()
+    {
+        using var ws = AgentVoiceToolTests.Workspace();
+
+        using var host = HeadlessHost.OpenReadOnly(ws.ProfilePath, "act");
+
+        Assert.Contains(host.Tools, t => t.Name == "list_voices");
+        Assert.Contains(host.Tools, t => t.Name == "get_voice");
+        Assert.Equal(4, (int)Ok(host, "list_voices")["total"]!);
+        var voice = Ok(host, "get_voice", """{ "voice": "voice:low_voice" }""");
+        Assert.Equal(("lower_mod", "missing"), ((string?)voice["origin"]!["layer"], (string?)voice["bank_state"]));
+        Assert.Equal(["low_line"], voice["lines"]!.AsArray().Select(l => (string?)l!["line"]));
+    }
 }

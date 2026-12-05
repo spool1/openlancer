@@ -87,7 +87,7 @@ When another program uses the port, the server does not start. The status bar th
 | Agent server port | 47815 | The port of the server on this computer. Stop the server to change it. |
 | Auto-save and continue when an MCP agent starts Play | Off | When an agent starts Play and the active mod has unsaved edits, the editor saves them and plays. Off: the editor asks you first. See "Agent Play" in [PLAY.md](PLAY.md). The setting applies to the tools `play` and `mission_play`. |
 | Audio import folder | `import\audio` next to the profile file | The folder that the agent tools read the audio files from. **Select folder...** sets another folder. **Use the default folder** sets the default folder again. A relative folder is relative to the folder of the profile file. A change applies at the next call. See "Audio files". |
-| Agent tool groups | All groups | The agent can use the tools of the selected groups: Scene, Missions, Cutscenes and Play. The `scene_` tools, the `prop_group_` tools and `render_scene` are in the group Scene. So are the base tools `list_bases`, `get_base` and `base_create`. The `cutscene_` tools, `list_cutscenes`, `get_cutscene` and `render_cutscene` are in the group Cutscenes. `play`, `play_stop`, `mission_play` and `play_capture` are in the group Play. The other `mission_` tools and the read tools of the missions are in the group Missions. So is `list_audio_files`. `mission_play` plays a mission script, so it also refuses when you clear the group Missions. These read tools are always available: `studio_status`, `get_item`, `find_references`, `list_values`, `get_raw_ini`, `check` and `get_console`. The edit tools of "The edit tools" are always available too, and so are `save`, `export_mod`, `publish_checklist`, `create_loadout`, `create_from_template`, `open_view`, `select_items` and `capture_panel`. A tool of a cleared group tells the agent that you cleared the group. An edit tool also refuses an item of a cleared group, for example an object of a system when you clear the group Scene, or a cutscene event when you clear the group Cutscenes. The sections of `mBases.ini` and `news.ini` are in the group Scene, because they hold the bar data and the news of the bases. So an edit tool changes them also when you clear the group Missions. |
+| Agent tool groups | All groups | The agent can use the tools of the selected groups: Scene, Missions, Cutscenes and Play. The `scene_` tools, the `prop_group_` tools and `render_scene` are in the group Scene. So are the base tools `list_bases`, `get_base` and `base_create`. The `cutscene_` tools, `list_cutscenes`, `get_cutscene` and `render_cutscene` are in the group Cutscenes. `play`, `play_stop`, `mission_play` and `play_capture` are in the group Play. The other `mission_` tools and the read tools of the missions are in the group Missions. So are `list_audio_files`, `list_voices` and `get_voice`. `mission_play` plays a mission script, so it also refuses when you clear the group Missions. These read tools are always available: `studio_status`, `get_item`, `find_references`, `list_values`, `get_raw_ini`, `check` and `get_console`. The edit tools of "The edit tools" are always available too, and so are `save`, `export_mod`, `publish_checklist`, `create_loadout`, `create_from_template`, `open_view`, `select_items` and `capture_panel`. A tool of a cleared group tells the agent that you cleared the group. An edit tool also refuses an item of a cleared group, for example an object of a system when you clear the group Scene, or a cutscene event when you clear the group Cutscenes. The sections of `mBases.ini` and `news.ini` are in the group Scene, because they hold the bar data and the news of the bases. So an edit tool changes them also when you clear the group Missions. |
 | Rows of a page without a limit | 50 | The rows of a list result when the agent gives no limit. |
 | Largest page limit | 200 | The largest limit that the agent can ask for in one list result. |
 | Size of a result (KB) | 256 | The most text of one result. A larger result asks the agent for pages. An edit with a larger result changes nothing. |
@@ -202,6 +202,7 @@ These tools work in both hosts. They change nothing.
 | `mission_start_plan` | The plan of a play of one mission script from a start, as the Play start page shows it. A plan that cannot start gives the status `refused` and the reason. See "The start plan". |
 | `list_cutscenes`, `get_cutscene` | The cutscene scripts, and one script with its entities, its events and their fields, in pages. |
 | `list_audio_files` | The files of the audio import folder, with the length, the channels, the sample rate and the format of each audio file. See "Audio files". |
+| `list_voices`, `get_voice` | The voices with the state of each bank, and one voice with its comm lines, the audio of each line and the lines that use the voice. See "Voices". |
 | `get_raw_ini` | The INI text of a section or a file, with the problems of each line. |
 | `check` | The problems of the checks of the editor, in pages. |
 
@@ -238,6 +239,27 @@ The name of an audio file follows these rules:
 - Its path goes through no link: no junction and no symbolic link.
 
 A name outside the rules gives `invalid_argument` with the detail `AudioPathNotAllowed`. The row of a file of the folder with such a name has `readable` false, and its `reason` names the rule. Rename the file, then call `list_audio_files` again. A name with no file in the folder gives `not_found` with the detail `AudioMissing`.
+
+### Voices
+
+A voice is a `[Voice]` section of a voices file with its comm lines, the `[Sound]` sections after it. The game reads the audio of each line from the bank of the voice, `DATA\AUDIO\<nickname>.utf`. `list_voices` gives the voices in load order, after the rules of the game. For example, the game keeps only the first voice of a name. Each row gives the `voice:` reference, the file, the layer and the face. It also gives the number of comm lines, the number of lines without audio and the state of the bank. `origin` gives only the voices of the base data (`base`) or of the mods (`mod`). `problems_only` gives only the voices with a line without audio or with a bank that the game cannot read.
+
+The state of a bank is one of these values:
+
+- `ok`: the game reads the bank.
+- `missing`: no layer has the bank. The game then plays the loose WAV file of each line, if it has one.
+- `unsaved`: the active mod has an edit of the bank that is not saved.
+- `unreadable`: the game cannot read the bank, so each line of the voice is silent.
+
+`get_voice` takes a nickname or a `voice:` reference. It gives the voice with its `script` lines and the files that add lines to it with `extend`. It also gives its bank, its problems and the lines that name it. A problem that the base game has too does not show. It also gives a page of its comm lines in load order. Each line has a `comm:` reference, its level in dB, the length of its audio and the state of the audio. A line also gives its transcript and its source from the active mod, and the mission lines that send it or wait for it. `text` gives only the lines whose name or transcript holds the text.
+
+The state of the audio of a line is one of these values:
+
+- `ok`: the bank has audio for the line that the game can play.
+- `missing`: the game finds no audio. The game waits 3 s at the line and then goes on.
+- `loose_file`: the voice has no bank, and the line plays its WAV file. The retail games play it, but OpenLancer Play plays only the bank.
+- `unreadable`: the game cannot play the audio of the line.
+- `unsaved`: the audio of the line is not saved. It differs from the bank of the last save.
 
 ### The tools of the editor
 

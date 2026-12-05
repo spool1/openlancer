@@ -108,6 +108,54 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The voice tools run on the vanilla voices (section E.2 of the dialogue design). <c>list_voices</c> gives each
+    /// voice of the voice index. <c>get_voice</c> gives the largest page of the lines of the voice with the most lines,
+    /// and of the story voice juni. The engine decoder gives the length of the retail audio. The mission lines that use
+    /// the lines of juni come from the story scripts. A problem that the base game has too does not show. Each result
+    /// fits the size limit. The test writes the time of each call, with no gate.
+    /// </summary>
+    [Fact]
+    public void TheVoiceToolsRunOnTheVanillaVoices()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c9voices");
+        using var host = HeadlessHost.OpenReadOnly(workspace.ProfilePath, workspace.ModId);
+        var limit = host.Limits.MaxListRows;
+        JsonObject Run(string tool, string arguments)
+        {
+            var start = Stopwatch.GetTimestamp();
+            var result = OpenLancer.Tests.AgentCalls.Call(host, tool, arguments);
+            output.WriteLine($"{Stopwatch.GetElapsedTime(start).TotalMilliseconds,8:0.00} ms  {tool} {arguments}: " +
+                             $"{result.Bytes} bytes");
+            Assert.False(result.IsError, result.Text);
+            Assert.False(result.Limited(host.Limits).IsError, $"{tool}: {result.Bytes} bytes");
+            Assert.Empty(OpenLancer.Tests.SchemaCheck.Problems(AgentTools.Find(tool)!.OutputSchema, result.Content));
+            return result.Content;
+        }
+        JsonObject Voice(string nickname) =>
+            Run("get_voice", $$"""{ "voice": {{JsonSerializer.Serialize(nickname)}}, "limit": {{limit}} }""");
+        static List<JsonObject> Lines(JsonObject voice) => voice["lines"]!.AsArray().Select(l => l!.AsObject()).ToList();
+
+        var voices = Run("list_voices", $$"""{ "limit": {{limit}} }""");
+        var withProblems = Run("list_voices", $$"""{ "limit": {{limit}}, "problems_only": true }""");
+        var most = host.Session!.Voices.Voices.MaxBy(v => v.Lines.Count)!.Nickname;
+        var largest = Voice(most);
+        var juni = Voice("juni");
+
+        Assert.Equal(host.Session.Voices.Voices.Count, (int)voices["total"]!);
+        Assert.All(voices["rows"]!.AsArray(), r => Assert.Equal("base", (string?)r!["origin"]!["layer"]));
+        output.WriteLine($"{withProblems["total"]} of {voices["total"]} voices have a problem. The most lines: {most}.");
+        foreach (var voice in new[] { largest, juni })
+        {
+            Assert.Equal("ok", (string?)voice["bank_state"]);
+            Assert.Equal(Math.Min(limit, (int)voice["total"]!), Lines(voice).Count);
+            Assert.Contains(Lines(voice), l => (string?)l["audio"] == "ok" && (double?)l["seconds"] > 0);
+            Assert.Empty(voice["problems"]!.AsArray());
+        }
+        Assert.Contains(Lines(juni), l => l["used_by"]!.AsArray().Count > 0);
+        Assert.True((int)juni["used_by_total"]! > 0);
+    }
+
+    /// <summary>
     /// The gate of section 13.4 is for a call after the first one. The first call of a tool fills the caches of the
     /// session, for example the models of all mission scripts, as the first open of the tab of the editor does. The
     /// test writes the time of each first call, in the order of the tool table on a new session, and the time of

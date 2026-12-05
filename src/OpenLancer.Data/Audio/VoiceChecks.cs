@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using LibreLancer.Data;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.IO;
@@ -11,8 +12,9 @@ using OpenLancer.Data.IO;
 namespace OpenLancer.Data.Audio;
 
 /// <summary>
-/// The save checks of the voices files, the voice banks and the sounds files. A check reports only a section, a bank or
-/// a line that the active mod adds or changes. Each message tells what the game does with the data.
+/// The save checks of the voices files, the voice banks and the sounds files. For the save gate, a check reports only a
+/// section, a bank or a line that the active mod adds or changes. <see cref="ProblemsOf"/> reports each problem of one
+/// voice. Each message tells what the game does with the data.
 /// </summary>
 /// <remarks>
 /// <para>The checks give an error for each of these problems:</para>
@@ -75,6 +77,19 @@ internal static class VoiceChecks
             .ToList();
     }
 
+    /// <summary>
+    /// The errors and the warnings of one voice, also of a voice of the base game or of a lower mod: its sections, its
+    /// comm lines, its bank, and each section of the voices files that names the voice and that the game drops. A
+    /// problem of the base game is a warning with the origin base game. The agent tool <c>get_voice</c> gives them.
+    /// </summary>
+    internal static IReadOnlyList<Diagnostic> ProblemsOf(EditSession session, Voice voice)
+    {
+        var checker = new Checker(session, onlyActiveMod: false, voice);
+        return checker.Run()
+            .Select(f => checker.IsBaseGame(f) ? EditSession.BaseGameWarning(f.Problem) : f.Problem)
+            .ToList();
+    }
+
     /// <summary>Each error of the voices, the banks and the sounds of W, also of the lower layer. The retail tests read
     /// it to prove that the checks report no error that the games do not have. It gives no warnings.</summary>
     internal static IReadOnlyList<Diagnostic> AllErrors(EditSession session) =>
@@ -132,7 +147,10 @@ internal static class VoiceChecks
 
     /// <summary>The checks of one run.</summary>
     /// <param name="onlyActiveMod">True to check only what the active mod adds or changes.</param>
-    private sealed class Checker(EditSession session, bool onlyActiveMod)
+    /// <param name="only">The voice to check, or null to check all voices and the sounds files. With a voice, the run
+    /// checks only the sections whose voice name has the FLHash of the voice, and it reads the bytes of its
+    /// bank.</param>
+    private sealed class Checker(EditSession session, bool onlyActiveMod, Voice? only = null)
     {
         private readonly HashSet<string> changed = session.ActiveChangedPaths().ToHashSet(VfsPath.Comparer);
 
@@ -141,10 +159,14 @@ internal static class VoiceChecks
 
         private readonly List<Finding> findings = [];
 
+        /// <summary>With <c>only</c>: the <c>[Voice]</c> and <c>[Sound]</c> sections whose voice name has the FLHash of
+        /// the voice.</summary>
+        private readonly HashSet<SectionRef> ofVoice = [];
+
         public List<Finding> Run()
         {
             var voicesFiles = session.DataFiles.Paths(EditSession.VoicesRole).ToList();
-            if (!onlyActiveMod || voicesFiles.Any(changed.Contains) ||
+            if (only != null || !onlyActiveMod || voicesFiles.Any(changed.Contains) ||
                 session.ActiveModFiles().Any(ModAssetDocument.IsBankPath))
             {
                 foreach (var path in voicesFiles)
@@ -152,10 +174,13 @@ internal static class VoiceChecks
                 var voices = session.Voices;
                 foreach (var drop in voices.Drops)
                     Drop(voices, drop);
-                foreach (var voice in voices.Voices)
+                IReadOnlyList<Voice> checkedVoices = only != null ? [only] : voices.Voices;
+                foreach (var voice in checkedVoices)
                     Voice(voice);
                 SharedLineNames(voices);
             }
+            if (only != null)
+                return findings;
             foreach (var path in session.DataFiles.Paths(EditSession.SoundsRole))
             {
                 if (!onlyActiveMod || changed.Contains(path))
@@ -170,12 +195,15 @@ internal static class VoiceChecks
             finding.Keys.All(k => session.IsBaseGameKey(k.Section, k.Key)) &&
             finding.Files.All(p => !session.IsActiveModFile(p) && session.HasFile(p) == session.LowerLayerHas(p));
 
-        /// <summary>True when the run checks the section: a section that the active mod adds or changes.</summary>
+        /// <summary>True when the run checks the section: a section of the voice that it checks, else a section that the
+        /// active mod adds or changes.</summary>
         private bool Changed(SectionRef section) =>
-            !onlyActiveMod || changed.Contains(section.Path) && session.ChangeState(section) is { IsChanged: true };
+            only != null ? ofVoice.Contains(section)
+            : !onlyActiveMod || changed.Contains(section.Path) && session.ChangeState(section) is { IsChanged: true };
 
-        /// <summary>True when the run checks the bytes of a file: a file of the active mod.</summary>
-        private bool Checks(string path) => !onlyActiveMod || session.IsActiveModFile(path);
+        /// <summary>True when the run checks the bytes of a file: a file of the active mod, or each file when the run
+        /// checks one voice.</summary>
+        private bool Checks(string path) => only != null || !onlyActiveMod || session.IsActiveModFile(path);
 
         /// <summary>Keeps the block of each comm line, and checks the empty values of the file.</summary>
         private void ReadVoicesFile(string path)
@@ -188,6 +216,11 @@ internal static class VoiceChecks
                 foreach (var line in block.Lines)
                     blocks[line.Section] = (head, block.Extend != null ? "extend" : "nickname",
                         block.Extend ?? block.Nickname);
+                if (only == null || FLHash.CreateID(block.Name) != FLHash.CreateID(only.Nickname))
+                    continue;
+                if (head is { } voiceSection)
+                    ofVoice.Add(voiceSection);
+                ofVoice.UnionWith(block.Lines.Select(l => l.Section));
             }
             if (onlyActiveMod && !changed.Contains(path))
                 return;
