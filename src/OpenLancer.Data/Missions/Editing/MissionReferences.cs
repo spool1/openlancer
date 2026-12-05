@@ -15,7 +15,8 @@ namespace OpenLancer.Data.Missions.Editing;
 /// <param name="Row">The index of the line in its section.</param>
 /// <param name="Value">The index of the value in the line.</param>
 /// <param name="Key">The key of the line.</param>
-public sealed record MissionNameUse(string Script, SectionRef Section, int Row, int Value, string Key);
+/// <param name="Name">The name that the value names, as the line writes it, without the spaces at its ends.</param>
+public sealed record MissionNameUse(string Script, SectionRef Section, int Row, int Value, string Key, string Name);
 
 /// <summary>
 /// The reference provider of the mission editor for the world edits (section 4.10 of the M6b design, decision D668).
@@ -55,14 +56,26 @@ public sealed class MissionReferences
     /// <param name="filter">Gets the script and each line with such a value, and gives false for a line that does not
     /// count, or null when each line counts. An example is <see cref="OfVoice"/>.</param>
     public IReadOnlyList<MissionNameUse> Uses(IReadOnlyCollection<MissionValueKind> kinds, string name,
+        Func<MissionDocument, MissionLine, bool>? filter = null) =>
+        Uses(kinds, [name], filter);
+
+    /// <summary>The values of the lines of the mission scripts that name one of some names of some kinds, as
+    /// <see cref="Uses(IReadOnlyCollection{MissionValueKind}, string, Func{MissionDocument, MissionLine, bool})"/>
+    /// finds them for one name. One read of the scripts finds all names, so use it for many names. Each use gives its
+    /// name in <see cref="MissionNameUse.Name"/>.</summary>
+    public IReadOnlyList<MissionNameUse> Uses(IReadOnlyCollection<MissionValueKind> kinds, IEnumerable<string> names,
         Func<MissionDocument, MissionLine, bool>? filter = null)
     {
+        var set = MissionLinks.NameSet(names);
         var result = new List<MissionNameUse>();
+        if (set.Count == 0)
+            return result;
         foreach (var document in Scripts())
         {
             MissionDocument? script = null;
-            foreach (var (section, row, value) in MissionLinks.Naming(MissionSchema.Retail, document.Working, kinds, name))
+            foreach (var (section, row, value) in MissionLinks.Naming(MissionSchema.Retail, document.Working, kinds, set))
             {
+                var name = MissionIndex.Text(document.Working[section][row][value]);
                 if (kinds.Contains(MissionValueKind.Object) && !kinds.Contains(MissionValueKind.Ship) &&
                     NamesScriptItem(document, name))
                     continue;
@@ -77,7 +90,7 @@ public sealed class MissionReferences
                         continue;
                 }
                 result.Add(new MissionNameUse(document.Path, new SectionRef(document.Path, document.IdentityAt(section)), row,
-                    value, document.Working[section][row].Name));
+                    value, document.Working[section][row].Name, name));
             }
         }
         return result;

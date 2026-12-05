@@ -174,7 +174,16 @@ internal static class MissionLinks
     /// but a rename changes it too.
     /// </summary>
     public static List<(int Section, int Row, int Value)> Naming(MissionSchema schema, IReadOnlyList<Section> sections,
-        IReadOnlyCollection<MissionValueKind> kinds, string name)
+        IReadOnlyCollection<MissionValueKind> kinds, string name) =>
+        Naming(schema, sections, kinds, NameSet([name]));
+
+    /// <summary>The values of the lines of sections that name one of some names of some kinds, as
+    /// <see cref="Naming(MissionSchema, IReadOnlyList{Section}, IReadOnlyCollection{MissionValueKind}, string)"/> finds
+    /// them for one name. One pass over the sections finds all names.</summary>
+    /// <param name="names">The names without the spaces at their ends, in a set without letter case (see
+    /// <see cref="NameSet"/>).</param>
+    public static List<(int Section, int Row, int Value)> Naming(MissionSchema schema, IReadOnlyList<Section> sections,
+        IReadOnlyCollection<MissionValueKind> kinds, IReadOnlySet<string> names)
     {
         var result = new List<(int, int, int)>();
         if (kinds.Count == 0)
@@ -201,7 +210,7 @@ internal static class MissionLinks
                     var end = Math.Min(valueSpec.End, entry.Count);
                     for (var v = valueSpec.Index; v < end; v++)
                     {
-                        if (MissionIndex.Text(entry[v]).Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))
+                        if (names.Contains(MissionIndex.Text(entry[v])))
                             result.Add((s, r, v));
                     }
                 }
@@ -209,6 +218,11 @@ internal static class MissionLinks
         }
         return result;
     }
+
+    /// <summary>The names without the spaces at their ends, in a set without letter case, for
+    /// <see cref="Naming(MissionSchema, IReadOnlyList{Section}, IReadOnlyCollection{MissionValueKind}, IReadOnlySet{string})"/>.</summary>
+    public static HashSet<string> NameSet(IEnumerable<string> names) =>
+        names.Select(n => n.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>The inverse of a change of the lines of one section: line commands that give the old lines back (section

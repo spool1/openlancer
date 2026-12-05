@@ -266,6 +266,21 @@ public sealed class MissionReferencesTests
         Assert.Equal(7, references.Uses(MissionReferences.CommLineKinds, "ol_hello").Count);
     }
 
+    /// <summary>One read of the scripts finds the uses of many names, as one read for each name does. Each use gives the
+    /// name as its line writes it.</summary>
+    [Fact]
+    public void OneReadFindsTheUsesOfManyNamesWithTheNameOfEachUse()
+    {
+        using var ws = Voices();
+        var references = ws.Session("act").Missions.References;
+
+        var uses = references.Uses(MissionReferences.VoiceKinds, ["ol_voice_a", " OL_VOICE_B "]);
+
+        Assert.Equal([("1", "Act_EtherComm", 4), ("1", "voice", 1), ("1", "voice", 1), ("2", "voice", 1)], Shown(uses));
+        Assert.Equal(["ol_voice_a", "ol_voice_b", "ol_voice_b", "ol_voice_b"], uses.Select(u => u.Name).Order());
+        Assert.Empty(references.Uses(MissionReferences.VoiceKinds, []));
+    }
+
     /// <summary>The voice filter keeps the lines that send the comm line with the voice. A line that waits for the comm
     /// line counts for each voice that its script sends the line with.</summary>
     [Fact]
