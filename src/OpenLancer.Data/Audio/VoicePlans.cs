@@ -519,6 +519,21 @@ internal static partial class VoicePlans
         return session.ActiveMod is { } active ? OwnFileProblem(session, active, voice) : "The profile has no active mod.";
     }
 
+    /// <summary>
+    /// Why the active mod cannot change, rename or delete a comm line, or null. The comm line page shows a line with a
+    /// reason read-only. The reason is the first refusal that the plans of a line give: the profile is read-only or has
+    /// no active mod, the voice is a voice of the base game or of a lower mod, or the line is not in a section of the
+    /// voices file of the mod that the editor can change.
+    /// </summary>
+    public static string? LineLockReason(EditSession session, Voice voice, VoiceLine line)
+    {
+        var plan = new VoicePlan("");
+        return ActiveModOf(session, plan) is { } active && !RefuseLowerLine(plan, voice, line, "stays as it is") &&
+               !RefuseLineFile(session, plan, active, voice, line)
+            ? null
+            : plan.Refusals[0].Message;
+    }
+
     /// <summary>The voice of W with a nickname, or null after a refusal of the plan: W has no such voice, the voice is
     /// not a voice of the active mod, or it is not in the voices file of the mod (see <see cref="OwnFileProblem"/>).</summary>
     /// <param name="verb">The edit in the message, for example "rename" or "remove".</param>

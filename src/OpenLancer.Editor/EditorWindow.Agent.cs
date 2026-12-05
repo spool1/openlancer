@@ -234,6 +234,12 @@ internal sealed partial class EditorWindow : IAgentEditor, IFollowView
         return true;
     }
 
+    /// <summary>Opens a cutscene in the Cutscene tab and selects an element of it, as follow mode does. A link of an
+    /// Inspector page uses it, for example a cutscene of the sound page.</summary>
+    /// <returns>False when the cutscene does not open, for example before the game data loads.</returns>
+    internal bool ShowInCutscene(string path, object element) =>
+        ((IFollowView)this).ShowInCutscene(path, element, select: true);
+
     /// <summary>True when the Scene shows the system with the nickname.</summary>
     internal bool IsSceneSystem(string system) =>
         Scene.System?.Nickname.Equals(system, StringComparison.OrdinalIgnoreCase) == true;

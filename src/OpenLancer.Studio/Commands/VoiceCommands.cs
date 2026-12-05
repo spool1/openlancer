@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json.Nodes;
 using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Runtime.Audio;
 using OpenLancer.Studio.Agent;
 
@@ -143,4 +145,66 @@ internal static class VoiceCommands
     /// name them show "Missing". See <see cref="VoicePlans.Delete"/>.</summary>
     internal static VoicePlan Delete(EditSession session, IReadOnlyList<VoiceItem> targets) =>
         VoicePlans.Delete(session, VoiceBankWriter.Instance, targets);
+
+    /// <summary>
+    /// Plans a new transcript of a comm line of the active mod, for the Transcript row of the comm line page. It is the
+    /// plan of <c>voice_set_line</c> (see <see cref="SetLine"/>). An empty text removes the transcript.
+    /// </summary>
+    /// <param name="line">The <c>[Sound]</c> of the line.</param>
+    internal static EditPlan SetTranscript(EditSession session, SectionRef line, string text) =>
+        session.Voices.LineAt(line) is ({ } voice, { } kept)
+            ? SetLine(session, voice.Nickname, kept.Name, transcript: text)
+            : NoItem(line, "Set transcript");
+
+    /// <summary>
+    /// Plans a new volume of a comm line or a sound, for the Volume row of the comm line page and of the sound page. A
+    /// comm line takes the plan of <c>voice_set_line</c> (see <see cref="SetLine"/>). A sound takes the plan of
+    /// <c>set_fields</c> on its <c>attenuation</c> line (see <see cref="FieldCommands.SetFields"/>).
+    /// </summary>
+    /// <param name="item">The <c>[Sound]</c> of the line or the sound.</param>
+    /// <param name="attenuation">The volume in dB.</param>
+    internal static EditPlan SetVolume(EditSession session, SectionRef item, int attenuation)
+    {
+        if (session.Voices.LineAt(item) is ({ } voice, { } line))
+            return SetLine(session, voice.Nickname, line.Name, attenuation: attenuation);
+        return VoicePlans.ItemAt(session, item) is { Kind: VoiceItemKind.Sound } sound
+            ? SoundField(session, item, "attenuation", JsonValue.Create((double)attenuation), $"Set volume of {sound.Name}")
+            : NoItem(item, "Set volume");
+    }
+
+    /// <summary>Plans the volume type of a sound, for the Volume type row of the sound page: the plan of
+    /// <c>set_fields</c> on its <c>type</c> line.</summary>
+    /// <param name="type"><see cref="AudioItemViews.VoiceType"/> or <see cref="AudioItemViews.EffectType"/>.</param>
+    internal static EditPlan SetVolumeType(EditSession session, SectionRef sound, string type) =>
+        VoicePlans.ItemAt(session, sound) is { Kind: VoiceItemKind.Sound } item
+            ? SoundField(session, sound, "type", JsonValue.Create(type), $"Set volume type of {item.Name}")
+            : NoItem(sound, "Set volume type");
+
+    /// <summary>Plans a new name of the comm line or the sound of a section, for the Name row of its page. See
+    /// <see cref="VoicePlans.Rename"/>.</summary>
+    internal static EditPlan RenameItem(EditSession session, SectionRef section, string newName) =>
+        VoicePlans.ItemAt(session, section) is { } item ? Rename(session, item, newName) : NoItem(section, "Rename");
+
+    /// <summary>Plans the delete of the comm line or the sound of a section, for the Delete button of its page. The lines
+    /// that name it show "Missing". See <see cref="VoicePlans.Delete"/>.</summary>
+    internal static EditPlan DeleteItem(EditSession session, SectionRef section) =>
+        VoicePlans.ItemAt(session, section) is { } item ? Delete(session, [item]) : NoItem(section, "Delete");
+
+    /// <summary>The plan of <c>set_fields</c> for one line of a sound, or the refusal of that plan.</summary>
+    private static EditPlan SoundField(EditSession session, SectionRef sound, string key, JsonNode value, string label)
+    {
+        try
+        {
+            return FieldCommands.SetFields(session, sound, [new KeyValuePair<string, JsonNode?>(key, value)], label);
+        }
+        catch (EditException e)
+        {
+            return CommandPlan.Refused(label, e.Error.Message, sound, e.Error.Detail);
+        }
+    }
+
+    /// <summary>The refusal of a page edit of a section that is not a comm line or a sound that the game keeps.</summary>
+    private static EditPlan NoItem(SectionRef section, string label) =>
+        CommandPlan.Refused(label, $"The game keeps no comm line or sound for the section {section.Id}.", section,
+            MissionErrors.ItemNotFound);
 }

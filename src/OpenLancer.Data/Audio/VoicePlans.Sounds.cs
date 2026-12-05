@@ -143,6 +143,25 @@ internal static partial class VoicePlans
         return (found.Value, section);
     }
 
+    /// <summary>
+    /// Why the active mod cannot rename or delete a sound of a sounds file, or null. The sound page shows the reason.
+    /// The reason is the first refusal that the plans of a sound give: the profile is read-only or has no active mod,
+    /// the list of the sounds does not keep the sound, the sound is a sound of the base game or of a lower mod, or it is
+    /// not in the whole sounds file of the mod that the editor can change. A patch can still change the fields of a
+    /// sound of a lower layer.
+    /// </summary>
+    public static string? SoundLockReason(EditSession session, string nickname)
+    {
+        var plan = new VoicePlan("");
+        if (ActiveModOf(session, plan) is { } active && OwnSound(session, plan, active, nickname, "stays", "changes") != null)
+            return null;
+        // The message of the plan names only the edit of the plan, and the page has two of them.
+        var refusal = plan.Refusals[0];
+        return refusal.Rule == BaseGameSound && session.Lists.List(SoundList)?.Find(nickname.Trim()) is { } lower
+            ? $"A mod cannot rename or delete a sound of {OwnerOf(lower.Origin, lower.ModId)}."
+            : refusal.Message;
+    }
+
     /// <summary>The WAV file of a sound of the active mod that goes with the sound: the file at the path of its name
     /// (see <see cref="ContentPaths.SoundAudioFile"/>) when its <c>file</c> line names that path and the lower layer
     /// has no file there. Null for a file line that names another file.</summary>

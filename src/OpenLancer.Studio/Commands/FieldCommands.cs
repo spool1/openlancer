@@ -161,12 +161,15 @@ public static class FieldCommands
     /// (<see cref="EditErrorKind.InvalidArgument"/>). Or the section and its schema do not have the key
     /// (<see cref="EditErrorKind.InvalidArgument"/>, <see cref="MissionErrors.UnknownField"/>). Or the schema of the key
     /// or a patch line refuses a value (<see cref="EditErrorKind.InvalidValue"/>).</exception>
+    /// <param name="label">The label of the entry in the edit history, or null for "Set &lt;key&gt;" or "Set &lt;n&gt;
+    /// fields of &lt;item&gt;". A page control gives a plain label, for example "Set volume of ol_sound".</param>
     public static EditPlan SetFields(EditSession session, SectionRef section,
-        IReadOnlyList<KeyValuePair<string, JsonNode?>> fields)
+        IReadOnlyList<KeyValuePair<string, JsonNode?>> fields, string? label = null)
     {
         if (fields.Count == 0)
             throw Argument(MissionErrors.ValueMissing, null, "Give at least one field.");
-        var label = fields.Count == 1 ? $"Set {fields[0].Key}" : $"Set {fields.Count} fields of {Name(section)}";
+        var plain = label;
+        label ??= fields.Count == 1 ? $"Set {fields[0].Key}" : $"Set {fields.Count} fields of {Name(section)}";
         if (session.Get(section) is not { } view)
             return CommandPlan.Refused(label, $"The edit view has no section {section.Id}.", section, MissionErrors.ItemNotFound);
         if (FieldBinding.SectionLock(session, section, view) is { } sectionLock)
@@ -199,7 +202,7 @@ public static class FieldCommands
 
             if (parse.Lines.SequenceEqual(lines.Select(l => FieldEdit.FormatLine(l.Values)), StringComparer.Ordinal))
                 continue;
-            var plan = SetLines(session, section, name, parse.Lines);
+            var plan = SetLines(session, section, name, parse.Lines, fields.Count == 1 ? plain : null);
             if (!plan.CanRun)
                 throw Value(field, plan.Refusals[0].Message);
             plans.Add(plan);

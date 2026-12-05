@@ -183,6 +183,34 @@ public static class ItemEdits
         List<Diagnostic>? warnings)
     {
         var followed = new List<ThnRef>();
+        foreach (var (document, index, kind, readOnly) in TemplateEntities(session, kinds, nickname))
+        {
+            var entity = document.Working.Entities[index];
+            if (readOnly != null)
+            {
+                warnings?.Add(Diagnostic.Warning(document.Path,
+                    KeptTemplate(document.Path, entity.Table, kind, readOnly)) with
+                {
+                    Cutscene = new ThnLocation(document.Path, ThnElementKind.Entity, index, TemplateKey),
+                });
+                continue;
+            }
+            followed.Add(new ThnRef(document.Path, ThnElementKind.Entity, entity.Id));
+        }
+        return followed;
+    }
+
+    /// <summary>
+    /// The entities of the cutscenes of W whose template names an item of one of the kinds, in the order of
+    /// <see cref="EditSession.CutscenesThatCanName"/> and of the entities. Each one comes with the reason why an edit
+    /// cannot change its cutscene, or null. The sound page lists the cutscenes of a sound with it, and
+    /// <see cref="FollowedTemplates"/> gives the entities that a rename can change.
+    /// </summary>
+    /// <remarks>The engine does not make an entity that a later entity with the same name hides. So the template of such
+    /// an entity has no effect in the game, and the result does not have it.</remarks>
+    internal static IEnumerable<(ThnDocument Document, int Index, ThnItemKind Kind, string? ReadOnly)> TemplateEntities(
+        EditSession session, IReadOnlySet<ThnItemKind> kinds, string nickname)
+    {
         var symbols = session.ThnSymbols;
         foreach (var path in session.CutscenesThatCanName(nickname))
         {
@@ -193,26 +221,12 @@ public static class ItemEdits
             for (var i = 0; i < entities.Count; i++)
             {
                 var entity = entities[i];
-                if (!NamesTemplate(entity.Table, nickname) ||
-                    ThnTemplateRules.TemplateKind(entity.Table, symbols) is not { } kind || !kinds.Contains(kind))
-                    continue;
-                // The engine does not make an entity that a later entity with the same name hides. So the template of
-                // such an entity has no effect in the game, and it keeps its name with no warning.
-                if (document.IsHidden(entity.Id))
-                    continue;
-                if (readOnly != null)
-                {
-                    warnings?.Add(Diagnostic.Warning(document.Path,
-                        KeptTemplate(document.Path, entity.Table, kind, readOnly)) with
-                    {
-                        Cutscene = new ThnLocation(document.Path, ThnElementKind.Entity, i, TemplateKey),
-                    });
-                    continue;
-                }
-                followed.Add(new ThnRef(document.Path, ThnElementKind.Entity, entity.Id));
+                if (NamesTemplate(entity.Table, nickname) &&
+                    ThnTemplateRules.TemplateKind(entity.Table, symbols) is { } kind && kinds.Contains(kind) &&
+                    !document.IsHidden(entity.Id))
+                    yield return (document, i, kind, readOnly);
             }
         }
-        return followed;
     }
 
     /// <summary>The command that gives a cutscene entity of <see cref="FollowedTemplates"/> a new template.</summary>

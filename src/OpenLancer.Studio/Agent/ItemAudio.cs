@@ -50,6 +50,18 @@ internal sealed class ItemAudio
         this.source = source;
     }
 
+    /// <summary>The audio as the game finds it, before the decode.</summary>
+    public LineAudioState State => state;
+
+    /// <summary>The WAV bytes of the audio in W, or null without audio to decode.</summary>
+    public byte[]? Wav => bytes;
+
+    /// <summary>What the line or the sound says, or null.</summary>
+    public string? Transcript => transcript;
+
+    /// <summary>How the audio was made, or null when <c>audio\lines.json</c> of the active mod does not tell it.</summary>
+    public LineSource? Source => source;
+
     /// <summary>
     /// The audio of a section: a section of a voices file that the game keeps as a comm line, or a <c>[Sound]</c> of a
     /// sounds file. Null for another section. A line plays the leaf of its voice bank, or its loose

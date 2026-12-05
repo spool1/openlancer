@@ -16,6 +16,7 @@ using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Assets;
 using OpenLancer.Editor.Cutscene;
+using OpenLancer.Editor.Dialogs;
 using OpenLancer.Editor.Editing;
 using OpenLancer.Editor.Missions;
 using OpenLancer.Editor.Scene;
@@ -71,6 +72,12 @@ internal sealed class InspectorPanel : IDisposable
     private readonly MissionPage missionPage;
     private readonly PlayStartPage playStartPage;
     private readonly VoicePage voicePage;
+    private readonly CommLinePage commLinePage;
+    private readonly SoundPage soundPage;
+
+    /// <summary>The dialog of a rename or a delete of the comm line page and the sound page. The panel draws it in each
+    /// frame, so it stays open when the selection changes.</summary>
+    private readonly PlanDialog audioDialog = new();
 
     public InspectorPanel(EditorWindow window)
     {
@@ -94,6 +101,8 @@ internal sealed class InspectorPanel : IDisposable
         missionPage = new MissionPage(window, grid);
         playStartPage = new PlayStartPage(window, grid);
         voicePage = new VoicePage(window, grid);
+        commLinePage = new CommLinePage(window, grid, audioDialog);
+        soundPage = new SoundPage(window, grid, audioDialog);
     }
 
     /// <summary>True while a field edit or a drag of a curve point is open. The edit history waits for its end. A save
@@ -125,6 +134,8 @@ internal sealed class InspectorPanel : IDisposable
         missionPage.Reset();
         thnPage.Reset();
         voicePage.Reset();
+        commLinePage.Reset();
+        soundPage.Reset();
     }
 
     /// <summary>Frees the native editors of the pages.</summary>
@@ -139,6 +150,7 @@ internal sealed class InspectorPanel : IDisposable
     {
         grid.EndLostEdit();
         thnPage.Frame();
+        audioDialog.Draw();
         if (item == null)
         {
             PanelStates.Message(NothingSelected);
@@ -233,6 +245,13 @@ internal sealed class InspectorPanel : IDisposable
                 // A [Voice] of a voices file has the voice page (section F.1 of the dialogue design).
                 case SectionRef section when window.Session is { } owner && VoicePage.Shows(owner.Edits, section):
                     voicePage.Draw(section);
+                    break;
+                // A [Sound] of a voices file has the comm line page, and a [Sound] of a sounds file has the sound page.
+                case SectionRef section when window.Session is { } owner && CommLinePage.Shows(owner.Edits, section):
+                    commLinePage.Draw(section);
+                    break;
+                case SectionRef section when window.Session is { } owner && SoundPage.Shows(owner.Edits, section):
+                    soundPage.Draw(section);
                     break;
                 // A section of a nebula file or an asteroid field file has the plain rows of the nebula page.
                 case SectionRef section when window.Session is { } owner && FieldPage.ShowsSection(owner.Edits, section):
