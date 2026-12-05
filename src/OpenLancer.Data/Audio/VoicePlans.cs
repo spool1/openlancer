@@ -46,6 +46,10 @@ internal sealed class VoicePlan : EditPlan
     /// <see cref="EditPlan.Changes"/>.</summary>
     public IReadOnlyList<string> ChangedFiles { get; internal set; } = [];
 
+    /// <summary>The install paths of the files that the command deletes: the old bank of a voice or the old WAV file of
+    /// a sound after a rename.</summary>
+    public IReadOnlyList<string> DeletedFiles { get; internal set; } = [];
+
     /// <summary>Gives the plan a refusal, so it cannot run.</summary>
     /// <param name="detail">The detail code of the error, or null for <see cref="EditPlan.PlanRefused"/>.</param>
     internal VoicePlan Refuse(string path, string message, SectionRef? target = null, string? detail = null)
@@ -105,6 +109,9 @@ internal static partial class VoicePlans
 
     /// <summary>The detail code of a speech service source without the name of the service.</summary>
     public const string SpeechServiceMissing = "SpeechServiceMissing";
+
+    /// <summary>The detail code of a rename of a sound of the base game or of a lower mod.</summary>
+    public const string BaseGameSound = "BaseGameSound";
 
     /// <summary>The detail code of a change that gives no value.</summary>
     public const string NothingToSet = "NothingToSet";
@@ -243,9 +250,8 @@ internal static partial class VoicePlans
             return plan.Refuse("", $"The game data has no voice {voice.Trim()}.", detail: MissionErrors.ItemNotFound);
         if (found.Origin != ValueOrigin.ActiveMod)
         {
-            var owner = found.Origin == ValueOrigin.Base ? "the base game" : $"the mod {found.ModId}";
             return plan.Refuse(found.Section.Path,
-                $"The voice {found.Nickname} is a voice of {owner}. The game reads its comm lines only from its own file, " +
+                $"The voice {found.Nickname} is a voice of {OwnerOf(found.Origin, found.ModId)}. The game reads its comm lines only from its own file, " +
                 "and a mod cannot add to that file. Make a voice with voice_create. For a line of the player, use Send " +
                 "comm line from Player with a voice of the mod and a head.", found.Section, BaseGameVoice);
         }
@@ -254,15 +260,8 @@ internal static partial class VoicePlans
         var name = line?.Trim() ?? FreeLineName(found);
         if (LineNameProblem(name) is { } nameProblem)
             return plan.Refuse(found.Section.Path, nameProblem, found.Section, MissionErrors.NameInvalid);
-        if (found.Line(name) is { } other)
-        {
-            return other.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
-                ? plan.Refuse(found.Section.Path, $"The voice {found.Nickname} has the comm line {other.Name}. Use another " +
-                                                  "name.", other.Section, LineTaken)
-                : plan.Refuse(found.Section.Path, $"The comm line {name} has the same hash as {other.Name} in the voice " +
-                                                  $"{found.Nickname}. The game plays only one of them. Use another name.",
-                    other.Section, HashTaken);
-        }
+        if (RefuseTakenLine(plan, found, name))
+            return plan;
 
         var path = found.Section.Path;
         if (Entries([("msg", name), (AttenuationKey, attenuation.ToString(CultureInfo.InvariantCulture))], out var lineError)
@@ -413,6 +412,30 @@ internal static partial class VoicePlans
             ? $"A {what} name has letters, digits, '_' and '-', and at most 63 characters."
             : null;
 
+    /// <summary>True after a refusal of the plan for a line name that the voice has, or whose FLHash another line of the
+    /// voice has.</summary>
+    private static bool RefuseTakenLine(VoicePlan plan, Voice voice, string name)
+    {
+        if (voice.Line(name) is not { } other)
+            return false;
+        if (other.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        {
+            plan.Refuse(voice.Section.Path, $"The voice {voice.Nickname} has the comm line {other.Name}. Use another name.",
+                other.Section, LineTaken);
+        }
+        else
+        {
+            plan.Refuse(voice.Section.Path, $"The comm line {name} has the same hash as {other.Name} in the voice " +
+                                            $"{voice.Nickname}. The game plays only one of them. Use another name.",
+                other.Section, HashTaken);
+        }
+        return true;
+    }
+
+    /// <summary>The layer of an item in a message: "the base game" or "the mod &lt;id&gt;".</summary>
+    private static string OwnerOf(ValueOrigin origin, string? modId) =>
+        origin == ValueOrigin.Base ? "the base game" : $"the mod {modId}";
+
     /// <summary>The first free line name <c>&lt;voice&gt;_&lt;nn&gt;</c> of a voice, with two digits or more.</summary>
     private static string FreeLineName(Voice voice)
     {
@@ -556,6 +579,27 @@ internal static partial class VoicePlans
     private static EditCommand? BankCommand(EditSession session, IVoiceBankCodec banks, VoicePlan plan, Mod active,
         Voice voice, string line, byte[] wav, List<string> newFiles, List<string> changedFiles)
     {
+        if (ReadBank(session, banks, plan, voice, out var old) is not { } leaves)
+            return null;
+        var hash = FLHash.CreateID(line);
+        var leaf = new VoiceBankLeaf(VoiceBankFormat.LeafName(line), wav);
+        var at = leaves.FindIndex(l => VoiceBankFormat.LeafHash(l.Name) == hash);
+        if (at < 0)
+            leaves.Add(leaf);
+        else
+            leaves[at] = leaf;
+        return WriteBank(banks, plan, active, voice, old, leaves, newFiles, changedFiles);
+    }
+
+    /// <summary>
+    /// The leaves of the bank of a voice of the active mod, or null after a refusal of the plan: the lower layer has the
+    /// bank path, or the bank does not read. The list is empty when the voice has no bank.
+    /// </summary>
+    /// <param name="old">Gets the bytes of the bank in W, or null without a bank.</param>
+    private static List<VoiceBankLeaf>? ReadBank(EditSession session, IVoiceBankCodec banks, VoicePlan plan, Voice voice,
+        out byte[]? old)
+    {
+        old = null;
         var path = VoiceBankFormat.BankPath(voice.Nickname);
         if (session.LowerLayerHas(path))
         {
@@ -564,21 +608,8 @@ internal static partial class VoicePlans
                 BankTaken);
             return null;
         }
-        if (EditSession.AssetInRepo(active) is { } inRepo)
-        {
-            plan.Refuse(path, inRepo);
+        if (!ReadAsset(session, plan, path, voice.Section, BankUnreadable, out old))
             return null;
-        }
-        byte[]? old;
-        try
-        {
-            old = session.AssetBytes(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            plan.Refuse(path, $"The editor cannot read the bank {path}: {e.Message}", voice.Section, BankUnreadable);
-            return null;
-        }
         var leaves = new List<VoiceBankLeaf>();
         if (old != null)
         {
@@ -590,13 +621,23 @@ internal static partial class VoicePlans
             }
             leaves.AddRange(read);
         }
-        var hash = FLHash.CreateID(line);
-        var leaf = new VoiceBankLeaf(VoiceBankFormat.LeafName(line), wav);
-        var at = leaves.FindIndex(l => VoiceBankFormat.LeafHash(l.Name) == hash);
-        if (at < 0)
-            leaves.Add(leaf);
-        else
-            leaves[at] = leaf;
+        return leaves;
+    }
+
+    /// <summary>The command that writes the bank of a voice of the active mod with its leaves, or null after a refusal of
+    /// the plan. Without a bank in W, the command makes it.</summary>
+    /// <param name="old">The bytes of the bank in W, or null without a bank.</param>
+    /// <param name="newFiles">Gets the path when the command makes the bank.</param>
+    /// <param name="changedFiles">Gets the path when the command changes the bank.</param>
+    private static EditCommand? WriteBank(IVoiceBankCodec banks, VoicePlan plan, Mod active, Voice voice, byte[]? old,
+        IReadOnlyList<VoiceBankLeaf> leaves, List<string> newFiles, List<string> changedFiles)
+    {
+        var path = VoiceBankFormat.BankPath(voice.Nickname);
+        if (EditSession.AssetInRepo(active) is { } inRepo)
+        {
+            plan.Refuse(path, inRepo);
+            return null;
+        }
         if (banks.Write(leaves, out var problem) is not { } bytes)
         {
             plan.Refuse(path, $"The editor cannot write the bank {path}: {problem}", voice.Section);
@@ -606,9 +647,36 @@ internal static partial class VoicePlans
         return old == null ? EditCommand.NewAsset(path, bytes) : EditCommand.SetAsset(path, bytes);
     }
 
+    /// <summary>Reads a binary file of W, or refuses the plan when the file does not read. False after the
+    /// refusal.</summary>
+    /// <param name="detail">The detail code of the refusal, or null for <see cref="EditPlan.PlanRefused"/>.</param>
+    /// <param name="bytes">Gets the bytes of the file, or null when W has no such file.</param>
+    private static bool ReadAsset(EditSession session, VoicePlan plan, string path, SectionRef? target, string? detail,
+        out byte[]? bytes)
+    {
+        try
+        {
+            bytes = session.AssetBytes(path);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            bytes = null;
+            plan.Refuse(path, $"The editor cannot read the file {path}: {e.Message}", target, detail);
+            return false;
+        }
+    }
+
     /// <summary>The command that writes <c>audio\lines.json</c> with a change, or null after a refusal of the plan,
     /// when the file does not read.</summary>
-    private static EditCommand? LinesCommand(EditSession session, VoicePlan plan, Func<AudioLines, AudioLines> change)
+    private static EditCommand? LinesCommand(EditSession session, VoicePlan plan, Func<AudioLines, AudioLines> change) =>
+        ReadLines(session, plan) is { } lines
+            ? EditCommand.SetModFile(ModFileDocument.AudioLinesPath, change(lines).ToText())
+            : null;
+
+    /// <summary>The entries of <c>audio\lines.json</c> of the active mod, or null after a refusal of the plan, when the
+    /// file does not read. <see cref="AudioLines.Empty"/> without the file.</summary>
+    private static AudioLines? ReadLines(EditSession session, VoicePlan plan)
     {
         string? text;
         try
@@ -620,12 +688,10 @@ internal static partial class VoicePlans
             plan.Refuse("", $"The editor cannot read {ModFileDocument.AudioLinesPath} of the active mod: {e.Message}");
             return null;
         }
-        if (AudioLines.Parse(text, out var problem) is not { } lines)
-        {
+        var lines = AudioLines.Parse(text, out var problem);
+        if (lines == null)
             plan.Refuse("", problem!);
-            return null;
-        }
-        return EditCommand.SetModFile(ModFileDocument.AudioLinesPath, change(lines).ToText());
+        return lines;
     }
 
     /// <summary>The lines of a new section of a text file from their text, as the merge reads a patch line.</summary>

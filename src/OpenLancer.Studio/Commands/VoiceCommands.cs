@@ -102,4 +102,9 @@ internal static class VoiceCommands
         int attenuation = VoicePlans.DefaultSoundAttenuation, bool trimSilence = true, bool normalize = true) =>
         VoicePlans.CreateSound(session, nickname, Import(audio, trimSilence, normalize), transcript, source, kind, is2d,
             attenuation);
+
+    /// <summary>Plans a new name for a voice, a comm line or a sound of the active mod. See
+    /// <see cref="VoicePlans.Rename"/>.</summary>
+    internal static VoicePlan Rename(EditSession session, VoiceItem item, string newName) =>
+        VoicePlans.Rename(session, VoiceBankWriter.Instance, item, newName);
 }

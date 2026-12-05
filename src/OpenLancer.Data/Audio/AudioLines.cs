@@ -117,6 +117,20 @@ internal sealed class AudioLines
     /// <summary>A copy with the entry. It takes the place of the entry of its sound, or it goes at the end.</summary>
     public AudioLines With(AudioSoundEntry entry) => new(Lines, Put(Sounds, entry, e => e.Is(entry.Sound)));
 
+    /// <summary>A copy in which each entry of the lines of a voice names the new name of the voice. The entries keep
+    /// their places.</summary>
+    public AudioLines RenameVoice(string voice, string name) =>
+        new(Lines.Select(e => e.Voice.Equals(voice, StringComparison.OrdinalIgnoreCase) ? e with { Voice = name } : e)
+            .ToImmutableArray(), Sounds);
+
+    /// <summary>A copy in which the entry of a line of a voice has the new name of the line, in its place.</summary>
+    public AudioLines RenameLine(string voice, string line, string name) =>
+        new(Lines.Select(e => e.Is(voice, line) ? e with { Line = name } : e).ToImmutableArray(), Sounds);
+
+    /// <summary>A copy in which the entry of a sound has the new name of the sound, in its place.</summary>
+    public AudioLines RenameSound(string sound, string name) =>
+        new(Lines, Sounds.Select(e => e.Is(sound) ? e with { Sound = name } : e).ToImmutableArray());
+
     private static ImmutableArray<T> Put<T>(ImmutableArray<T> entries, T entry, Func<T, bool> same)
     {
         for (var i = 0; i < entries.Length; i++)

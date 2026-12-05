@@ -147,7 +147,7 @@ public static class ItemEdits
         var followed = templateKinds.Count > 0
             ? FollowedTemplates(session, templateKinds, oldNickname, warnings)
             : [];
-        commands.AddRange(followed.Select(f => ThnEdits.Set(f, TemplatePath, new ThnText(newNickname))));
+        commands.AddRange(followed.Select(f => SetTemplate(f, newNickname)));
         // The new nickname goes into the key lines and the links, so each of their files must take it.
         foreach (var binary in renamed.Select(r => r.Section).Concat(relinked).Select(s => session.IsBinaryFile(s.Path))
                      .Distinct())
@@ -161,8 +161,7 @@ public static class ItemEdits
         // The snapshot does not see a cutscene edit, so the edit also checks that each entity still names the item.
         var snapshot = session.Snapshot();
         return EditCommand.Group($"Rename {oldNickname} to {newNickname}", commands,
-            () => snapshot() && followed.All(f => NamesTemplate(session.Cutscene(f.Path)?.Element(f.Kind, f.Id)?.Table,
-                oldNickname)));
+            () => snapshot() && NameTemplates(session, followed, oldNickname));
     }
 
     /// <summary>The key of the template of a cutscene entity.</summary>
@@ -172,14 +171,15 @@ public static class ItemEdits
     private static readonly ThnPath TemplatePath = new(TemplateKey);
 
     /// <summary>
-    /// The COMPOUNDs of the cutscenes of W whose template names an item of one of the kinds. The edit can change each
-    /// of them (see the remarks of <see cref="Rename(EditSession, SectionRef, string, List{Diagnostic})"/>). The
-    /// candidates are the cutscenes that can hold the name as a word (see
-    /// <see cref="EditSession.CutscenesThatCanName"/>).
+    /// The entities of the cutscenes of W whose template names an item of one of the kinds (see
+    /// <see cref="ThnTemplateRules.TemplateKind"/>), for example the COMPOUNDs of a ship or the SOUNDs of a sound. A
+    /// rename can change each of them (see the remarks of
+    /// <see cref="Rename(EditSession, SectionRef, string, List{Diagnostic})"/>). The candidates are the cutscenes that
+    /// can hold the name as a word (see <see cref="EditSession.CutscenesThatCanName"/>).
     /// </summary>
-    /// <param name="warnings">Gets a warning for each such COMPOUND that the edit cannot change. Null drops
+    /// <param name="warnings">Gets a warning for each such entity that the edit cannot change. Null drops
     /// them.</param>
-    private static List<ThnRef> FollowedTemplates(EditSession session, IReadOnlySet<ThnItemKind> kinds, string nickname,
+    internal static List<ThnRef> FollowedTemplates(EditSession session, IReadOnlySet<ThnItemKind> kinds, string nickname,
         List<Diagnostic>? warnings)
     {
         var followed = new List<ThnRef>();
@@ -194,7 +194,7 @@ public static class ItemEdits
             {
                 var entity = entities[i];
                 if (!NamesTemplate(entity.Table, nickname) ||
-                    ThnTemplateRules.CompoundKind(entity.Table, symbols) is not { } kind || !kinds.Contains(kind))
+                    ThnTemplateRules.TemplateKind(entity.Table, symbols) is not { } kind || !kinds.Contains(kind))
                     continue;
                 // The engine does not make an entity that a later entity with the same name hides. So the template of
                 // such an entity has no effect in the game, and it keeps its name with no warning.
@@ -215,20 +215,29 @@ public static class ItemEdits
         return followed;
     }
 
+    /// <summary>The command that gives a cutscene entity of <see cref="FollowedTemplates"/> a new template.</summary>
+    internal static EditCommand SetTemplate(ThnRef entity, string nickname) =>
+        ThnEdits.Set(entity, TemplatePath, new ThnText(nickname));
+
+    /// <summary>True when the template of each cutscene entity still names the nickname. The snapshot of a plan does not
+    /// see a cutscene edit, so a rename also checks its entities with this rule before it runs.</summary>
+    internal static bool NameTemplates(EditSession session, IEnumerable<ThnRef> entities, string nickname) =>
+        entities.All(f => NamesTemplate(session.Cutscene(f.Path)?.Element(f.Kind, f.Id)?.Table, nickname));
+
     /// <summary>True when the template of an entity is the nickname, as the engine finds the item: the text as it is,
     /// without letter case.</summary>
     private static bool NamesTemplate(ThnTable? entity, string nickname) =>
         entity?[TemplateKey] is ThnText template &&
         template.Value.Equals(nickname, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The warning of a COMPOUND whose template keeps the old nickname, because the edit cannot change it. It
+    /// <summary>The warning of an entity whose template keeps the old nickname, because the edit cannot change it. It
     /// tells what the game does with the cutscene after the rename.</summary>
-    /// <param name="entity">The COMPOUND. Its template names the old nickname.</param>
+    /// <param name="entity">The entity. Its template names the old nickname.</param>
     /// <param name="reason">Why the editor cannot change the cutscene, as a sentence. The save gate skips such a
     /// cutscene.</param>
     private static string KeptTemplate(string path, ThnTable entity, ThnItemKind kind, string reason)
     {
-        var rule = ThnTemplateRules.Categories.Values.First(r => r.Kind == kind);
+        var rule = ThnTemplateRules.RuleOf(kind);
         var result = rule.MissingStops ? EditSession.CutsceneCrash : rule.Consequence;
         var template = ThnChecks.Shown(entity[TemplateKey]!);
         return $"The entity \"{ThnScriptModel.NameOf(entity)}\" of the cutscene {path} keeps the template {template}. " +

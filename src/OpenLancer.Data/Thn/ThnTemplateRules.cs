@@ -86,8 +86,16 @@ public static class ThnTemplateRules
         "The scene does not show this entity.", Closed: true);
 
     /// <summary>The sound of a SOUND (ThnScriptInstance.cs:282-288). A template can also name a voice line, so a name
-    /// outside the list is valid.</summary>
-    public static ThnTemplateRule Sound { get; } = new(ThnItemKind.Sound, "sound", MissingStops: false, null, Closed: false);
+    /// outside the list is valid. The engine plays nothing for a name that it does not find.</summary>
+    public static ThnTemplateRule Sound { get; } = new(ThnItemKind.Sound, "sound", MissingStops: false,
+        "The cutscene plays no sound for this entity.", Closed: false);
+
+    /// <summary>The rule of a kind of item: a COMPOUND category, the costume, the effect or the sound.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The kind has no template rule, for example the clip of a
+    /// START_MOTION event.</exception>
+    public static ThnTemplateRule RuleOf(ThnItemKind kind) =>
+        Categories.Values.Append(Costume).Append(Effect).Append(Sound).FirstOrDefault(r => r.Kind == kind) ??
+        throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
 
     /// <summary>The kinds of item whose answer the checks can refuse: the kinds of the closed rules and the clip. A
     /// SOUND can name a voice line, so a sound gives no problem.</summary>
@@ -136,6 +144,19 @@ public static class ThnTemplateRules
         UserProp(entity, "category") is ThnText category && Categories.TryGetValue(category.Value, out var rule)
             ? rule.Kind
             : null;
+
+    /// <summary>The kind of the item that the template of an entity names: the kind of the category of a COMPOUND (see
+    /// <see cref="CompoundKind"/>), the costume of a DEFORMABLE, the effect of a PSYS or the sound of a SOUND. Null for
+    /// another entity.</summary>
+    public static ThnItemKind? TemplateKind(ThnTable entity, IReadOnlyDictionary<string, ThnSymbolInfo> symbols) =>
+        ThnSchema.TypeOf(ThnElementKind.Entity, entity, symbols) switch
+        {
+            "COMPOUND" => CompoundKind(entity, symbols),
+            CharacterType => Costume.Kind,
+            "PSYS" => Effect.Kind,
+            "SOUND" => Sound.Kind,
+            _ => null,
+        };
 
     /// <summary>True when a DEFORMABLE loads the costume of its template: it has no <c>userprops.Actor</c>, or an empty
     /// one. With an Actor, the costume loads only when no room NPC or RTC character plays the actor
