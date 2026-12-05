@@ -95,6 +95,27 @@ public sealed class VoiceBankTests
     }
 
     [Fact]
+    public void TheFormatReaderGetsTheBytesOfEachLeafAndRefusesALeafOutsideTheFile()
+    {
+        var leaves = ThreeLeaves();
+        var bank = Bank(leaves);
+        using (var stream = new MemoryStream(bank, false))
+        {
+            var read = VoiceBankFormat.ReadLeaves(stream, out var reason);
+            Assert.Null(reason);
+            Assert.NotNull(read);
+            Assert.Equal(leaves.Select(l => l.Name), read.Select(l => l.Name));
+            Assert.All(leaves.Zip(read), pair => Assert.Equal(pair.First.Wav, pair.Second.Wav));
+        }
+
+        // The bytes of the last leaf are at the end of the file. Without half of them, the leaf goes past the end.
+        using var cut = new MemoryStream(bank[..^(leaves[^1].Wav.Length / 2)], false);
+        Assert.Null(VoiceBankFormat.ReadLeaves(cut, out var cutReason));
+        Assert.Equal($"The audio of the leaf {leaves[^1].Name} is outside the file. The game does not read the bank.",
+            cutReason);
+    }
+
+    [Fact]
     public void APlainLineNameIsALeafName()
     {
         var wav = Wav(12);

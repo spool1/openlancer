@@ -70,18 +70,18 @@ public sealed partial class EditSession
         string.Equals(a.Key, b.Key, StringComparison.OrdinalIgnoreCase) && a.Message == b.Message;
 
     /// <summary>
-    /// True when a section of W is a section of the base game as the base game has it: B has the section with the same
-    /// lines, and no lower mod changes it. A whole file of the active mod can hold such a section. The voice checks read
-    /// it for the base-game rule of a problem that reads more than one key (see <see cref="Audio.VoiceChecks"/>).
+    /// True when the lines of a name in a section of W come from the base game: B has the section, the name has the
+    /// origin base (see <see cref="Origin(SectionRef, string)"/>), and no lower mod changes the section. The voice
+    /// checks read it for the key rule of a problem that reads more than one section (see
+    /// <see cref="Audio.VoiceChecks"/>).
     /// </summary>
-    internal bool IsBaseGameSection(SectionRef target)
+    internal bool IsBaseGameKey(SectionRef target, string name)
     {
         if (!TryFind(target, out var document, out var index))
             return false;
-        var id = document.IdentityAt(index);
-        return document.BaseIdOf(id) is { } baseId && document.BaseSection(id) is { } lower &&
-               lowerView.Ledger.ModsThatChangeSection(document.Path, baseId).Count == 0 &&
-               SectionComparer.Equivalent(lower, document.Working[index], document.IsBinary, document.Path);
+        return document.BaseIdOf(document.IdentityAt(index)) is { } baseId &&
+               Origin(target, name).Origin == ValueOrigin.Base &&
+               lowerView.Ledger.ModsThatChangeSection(document.Path, baseId).Count == 0;
     }
 
     /// <summary>The warning that takes the place of a save gate error of the base game (decision D508).</summary>

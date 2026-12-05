@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using LibreLancer.Data;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.IO;
@@ -32,11 +31,11 @@ namespace OpenLancer.Data.Audio;
 /// has. The game plays nothing for it.</item>
 /// <item>A sound type that the game does not know. The game logs a line and keeps the default type.</item>
 /// </list>
-/// <para>The base-game rule: a problem that the base game has too is a warning with the origin base game, so it does not
-/// stop the save. That is true when each section that the problem reads is a section of the base game as the base game
-/// has it (see <see cref="EditSession.IsBaseGameSection"/>), each file that it reads comes from the lower layer, and a
-/// voice that it does not find is not in the lower layer either. For example, a whole copy of a retail voices file
-/// keeps a line that the retail file has two times.</para>
+/// <para>The key rule of the base game: a problem that the base game has too is a warning with the origin base game,
+/// so it does not stop the save. That is true when each line that the problem reads comes from the base game (see
+/// <see cref="EditSession.IsBaseGameKey"/>), and each file that it reads comes from the lower layer. For example, the
+/// active mod changes the head of a voice of the base game, and a comm line of that voice has no audio in the base game
+/// too.</para>
 /// </remarks>
 internal static class VoiceChecks
 {
@@ -112,12 +111,11 @@ internal static class VoiceChecks
 
     /// <summary>A problem and what it reads, for the base-game rule.</summary>
     /// <param name="Problem">The error.</param>
-    /// <param name="Sections">The sections that the problem reads.</param>
+    /// <param name="Keys">The lines that the problem reads: each section and the name of its lines.</param>
     /// <param name="Files">The install paths of the banks and the WAV files that the problem reads, also of a file that
     /// W does not have.</param>
-    /// <param name="MissingVoice">The voice that the problem does not find, or null.</param>
-    private sealed record Finding(Diagnostic Problem, IReadOnlyList<SectionRef> Sections, IReadOnlyList<string> Files,
-        string? MissingVoice);
+    private sealed record Finding(Diagnostic Problem, IReadOnlyList<(SectionRef Section, string Key)> Keys,
+        IReadOnlyList<string> Files);
 
     /// <summary>The checks of one run.</summary>
     /// <param name="onlyActiveMod">True to check only what the active mod adds or changes.</param>
@@ -125,18 +123,15 @@ internal static class VoiceChecks
     {
         private readonly HashSet<string> changed = session.ActiveChangedPaths().ToHashSet(VfsPath.Comparer);
 
-        /// <summary>The <c>[Voice]</c> before each comm line and the voice name of that block.</summary>
-        private readonly Dictionary<SectionRef, (SectionRef? Head, string? Owner)> blocks = [];
+        /// <summary>The <c>[Voice]</c> before each comm line, the key of its voice name, and the voice name.</summary>
+        private readonly Dictionary<SectionRef, (SectionRef? Head, string HeadKey, string? Owner)> blocks = [];
 
         private readonly List<Finding> findings = [];
-
-        /// <summary>The FLHash of each voice nickname of the voices files of the lower layer.</summary>
-        private HashSet<uint>? lowerVoices;
 
         public List<Finding> Run()
         {
             var voicesFiles = session.DataFiles.Paths(EditSession.VoicesRole).ToList();
-            if (!onlyActiveMod || voicesFiles.Any(changed.Contains) || session.ActiveModFiles().Any(IsBankPath))
+            if (!onlyActiveMod || voicesFiles.Any(changed.Contains) || session.ActiveModFiles().Any(ModAssetDocument.IsBankPath))
             {
                 foreach (var path in voicesFiles)
                     ReadVoicesFile(path);
@@ -157,9 +152,8 @@ internal static class VoiceChecks
         /// <summary>True when the base game has the problem too (see the base-game rule of
         /// <see cref="VoiceChecks"/>).</summary>
         public bool IsBaseGame(Finding finding) =>
-            finding.Sections.All(session.IsBaseGameSection) &&
-            finding.Files.All(p => !session.IsActiveModFile(p) && session.HasFile(p) == session.LowerLayerHas(p)) &&
-            (finding.MissingVoice is not { } voice || !LowerVoices().Contains(FLHash.CreateID(voice)));
+            finding.Keys.All(k => session.IsBaseGameKey(k.Section, k.Key)) &&
+            finding.Files.All(p => !session.IsActiveModFile(p) && session.HasFile(p) == session.LowerLayerHas(p));
 
         /// <summary>True when the run checks the section: a section that the active mod adds or changes.</summary>
         private bool Changed(SectionRef section) =>
@@ -177,7 +171,8 @@ internal static class VoiceChecks
             {
                 SectionRef? head = block.Index >= 0 ? table.Ref(block.Index) : null;
                 foreach (var line in block.Lines)
-                    blocks[line.Section] = (head, block.Extend ?? block.Nickname);
+                    blocks[line.Section] = (head, block.Extend != null ? "extend" : "nickname",
+                        block.Extend ?? block.Nickname);
             }
             if (onlyActiveMod && !changed.Contains(path))
                 return;
@@ -193,8 +188,9 @@ internal static class VoiceChecks
                 {
                     var entry = section[e];
                     if (Is(entry.Name, key) && (entry.Count == 0 || Text(entry[0]) == null))
-                        Add(reference, $"The line {entry.Name.Trim()} of {Name(section)} in {path} has no value. " +
-                                       "The game reads a text from it and can close.", [reference], [], key: key, entry: e);
+                        Add(reference, $"The line {entry.Name.Trim()} of {Name(section)} in {reference.Path} has no " +
+                                       "value. The game reads a text from it and can close.", [(reference, key)], [],
+                            key: key, entry: e);
                 }
             }
         }
@@ -209,12 +205,12 @@ internal static class VoiceChecks
                     Add(Changed(drop.Section) ? drop.Section : first.Section,
                         $"The voice {drop.Name} is in {first.Section.Path} and in {drop.Section.Path}. The game keeps " +
                         "the first voice and drops each comm line of the second one. Give one voice another name.",
-                        [drop.Section, first.Section], []);
+                        [(drop.Section, "nickname"), (first.Section, "nickname")], []);
                     break;
                 case VoiceDropKind.UnknownExtend when Changed(drop.Section):
                     Add(drop.Section, $"The voice section in {drop.Section.Path} adds lines to the voice {drop.Name}, " +
                                       "but no earlier voices file has that voice. The game drops these comm lines.",
-                        [drop.Section], [], missingVoice: drop.Name);
+                        [(drop.Section, "extend")], []);
                     break;
                 case VoiceDropKind.RepeatedLine:
                     RepeatedLine(voices, drop);
@@ -235,7 +231,7 @@ internal static class VoiceChecks
                 : $"The comm lines {first.Name} and {drop.Name} of the voice {voice.Nickname} have the same hash. The " +
                   "game plays only the first one. Rename one of them.";
             Add(Changed(drop.Section) ? drop.Section : first.Section, message,
-                [drop.Section, first.Section, block.Head, Head(first)], []);
+                [(drop.Section, "msg"), (first.Section, "msg"), .. Head(drop.Section), .. Head(first.Section)], []);
         }
 
         /// <summary>The problems of the audio of a voice: its bank, or the loose files of its lines.</summary>
@@ -252,30 +248,33 @@ internal static class VoiceChecks
             {
                 foreach (var line in lines)
                 {
+                    (SectionRef, string)[] keys =
+                        [(line.Section, "msg"), (line.Section, "file"), .. Head(line.Section), (voice.Section, "nickname")];
                     if (line.File is { } file)
                         File($"The comm line {line.Name} of the voice {voice.Nickname}", $"the comm line {line.Name}",
-                            line.Section, file, [line.Section, Head(line), voice.Section], [bankPath]);
+                            line.Section, file, keys, [bankPath]);
                     else
                         Add(line.Section, $"The voice {voice.Nickname} has no file {bankText}, and its comm line " +
                                           $"{line.Name} names no audio file. The line is silent. The game waits 3 s " +
-                                          "and then goes on.", [line.Section, Head(line), voice.Section], [bankPath]);
+                                          "and then goes on.", keys, [bankPath]);
                 }
                 return;
             }
             if (bank.Problem is { } problem)
             {
                 if (ownBank)
-                    Add(voice.Section, Unplayable($"the voice {voice.Nickname}", bankText, problem), [voice.Section],
-                        [bank.Path]);
+                    Add(voice.Section, Unplayable($"the voice {voice.Nickname}", bankText, problem),
+                        [(voice.Section, "nickname")], [bank.Path]);
                 else
                     foreach (var line in lines)
                         Add(line.Section, Unplayable($"the comm line {line.Name}", bankText, problem),
-                            [line.Section, Head(line)], [bank.Path]);
+                            [(line.Section, "msg"), .. Head(line.Section)], [bank.Path]);
                 return;
             }
             foreach (var line in lines.Where(l => !bank.HasLeaf(l.Hash)))
                 Add(line.Section, $"The file {bankText} has no audio for the comm line {line.Name}. The line is silent. " +
-                                  "The game waits 3 s and then goes on.", [line.Section, Head(line)], [bank.Path]);
+                                  "The game waits 3 s and then goes on.", [(line.Section, "msg"), .. Head(line.Section)],
+                    [bank.Path]);
             if (ownBank)
                 Leaves(voice, bank.Path, bankText);
         }
@@ -289,7 +288,8 @@ internal static class VoiceChecks
             var leaves = VoiceBankFormat.ReadLeaves(stream, out var reason);
             if (leaves == null)
             {
-                Add(voice.Section, Unplayable($"the voice {voice.Nickname}", bankText, reason!), [voice.Section], [path]);
+                Add(voice.Section, Unplayable($"the voice {voice.Nickname}", bankText, reason!),
+                    [(voice.Section, "nickname")], [path]);
                 return;
             }
             foreach (var leaf in leaves)
@@ -300,7 +300,7 @@ internal static class VoiceChecks
                 var line = voice.Lines.FirstOrDefault(l => l.Hash == hash);
                 var item = line != null ? $"the comm line {line.Name}" : $"the leaf {leaf.Name}";
                 var target = line?.Section ?? voice.Section;
-                Add(target, Unplayable(item, bankText, problem), [target], [path]);
+                Add(target, Unplayable(item, bankText, problem), [(target, line != null ? "msg" : "nickname")], [path]);
             }
         }
 
@@ -322,11 +322,12 @@ internal static class VoiceChecks
                     if (Is(entry.Name, "type") && entry.Count > 0 && Text(entry[0]) is { } type &&
                         !SoundTypes.Contains(type, StringComparer.OrdinalIgnoreCase))
                         Add(reference, $"The sound {nickname} has the type {type}. The game knows only normal, " +
-                                       "interface, voice, music and ambience.", [reference], [], key: "type", entry: e);
+                                       "interface, voice, music and ambience.", [(reference, "type")], [], key: "type",
+                            entry: e);
                 }
                 // The game keeps the last file line.
                 if (Last(section, "file") is { } file)
-                    File($"The sound {nickname}", $"the sound {nickname}", reference, file, [reference], []);
+                    File($"The sound {nickname}", $"the sound {nickname}", reference, file, [(reference, "file")], []);
             }
         }
 
@@ -334,17 +335,17 @@ internal static class VoiceChecks
         /// <param name="subject">The item at the start of a sentence.</param>
         /// <param name="item">The item inside a sentence.</param>
         private void File(string subject, string item, SectionRef target, string value,
-            IReadOnlyList<SectionRef?> sections, IReadOnlyList<string?> files)
+            IReadOnlyList<(SectionRef, string)> keys, IReadOnlyList<string?> files)
         {
             var path = session.DataPath(value);
             if (path == null || !session.HasFile(path))
             {
                 Add(target, $"{subject} names the file {value}, and no mod and no game folder has it. The game plays " +
-                            "nothing for it.", sections, [.. files, path]);
+                            "nothing for it.", keys, [.. files, path]);
                 return;
             }
             if (Bytes(path) is { } bytes && WavProblem(bytes) is { } problem)
-                Add(target, Unplayable(item, path, problem), sections, [.. files, path]);
+                Add(target, Unplayable(item, path, problem), keys, [.. files, path]);
         }
 
         /// <summary>The bytes of a file of W, or null when the file does not read. The bank of a voice tells its read
@@ -361,39 +362,20 @@ internal static class VoiceChecks
             }
         }
 
-        private void Add(SectionRef target, string message, IReadOnlyList<SectionRef?> sections,
-            IReadOnlyList<string?> files, string? key = null, int entry = -1, string? missingVoice = null) =>
+        private void Add(SectionRef target, string message, IReadOnlyList<(SectionRef, string)> keys,
+            IReadOnlyList<string?> files, string? key = null, int entry = -1) =>
             findings.Add(new Finding(
                 new Diagnostic(DiagnosticSeverity.Error, target.Path, message) { Target = target, Key = key, EntryIndex = entry },
-                sections.OfType<SectionRef>().Distinct().ToList(), files.OfType<string>().Distinct(VfsPath.Comparer).ToList(),
-                missingVoice));
+                keys.Distinct().ToList(), files.OfType<string>().Distinct(VfsPath.Comparer).ToList()));
 
-        private SectionRef? Head(VoiceLine line) => blocks.TryGetValue(line.Section, out var block) ? block.Head : null;
-
-        private HashSet<uint> LowerVoices()
-        {
-            if (lowerVoices != null)
-                return lowerVoices;
-            lowerVoices = [];
-            foreach (var path in session.DataFiles.Paths(EditSession.VoicesRole))
-            {
-                foreach (var section in session.LowerSections(path) ?? [])
-                {
-                    if (Is(section.Name, "Voice") && Last(section, "nickname") is { } nickname)
-                        lowerVoices.Add(FLHash.CreateID(nickname));
-                }
-            }
-            return lowerVoices;
-        }
+        /// <summary>The line of the voice name of the <c>[Voice]</c> before a comm line, or nothing for a line before
+        /// the first <c>[Voice]</c>.</summary>
+        private (SectionRef, string)[] Head(SectionRef line) =>
+            blocks.TryGetValue(line, out var block) && block.Head is { } head ? [(head, block.HeadKey)] : [];
     }
 
     private static string Unplayable(string item, string file, string reason) =>
         $"The audio of {item} in {file} is not a sound that the game can play: {reason}";
-
-    /// <summary>A file directly in <c>DATA\AUDIO</c> that ends in <c>.utf</c>, the place of a voice bank.</summary>
-    private static bool IsBankPath(string path) =>
-        path.StartsWith(@"DATA\AUDIO\", StringComparison.OrdinalIgnoreCase) &&
-        path.EndsWith(".utf", StringComparison.OrdinalIgnoreCase) && path.IndexOf('\\', 11) < 0;
 
     /// <summary>The section name and its nickname, extend or line name, for example <c>[Voice] act_vane</c>.</summary>
     private static string Name(Section section) =>

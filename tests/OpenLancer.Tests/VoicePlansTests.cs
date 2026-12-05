@@ -632,7 +632,7 @@ public sealed partial class VoicePlansTests
     }
 
     /// <summary>Two line names with one FLHash, from a search of the names <c>act_h&lt;n&gt;</c>.</summary>
-    private static (string One, string Other) SameHash()
+    internal static (string One, string Other) SameHash()
     {
         var seen = new Dictionary<uint, string>();
         for (var i = 0; ; i++)

@@ -113,15 +113,19 @@ internal sealed class ModAssetDocument : IEditFile
             normal.EndsWith(".thn", StringComparison.OrdinalIgnoreCase))
             return $"{normal} is an INI file or a cutscene. The editor changes such a file through its sections or " +
                    "its cutscene commands.";
-        var bank = normal.Length > BankFolder.Length + BankExtension.Length &&
-                   normal.StartsWith(BankFolder, StringComparison.OrdinalIgnoreCase) &&
-                   normal.IndexOf('\\', BankFolder.Length) < 0 &&
-                   normal.EndsWith(BankExtension, StringComparison.OrdinalIgnoreCase);
-        return bank || ContentPaths.IsOwnFile(normal, modId)
+        return IsBankPath(normal) || ContentPaths.IsOwnFile(normal, modId)
             ? null
             : $@"{normal} is not a place of a binary file of the mod. A voice bank goes into DATA\AUDIO as a .utf file. " +
               $"Another binary file goes into the folder {ContentPaths.OwnFolder(modId)} of the active mod.";
     }
+
+    /// <summary>True when an install path in normal form is a place of a voice bank: a <c>.utf</c> file directly in
+    /// <c>DATA\AUDIO</c>.</summary>
+    internal static bool IsBankPath(string normal) =>
+        normal.Length > BankFolder.Length + BankExtension.Length &&
+        normal.StartsWith(BankFolder, StringComparison.OrdinalIgnoreCase) &&
+        normal.IndexOf('\\', BankFolder.Length) < 0 &&
+        normal.EndsWith(BankExtension, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Reads the file of the active mod at an install path.</summary>
     /// <param name="normal">The install path in normal form.</param>
