@@ -4,6 +4,7 @@ using System.Linq;
 using LibreLancer.Thn;
 using OpenLancer.Data.Thn;
 using OpenLancer.Runtime.Thn;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor.Cutscene;
 
@@ -39,6 +40,10 @@ internal interface ISoundOutput
 /// <param name="Rule">Which step of the voice rule gave the voice, or null for a sound.</param>
 internal sealed record SoundSource(string? Voice, string Name, string? Rule)
 {
+    /// <summary>The sound of W that the preview plays in place of the loaded game data, or null. The catalog sets it
+    /// for a sound that the loaded game data does not have (see <see cref="SoundCatalog"/>).</summary>
+    public StagedSound? Staged { get; init; }
+
     /// <summary>The name for a message: the sound, or the line and the voice.</summary>
     public string Text => Voice == null ? Name : $"{Name} of the voice {Voice}";
 }

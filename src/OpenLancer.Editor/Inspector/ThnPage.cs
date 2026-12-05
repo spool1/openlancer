@@ -388,7 +388,8 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
     private void SoundPreview(CutsceneWorkspace workspace, ThnRef entity)
     {
         grid.SetNextNote("Plays the sound of the template once from its start, in 2D. A voice line plays with the voice " +
-                         "of its speaker, as in the preview. The Console tells when the game data has no such sound.");
+                         "of its speaker, as in the preview. A new sound of the mod plays from its file before the save. " +
+                         "The Console tells when the game data has no such sound.");
         grid.Row("Preview", () =>
         {
             if (ImGui.Button($"{EditorIcons.PlayCircle}  Play") && !workspace.PlaySound(entity))

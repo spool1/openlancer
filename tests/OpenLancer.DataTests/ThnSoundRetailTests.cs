@@ -35,7 +35,8 @@ public sealed class ThnSoundRetailTests(ITestOutputHelper output)
         var data = new GameDataManager(new GameItemDb(fs), resources);
         data.LoadData(null);
         var lines = new List<(ConsoleSeverity Severity, string Message)>();
-        var catalog = SoundCatalog.Of(data, (severity, message) => lines.Add((severity, message)));
+        // Without an edit view, no sound of W fills a gap of the game data.
+        var catalog = SoundCatalog.Of(data, _ => null, (severity, message) => lines.Add((severity, message)));
 
         // s002xe: the premixed dialogue and two silent entries.
         var (s002xe, s002xeW) = Model(fs, ThnPatchRetailTests.S002xe);

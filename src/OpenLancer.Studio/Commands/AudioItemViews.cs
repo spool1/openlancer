@@ -54,6 +54,12 @@ internal sealed record AudioItemPageView(bool IsSound, string Name, SectionRef S
     public string? SpeechService => Audio.Source?.SpeechService;
 }
 
+/// <summary>A sound of W for the Cutscene preview (section F.1 of the dialogue design).</summary>
+/// <param name="Wav">The bytes of the file of the sound in W, or null when W has no file that OpenLancer can
+/// read.</param>
+/// <param name="Type">The value of the <c>type</c> line, or null without the line.</param>
+internal sealed record StagedSound(byte[]? Wav, string? Type);
+
 /// <summary>
 /// The read side of the pages of a comm line and of a sound (content phase C9): the facts of the item from W, so the
 /// pages show each edit before the save. The edits of the pages go through <see cref="VoiceCommands"/>.
@@ -139,6 +145,19 @@ internal static class AudioItemViews
             { Kind: VoiceDropKind.NoVoice } => "No [Voice] comes before this [Sound], so the game finds no voice for it.",
             _ => "The game keeps no comm line for this [Sound]. The note of the [Voice] before it tells why.",
         };
+    }
+
+    /// <summary>
+    /// The sound of W with a nickname, as the list of the sounds keeps it, or null when W has no such sound. The
+    /// Cutscene preview plays it when the loaded game data does not have the sound, for example a new sound of the
+    /// agent before the save.
+    /// </summary>
+    public static StagedSound? Staged(EditSession session, string nickname)
+    {
+        if (session.Lists.List(SoundList)?.Find(nickname) is not { Section: { } section } ||
+            session.Get(section) is not { } view || ItemAudio.Of(session, section) is not { } audio)
+            return null;
+        return new StagedSound(audio.Wav, Value(view, TypeKey));
     }
 
     /// <summary>

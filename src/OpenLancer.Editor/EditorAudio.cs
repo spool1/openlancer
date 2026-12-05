@@ -102,21 +102,36 @@ internal sealed class EditorAudio(IUIThread ui, ConsoleLog log) : IDisposable
     public void PlayBytes(object item, byte[] wav, float attenuation)
     {
         Stop();
-        var sound = new SoundData();
-        try
+        if (Decode(wav, Source) is not { } sound)
         {
-            sound.LoadStream(new MemoryStream(wav, false));
-        }
-        catch (Exception e)
-        {
-            sound.Dispose();
-            log.Add(ConsoleSeverity.Warning, Source, $"The editor cannot play the audio: {e.Message.TrimEnd('.')}.");
             return;
         }
 
         var instance = Manager.CreateInstance(sound, SoundCategory.Voice);
         instance.OnStop = sound.Dispose;
         Start(item, instance, attenuation, false);
+    }
+
+    /// <summary>
+    /// Decodes the WAV bytes of a line or a sound of W for an instance of <see cref="Manager"/>, or gives null with a
+    /// warning in the Console when the engine cannot read them. The caller disposes the data, for example when the
+    /// instance stops. The decode needs no audio device.
+    /// </summary>
+    /// <param name="source">The source of the Console line.</param>
+    public SoundData? Decode(byte[] wav, string source)
+    {
+        var sound = new SoundData();
+        try
+        {
+            sound.LoadStream(new MemoryStream(wav, false));
+            return sound;
+        }
+        catch (Exception e)
+        {
+            sound.Dispose();
+            log.Add(ConsoleSeverity.Warning, source, $"The editor cannot play the audio: {e.Message.TrimEnd('.')}.");
+            return null;
+        }
     }
 
     /// <summary>Plays a comm line of the loaded game data with the sound manager of the engine. The sound that plays

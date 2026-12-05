@@ -1,10 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using LibreLancer;
+using LibreLancer.Media;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Thn;
+using OpenLancer.Editor;
 using OpenLancer.Editor.Cutscene;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Runtime.Thn;
+using OpenLancer.Studio.Commands;
 using Xunit;
 
 namespace OpenLancer.Tests;
@@ -12,10 +18,14 @@ namespace OpenLancer.Tests;
 /// <summary>
 /// The sound of the preview with a fake output (decisions D62, D132 and D133, test 3 of section 8.1 of the M8b design):
 /// the cues of the START_SOUND events, the start at an offset, the restart after a jump or a pause, no sound in the
-/// pre-roll, the pitch, the voice rule, and one warning for a name that the data does not have.
+/// pre-roll, the pitch, the voice rule, and one warning for a name that the data does not have. A new sound of the mod
+/// plays its file of W before the save.
 /// </summary>
 public sealed class TimelineAudioTests
 {
+    // The audio import and the decoder of the engine use a native library in the folder of the platform.
+    static TimelineAudioTests() => AppHandler.ConsoleInit(silent: true);
+
     private const string Script = """
         duration = 20
         entities = {
@@ -292,7 +302,7 @@ public sealed class TimelineAudioTests
     {
         var lines = new List<(ConsoleSeverity, string)>();
         var catalog = new SoundCatalog(name => name switch { "mix_a" => false, "backgroundmusic" => true, _ => null },
-            (voice, line) => voice == "rvp146" && line == "Line01", _ => null, (s, m) => lines.Add((s, m)));
+            (voice, line) => voice == "rvp146" && line == "Line01", _ => null, _ => null, (s, m) => lines.Add((s, m)));
         var engine = new FakeOutput();
         var output = new CatalogOutput(catalog, engine);
         var missing = Mix with { Event = new ThnElementId(7), Sound = "mix_missing" };
@@ -310,6 +320,92 @@ public sealed class TimelineAudioTests
         Assert.Single(lines, l => l.Item1 == ConsoleSeverity.Info && l.Item2.Contains("rvp146"));
         Assert.Equal(["mix_a"], catalog.Preloads([Mix, missing, silent, voice], _ => null));
     }
+
+    /// <summary>
+    /// A sound that the loaded game data does not have and W has plays the file of W, so the preview plays a new sound of
+    /// the mod before the save (section F.1 of the dialogue design). The first play tells it in the Console, one time. In
+    /// the reload after the save, the old load still plays the file of W. A sound of the loaded game data plays from the
+    /// engine. After a save removed the sound, the new load and W do not have it: one warning and no play.
+    /// </summary>
+    [Fact]
+    public void ASoundOnlyInWPlaysItsFileOfWAndASoundOfTheLoadedDataPlaysFromTheEngine()
+    {
+        using var ws = AgentItemToolVoiceTests.Workspace();
+        var session = ws.Session("act");
+        var lines = new List<(ConsoleSeverity Severity, string Text)>();
+        // A catalog of a load of the game data with these sounds. CutsceneSound makes one for each load.
+        SoundCatalog Load(params string[] sounds) =>
+            new(name => sounds.Contains(name, StringComparer.OrdinalIgnoreCase) ? false : null, (_, _) => false,
+                _ => null, name => AudioItemViews.Staged(session, name), (s, m) => lines.Add((s, m)));
+        var hello = Line with { Sound = "act_hello" };
+        var plan = VoiceCommands.CreateSound(session, "act_hello",
+            AudioSource.Of("tone.wav", File.ReadAllBytes(VoicePageTests.ToneFile(ws))), null, LineSource.Recorded);
+        Assert.True(plan.CanRun, string.Join("\n", plan.Refusals.Select(r => r.Message)));
+        session.Execute(plan.Command!);
+        var first = Load("ol_base_sound");
+
+        var staged = first.Playable(hello, _ => null);
+        Assert.Equal(("act_hello", null), (staged?.Name, staged?.Voice));
+        Assert.Equal("voice", staged!.Staged!.Type);
+        using (var data = new EditorAudio(new QueuedUIThread(), new ConsoleLog()).Decode(staged.Staged.Wav!, "Sound"))
+            Assert.InRange(data!.Duration, 0.45, 0.51);
+        Assert.NotNull(first.Playable(hello, _ => null));
+        Assert.Equal([(ConsoleSeverity.Info, "The preview plays the sound act_hello from the file of the mod, because " +
+                                             "the loaded game data does not have it yet.")], lines);
+        Assert.Empty(SteLint.Problems(lines[0].Text));
+        // A sound of the loaded game data plays from the engine, and it is not a sound of W.
+        Assert.Null(first.Playable(Line with { Sound = "ol_base_sound" }, _ => null)!.Staged);
+        Assert.Empty(first.Preloads([hello], _ => null));
+
+        Assert.True(session.Save().Saved);
+        Assert.NotNull(first.Playable(hello, _ => null)!.Staged);
+        var second = Load("ol_base_sound", "act_hello");
+        Assert.Null(second.Playable(hello, _ => null)!.Staged);
+        Assert.Equal(["act_hello"], second.Preloads([hello], _ => null));
+
+        var delete = VoiceCommands.DeleteItem(session, plan.SelectAfter!);
+        Assert.True(delete.CanRun);
+        session.Execute(delete.Command!);
+        Assert.True(session.Save().Saved);
+        lines.Clear();
+        var third = Load("ol_base_sound");
+        Assert.Null(third.Playable(hello, _ => null));
+        Assert.Null(third.Playable(hello, _ => null));
+        Assert.Equal([(ConsoleSeverity.Warning, "The game data has no sound act_hello.")], lines);
+    }
+
+    /// <summary>A sound of W whose file W does not have plays nothing and gives one warning, which names the sound of
+    /// the mod.</summary>
+    [Fact]
+    public void ASoundOfWWithoutItsFileGivesOneWarning()
+    {
+        using var ws = AgentItemToolVoiceTests.Workspace();
+        var session = ws.Session("act");
+        var lines = new List<(ConsoleSeverity Severity, string Text)>();
+        var catalog = new SoundCatalog(_ => null, (_, _) => false, _ => null, name => AudioItemViews.Staged(session, name),
+            (s, m) => lines.Add((s, m)));
+
+        Assert.Null(catalog.Playable(Line with { Sound = "ol_no_file" }, _ => null));
+        Assert.Null(catalog.Playable(Line with { Sound = "ol_no_file" }, _ => null));
+        Assert.Null(AudioItemViews.Staged(session, "ol_unknown"));
+
+        Assert.Equal([(ConsoleSeverity.Warning, "The sound ol_no_file of the mod has no audio file that the editor can read.")],
+            lines);
+        Assert.Empty(SteLint.Problems(lines[0].Text));
+    }
+
+    /// <summary>A sound of W plays in the category of the audio manager that the engine gives its type.</summary>
+    [Theory]
+    [InlineData("voice", SoundCategory.Voice)]
+    [InlineData(" Voice ", SoundCategory.Voice)]
+    [InlineData("normal", SoundCategory.Sfx)]
+    [InlineData("ambience", SoundCategory.Ambience)]
+    [InlineData("interface", SoundCategory.Interface)]
+    [InlineData("music", SoundCategory.Sfx)]
+    [InlineData("other", SoundCategory.Sfx)]
+    [InlineData(null, SoundCategory.Sfx)]
+    public void ASoundOfWPlaysInTheCategoryOfItsType(string? type, SoundCategory category) =>
+        Assert.Equal(category, CutsceneSound.CategoryOf(type));
 
     private static TimelineAudio Audio(ISoundOutput output, params SoundCue[] cues)
     {
