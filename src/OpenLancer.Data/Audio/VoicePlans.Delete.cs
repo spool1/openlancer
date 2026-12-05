@@ -29,8 +29,9 @@ internal static partial class VoicePlans
     /// <c>[Data]</c> line. A file of entries without entries goes too.</para>
     /// <para>A line that names an item that goes keeps the name and shows "Missing", as a reference to a deleted object
     /// does in Unity. For a voice, these are the voice values of the mission scripts. For a comm line, these are the
-    /// mission lines that name the line of its voice (see <see cref="MissionReferences.OfVoice"/>). For a sound, these
-    /// are the sound values of the mission scripts and the lines of the data lists with a closed rule. A line of the
+    /// mission lines that name the line of its voice (see <see cref="MissionReferences.OfVoice"/>). The save stops at
+    /// these lines. For a sound, these are the sound values of the mission scripts, where the save does not stop, and
+    /// the lines of the data lists with a closed rule. A line of the
     /// data lists with an open rule, for example <c>[Object] voice</c>, gets a warning and no "Missing" mark. The game
     /// then plays no sound for it. A delete with "Missing" lines, warnings or mentions needs a confirmation.</para>
     /// <para>A voice, a comm line or a sound of the base game or of a lower mod cannot go.</para>
@@ -107,7 +108,9 @@ internal static partial class VoicePlans
             missionMissing.AddRange(references.Missing(MissionReferences.CommLineKinds, voice.Select(l => l.Line.Name),
                 references.OfVoice(voice[0].Voice.Nickname)));
         }
-        missionMissing.AddRange(references.Missing(MissionReferences.SoundKinds, sounds.Select(s => s.Name)));
+        // The mission checks do not check sound names, so the save does not stop at such a line.
+        missionMissing.AddRange(references.Missing(MissionReferences.SoundKinds, sounds.Select(s => s.Name))
+            .Select(m => m with { Consequence = "The game plays no sound for this line.", BlocksSave = false }));
 
         // The mentions name only voices and sounds. A comm line name is a name in one voice, so a text that names it can
         // name a line of another voice. The files of the sections that go, and the files that the plan reports, are left

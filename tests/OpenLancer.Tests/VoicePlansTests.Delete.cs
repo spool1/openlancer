@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using LibreLancer.Data.Ini;
 using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
@@ -213,6 +214,60 @@ public sealed partial class VoicePlansTests
         Assert.False(File.Exists(Path.Combine(files, bank)));
         Assert.False(File.Exists(Path.Combine(files, wav)));
         Assert.False(File.Exists(Path.Combine(ws.ModFolder("act"), ModFileDocument.AudioLinesPath)));
+    }
+
+    /// <summary>
+    /// The delete of a sound takes its [Sound], its WAV file and its entry. The mission line that plays the sound and the
+    /// space music of a [Music] section show "Missing", because the game ignores an unknown sound there. The mission
+    /// checks do not check sound names, so only the music line stops the save. The danger music has an open rule, so it
+    /// gets a warning. One undo gives back the sound and its WAV file.
+    /// </summary>
+    [Fact]
+    public void ADeleteOfASoundLeavesTheLinesThatNameItMissingOrWarnsAboutThem()
+    {
+        using var ws = SoundWorkspace();
+        ws.WriteBase(VoiceScript, """
+            [Mission]
+
+            [Trigger]
+            nickname = ol_a
+            InitState = ACTIVE
+            Cnd_True = no_params
+            Act_PlaySoundEffect = act_hello
+            """);
+        var session = ws.Session("act");
+        Run(session, CreateSound(session, "act_hello", 4));
+        Run(session, CreateSound(session, "act_bye"));
+        session.Execute(EditCommand.AddSection(ListWorkspace.Li01Path, "Music",
+        [
+            new EntryView("space", [new StringValue("act_hello")]),
+            new EntryView("danger", [new StringValue("act_hello")]),
+        ]));
+        var wav = ContentPaths.SoundAudioFile("act", "act_hello");
+
+        var plan = Run(session, Delete(session, VoiceItem.OfSound("ACT_HELLO")));
+
+        Assert.Equal("Delete sound act_hello", session.UndoLabel);
+        Assert.Equal([wav], plan.DeletedFiles);
+        var missing = Assert.Single(plan.Missing);
+        Assert.Equal(("space", true), (missing.Reference.Key, missing.BlocksSave));
+        var warning = Assert.Single(plan.Warnings);
+        Assert.EndsWith(": the 'danger' line keeps the sound act_hello, which is gone. The game then plays no sound for " +
+                        "this line.", warning.Message);
+        var mission = Assert.Single(plan.MissionMissing);
+        Assert.Equal(("Act_PlaySoundEffect", false), (mission.Key, mission.BlocksSave));
+        Assert.True(plan.NeedsConfirmation);
+        Assert.Null(session.Lists.List("sound")!.Find("act_hello"));
+        Assert.NotNull(session.Lists.List("sound")!.Find("act_bye"));
+        Assert.False(session.HasFile(Normal(wav)));
+        Assert.Null(Entries(session).FindSound("act_hello"));
+        Assert.Equal(["act_hello"], Keyed(session, VoiceScript, "Act_PlaySoundEffect"));
+
+        session.Undo();
+
+        Assert.NotNull(session.Lists.List("sound")!.Find("act_hello"));
+        Assert.Equal(Audio(4).Wav, session.AssetBytes(wav));
+        Assert.NotNull(Entries(session).FindSound("act_hello"));
     }
 
     [Fact]

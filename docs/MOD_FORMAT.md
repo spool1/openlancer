@@ -1585,11 +1585,11 @@ Each item goes with its parts, as a GameObject goes with its children in Unity:
 - A sound goes with its `[Sound]` and its entry. When the `file` line names the WAV file of its name, the WAV file goes too.
 - When the voices file or the sounds file of the mod loses its last section, the file goes. Its `[Data]` line of `freelancer.ini` goes too. When the mod adds no other `[Data]` line, the save deletes the patch of `freelancer.ini`. An `audio/lines.json` without entries goes too.
 
-A line that names an item that goes keeps the name and shows "Missing", as a reference to a deleted object does in Unity. One Undo heals it. The save stops at a mission line that shows "Missing" until you fix it. These lines show "Missing":
+A line that names an item that goes keeps the name and shows "Missing", as a reference to a deleted object does in Unity. One Undo heals it. These lines show "Missing":
 
-- For a voice: the `voice` of an `[NPC]` and of an `[MsnSolar]`, and the voice of Send comm line and of Send comm line with a face.
-- For a comm line: the mission lines that name the line of this voice. These are Send comm line, Send comm line with a face, After a comm line and the lines of a conversation. A line of another voice with the same name stays valid.
-- For a sound: the sound values of the mission scripts. Also each line of the data lists whose rule makes the game ignore an unknown sound, for example the `space` music of a `[Music]` section.
+- For a voice: the `voice` of an `[NPC]` and of an `[MsnSolar]`, and the voice of Send comm line and of Send comm line with a face. The save stops at these lines until you fix them.
+- For a comm line: the mission lines that name the line of this voice. These are Send comm line, Send comm line with a face, After a comm line and the lines of a conversation. The save stops at these lines until you fix them. A line of another voice with the same name stays valid.
+- For a sound: the sound values of the mission scripts. The save checks do not check sound names, so the save does not stop at these lines. Also each line of the data lists whose rule makes the game ignore an unknown sound, for example the `space` music of a `[Music]` section.
 
 Some data list lines get no "Missing" mark, because the game reads them without the list. An example is the `voice` of an `[Object]` in a system file. The delete warns about each of them, because the game then plays no sound for that line. For example: "The object Li01_01 keeps the voice my_mod_vane, which is gone. The object then plays no sound." A delete with "Missing" lines, such warnings, or files that name the voice or the sound as text asks first. Another delete runs at once.
 
