@@ -1129,7 +1129,7 @@ A mod can add voices with comm lines for the missions, and sounds for the room c
 | `patches/EXE/freelancer.ini` | The `[Data]` lines `voices = MODS\<mod id>\AUDIO\voices.ini` and `sounds = MODS\<mod id>\AUDIO\sounds.ini` (see "freelancer.ini"). |
 | `audio/lines.json` | The audio data of the editor (see "Editor files of missions"). The games do not read it. |
 
-Each new voice, comm line or sound is one undo step. That step also covers the `[Data]` line, the bank or the WAV file, and `audio/lines.json`. The save writes the bank and the WAV files into `files/` (see "How a save writes the files"). When the active mod is in the OpenLancer repo, the save refuses them.
+Each new voice, comm line or sound is one undo step. That step also covers the `[Data]` line, the bank or the WAV file, and `audio/lines.json`. The save writes the bank and the WAV files into `files/` (see "How a save writes the files"). When the active mod is in the OpenLancer repo, the save refuses them. Before it writes, the save gate checks the voices, the comm lines, the banks and the sounds of the active mod (see "The save gate").
 
 ### Voice banks
 
@@ -1932,6 +1932,18 @@ Each save runs the save gate first, also a save with nothing to write, and also 
   - The file has `[AsteroidBillboards]`, but no `[Field]` with a `fill_dist` of 1 or more. OpenLancer Play draws no far asteroids in the field, and the retail result is not known.
 
   The error comes only from the active mod. The same problem of the base game or of a lower mod is a warning. A `[Cube]` `asteroid` line that names no asteroid or mine is an error of the data lists (see "Data lists and pickers"). The game crashes when it draws the field.
+- A voice, a comm line, a voice bank or a sound with one of these errors. The active mod adds or changes its section, its bank or its WAV file (see "Voices and sounds"):
+  - Two `[Voice]` sections have the same nickname, also in another letter case. The game keeps the first voice and drops each comm line of the second one.
+  - An `extend` line names a voice that no earlier voices file has. The game drops the comm lines of that section.
+  - One voice has two comm lines with the same name or with the same FLHash. The game plays only the first one.
+  - A voice has no bank `DATA/AUDIO/<voice>.utf`, and one of its comm lines has no `file` value. The line is silent. The game waits 3 s and then goes on.
+  - The bank of a voice has no leaf for a comm line. The line is silent. This is also true for a comm line that the active mod adds to a voice of the base game. The game reads that line only from the bank of the game.
+  - A leaf of a bank of the active mod, or the WAV file of a sound or of a comm line, is not a sound that the game can play. The game plays a RIFF WAV file with a `fmt` chunk and a `data` chunk, in PCM or MP3, at a sample rate of 65,535 Hz or less. A bank of the active mod that the game does not read is an error too (see "Voice banks").
+  - A `script` or `file` line of a voices file has no value. The game reads a text from it and can close. The field checks also give an error for such a line, because OpenLancer Play ignores it.
+  - A sound, or the `file` value of a comm line of a voice without a bank, names a file that no mod and no game folder has. The game plays nothing for it.
+  - A sound has a `type` other than `normal`, `interface`, `voice`, `music` and `ambience`, for example a number. The game keeps the default type.
+
+  The error comes only from the active mod. The same problem of the base game is a warning. This is true when each line that the problem reads has the value of the base data, and the active mod does not add, change or delete a file that the problem reads. For example, the active mod changes the face of a voice of the base game, and a comm line of that voice has no audio in the base game too.
 - An error of the format checks of the export or of the content checks of the retail game, when the active mod adds it. See "Format checks" and "Content checks of the retail game". These checks run only for a tier-1 mod that names a retail target. They compare the data with the active mod with the data of the mods that load before it. They do not merge on the files of each target game. Play in the game and the export do that. For example, a good with the price 0 blocks the save, because the retail game can crash when a player buys or sells it.
 - An error of the mission checks in a mission script that the active mod changes. Examples are a trigger without a condition (rule M01) and two triggers whose names have one game id (rule M27). A line of any script that names a name that the active mod removes or renames is an error too. A mission problem that the base game or a lower mod also has is a warning, so it does not block the save.
 - A mission patch that does not merge on the game of a retail target of `mod.json` (rule T01). The check runs for each target with a linked game. It merges the lower mods of the profile on that game first, as Play in the game does. For example, the patch changes a trigger that the game of the target does not have. A section of the target that differs from the `ol.base` of the patch gives a warning (rule T02), because the changes of the target in the section go away. A target without a linked game gives one info line in the Console.
