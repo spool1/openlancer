@@ -26,7 +26,7 @@ namespace OpenLancer.Tests;
 /// a change of a line and a new sound, each as one undo step. The audio is PCM WAV that the tests make. The data is
 /// invented.
 /// </summary>
-public sealed class VoicePlansTests
+public sealed partial class VoicePlansTests
 {
     private static readonly string VoicesFile = ContentPaths.VoicesFile("act");
 
