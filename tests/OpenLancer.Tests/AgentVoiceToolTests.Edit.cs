@@ -28,11 +28,20 @@ public sealed partial class AgentVoiceToolTests
 
     private const string Line1 = "comm:act_vane/act_vane_01";
 
-    /// <summary>The voice workspace with tone files in the import folder of its profile: two readable WAV files, a
-    /// silent file, a file of 61 s and a WAV name that holds text.</summary>
+    /// <summary>The voice workspace with tone files in the import folder of its profile (see
+    /// <see cref="WriteImportFiles"/>).</summary>
     private static (TestWorkspace Ws, EditSession Session, TestAgentHost Host) EditHost(TestWorkspace? workspace = null)
     {
         var ws = workspace ?? Workspace();
+        WriteImportFiles(ws);
+        var session = ws.Session("act");
+        return (ws, session, new TestAgentHost(session));
+    }
+
+    /// <summary>Writes tone files into the default import folder of the profile: two readable WAV files, a silent file,
+    /// a file of 61 s and a WAV name that holds text.</summary>
+    private static void WriteImportFiles(TestWorkspace ws)
+    {
         var folder = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ws.ProfilePath)!, "import", "audio"));
         Directory.CreateDirectory(folder);
         File.WriteAllBytes(Path.Combine(folder, "vane_01.wav"),
@@ -42,8 +51,6 @@ public sealed partial class AgentVoiceToolTests
         File.WriteAllBytes(Path.Combine(folder, "silent.wav"), AudioImportTests.Wav(22050, 1, 0.5, _ => 0));
         File.WriteAllBytes(Path.Combine(folder, "long.wav"), AudioImportTests.Wav(8000, 1, 61, AudioImportTests.Sine(0.25)));
         File.WriteAllBytes(Path.Combine(folder, "notes.wav"), Encoding.ASCII.GetBytes("This text is not audio."));
-        var session = ws.Session("act");
-        return (ws, session, new TestAgentHost(session));
     }
 
     /// <summary>The code, the detail and the argument of a tool error. The error fits the output schema of the
