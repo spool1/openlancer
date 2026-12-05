@@ -28,7 +28,8 @@ internal static partial class VoicePlans
     /// voices file or the sounds file of the mod has no sections after the delete, the file goes with its
     /// <c>[Data]</c> line. A file of entries without entries goes too.</para>
     /// <para>A line that names an item that goes keeps the name and shows "Missing", as a reference to a deleted object
-    /// does in Unity. For a voice, these are the voice values of the mission scripts. For a comm line, these are the
+    /// does in Unity. For a voice, these are the voice values of the mission scripts and the mission lines that name its
+    /// comm lines. For a comm line, these are the
     /// mission lines that name the line of its voice (see <see cref="MissionReferences.OfVoice"/>). The save stops at
     /// these lines. For a sound, these are the sound values of the mission scripts, where the save does not stop, and
     /// the lines of the data lists with a closed rule. A line of the
@@ -103,10 +104,14 @@ internal static partial class VoicePlans
         var references = session.Missions.References;
         var missionMissing = new List<ResultMissing>(references.Missing(MissionReferences.VoiceKinds,
             voices.Select(v => v.Nickname)));
-        foreach (var voice in lines.GroupBy(l => l.Voice.Section).Select(g => g.ToList()))
+        // The comm lines of a voice that goes go with it, so the mission lines that name them show "Missing" too.
+        var goneLines = voices.Select(v => (Voice: v, Names: v.Lines.Select(l => l.Name)))
+            .Concat(lines.GroupBy(l => l.Voice.Section)
+                .Select(g => (Voice: g.First().Voice, Names: g.Select(l => l.Line.Name))));
+        foreach (var (voice, names) in goneLines)
         {
-            missionMissing.AddRange(references.Missing(MissionReferences.CommLineKinds, voice.Select(l => l.Line.Name),
-                references.OfVoice(voice[0].Voice.Nickname)));
+            missionMissing.AddRange(references.Missing(MissionReferences.CommLineKinds, names,
+                references.OfVoice(voice.Nickname)));
         }
         // The mission checks do not check sound names, so the save does not stop at such a line.
         missionMissing.AddRange(references.Missing(MissionReferences.SoundKinds, sounds.Select(s => s.Name))

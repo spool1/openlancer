@@ -78,6 +78,57 @@ public sealed partial class VoicePlansTests
     }
 
     /// <summary>
+    /// The mod gives the player the voice act_vane. The script names no voice, but the player sends the line
+    /// act_vane_hello, and a trigger waits for it. The comm lines of the voice go with the voice, so these mission lines
+    /// show "Missing" and the delete asks first. The save checks stop at the same lines. One undo heals them.
+    /// </summary>
+    [Fact]
+    public void ADeleteOfAVoiceLeavesTheMissionLinesOfItsCommLinesMissing()
+    {
+        using var ws = Workspace(new()
+        {
+            [@"files\DATA\CHARACTERS\NewCharacter.ini"] = "[Pilot]\nnickname = ol_new\nvoice = act_vane\n",
+        });
+        ws.WriteBase(VoiceScript, """
+            [Mission]
+
+            [MsnShip]
+            nickname = ol_ship
+
+            [Dialog]
+            nickname = ol_talk
+            system = Li01
+            line = Player, ol_ship, act_vane_hello
+
+            [Trigger]
+            nickname = ol_send
+            InitState = ACTIVE
+            Cnd_True = no_params
+            Act_SendComm = Player, ol_ship, act_vane_hello
+
+            [Trigger]
+            nickname = ol_wait
+            Cnd_CommComplete = act_vane_hello
+            Act_ChangeState = SUCCEED
+            """);
+        var session = ws.Session("act");
+        Run(session, VoicePlans.CreateVoice(session, "act_vane"));
+        Run(session, AddLine(session, "act_vane", "act_vane_hello", 1));
+        Assert.Empty(ProblemsNaming(session, VoiceScript, "act_vane_hello"));
+
+        var plan = Run(session, Delete(session, VoiceItem.OfVoice("act_vane")));
+
+        Assert.Equal(["Act_SendComm", "Cnd_CommComplete", "line"], plan.MissionMissing.Select(m => m.Key).Order(StringComparer.Ordinal));
+        Assert.All(plan.MissionMissing, m => Assert.True(m.BlocksSave));
+        Assert.True(plan.NeedsConfirmation);
+        Assert.Contains("M21", ProblemsNaming(session, VoiceScript, "act_vane_hello"));
+
+        session.Undo();
+
+        Assert.Empty(ProblemsNaming(session, VoiceScript, "act_vane_hello"));
+    }
+
+    /// <summary>
     /// The [Object] voice of a station has an open list rule. It keeps the name with no "Missing" mark, and the plan
     /// warns that the station plays no sound. The warning alone makes the delete ask first.
     /// </summary>
@@ -214,6 +265,37 @@ public sealed partial class VoicePlansTests
         Assert.False(File.Exists(Path.Combine(files, bank)));
         Assert.False(File.Exists(Path.Combine(files, wav)));
         Assert.False(File.Exists(Path.Combine(ws.ModFolder("act"), ModFileDocument.AudioLinesPath)));
+    }
+
+    /// <summary>
+    /// The mod replaces freelancer.ini with a whole file that names its voices file, so the editor cannot change its
+    /// [Data] lines. The delete of the last voice keeps the voices file without sections, because a file that goes while
+    /// a line still names it fails the save checks.
+    /// </summary>
+    [Fact]
+    public void ADeleteOfTheLastVoiceKeepsTheVoicesFileWhenTheDataLinesCannotChange()
+    {
+        using var ws = Workspace(new()
+        {
+            [@"files\EXE\freelancer.ini"] = ListWorkspace.FreelancerIni + $"\nvoices = {ContentPaths.DataValue(VoicesFile)}\n",
+            [@"files\" + VoicesFile] = "[Voice]\nnickname = act_vane\n",
+        });
+        var session = ws.Session("act");
+        Assert.NotNull(session.DataLines!.Refusal);
+        Assert.NotNull(session.Voices.Find("act_vane"));
+
+        var plan = Run(session, Delete(session, VoiceItem.OfVoice("act_vane")));
+
+        Assert.Equal(DeleteReason.Target, Assert.Single(plan.Deletes).Why);
+        Assert.Empty(plan.DeletedFiles);
+        Assert.Empty(plan.ChangedFiles);
+        Assert.True(session.HasFile(Normal(VoicesFile)));
+        Assert.Empty(Sections(session, VoicesFile));
+        Assert.Null(session.Voices.Find("act_vane"));
+
+        session.Undo();
+
+        Assert.NotNull(session.Voices.Find("act_vane"));
     }
 
     /// <summary>
