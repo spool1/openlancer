@@ -32,7 +32,9 @@ internal static class McpCommands
                                             Run each call of an audit log or of a file of calls through the agent
                                             tools, and write one result line for each call. Exit 1 at the first result
                                             that differs from the recorded result, or at an error of a call without a
-                                            recorded result. The edits change the profile: give a copy. The replay saves
+                                            recorded result. Also exit 1 before a call whose audio file of the import
+                                            folder changed after the recorded call. Copy the import folder with the
+                                            profile. The edits change the profile: give a copy. The replay saves
                                             only at a recorded save and writes no recovery file. --preview: change no
                                             file. The edits change only the data in memory, and the replay skips the
                                             saves, the exports and the prop group writes.

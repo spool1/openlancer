@@ -286,7 +286,7 @@ internal static class VoiceEditTools
     /// <exception cref="EditException">The errors of <see cref="AudioFolder.Read"/>, with the argument
     /// <c>audio_file</c>.</exception>
     private static AudioSource Read(ToolCall call) =>
-        EditTools.At("audio_file", () => call.ImportFolder.Read(call.Args.Text("audio_file")));
+        EditTools.At("audio_file", () => call.ReadAudio(call.Args.Text("audio_file")));
 
     /// <summary>The source of the audio: a recording, or the speech service of <c>speech_service</c>. A recording
     /// takes no service name, and a speech service needs one.</summary>

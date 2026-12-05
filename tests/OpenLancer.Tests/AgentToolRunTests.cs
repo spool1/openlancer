@@ -84,6 +84,24 @@ public sealed class AgentToolRunTests
             new StringWriter()));
     }
 
+    /// <summary>A log line can name the input files of its call. The reader refuses inputs that are not files with a
+    /// name, a hash and a size, and names the line.</summary>
+    [Fact]
+    public void TheReaderTakesTheInputFilesOfALineAndRefusesBadInputs()
+    {
+        static AuditEntry Read(string line) => AuditLog.Read(new StringReader(line)).Single();
+
+        var entry = Read("""{"tool": "voice_add_line", "arguments": {}, "inputs": [{"file": "a.wav", "sha256": "ab", "size": 12}]}""");
+
+        Assert.Equal([new AuditInput("a.wav", "ab", 12)], entry.Inputs!);
+        Assert.Null(Read("""{"tool": "studio_status"}""").Inputs);
+        foreach (var inputs in new[] { "{}", """[{"file": "a.wav", "sha256": "ab"}]""", """[{"file": 1, "sha256": "ab", "size": 12}]""" })
+        {
+            var error = Assert.Throws<InvalidDataException>(() => Read($$"""{"tool": "voice_add_line", "inputs": {{inputs}}}"""));
+            Assert.Equal("The inputs of line 1 are not a list of files with a name, a hash and a size.", error.Message);
+        }
+    }
+
     [Fact]
     public void AnArgumentOfAToolWithoutArgumentsIsRefused()
     {

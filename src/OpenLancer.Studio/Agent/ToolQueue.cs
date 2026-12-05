@@ -321,7 +321,7 @@ public sealed class ToolQueue : IDisposable
     private void Finish(Call pending, ToolResult result)
     {
         result = result.Limited(host.Limits);
-        audit?.Write(clock.GetUtcNow(), pending.Tool, pending.Arguments, result.Outcome);
+        audit?.Write(clock.GetUtcNow(), pending.Tool, pending.Arguments, result.Outcome, inputs: result.Inputs);
         pending.Done.TrySetResult(result);
     }
 

@@ -67,7 +67,11 @@ internal static class BatchTool
                 ToolStep step;
                 try
                 {
-                    step = tool.Run(new ToolCall(call.Host, tool.Name, tool.Input.Read(tool.Name, arguments)) { Scope = scope });
+                    step = tool.Run(new ToolCall(call.Host, tool.Name, tool.Input.Read(tool.Name, arguments))
+                    {
+                        Scope = scope,
+                        Inputs = call.Inputs,
+                    });
                 }
                 catch (EditException e) when (e.Error.Detail is MissionEditTools.MissionBudget or MissionEditTools.InverseBudget
                                                   or EditTools.CutsceneFields)

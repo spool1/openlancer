@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -49,6 +50,15 @@ public sealed class ToolResult
         Text = content.ToJsonString(Compact);
     }
 
+    private ToolResult(ToolResult result, IReadOnlyList<AuditInput> inputs)
+    {
+        Content = result.Content;
+        IsError = result.IsError;
+        Images = result.Images;
+        Text = result.Text;
+        Inputs = inputs;
+    }
+
     /// <summary>The structured result.</summary>
     public JsonObject Content { get; }
 
@@ -60,6 +70,10 @@ public sealed class ToolResult
 
     /// <summary>The JSON text of <see cref="Content"/>, without white space.</summary>
     public string Text { get; }
+
+    /// <summary>The input files that the call read, for its line in the audit log (section E.1 of the dialogue design).
+    /// The agent does not get them.</summary>
+    public IReadOnlyList<AuditInput> Inputs { get; } = [];
 
     /// <summary>The size of <see cref="Text"/> in bytes of UTF-8. The images do not count, because the limit of a result
     /// is for its text (section 8.4 of the MCP1 design).</summary>
@@ -98,8 +112,12 @@ public sealed class ToolResult
             return this;
         var content = (JsonObject)Content.DeepClone();
         content[StudioTool.RevisionName] = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return new ToolResult(content, false, Images);
+        return new ToolResult(content, false, Images).WithInputs(Inputs);
     }
+
+    /// <summary>The result with the input files that the call read, each file once.</summary>
+    internal ToolResult WithInputs(IReadOnlyList<AuditInput> inputs) =>
+        inputs.Count == 0 ? this : new ToolResult(this, inputs.Distinct().ToList());
 
     /// <summary>The detail code of the error <c>limit</c> for a result that is too large.</summary>
     internal const string ResultSize = "ResultSize";
@@ -118,7 +136,7 @@ public sealed class ToolResult
     internal ToolResult Limited(AgentLimits limits) =>
         SizeAboveLimit(limits) is { } size
             ? Failure(EditErrorKind.Limit, ResultSize,
-                AgentTexts.Error("limit_result", ("size", size), ("max", limits.ResultKilobytes)))
+                AgentTexts.Error("limit_result", ("size", size), ("max", limits.ResultKilobytes))).WithInputs(Inputs)
             : this;
 }
 

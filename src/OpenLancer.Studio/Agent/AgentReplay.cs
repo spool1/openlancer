@@ -1,6 +1,8 @@
+using System;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Threading;
+using OpenLancer.Data.Editing.Commands;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -20,6 +22,9 @@ namespace OpenLancer.Studio.Agent;
 /// applies the limits of its own host, also the size limit of a result.</para>
 /// <para>A skipped line gives the status <c>skipped</c> with the reason. A line that the replay runs and does not
 /// compare has <c>"compared": false</c>.</para>
+/// <para>A call that read audio files of the import folder names them in its line with their hash and size (section
+/// E.1 of the dialogue design). The replay reads each file in the import folder of its own host and stops before the
+/// call when a file changed, because the call would import other audio.</para>
 /// </remarks>
 public static class AgentReplay
 {
@@ -56,6 +61,8 @@ public static class AgentReplay
                 }.ToJsonString());
                 continue;
             }
+            if (ChangedInput(host, call) is { } changed)
+                return $"Line {call.Line}: the audio file {changed} changed after the recorded call.";
             var step = AgentTools.Run(host, call.Tool, call.Arguments);
             var result = (step.Result ?? step.Tail!(CancellationToken.None, ToolProgress.None).GetAwaiter().GetResult()).Limited(host.Limits);
             var outcome = result.Outcome;
@@ -100,6 +107,27 @@ public static class AgentReplay
                 $"The call did not run in the host of the log ({call.Expected.Code}).",
             _ => null,
         };
+    }
+
+    /// <summary>The name of the first input file of a call that is not as the log has it, or null. A file that the
+    /// import folder of the host does not have, or that does not open, changed too.</summary>
+    private static string? ChangedInput(AgentHost host, AuditEntry call)
+    {
+        foreach (var input in call.Inputs ?? [])
+        {
+            try
+            {
+                var now = host.ImportFolder?.Read(input.File);
+                if (now == null || now.Size != input.Size ||
+                    !string.Equals(now.Sha256, input.Sha256, StringComparison.OrdinalIgnoreCase))
+                    return input.File;
+            }
+            catch (EditException)
+            {
+                return input.File;
+            }
+        }
+        return null;
     }
 
     private static string Describe(ToolOutcome outcome) =>

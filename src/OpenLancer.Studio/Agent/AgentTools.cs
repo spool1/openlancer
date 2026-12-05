@@ -618,37 +618,39 @@ public static class AgentTools
         }
         ToolStep step;
         ToolArgs? args = null;
+        // The audit line of a call that read files names them, also when the call gives an error.
+        List<AuditInput> inputs = [];
         try
         {
             args = tool.Input.Read(name, arguments);
-            step = tool.Run(new ToolCall(host, name, args));
+            step = tool.Run(new ToolCall(host, name, args) { Inputs = inputs });
         }
         catch (EditException e)
         {
             // Arguments that do not pass the input check give no args. The flag then comes from the JSON.
-            return Refuse(host, tool, e.Error, args?.Flag("preview") ?? AsksPreview(arguments));
+            return Refuse(host, tool, e.Error, args?.Flag("preview") ?? AsksPreview(arguments)).WithInputs(inputs);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            return Failed(name, e);
+            return Failed(name, e).WithInputs(inputs);
         }
         var revision = host.Session?.Revision;
         if (step.Result is { } result)
-            return result.WithRevision(revision);
+            return result.WithRevision(revision).WithInputs(inputs);
         var tail = step.Tail!;
         return ToolStep.Then(async (cancel, progress) =>
         {
             try
             {
-                return (await tail(cancel, progress).ConfigureAwait(false)).WithRevision(revision);
+                return (await tail(cancel, progress).ConfigureAwait(false)).WithRevision(revision).WithInputs(inputs);
             }
             catch (EditException e)
             {
-                return ToolResult.Failure(e.Error);
+                return ToolResult.Failure(e.Error).WithInputs(inputs);
             }
             catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
             {
-                return Failed(name, e);
+                return Failed(name, e).WithInputs(inputs);
             }
         });
     }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Studio.Commands;
@@ -37,6 +38,21 @@ internal sealed class ToolCall(AgentHost host, string tool, ToolArgs args)
 
     private static EditException NoProfile() =>
         new(new EditError(EditErrorKind.NotAvailable, "NoProfile", AgentTexts.Error("no_profile")));
+
+    /// <summary>The input files that the call read, for its audit line (section E.1 of the dialogue design). A step of
+    /// <c>edit_batch</c> adds to the list of the batch.</summary>
+    public List<AuditInput> Inputs { get; init; } = [];
+
+    /// <summary>Reads an audio file of the import folder (see <see cref="AudioFolder.Read"/>) and adds its hash and its
+    /// size to <see cref="Inputs"/>.</summary>
+    /// <exception cref="EditException">The errors of <see cref="AudioFolder.Read"/>, and
+    /// <see cref="EditErrorKind.NotAvailable"/> while no profile is open.</exception>
+    public AudioSource ReadAudio(string? audioFile)
+    {
+        var source = ImportFolder.Read(audioFile);
+        Inputs.Add(new AuditInput(source.Name, source.Sha256, source.Size));
+        return source;
+    }
 
     public ToolArgs Args { get; } = args;
 
