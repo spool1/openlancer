@@ -2,6 +2,7 @@ using System.Linq;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Mods;
 using OpenLancer.Editor.Missions;
+using OpenLancer.Studio.Commands;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
 
@@ -51,6 +52,34 @@ public sealed class MissionsBrowserModelTests
 
         model.Reset();
         Assert.NotSame(matches, model.MatchingTriggers(result, analysis, "succeed"));
+    }
+
+    /// <summary>With the comm lines of W, the bundle counts the comm lines that the game plays without audio. The model
+    /// keeps the rows for the same comm lines, and a new object of the comm lines (a new revision of W) gives new
+    /// rows.</summary>
+    [Fact]
+    public void TheBundleCountsTheLinesWithoutAudioOfTheCommLinesOfW()
+    {
+        using var ws = VoicePageTests.Workspace();
+        var session = MissionAudioTests.Session(ws);
+        using var folder = new MissionFolder();
+        folder.Write(Script, MissionAudioTests.Script);
+        var result = MissionRun.Execute(folder.Inputs());
+        var analysis = result.Of(Script)!;
+        var model = new MissionsBrowserModel();
+        var audio = new MissionAudio(session);
+        string VoiceLines(System.Collections.Generic.IReadOnlyList<MissionBundleRow> rows) =>
+            rows.Single(r => r.Name == "Voice lines").Value;
+
+        var rows = model.Bundle(result, analysis, audio);
+
+        // low_line has no audio, and the ship talks with a voice that has no pilot_line.
+        Assert.EndsWith(", 2 without audio", VoiceLines(rows));
+        Assert.Same(rows, model.Bundle(result, analysis, audio));
+        var again = model.Bundle(result, analysis, new MissionAudio(session));
+        Assert.NotSame(rows, again);
+        Assert.Equal(VoiceLines(rows), VoiceLines(again));
+        Assert.DoesNotContain("without audio", VoiceLines(model.Bundle(result, analysis, null)));
     }
 
     /// <summary>A base-game problem is a warning (decision D410), so only the Warnings column has a hidden count.</summary>

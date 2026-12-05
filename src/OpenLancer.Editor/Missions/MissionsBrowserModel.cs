@@ -85,7 +85,7 @@ internal sealed class MissionsBrowserModel
                 new Dictionary<string, IReadOnlyList<MissionBundleRow>>(StringComparer.OrdinalIgnoreCase));
         if (!bundles.Rows.TryGetValue(analysis.Script.Path, out var found))
             bundles.Rows[analysis.Script.Path] = found = MissionSummary.Bundle(result, analysis,
-                audio?.Lines(analysis.Index).Count(l => l.State is CommLineState.NoAudio or CommLineState.NotInVoice));
+                audio?.Lines(analysis.Index).Count(l => l.PlaysSilent));
         return found;
     }
 

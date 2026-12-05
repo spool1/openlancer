@@ -24,7 +24,7 @@ public sealed class MissionAudioTests
     // The base voice pilot_f has the line pilot_line without audio. The player talks with trent_voice, which no voices
     // file has. The lower voice low_voice has no bank, and its line low_line has no loose file. The active mod adds the
     // voice act_vane with one line.
-    private const string Script = """
+    internal const string Script = """
         [Mission]
 
         [NPC]

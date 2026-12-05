@@ -43,7 +43,7 @@ internal sealed record PageContext(MissionRunResult Result, MissionAnalysis Anal
     /// <summary>The number of comm lines of a script that the game plays without audio, or null without
     /// <see cref="CommLines"/>.</summary>
     public int? WithoutAudio(MissionIndex index) =>
-        CommLines?.Invoke(index).Count(l => l.State is CommLineState.NoAudio or CommLineState.NotInVoice);
+        CommLines?.Invoke(index).Count(l => l.PlaysSilent);
 
     /// <summary>Gives the name of a system, or null. Null when the page knows no system names.</summary>
     public Func<string, string?>? SystemName { get; init; }

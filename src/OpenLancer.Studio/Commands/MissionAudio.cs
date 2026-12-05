@@ -41,7 +41,12 @@ internal sealed record CommLineAudio(string Voice, string Line, SectionRef Secti
 /// <param name="Audio">The line in the voice that plays it, or null when no voice has the line.</param>
 /// <param name="Reason">What the game does with a line that is not in the voice of its speaker or that has no audio, or
 /// null.</param>
-internal sealed record MissionCommLine(string Name, CommLineState State, CommLineAudio? Audio, string? Reason);
+internal sealed record MissionCommLine(string Name, CommLineState State, CommLineAudio? Audio, string? Reason)
+{
+    /// <summary>True when the game plays the line without audio: the voice that plays it has no audio for it that the
+    /// game can play, or that voice does not have the line.</summary>
+    public bool PlaysSilent => State is CommLineState.NoAudio or CommLineState.NotInVoice;
+}
 
 /// <summary>The voice that a mission line plays a comm line with.</summary>
 /// <param name="Speaker">The speaker of the line, or null for a line that uses its own voice value
