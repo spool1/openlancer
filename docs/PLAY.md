@@ -249,9 +249,11 @@ OpenLancer Play ends a comm line of a mission as the retail games do:
 - A line that is in its voice but has no audio plays nothing. It ends after about 3 s of game time.
 - A line that is not in its voice plays nothing, and the game log gets a warning. OpenLancer Play ends the line at once. The retail games end such a line at once only when another comm line plays at that time. Else they never end it, and a trigger that waits for the line never starts. So the save gate stops such a line of the mod (see "Voices and comm lines" in [MOD_FORMAT.md](MOD_FORMAT.md)).
 
-OpenLancer Play finds the voice of the player, of a mission ship and of a mission solar. For another speaker, for example an object of a system, it uses the voice `trent_voice`. Such a line ends when its audio ends, or at once without audio. The player always talks with `trent_voice` in OpenLancer Play. It does not read the `[Pilot] voice` of `NewCharacter.ini`.
+A Send comm line with a voice and a head of the body parts other than `NO_HEAD` plays with its own voice, as in the retail games. So a line from `Player` with a voice of the mod and a head plays the voice of the mod. Another line plays with the voice of its speaker.
 
-Known difference: OpenLancer Play shows no comm portrait for a line of Send comm line with a face, because that line has no sender ship. The retail games show the head of that line.
+OpenLancer Play finds the voice of the player, of a mission ship and of a mission solar. For another speaker, for example an object of a system, it uses the voice `trent_voice`. Such a line ends when its audio ends, or at once without audio. A line of the player without its own voice plays with `trent_voice`. OpenLancer Play does not read the `[Pilot] voice` of `NewCharacter.ini`.
+
+Known difference: the comm window of OpenLancer Play does not show the name text and the head of Send comm line and Send comm line with a face. It also ignores the delay of Send comm line. A line to the player from a mission ship shows the face of that ship. The retail games show the name and the head of the line.
 
 ### A save during a mission play
 
