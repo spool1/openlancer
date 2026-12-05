@@ -99,10 +99,11 @@ public sealed partial class EditSession
     private static string Unreadable(Exception e) => "The editor could not read the bank: " + e.Message;
 
     /// <summary>
-    /// The voice data of the base folder without mods (B) for the base-game runs of the mission checks (decision D551),
-    /// or null when it is the same as the voice data of W. Only a file that a mod changes can change the voice data: the
-    /// <c>NewCharacter.ini</c> of the player voice, a system file, or a voices file. So a profile without mods reads no
-    /// file. The base game keeps the heads of W.
+    /// The voice data of the base folder without mods (B) for the base-game runs of the mission checks (decision D551).
+    /// Null when the mods change no voice data that a line of the base game reads: the voice of the player, the voice of
+    /// an object of the base game, or a line of a voice of the base game. Only a file that a mod changes can change the
+    /// voice data: the <c>NewCharacter.ini</c> of the player voice, a system file, or a voices file. So a profile without
+    /// mods reads no file. The base game keeps the heads of W.
     /// </summary>
     /// <param name="current">The voice data of W.</param>
     /// <param name="modOf">Gives the last mod that changes a file.</param>
@@ -123,6 +124,8 @@ public sealed partial class EditSession
             VoiceIndex.PlayerVoiceOf(Sections(newCharacter)) is var basePlayer && !SameVoice(basePlayer, player))
             (player, playerMod) = (basePlayer, characterMod);
 
+        // A change of the voice of an object of the base game counts. A new object or an object that a mod removes is
+        // no speaker of a line of the base game that plays, so it only gets its value of the base game.
         var objects = new Dictionary<string, string?>(current.Objects, StringComparer.OrdinalIgnoreCase);
         var objectMods = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var systems = Systems.Files.Select(p => (Path: p, Mod: modOf(p))).Where(p => p.Mod != null)
@@ -131,33 +134,31 @@ public sealed partial class EditSession
         {
             // The first object of a nickname in each changed system file. A nickname in two files is rare, so the
             // compare does not follow the file order of the game for it.
-            var inW = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var name in Nicknames.All.Where(n => !n.IsZone))
-            {
-                if (systems.TryGetValue(name.Section.Path, out var mod))
-                    inW.TryAdd(name.Name, mod);
-            }
+            var inW = Nicknames.All.Where(n => !n.IsZone && systems.ContainsKey(n.Section.Path)).Select(n => n.Name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var inBase = new Dictionary<string, (string? Voice, string Mod)>(StringComparer.OrdinalIgnoreCase);
             foreach (var (path, mod) in systems)
             {
-                foreach (var section in Sections(path)?.Where(s => s.Name.Equals("Object", StringComparison.OrdinalIgnoreCase)) ?? [])
+                foreach (var section in Sections(path) ?? [])
                 {
-                    if (ItemIndex.First(section, "nickname") is { } nickname)
+                    if (section.Name.Equals("Object", StringComparison.OrdinalIgnoreCase) &&
+                        ItemIndex.First(section, "nickname") is { } nickname)
                         inBase.TryAdd(nickname.Trim(), (SpeakerVoices.Value(section, "voice"), mod));
                 }
             }
             foreach (var (name, (voice, mod)) in inBase)
             {
-                if (!current.TryObjectVoice(name, out var now) || !SameVoice(now, voice))
+                if (!current.TryObjectVoice(name, out var now))
+                    objects[name] = voice;
+                else if (!SameVoice(now, voice))
                     (objects[name], objectMods[name]) = (voice, mod);
             }
-            foreach (var (name, mod) in inW.Where(p => !inBase.ContainsKey(p.Key)))
-            {
+            foreach (var name in inW.Where(n => !inBase.ContainsKey(n)))
                 objects.Remove(name);
-                objectMods[name] = mod;
-            }
         }
 
+        // A mod that only appends voices files keeps each line of the voices of the base game. Else a voice of the base
+        // game that lost a line counts.
         var lines = current.Lines;
         var lineMods = new Dictionary<uint, string>();
         var paths = DataFiles.Paths(VoicesRole);
@@ -165,28 +166,27 @@ public sealed partial class EditSession
             ? DataPaths.Entries(ini).Where(e => e.Name.Equals(VoicesRole, StringComparison.OrdinalIgnoreCase))
                 .Select(e => e.Path).Distinct(VfsPath.Comparer).ToList()
             : [];
-        var changedFiles = paths.Concat(basePaths).Distinct(VfsPath.Comparer).Select(p => (Path: p, Mod: modOf(p)))
-            .Where(p => p.Mod != null).ToList();
-        if (changedFiles.Count > 0 || !paths.SequenceEqual(basePaths, VfsPath.Comparer))
+        if (basePaths.Any(p => modOf(p) != null) ||
+            !paths.Take(basePaths.Count).SequenceEqual(basePaths, VfsPath.Comparer))
         {
             baseVoiceLines ??= VoiceFacts.MergeLines(basePaths.Select(p => Sections(p) is { } sections
                 ? Audio.VoiceFile.ReadBlocks(p, sections)
                 : []));
             // The mod of each voice that a changed voices file names, in load order.
             var mods = new Dictionary<uint, string>();
-            foreach (var (path, mod) in changedFiles)
+            foreach (var path in paths.Concat(basePaths).Distinct(VfsPath.Comparer))
             {
+                if (modOf(path) is not { } mod)
+                    continue;
                 var blocks = (Lists.TableOf(path) is { } table ? VoiceFile(table).Blocks : [])
                     .Concat(Sections(path) is { } sections ? Audio.VoiceFile.ReadBlocks(path, sections) : []);
                 foreach (var block in blocks.Where(b => b.Name.Length > 0))
-                    mods[FLHash.CreateID(block.Name)] = mod!;
+                    mods[FLHash.CreateID(block.Name)] = mod;
             }
-            foreach (var voice in current.Lines.Keys.Union(baseVoiceLines.Keys))
+            foreach (var (voice, before) in baseVoiceLines)
             {
-                if (current.Lines.TryGetValue(voice, out var now) && baseVoiceLines.TryGetValue(voice, out var before) &&
-                    now.SetEquals(before))
-                    continue;
-                if (mods.TryGetValue(voice, out var mod))
+                if (current.Lines.TryGetValue(voice, out var now) && !before.IsSubsetOf(now) &&
+                    mods.TryGetValue(voice, out var mod))
                     lineMods[voice] = mod;
             }
             if (lineMods.Count > 0)

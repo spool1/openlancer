@@ -397,4 +397,18 @@ public sealed partial class VoiceSaveGateTests
         ], problems.Select(p => (p.Rule!, p.Message)));
         Assert.All(problems, p => Assert.Equal(DiagnosticSeverity.Error, p.Severity));
     }
+
+    /// <summary>A new voices file of the mod with a new voice keeps each voice of the base game. So the base-game run has
+    /// no other voice data, and the save gate does not check each script again.</summary>
+    [Fact]
+    public void ANewVoiceOfTheModChangesNoVoiceDataOfTheBaseGame()
+    {
+        using var ws = SpeakerWorkspace();
+        var session = ws.Session("act");
+
+        session.Execute(FreelancerIniDataTests.NewVoices());
+
+        Assert.Null(session.MissionWorldInputs(FullCoverage.Instance).BaseWorld?.Voices?.Changes);
+        Assert.Equal([BaseProblem], SpeakerProblems(session));
+    }
 }
