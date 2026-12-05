@@ -216,7 +216,7 @@ internal static class VoiceTools
 
     /// <summary>The entries of <c>audio\lines.json</c> of the active mod. Empty without an active mod, and when the file
     /// does not read. The save gate reports a file that does not read.</summary>
-    private static AudioLines EntriesOf(EditSession session)
+    internal static AudioLines EntriesOf(EditSession session)
     {
         try
         {
@@ -255,22 +255,23 @@ internal static class VoiceTools
             else
                 seconds = Math.Round(facts.Seconds, 3);
         }
-        var source = entry?.Source;
         return new VoiceLineRow(ItemRefs.OfCommLine(voice.Nickname, line.Name), line.Name, line.Attenuation, seconds, state,
-            entry?.Transcript,
-            source == null ? null : source.IsSpeechService ? LineSourceKind.SpeechService : LineSourceKind.Recorded,
-            source?.SpeechService, usedBy);
+            entry?.Transcript, KindOf(entry?.Source), entry?.Source.SpeechService, usedBy);
     }
 
+    /// <summary>The kind of the source of an entry of <c>audio\lines.json</c>, or null without an entry.</summary>
+    internal static LineSourceKind? KindOf(LineSource? source) =>
+        source == null ? null : source.IsSpeechService ? LineSourceKind.SpeechService : LineSourceKind.Recorded;
+
     /// <summary>The audio state of a line, and the WAV bytes for the decoder, or null without audio to decode.</summary>
-    private sealed record LineAudio(LineAudioState State, byte[]? Wav);
+    internal sealed record LineAudio(LineAudioState State, byte[]? Wav);
 
     /// <summary>
     /// The audio of the lines of one voice, as the game finds it (see <see cref="VoiceIndex.Playable"/>): the leaf of
     /// the line in the bank, else the loose file of the line when the voice has no bank. It reads the bank once, and the
     /// bank at the last save once when the bank has an edit that the session did not save.
     /// </summary>
-    private sealed class AudioOfLines(EditSession session, Voice voice)
+    internal sealed class AudioOfLines(EditSession session, Voice voice)
     {
         private readonly Lazy<Dictionary<uint, byte[]>?> leaves = new(() => Leaves(session.AssetBytes, voice.Bank!.Path));
 
@@ -323,7 +324,7 @@ internal static class VoiceTools
             return result;
         }
 
-        private static byte[]? Read(Func<string, byte[]?> bytes, string path)
+        internal static byte[]? Read(Func<string, byte[]?> bytes, string path)
         {
             try
             {

@@ -134,6 +134,46 @@ public sealed class AgentViewToolTests
         Assert.Equal(2, views.Selected.Count);
     }
 
+    /// <summary>select_items takes a voice, a comm line and a sound in the editor host. The editor selects the section,
+    /// and the Inspector shows it. The host without a window gives not_available, as for each other reference. open_view
+    /// opens only a system, a mission or a cutscene, so it refuses a voice as a system.</summary>
+    [Fact]
+    public void SelectItemsSelectsAVoiceACommLineAndASoundInTheInspector()
+    {
+        using var ws = AgentItemToolVoiceTests.Workspace();
+        var session = ws.Session("act");
+        var editor = new FakeAgentEditor { Edits = session };
+        var host = new EditorAgentHost(editor);
+        var views = (FakeAgentViews)editor.Views;
+
+        var results = new[]
+        {
+            Ok(host, "select_items", """{ "refs": ["voice:BASE_PILOT"] }"""),
+            Ok(host, "select_items", """{ "refs": ["comm:base_pilot/base_line_a"], "frame": false }"""),
+            Ok(host, "select_items", """{ "refs": ["list:sound/ol_base_sound"] }"""),
+        };
+
+        Assert.Equal(["voice:base_pilot", "comm:base_pilot/base_line_a", @"sec:DATA\AUDIO\sounds.ini#Sound/ol_base_sound"],
+            results.Select(r => (string?)r["ref"]));
+        Assert.All(results, r => Assert.Equal("inspector", (string?)r["place"]));
+        var voice = session.Voices.Find("base_pilot")!;
+        Assert.Equal(voice.Section, views.Selected[0].Target.Section);
+        Assert.Equal(voice.Line("base_line_a")!.Section, views.Selected[1].Target.Section);
+        Assert.False(views.Selected[1].Frame);
+        Assert.Equal(("Sound", "ol_base_sound"), (views.Selected[2].Target.Section!.Id.Type,
+            views.Selected[2].Target.Section!.Id.Key));
+        Assert.All(views.Selected, s => Assert.True(s.Target.System == null && !s.Target.InMission));
+
+        var missing = Error(host, "select_items", """{ "refs": ["comm:base_pilot/no_line"] }""");
+        Assert.Equal("not_found", missing.Code);
+        Assert.StartsWith("The edit view has no comm line of base_pilot 'no_line'.", missing.Message);
+        var headless = Error(new TestAgentHost(session), "select_items", """{ "refs": ["voice:base_pilot"] }""");
+        Assert.Equal(("not_available", "EditorOnly"), (headless.Code, headless.Detail));
+        var open = Error(host, "open_view", """{ "system": "voice:base_pilot" }""");
+        Assert.Equal(("invalid_argument", "BadArgument"), (open.Code, open.Detail));
+        Assert.Equal(3, views.Selected.Count);
+    }
+
     [Fact]
     public void SelectItemsResolvesMissionAndCutsceneReferences()
     {

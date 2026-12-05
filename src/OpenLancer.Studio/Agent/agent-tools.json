@@ -97,7 +97,7 @@
     },
     "get_item": {
       "title": "Get an item",
-      "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. A nebula: or field: reference gives its zone, its file, and the sections, holes, asteroids and loot of the file. It also gives what OpenLancer Play draws. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
+      "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. A nebula: or field: reference gives its zone, its file, and the sections, holes, asteroids and loot of the file. It also gives what OpenLancer Play draws. A comm: or list:sound/ reference also gives the audio with its length, its levels, its transcript and its source. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
       "fields": {
         "include_raw": "Also give the INI text of the section. A nebula or an asteroid field also gives the INI text of its file.",
         "include_used_by": "Also give the lines that name the item and the files that name it as text. A nebula or an asteroid field ignores it, because no line names the item. Get the zone of the item for the lines that name the zone."
@@ -105,7 +105,7 @@
     },
     "find_references": {
       "title": "Find the references to an item",
-      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. The lines come in pages. This tool changes nothing.",
+      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. The lines come in pages. This tool changes nothing.",
       "fields": {
         "name": "A nickname. The tool finds the lines of each data list and of each mission script that name it."
       }
@@ -1070,7 +1070,7 @@
     },
     "open_view": {
       "title": "Open a view of the editor",
-      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. Give one of the three. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. Give one of the three. To show another item, for example a voice, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "fields": {
         "system": "The system to open in the Scene: its nickname or its system: reference.",
         "mission": "The mission script to open in the Mission tab, for example msn:DATA\\MISSIONS\\M01A\\m01a.ini.",
@@ -1079,7 +1079,7 @@
     },
     "select_items": {
       "title": "Select an item in the editor",
-      "description": "Selects an item in the editor, as a click of the user does. The Inspector then shows its fields. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Selects an item in the editor, as a click of the user does. The Inspector then shows its fields. It also takes a voice: reference, a comm: reference and a list:sound/ reference. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "fields": {
         "refs": "The reference of the item, for example obj:my_station_1 or trg:DATA\\MISSIONS\\M01A\\m01a.ini#my_trigger. The editor selects one item at a time.",
         "frame": "Open the view of the item, show its tab and move the view to the item. The view is the camera of the Scene, the graph of the Mission tab or the free camera of the Cutscene tab. With false, the open views, the tabs and the cameras stay. An item of a system or a mission that is not open then shows only in the Inspector."
@@ -2144,6 +2144,9 @@
         "When the event at the index has another type or time, the tool gives stale_revision with the detail RowChanged and changes nothing.",
         "group:<nickname> is a prop group of the active mod. group:<mod id>/<nickname> is a prop group of another mod.",
         "asset:<kind>/<id> is an asset of the Assets panel, for example asset:solar_archetype/my_archetype.",
+        "voice:<nickname> is the [Voice] that defines a voice, for example voice:my_mod_vane. The game keeps the first voice of a name.",
+        "comm:<voice>/<line> is the [Sound] of a comm line of a voice, for example comm:my_mod_vane/my_mod_vane_01. The line can be in an extend section of the voice.",
+        "list:sound/<nickname> is a [Sound] of a sounds file, for example a sound that a room cutscene plays.",
         "",
         "The section part of sec: and line: is <type>/<key>, or <type> for a section without a key.",
         "When two sections have the same identity, ~<n> follows, from 0. The form leaves out ~0.",
@@ -2570,6 +2573,18 @@
     "SectionItemView.mentions": "With include_used_by: the files that name the nickname as text.",
     "SectionItemView.raw": "With include_raw: the INI text of the section.",
     "SectionItemView.problems": "The problems of the section that name no key.",
+    "SectionItemView.audio": "The audio of a comm line or a sound, with its transcript and its source. None for another section.",
+    "ItemAudioView.state": "ok, missing, loose_file, unreadable or unsaved. missing: the game finds no audio. loose_file: the voice of the line has no bank, and the line plays a WAV file that OpenLancer Play does not play. unreadable: the game cannot play the audio. unsaved: the audio is not saved. A sound plays its file, so it does not give loose_file.",
+    "ItemAudioView.seconds": "The length of the audio in seconds, or none when there is no audio that OpenLancer can read.",
+    "ItemAudioView.sample_rate": "The sample rate in Hz, or none when there is no audio that OpenLancer can read.",
+    "ItemAudioView.format": "The container and the codec, for example wav or wav_mp3, or none when there is no audio that OpenLancer can read.",
+    "ItemAudioView.peak_db": "The highest sample in dB of full scale, or none when there is no audio that OpenLancer can read. Silence gives -200.",
+    "ItemAudioView.rms_db": "The RMS level of all samples in dB of full scale, or none when there is no audio that OpenLancer can read. The level step of the import sets a line to -11.1.",
+    "ItemAudioView.clipped": "True when the audio has a run of samples at full scale, a sign of distortion. None when there is no audio that OpenLancer can read.",
+    "ItemAudioView.leading_silence_ms": "The milliseconds of silence at the start, at or below -50 dB, before the sound starts. None when there is no audio that OpenLancer can read.",
+    "ItemAudioView.transcript": "What the line or the sound says, or none. Only the editor shows it.",
+    "ItemAudioView.source": "recorded or speech_service, or none when the active mod does not tell it.",
+    "ItemAudioView.speech_service": "The speech service and its voice that made the audio, or none.",
     "FieldRow.key": "The INI key of the field. set_fields takes it later.",
     "FieldRow.lines": "The values of each line of the key, in file order. A number is a number, else a text.",
     "FieldRow.label": "The plain label of the data list that the key names, or none.",

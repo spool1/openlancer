@@ -74,6 +74,9 @@ internal sealed record SectionItemView(string Ref, string Type, string File, str
 
     /// <summary>The problems of the section that name no key.</summary>
     public IReadOnlyList<Problem> Problems { get; init; } = [];
+
+    /// <summary>The audio of a comm line or a sound, or null for another section.</summary>
+    public ItemAudioView? Audio { get; init; }
 }
 
 /// <summary>A prop group (tool <c>list_prop_groups</c>).</summary>
@@ -134,7 +137,8 @@ internal sealed record ItemView(ItemViewKind Kind)
 /// of the INI files first, then the lines of the mission scripts.</summary>
 /// <param name="Lines">The lines of the INI files of the page.</param>
 /// <param name="MissionLines">The lines of the mission scripts of the page.</param>
-/// <param name="Mentions">The text mentions of the nickname, or null for an item without a nickname.</param>
+/// <param name="Mentions">The text mentions of the nickname, or null for an item without a nickname. A comm line also
+/// gives null, because its name is a name in one voice, and a text can name a line of another voice.</param>
 /// <param name="Total">The number of lines of all pages.</param>
 /// <param name="NextCursor">The cursor of the next page, or null on the last page.</param>
 internal sealed record ReferencesView(IReadOnlyList<ReferenceRow> Lines, IReadOnlyList<MissionReferenceView> MissionLines,
@@ -163,6 +167,9 @@ internal sealed record RawIniView(string File, string? Ref, string Text, IReadOn
 /// MCP1 design).</summary>
 internal static class ItemQueries
 {
+    /// <summary>The data list of the voices.</summary>
+    private const string VoiceList = "voice";
+
     public static ToolStep GetItem(ToolCall call)
     {
         var session = call.Session;
@@ -216,10 +223,13 @@ internal static class ItemQueries
                 Volume = VolumeTools.View(call, section, call.Args.Flag("include_raw")),
             });
         }
-        return ToolResult.Of(new ItemView(ItemViewKind.Section)
-        {
-            Section = SectionItem(call, reference, section, call.Args.Flag("include_raw"), call.Args.Flag("include_used_by")),
-        });
+        var view = SectionItem(call, reference, section, call.Args.Flag("include_raw"), call.Args.Flag("include_used_by"));
+        if (ItemAudio.Of(session, section) is not { } audio)
+            return ToolResult.Of(new ItemView(ItemViewKind.Section) { Section = view });
+        // The decode of the audio takes time, so it runs in the tail on a thread of its own.
+        return ToolStep.Then(cancel => OwnThread.Run(
+            () => ToolResult.Of(new ItemView(ItemViewKind.Section) { Section = view with { Audio = audio.Measure() } }),
+            cancel));
     }
 
     public static ToolStep FindReferences(ToolCall call)
@@ -250,9 +260,9 @@ internal static class ItemQueries
             return ToolResult.Of(References(call, [], session.Missions.Queries.FindReferences(script), null));
         }
         var section = ItemRefs.ResolveSection(session, reference);
-        var key = section.Id.Key ?? throw Bad(refText!, AgentTexts.Error("ref_no_key"));
-        return ToolResult.Of(References(call, LinesNaming(session, section, key), MissionLinesOf(session, reference, refText!),
-            Mentions(session, key)));
+        var key = NameOf(session, section) ?? throw Bad(refText!, AgentTexts.Error("ref_no_key"));
+        return ToolResult.Of(References(call, LinesNaming(session, section, key), MissionLinesOf(session, reference, section),
+            IsCommLine(session, section) ? null : Mentions(session, key)));
     }
 
     /// <summary>
@@ -363,9 +373,18 @@ internal static class ItemQueries
             .Where(r => ToolCall.Matches(filter, r.Entry.Value, r.Label, r.Entry.Detail))
             .ToList();
         return ToolResult.Of(call.Paged(rows, r => new ValueRow(r.Entry.Value, r.Label, r.Entry.Detail,
-            new ItemOrigin(r.Entry.Origin, r.Entry.ModId, r.Entry.Unsaved),
-            r.Entry.Section is { } s ? ItemRefs.Canonical(session, s) : null, r.Entry.Problem)));
+            new ItemOrigin(r.Entry.Origin, r.Entry.ModId, r.Entry.Unsaved), ValueRef(session, view!, r.Entry),
+            r.Entry.Problem)));
     }
+
+    /// <summary>The reference of the item that a value names. A value of the list of the voices names the voice as the
+    /// game finds it, so it gives the <c>voice:</c> reference. The entry of such a value can be an <c>extend</c> section
+    /// of a later file. Another value gives the reference of the section of its entry, or null for an enum
+    /// value.</summary>
+    private static string? ValueRef(EditSession session, ListView view, ListEntry entry) =>
+        view.Id == VoiceList && session.Voices.Find(entry.Value) is { } voice ? ItemRefs.OfVoice(voice.Nickname)
+        : entry.Section is { } section ? ItemRefs.Canonical(session, section)
+        : null;
 
     public static ToolStep SearchAssets(ToolCall call)
     {
@@ -462,7 +481,7 @@ internal static class ItemQueries
         var view = session.Get(section)!;
         var diagnostics = AgentRows.DiagnosticsOf(session, section);
         var isObject = SceneSections.KindOf(session, section) == SceneKind.Object;
-        var nickname = section.Id.Key;
+        var nickname = NameOf(session, section);
         var item = new SectionItemView(ItemRefs.Canonical(session, section), view.Type, section.Path,
             call.Texts.TextOf(section, ItemTexts.NameKey(section)),
             AgentRows.OriginOf(session, section, view, FieldCommands.KeyLine(session, section, view)))
@@ -487,16 +506,24 @@ internal static class ItemQueries
             return item;
         // A popular item has thousands of users, so the view gives the first rows only. find_references pages them all.
         var lines = LinesNaming(session, section, nickname);
-        var missionLines = MissionLinesOf(session, reference, ItemRefs.Canonical(session, section));
+        var missionLines = MissionLinesOf(session, reference, section);
         var rows = call.Limits.ListRows;
         return item with
         {
             UsedBy = lines.Take(rows).ToList(),
             MissionUsedBy = missionLines.Take(rows).ToList(),
             UsedByTotal = lines.Count + missionLines.Count,
-            Mentions = Mentions(session, nickname),
+            Mentions = IsCommLine(session, section) ? null : Mentions(session, nickname),
         };
     }
+
+    /// <summary>The name that lines use for a section: the line name of a comm line, which its <c>[Sound]</c> has in
+    /// <c>msg</c>, else the key of the section. Null for a section without a name.</summary>
+    private static string? NameOf(EditSession session, SectionRef section) =>
+        section.Id.Key ?? (session.Voices.LineAt(section) is ({ }, { } line) ? line.Name : null);
+
+    /// <summary>True for a section of a voices file that the game keeps as a comm line.</summary>
+    private static bool IsCommLine(EditSession session, SectionRef section) => session.Voices.LineAt(section) != null;
 
     /// <summary>True when a key has the same lines in two sections.</summary>
     private static bool SameLines(Section saved, SectionView view, string key)
@@ -541,11 +568,18 @@ internal static class ItemQueries
     }
 
     /// <summary>The mission lines that name an item of the game data, or none when no mission line can name it. A
-    /// mission line names an object, a system, a base or an entry of some data lists.</summary>
+    /// mission line names an object, a system, a base, a voice, a comm line, a sound or an entry of some data lists. A
+    /// voice and a comm line have their own references, so a <c>sec:</c> reference of their section finds the lines
+    /// too.</summary>
     private static IReadOnlyList<MissionReferenceView> MissionLinesOf(EditSession session, ItemReference reference,
-        string text)
+        SectionRef section)
     {
-        if (reference.Kind is not (ItemRefKind.Object or ItemRefKind.System or ItemRefKind.Base or ItemRefKind.ListEntry))
+        var canonical = ItemRefs.Canonical(session, section);
+        var text = ItemRefs.Parse(canonical).Kind is ItemRefKind.Voice or ItemRefKind.CommLine ? canonical
+            : reference.Kind is ItemRefKind.Object or ItemRefKind.System or ItemRefKind.Base or ItemRefKind.ListEntry
+                ? reference.ToString()
+                : null;
+        if (text == null)
             return [];
         try
         {

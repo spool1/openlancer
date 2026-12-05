@@ -111,8 +111,9 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
     /// The voice tools run on the vanilla voices (section E.2 of the dialogue design). <c>list_voices</c> gives each
     /// voice of the voice index. <c>get_voice</c> gives the largest page of the lines of the voice with the most lines,
     /// and of the story voice juni. The engine decoder gives the length of the retail audio. The mission lines that use
-    /// the lines of juni come from the story scripts. A problem that the base game has too does not show. Each result
-    /// fits the size limit. The test writes the time of each call, with no gate.
+    /// the lines of juni come from the story scripts. A problem that the base game has too does not show. get_item and
+    /// find_references take a comm line of juni. Each result fits the size limit. The test writes the time of each call,
+    /// with no gate.
     /// </summary>
     [Fact]
     public void TheVoiceToolsRunOnTheVanillaVoices()
@@ -153,6 +154,19 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
         }
         Assert.Contains(Lines(juni), l => l["used_by"]!.AsArray().Count > 0);
         Assert.True((int)juni["used_by_total"]! > 0);
+
+        // The generic tools take a comm line of the voice: get_item measures its retail audio, and find_references
+        // gives the same mission lines as get_voice.
+        var used = Lines(juni).First(l => (string?)l["audio"] == "ok" && l["used_by"]!.AsArray().Count > 0);
+        var reference = JsonSerializer.Serialize((string)used["ref"]!);
+        var audio = Run("get_item", $$"""{ "ref": {{reference}} }""")["section"]!["audio"]!;
+        var found = Run("find_references", $$"""{ "ref": {{reference}}, "limit": {{limit}} }""");
+        output.WriteLine($"{used["ref"]}: {audio.ToJsonString()}");
+        Assert.Equal(("ok", (double?)used["seconds"]), ((string?)audio["state"], (double?)audio["seconds"]));
+        Assert.NotNull((string?)audio["format"]);
+        Assert.InRange((double)audio["peak_db"]!, -60, 0);
+        Assert.Equal(used["used_by"]!.AsArray().Select(u => (string?)u),
+            found["mission_lines"]!.AsArray().Select(l => (string?)l!["line"]));
     }
 
     /// <summary>

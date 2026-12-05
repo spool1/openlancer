@@ -206,6 +206,9 @@ public sealed record MissionInstanceView(string Ref, long Version, string Prefab
 /// <see cref="EditErrorKind.NotFound"/>, as a command does.</remarks>
 public sealed class MissionQueries
 {
+    /// <summary>The data list of the sounds of W.</summary>
+    private const string SoundList = "sound";
+
     private readonly EditSession session;
     private readonly MissionEditor editor;
     private Dictionary<string, int>? baseCounts;
@@ -333,7 +336,9 @@ public sealed class MissionQueries
     /// <summary>
     /// Each line that names an item, in all scripts. A trigger, an item or a label of a script gives the lines of its
     /// script. A ship build gives the lines of each script. A name of the game data (<c>obj:</c>, <c>system:</c>,
-    /// <c>base:</c> or <c>list:</c>) gives the lines of each script that name it.
+    /// <c>base:</c>, <c>voice:</c> or <c>list:</c>) gives the lines of each script that name it. A comm line
+    /// (<c>comm:</c>) gives the lines that send the line with its voice or wait for it (see
+    /// <see cref="MissionReferences.OfVoice"/>).
     /// </summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/>: the reference names no item that a
     /// mission line can name. <see cref="EditErrorKind.NotFound"/>: the script does not exist.</exception>
@@ -361,10 +366,17 @@ public sealed class MissionQueries
                 return World([MissionValueKind.Base], parsed.Name);
             case ItemRefKind.ListEntry when parsed.Scope is { } list && EditSession.MissionKindOfList(list) is { } kind:
                 return World([kind], parsed.Name);
+            // The mission checks do not check sound names, so the sounds are not in the world lists.
+            case ItemRefKind.ListEntry when string.Equals(parsed.Scope, SoundList, StringComparison.OrdinalIgnoreCase):
+                return World(MissionReferences.SoundKinds, parsed.Name);
+            case ItemRefKind.Voice:
+                return World(MissionReferences.VoiceKinds, parsed.Name);
+            case ItemRefKind.CommLine:
+                return World(MissionReferences.CommLineKinds, parsed.Name, editor.References.OfVoice(parsed.Scope!));
             default:
                 throw new EditException(new EditError(EditErrorKind.InvalidArgument, ItemRefs.BadReference,
                     $"{reference} names no item that a mission line can name. Use a trg:, sec:, label:, obj:, system:, " +
-                    "base: or list: reference."));
+                    "base:, voice:, comm: or list: reference."));
         }
     }
 
@@ -509,9 +521,10 @@ public sealed class MissionQueries
         ];
     }
 
-    private IReadOnlyList<MissionReferenceView> World(IReadOnlyCollection<MissionValueKind> kinds, string name) =>
+    private IReadOnlyList<MissionReferenceView> World(IReadOnlyCollection<MissionValueKind> kinds, string name,
+        Func<MissionDocument, MissionLine, bool>? filter = null) =>
     [
-        .. editor.References.Uses(kinds, name).Select(u =>
+        .. editor.References.Uses(kinds, name, filter).Select(u =>
             new MissionReferenceView(new RowRef(new ItemRef(u.Section.Path, u.Section.Id), u.Row).Reference, u.Key, u.Value)),
     ];
 

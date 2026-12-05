@@ -285,6 +285,51 @@ public sealed class AgentQueryTests
             Code(Error(host, "list_values", """{ "list": "object_of_system", "system": "Li01", "script": "msn:x.ini" }""")));
     }
 
+    /// <summary>The lists of the voices, the comm lines, the sounds, the body parts and the costumes give a row for each
+    /// value with the reference of its section. A row of a comm line gives the voice of the line in its detail. A line of
+    /// a voice that the game drops keeps the sec: reference. Each reference resolves with get_item.</summary>
+    [Fact]
+    public void ListValuesGivesTheVoicesTheCommLinesTheSoundsAndTheCommFaces()
+    {
+        using var ws = AgentItemToolVoiceTests.Workspace();
+        var host = new TestAgentHost(ws.Session("act"));
+        List<string> Rows(string list) => Ok(host, "list_values", $$"""{ "list": "{{list}}" }""")["rows"]!.AsArray()
+            .Select(r => $"{r!["value"]} | {r["detail"]} | {r["ref"]}").ToList();
+
+        Assert.Equal(
+        [
+            "base_pilot |  | voice:base_pilot", "base_loose |  | voice:base_loose", "BASE_BROKEN |  | voice:base_broken",
+            "low_voice |  | voice:low_voice",
+        ], Rows("voice"));
+        Assert.Equal(
+        [
+            "base_line_a | voice = base_pilot | comm:base_pilot/base_line_a",
+            "base_line_b | voice = base_pilot | comm:base_pilot/base_line_b",
+            "base_line_c | voice = base_pilot | comm:base_pilot/base_line_c",
+            "loose_1 | voice = base_loose | comm:base_loose/loose_1",
+            "loose_2 | voice = base_loose | comm:base_loose/loose_2",
+            "broken_1 | voice = base_broken | comm:base_broken/broken_1",
+            "low_line | voice = low_voice | comm:low_voice/low_line",
+            "base_line_low | voice = base_pilot | comm:base_pilot/base_line_low",
+            @"dropped_line | voice = BASE_BROKEN | sec:DATA\MODS\lower\AUDIO\voices.ini#Sound~2",
+        ], Rows("comm_line"));
+        Assert.Equal(
+        [
+            @"ol_base_sound | file = audio\ol_base_sound.wav | sec:DATA\AUDIO\sounds.ini#Sound/ol_base_sound",
+            @"ol_no_file | file = audio\ol_no_file.wav | sec:DATA\AUDIO\sounds.ini#Sound/ol_no_file",
+        ], Rows("sound"));
+        Assert.Equal([@"ol_head |  | sec:DATA\CHARACTERS\bodyparts.ini#Head/ol_head"], Rows("head"));
+        Assert.Equal([@"ol_body |  | sec:DATA\CHARACTERS\bodyparts.ini#Body/ol_body"], Rows("body"));
+        Assert.Equal([@"ol_comm_set |  | sec:DATA\CHARACTERS\bodyparts.ini#Accessory/ol_comm_set"], Rows("accessory"));
+        Assert.Equal([@"ol_costume | body = ol_body, head = ol_head | sec:DATA\CHARACTERS\costumes.ini#Costume/ol_costume"],
+            Rows("costume"));
+        foreach (var list in new[] { "voice", "comm_line", "sound", "head", "body", "accessory", "costume" })
+        {
+            foreach (var row in Rows(list))
+                Ok(host, "get_item", $$"""{ "ref": {{Json(row.Split(" | ")[2])}} }""");
+        }
+    }
+
     [Fact]
     public void SearchAssetsAndListPropGroups()
     {

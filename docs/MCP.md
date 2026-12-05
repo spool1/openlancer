@@ -261,6 +261,13 @@ The state of the audio of a line is one of these values:
 - `unreadable`: the game cannot play the audio of the line.
 - `unsaved`: the audio of the line is not saved. It differs from the bank of the last save.
 
+`get_item`, `find_references` and `select_items` also take a `voice:` reference, a `comm:` reference and a `list:sound/` reference. A sound is a `[Sound]` of a sounds file, for example a sound that a room cutscene plays. A result gives the `voice:` and `comm:` forms, also for a `sec:` reference of the section. An `extend` section and a section that the game drops keep the `sec:` form.
+
+- `get_item` gives the fields of the `[Voice]` or of the `[Sound]`. A comm line and a sound also give `audio`: the state of the audio, its length, its sample rate and its format. It also gives the peak and the RMS level in dB of full scale, `clipped` for a run of samples at full scale, and the milliseconds of silence at the start. The levels are of the mix of the channels to mono. `audio` also gives the transcript and the source from the active mod. A sound plays the file of its `file` line, so its state is `ok`, `missing`, `unreadable` or `unsaved`.
+- `find_references` gives the INI lines and the mission lines that name the item, and the files that name it as text, for example a cutscene. A comm line name is a name in one voice. So a `comm:` reference gives only the mission lines that send the line with its voice or wait for it, and no files.
+- `list_values` gives the lists `voice`, `comm_line`, `sound`, `head`, `body`, `accessory` and `costume`. A row of `voice` gives the `voice:` reference of the voice that the game keeps. A row of `comm_line` gives the voice of the line in its detail.
+- `select_items` selects the section, and the Inspector shows it. `open_view` opens only a system, a mission or a cutscene.
+
 ### The tools of the editor
 
 These tools work only in the editor host.
