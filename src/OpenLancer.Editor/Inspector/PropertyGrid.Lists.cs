@@ -362,7 +362,8 @@ internal sealed partial class PropertyGrid
             return;
         }
 
-        listPicker.Draw(id, open, () => new ListPickerModel(Named(list), none, PickerValue(list, value), other),
+        listPicker.Draw(id, open,
+            () => new ListPickerModel(Named(list), none, PickerValue(list, value), other, NoteOf(list)),
             ObjectKinds.OfList(list.Kind), usedBy ?? UsedBy(list), fieldEdits.IsOpenFor, (popup, events, selected) =>
             {
                 picked = selected;
@@ -370,6 +371,13 @@ internal sealed partial class PropertyGrid
                     Begin(field, field.Text, () => LineGesture.Open(window.Commands, field)), text);
             });
     }
+
+    /// <summary>The note of the entries of a picker: the face and the number of comm lines of a voice (section F.1 of
+    /// the dialogue design). Null for the entries of another list.</summary>
+    private Func<ListEntry, string>? NoteOf(ListView list) =>
+        list.Id.Equals(CommLinePicker.VoiceList, StringComparison.OrdinalIgnoreCase) && window.Session is { } session
+            ? entry => CommLinePicker.VoiceNote(window.Audio.CommLines(session.Edits).FaceAndLines(entry.Value))
+            : null;
 
     /// <summary>The value of the field for the rows of a picker opening. An enum has no "Missing" row, so a name outside
     /// the enum gives no value. The picker then selects no name of the enum. A value of a list of paths that names an
