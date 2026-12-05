@@ -77,7 +77,7 @@ internal sealed class ExportDialog : ModalDialog
     }
 
     /// <summary>What the publish checklist reads from the files of the mod.</summary>
-    private sealed record ChecklistFiles(PublishHistory History, string Content, string Page, bool SpeechServiceAudio);
+    internal sealed record ChecklistFiles(PublishHistory History, string Content, string Page, bool SpeechServiceAudio);
 
     protected override string Title => mod == null
         ? "Export mod###export"
@@ -153,21 +153,32 @@ internal sealed class ExportDialog : ModalDialog
 
     /// <summary>The history, the fingerprints and the audio source of a mod for the publish checklist. It runs on a
     /// worker thread, with the file hashes of the Mods window, so that a new open of the dialog reads only the changed
-    /// files.</summary>
-    private static ChecklistFiles ReadChecklistFiles(Mod mod, PublishSettings settings, string historyFolder,
+    /// files. A file that OpenLancer cannot read now gives the same result as in the Mods window (see
+    /// <see cref="ModCatalog"/>).</summary>
+    internal static ChecklistFiles ReadChecklistFiles(Mod mod, PublishSettings settings, string historyFolder,
         ModFingerprint fingerprints)
     {
         var history = PublishHistory.Load(historyFolder, mod.Id).History;
+        string content, page;
         try
         {
-            return new ChecklistFiles(history, fingerprints.Content(mod.Manifest, mod.Folder),
-                fingerprints.Page(mod.Manifest, mod.Folder, settings),
-                ChecklistInput.HasSpeechServiceAudio(mod.Folder));
+            content = fingerprints.Content(mod.Manifest, mod.Folder);
+            page = fingerprints.Page(mod.Manifest, mod.Folder, settings);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // A file that OpenLancer cannot read now. The checklist then counts no check and no export.
+            // The checklist then counts no check and no export.
             return new ChecklistFiles(history, "", "", false);
+        }
+        // The editor file of the lines is not part of the fingerprints. When it does not read, the item of the speech
+        // service does not show, and the fingerprints stay.
+        try
+        {
+            return new ChecklistFiles(history, content, page, ChecklistInput.HasSpeechServiceAudio(mod.Folder));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new ChecklistFiles(history, content, page, false);
         }
     }
 

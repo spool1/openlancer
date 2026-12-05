@@ -90,6 +90,11 @@ public sealed partial class MissionEditor
     public bool IsMissionFile(string path) =>
         InstallPaths.TryParse(path) is { } normal && session.IsGuardedMissionFile(normal);
 
+    /// <summary>True for an editor file of missions in the active mod: a graph file or a mission prefab (decision
+    /// D660). The editor file of the voice lines is not one.</summary>
+    /// <param name="modFile">A path in the mod folder, as <see cref="EditChange.ModFiles"/> gives it.</param>
+    public static bool IsMissionEditorFile(string modFile) => ModFileDocument.IsMissionFile(modFile);
+
     /// <summary>Why the user cannot change a mission file, or null: the session takes no edits, or the file is a whole
     /// file of another mod.</summary>
     public string? ReadOnlyReason(string path) =>

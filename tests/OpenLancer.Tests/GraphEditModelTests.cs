@@ -1,4 +1,5 @@
 using System.Linq;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
@@ -330,6 +331,19 @@ public sealed class GraphEditModelTests
         var moved = MissionWorkspace.Followed(renamed, [], [new RowMove(T("ol_finish"), 3, 4)]);
         Assert.Equal(4, moved!.Row);
         Assert.Null(MissionWorkspace.Followed(moved, [], []));
+    }
+
+    /// <summary>A change of a graph file or of a mission prefab links the prefab instances again. A change of the editor
+    /// file of the voice lines does not.</summary>
+    [Fact]
+    public void OnlyAMissionEditorFileLinksThePrefabInstancesAgain()
+    {
+        static EditChange Of(params string[] files) => new([], false, false, []) { ModFiles = files };
+
+        Assert.True(MissionWorkspace.RelinksPrefabs(Of(GraphFile.PathOf(Script))));
+        Assert.True(MissionWorkspace.RelinksPrefabs(Of(ModFileDocument.AudioLinesPath, @"prefabs\missions\ol_prefab.ini")));
+        Assert.False(MissionWorkspace.RelinksPrefabs(Of(ModFileDocument.AudioLinesPath)));
+        Assert.False(MissionWorkspace.RelinksPrefabs(Of()));
     }
     /// <summary>The model of the test script with the acts of its graph file, as the view builds it.</summary>
     private static GraphEditModel FileModel(MissionEdits m)

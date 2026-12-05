@@ -6,6 +6,7 @@ using OpenLancer.Data.Audio;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Publishing;
+using OpenLancer.Editor.Export;
 using Xunit;
 
 namespace OpenLancer.Tests;
@@ -345,5 +346,29 @@ public sealed class PublishChecklistTests
         Assert.True(Step(checklist, "Version").Complete);
         Assert.Equal(new List<string> { "Display name", "Summary", "Checks for each target", "Test play in the game", "Export made" },
             checklist.Steps.Where(s => !s.Complete).Select(s => s.Name).ToList());
+    }
+
+    /// <summary>The Export dialog keeps the fingerprints when the editor file of the lines does not read, as the Mods
+    /// window does. So both count the same steps.</summary>
+    [Fact]
+    public void AnUnreadableLinesFileKeepsTheFingerprintsOfTheExportDialog()
+    {
+        using var workspace = new PublishWorkspace();
+        var folder = workspace.Mod("m");
+        var file = Path.Combine(folder, "audio", "lines.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "{ \"version\": 1, \"lines\": [] }");
+        var mod = Mod.Load(folder);
+        var fingerprints = new ModFingerprint();
+        var settings = PublishSettings.Load(folder).Settings;
+
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var read = ExportDialog.ReadChecklistFiles(mod, settings, workspace.Exports("m"), fingerprints);
+
+            Assert.Equal(fingerprints.Content(mod.Manifest, folder), read.Content);
+            Assert.Equal(fingerprints.Page(mod.Manifest, folder, settings), read.Page);
+            Assert.False(read.SpeechServiceAudio);
+        }
     }
 }

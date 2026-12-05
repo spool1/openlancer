@@ -644,12 +644,16 @@ internal sealed class MissionWorkspace
             return;
         }
 
-        if (change.ModFiles.Count > 0 && Result is { } result)
+        if (RelinksPrefabs(change) && Result is { } result)
         {
             Result = Linked(result, edits.Missions);
             window.Log.ReplaceSet(MissionChecks.Source, Result.Problems.ToList());
         }
     }
+
+    /// <summary>True when a change of the editor files of the active mod changes the links of the prefab instances: a
+    /// change of a graph file or of a mission prefab. The editor file of the voice lines does not change them.</summary>
+    internal static bool RelinksPrefabs(EditChange change) => change.ModFiles.Any(MissionEditor.IsMissionEditorFile);
 
     /// <summary>A run result with the linked prefab instances of the graph files of the active mod in each analysis
     /// (section 5.1 of the M6b design).</summary>
