@@ -380,6 +380,27 @@ public sealed partial class AgentVoiceToolTests
         Assert.Equal("invalid_argument", Create("act bye").Item1);
     }
 
+    /// <summary>The voice tools are in the group Missions and <c>sound_create</c> is in the group Cutscenes, so each one
+    /// refuses while the user hides its group (decision D725 of the MCP1 design).</summary>
+    [Fact]
+    public void AHiddenGroupRefusesTheVoiceToolsAndTheSoundTool()
+    {
+        var (ws, session, host) = EditHost();
+        using var _ = ws;
+
+        host.Hidden.Add(ToolGroup.Missions);
+        var voices = new[] { "voice_create", "voice_add_line", "voice_set_line" }
+            .Select(tool => Refusal(host, tool, """{ "nickname": "act_vane", "voice": "act_vane", "line": "act_vane_01", "audio_file": "vane_01.wav" }"""))
+            .ToList();
+        host.Hidden.Clear();
+        host.Hidden.Add(ToolGroup.Cutscenes);
+        var sound = Refusal(host, "sound_create", """{ "nickname": "act_hello", "audio_file": "vane_01.wav" }""");
+
+        Assert.All(voices, e => Assert.Equal(("not_available", "GroupHidden"), (e.Code, e.Detail)));
+        Assert.Equal(("not_available", "GroupHidden"), (sound.Code, sound.Detail));
+        Assert.Equal(0, session.Revision);
+    }
+
     /// <summary>
     /// One batch makes a voice, adds two lines and makes a sound, as one Undo step. A later step finds the voice of an
     /// earlier step. A batch with a step that refuses changes nothing and names the step.

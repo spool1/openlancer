@@ -106,6 +106,9 @@ public sealed class AgentWriteScopeTests
         ("cutscene_move_events", """{ "events": [{ "ref": REF }], "time_delta": 1 }"""),
         ("cutscene_set_duration", """{ "cutscene": REF, "seconds": 1 }"""),
         ("cutscene_set_flags", """{ "entity": REF, "flags": [] }"""),
+        ("voice_create", """{ "nickname": "act_vane", "like": REF }"""),
+        ("voice_add_line", """{ "voice": REF, "audio_file": "vane_01.wav" }"""),
+        ("voice_set_line", """{ "line": REF, "transcript": "x" }"""),
     ];
 
     /// <summary>Each cutscene tool with a <c>thn:</c> reference. <c>PATH</c> marks the path, as JSON text.</summary>
@@ -218,13 +221,14 @@ public sealed class AgentWriteScopeTests
     /// <summary>The table has each edit tool and each asset write of this build that takes a reference.
     /// <c>create_loadout</c> takes no reference: its nickname, its archetype and its rows are values of lists.
     /// <c>cutscene_create</c> takes a file name, and the session puts the new file into the folder of the active mod
-    /// (see <see cref="AgentCutsceneToolTests"/>).</summary>
+    /// (see <see cref="AgentCutsceneToolTests"/>). <c>sound_create</c> takes a nickname and the name of a file of the
+    /// import folder (see <see cref="AgentVoiceToolTests"/>).</summary>
     [Fact]
     public void TheTableHasEachEditToolOfThisBuild()
     {
         var tools = Calls.Select(c => c.Tool).Distinct().Order().ToList();
 
-        Assert.Equal(EditToolNames().Except(["create_loadout", "cutscene_create"]).Order(), tools);
+        Assert.Equal(EditToolNames().Except(["create_loadout", "cutscene_create", "sound_create"]).Order(), tools);
     }
 
     /// <summary>Each <c>thn:</c> path of a cutscene tool that is not an install path gives <c>invalid_argument</c> with

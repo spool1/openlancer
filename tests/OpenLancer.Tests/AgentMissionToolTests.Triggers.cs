@@ -498,14 +498,15 @@ public sealed partial class AgentMissionToolTests
     }
 
     /// <summary>The trigger tools are in the group Missions, so they refuse while the user hides the group (decision
-    /// D725 of the MCP1 design). Pause refuses them too.</summary>
+    /// D725 of the MCP1 design). Pause refuses them too. The voice tools of the group have their own test.</summary>
     [Fact]
     public void AHiddenGroupAndPauseRefuseTheTriggerTools()
     {
         var (m, host) = Open();
         using var _ = m;
         var tools = AgentTools.All
-            .Where(t => t is { Kind: ToolKind.Edit, Group: ToolGroup.Missions, Name: not ("mission_edit" or "mission_add_item" or "mission_place_prefab") })
+            .Where(t => t is { Kind: ToolKind.Edit, Group: ToolGroup.Missions, Name: not ("mission_edit" or "mission_add_item" or "mission_place_prefab") } &&
+                        t.Name.StartsWith("mission_", StringComparison.Ordinal))
             .Select(t => t.Name).ToList();
 
         host.Hidden.Add(ToolGroup.Missions);
