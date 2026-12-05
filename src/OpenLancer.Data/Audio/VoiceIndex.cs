@@ -188,6 +188,24 @@ internal sealed class VoiceIndex : ISpeakerFacts
     /// it.</summary>
     public Voice? Find(string nickname) => merged.Value.ByHash.GetValueOrDefault(FLHash.CreateID(nickname));
 
+    /// <summary>The voice that a <c>[Voice]</c> section of a voices file defines. Null for an <c>extend</c> section, for
+    /// a section that the game drops and for a section of another type or file. Only such a section merges the
+    /// voices.</summary>
+    public Voice? DefinedAt(SectionRef section) =>
+        Is(section.Id.Type, "Voice") && session.IsVoicesFile(section.Path) &&
+        merged.Value.BySection.GetValueOrDefault(section) is { Line: null } at
+            ? at.Voice
+            : null;
+
+    /// <summary>The comm line that a <c>[Sound]</c> or <c>[VoiceSound]</c> section of a voices file gives, with its
+    /// voice. Null for a section that the game drops, for example the second line with a name in a voice, and for a
+    /// section of another type or file. Only such a section merges the voices.</summary>
+    public (Voice Voice, VoiceLine Line)? LineAt(SectionRef section) =>
+        (Is(section.Id.Type, "Sound") || Is(section.Id.Type, "VoiceSound")) && session.IsVoicesFile(section.Path) &&
+        merged.Value.BySection.GetValueOrDefault(section) is { Line: { } line } at
+            ? (at.Voice, line)
+            : null;
+
     /// <summary>
     /// The voice name of the <c>[Voice]</c> before a section of a voices file: its <c>extend</c> value, else its
     /// nickname. Null for a section before the first <c>[Voice]</c>. The data list of the comm lines shows it.
@@ -339,6 +357,9 @@ internal sealed class VoiceIndex : ISpeakerFacts
                 bankPath, session.VoiceBank, builder.Origin, builder.ModId, builder.Face);
             result.Voices.Add(voice);
             result.ByHash.Add(builder.Hash, voice);
+            result.BySection[builder.Section] = new SectionUse(voice, null);
+            foreach (var line in voice.Lines)
+                result.BySection[line.Section] = new SectionUse(voice, line);
         }
         return result;
     }
@@ -374,8 +395,15 @@ internal sealed class VoiceIndex : ISpeakerFacts
 
         public Dictionary<uint, Voice> ByHash { get; } = [];
 
+        /// <summary>The voice of each defining <c>[Voice]</c>, and the line of each <c>[Sound]</c> that the game
+        /// keeps.</summary>
+        public Dictionary<SectionRef, SectionUse> BySection { get; } = [];
+
         public List<VoiceDrop> Drops { get; } = [];
     }
+
+    /// <summary>The voice of a section, and the line of a <c>[Sound]</c>, or null for the <c>[Voice]</c>.</summary>
+    private sealed record SectionUse(Voice Voice, VoiceLine? Line);
 
     private sealed class Builder(string nickname, int order, SectionRef section, ValueOrigin origin, string? modId,
         VoiceFace face)

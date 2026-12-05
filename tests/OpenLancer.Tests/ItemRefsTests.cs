@@ -242,7 +242,8 @@ public sealed class ItemRefsTests
 
     /// <summary>A voice: reference names the [Voice] that defines the voice, and a comm: reference the [Sound] of a line
     /// of that voice, also of an extend. Both find the voice and the line without letter case, as the game finds them by
-    /// their FLHash. Until the agent tables name these forms, a result keeps the sec: form.</summary>
+    /// their FLHash. A result gives these forms. An extend section and a line that the game drops keep the sec:
+    /// form.</summary>
     [Fact]
     public void AVoiceAndACommLineResolveToTheirSections()
     {
@@ -256,6 +257,8 @@ public sealed class ItemRefsTests
             extend = ol_pilot
             [Sound]
             msg = ol_line_02
+            [Sound]
+            msg = OL_LINE_01
             """);
         var session = ws.Session("act");
 
@@ -266,7 +269,12 @@ public sealed class ItemRefsTests
         Assert.Equal("Sound", line.Id.Type);
         Assert.Equal("ol_line_02", session.Voices.Find("ol_pilot")!.Lines[1].Name);
         Assert.Equal(session.Voices.Find("ol_pilot")!.Lines[1].Section, line);
-        Assert.StartsWith("sec:", ItemRefs.Canonical(session, voice));
+        Assert.Equal("voice:ol_pilot", ItemRefs.Canonical(session, voice));
+        Assert.Equal("comm:ol_pilot/ol_line_02", ItemRefs.Canonical(session, line));
+        var extend = session.Sections(ListWorkspace.VoicesPath).Single(s => s.Id.Type == "Voice" && s.Id.Key == null);
+        Assert.StartsWith("sec:", ItemRefs.Canonical(session, extend));
+        var dropped = session.Sections(ListWorkspace.VoicesPath).Last();
+        Assert.Equal(@"sec:DATA\AUDIO\voices.ini#Sound~2", ItemRefs.Canonical(session, dropped));
 
         var noVoice = Assert.Throws<EditException>(() =>
             ItemRefs.ResolveSection(session, ItemRefs.Parse("voice:ol_pilto"))).Error;

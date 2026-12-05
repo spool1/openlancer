@@ -225,17 +225,22 @@ public static class ItemRefs
     /// <summary>
     /// The most specific form of a section (section 5.6 of the MCP1 design): <c>obj:</c>, <c>zone:</c>, <c>light:</c>,
     /// <c>nebula:</c> and <c>field:</c> for a section of a system file, <c>system:</c> and <c>base:</c> for a section
-    /// of <c>universe.ini</c>, <c>trg:</c> for a <c>[Trigger]</c> of a mission file, else <c>sec:</c>. It also works for
-    /// a section that a delete removed.
+    /// of <c>universe.ini</c>, <c>trg:</c> for a <c>[Trigger]</c> of a mission file, <c>voice:</c> and <c>comm:</c> for
+    /// a section of a voices file, else <c>sec:</c>. It also works for a section that a delete removed.
     /// </summary>
     /// <remarks>An <c>obj:</c>, <c>zone:</c>, <c>nebula:</c> or <c>field:</c> form names the section only when it
     /// resolves to it. So a nebula whose system file has no zone of its key keeps the <c>sec:</c> form. A <c>trg:</c>
     /// reference names the first trigger with its nickname. So the second trigger with a repeated nickname keeps the
     /// <c>sec:</c> form with its ordinal. A trigger of the template of a prefab in prefab mode
-    /// (<c>prefab:mod:&lt;id&gt;</c>) also gets the <c>trg:</c> form.</remarks>
+    /// (<c>prefab:mod:&lt;id&gt;</c>) also gets the <c>trg:</c> form. A <c>voice:</c> form names the <c>[Voice]</c>
+    /// that defines the voice, and a <c>comm:</c> form names a line that the game keeps (see
+    /// <see cref="Audio.VoiceIndex"/>). So an <c>extend</c> section and a section that the game drops keep the
+    /// <c>sec:</c> form.</remarks>
     public static string Canonical(EditSession session, SectionRef section)
     {
         var id = section.Id;
+        if (VoiceForm(session, section) is { } voiceForm)
+            return voiceForm;
         if (id.Key is { } key && id.Parent == null && id.Ordinal == 0)
         {
             if (Ini.SectionKeys.IsMissionFile(section.Path) || MissionRefs.IsPrefab(section.Path))
@@ -496,6 +501,13 @@ public static class ItemRefs
     /// them.</summary>
     private static SectionRef Stored(EditSession session, SectionRef target) =>
         session.Sections(target.Path).First(s => s.Equals(target));
+
+    /// <summary>The <c>voice:</c> form of a <c>[Voice]</c> that defines a voice, or the <c>comm:</c> form of a section
+    /// of a line that the game keeps. Null for another section.</summary>
+    private static string? VoiceForm(EditSession session, SectionRef section) =>
+        session.Voices.DefinedAt(section) is { } voice ? OfVoice(voice.Nickname)
+        : session.Voices.LineAt(section) is ({ } owner, { } line) ? OfCommLine(owner.Nickname, line.Name)
+        : null;
 
     /// <summary>The voice that a <c>voice:</c> reference names, as the game finds a voice (see
     /// <see cref="Audio.VoiceIndex.Find"/>).</summary>
