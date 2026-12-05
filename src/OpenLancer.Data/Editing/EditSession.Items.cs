@@ -179,17 +179,18 @@ public sealed partial class EditSession
     /// lines, W is the file of the edit view.
     /// </summary>
     /// <remarks>
-    /// The cache keeps W for the state object of the lines and for the files that W has. Each path that restores a state
-    /// (a command, an undo, a redo, a step of a batch, a save) puts another state object into the lines. So the next read
-    /// makes W again, with no hook in each path. Then the caches that read the <c>[Data]</c> lines read them again: the
-    /// files of each role, the data lists and the item index. The system files read only the <c>universe</c> line, which
-    /// the editor does not change (see <see cref="FreelancerIniData.EditableKeys"/>). The other readers read only the
-    /// data path.
+    /// The cache keeps W for the state of the lines and for the files that W has. Each path that restores a state (a
+    /// command, an undo, a redo, a step of a batch, a save) puts a state into the lines. A state with other lines makes
+    /// W again at the next read, with no hook in each path. A state with the same lines keeps W, for example after a
+    /// change that adds a line and removes it again. When W changes, the caches that read the <c>[Data]</c> lines read
+    /// them again: the files of each role, the data lists and the item index. The system files read only the
+    /// <c>universe</c> line, which the editor does not change (see <see cref="FreelancerIniData.EditableKeys"/>). The
+    /// other readers read only the data path.
     /// </remarks>
     private IReadOnlyList<Section> RefreshFreelancerIni()
     {
         var data = DataLines is { Refusal: null } editable ? editable : null;
-        if (freelancerIni is var (state, paths, found, sections) && ReferenceEquals(state, data?.State) &&
+        if (freelancerIni is var (state, paths, found, sections) && Equals(state, data?.State) &&
             SameFiles(paths, found))
             return sections;
         paths = data?.Lines.Select(l => LowerDataPath(l.Path)).ToArray() ?? [];
@@ -275,10 +276,14 @@ public sealed partial class EditSession
             yield break;
         foreach (var line in data.Lines.Where(l => !DataLineFileExists(l.Path)))
         {
+            // The editor removes only the lines of its own keys. A line of another key needs a change by hand.
+            var remedy = FreelancerIniData.EditableKeys.Contains(line.Key, StringComparer.OrdinalIgnoreCase)
+                ? "Make the file again, or remove the line."
+                : $"Make the file again, or remove the line from the patch of {ModOverlay.FreelancerIniPath} and open " +
+                  "the profile again.";
             yield return Diagnostic.Error(ModOverlay.FreelancerIniPath,
                 $"The [Data] line {line.Key} = {line.Path} of the active mod names a file that does not exist. The " +
-                "merge refuses the line when the profile loads, so the game does not read the file. Make the file " +
-                "again, or remove the line.");
+                $"merge refuses the line when the profile loads, so the game does not read the file. {remedy}");
         }
     }
 

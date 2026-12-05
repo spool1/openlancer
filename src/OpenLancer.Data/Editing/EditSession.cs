@@ -751,7 +751,8 @@ public sealed partial class EditSession : IDisposable
             else
                 continue;
             var seen = worldStates.GetValueOrDefault(path) ?? initial;
-            if (ReferenceEquals(seen, state))
+            // The lines compare by value, so a change that adds a line and removes it again changes no world.
+            if (state is FreelancerIniState ? Equals(seen, state) : ReferenceEquals(seen, state))
                 continue;
             worldStates[path] = state;
             grew = true;

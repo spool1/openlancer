@@ -243,6 +243,13 @@ public sealed partial class EditSession
     /// the entry names, and their hash must be the hash of the entry.</summary>
     private void RestoreAsset(CommandScope scope, RecoveredFile recovered, List<Diagnostic> problems)
     {
+        // A binary file of the mod never replaces a file of the lower layer.
+        if (LowerLayerHas(recovered.Path))
+        {
+            problems.Add(Diagnostic.Error(recovered.Path, "The base data or a lower mod now has a file at this path, so " +
+                                                          "the edits do not apply to it."));
+            return;
+        }
         var asset = scope.Asset(recovered.Path, absent: true);
         if (asset.SourceHash != recovered.KnownHash)
         {

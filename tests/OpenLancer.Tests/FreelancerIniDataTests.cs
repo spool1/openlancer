@@ -365,4 +365,44 @@ public sealed class FreelancerIniDataTests
         AssertSaved(session.Save(overwrite: true));
         Assert.False(File.Exists(PatchFile(ws)));
     }
+
+    /// <summary>The editor cannot remove a line of a key other than voices and sounds. So the error of such a line whose
+    /// file is gone tells the user to remove it from the patch by hand.</summary>
+    [Fact]
+    public void TheErrorOfALineOfAnotherKeyTellsHowToRemoveIt()
+    {
+        using var ws = Workspace(activeFiles: new()
+        {
+            [@"patches\EXE\freelancer.ini"] = "[Data]\nol.append = true\nequipment = equip\\no_such.ini\n",
+        });
+        var session = ws.Session("act");
+
+        var error = Assert.Single(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
+
+        Assert.EndsWith(@"Make the file again, or remove the line from the patch of EXE\freelancer.ini and open the " +
+                        "profile again.", error.Message);
+    }
+
+    /// <summary>A change that adds a line and removes it again changes no state. So the session keeps its data lists
+    /// and its world revision.</summary>
+    [Fact]
+    public void AChangeThatAddsALineAndRemovesItKeepsTheWorld()
+    {
+        using var ws = Workspace();
+        ws.WriteBase(@"DATA\AUDIO\extra_voices.ini", "[Voice]\nnickname = ol_extra\n");
+        var session = ws.Session("act");
+        var lists = session.Lists;
+        var revision = session.WorldRevision;
+        var value = @"audio\extra_voices.ini";
+
+        session.Execute(EditCommand.Group("Add and remove",
+        [
+            FreelancerIniData.AddLine("voices", value),
+            FreelancerIniData.RemoveLine("voices", value),
+        ]));
+
+        Assert.Same(lists, session.Lists);
+        Assert.Equal(revision, session.WorldRevision);
+        Assert.False(session.DataLines!.HasChanges);
+    }
 }

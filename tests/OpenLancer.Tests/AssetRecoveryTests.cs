@@ -331,4 +331,65 @@ public sealed class AssetRecoveryTests
 
         Assert.Equal(new[] { new DataLine("voices", VoicesValue) }, session.DataLines!.Lines);
     }
+
+    /// <summary>A mod whose [Data] lines the editor cannot change, for example a mod of format version 1, restores no
+    /// line. The problem tells why, and the recovery file stays.</summary>
+    [Fact]
+    public void AModThatCannotHaveTheLinesRestoresNoLine()
+    {
+        using var ws = ListWorkspace.Create();
+        WriteRecoveryJson(ws, """
+            { "formatVersion": 2, "files": [ { "path": "EXE\\freelancer.ini", "kind": "patch",
+              "text": "[Data]\r\nol.append = true\r\nvoices = MODS\\act\\AUDIO\\voices.ini\r\n" } ] }
+            """);
+        var session = ws.Session("act");
+
+        var problem = Assert.Single(session.RestoreRecovery());
+
+        Assert.Equal(ModOverlay.FreelancerIniPath, problem.Source);
+        Assert.StartsWith("The mod uses formatVersion 1.", problem.Message);
+        Assert.False(session.CanUndo);
+        Assert.True(session.HasRecovery);
+    }
+
+    /// <summary>A whole file in place of the patch of freelancer.ini is not a patch of [Data] lines, so it restores
+    /// nothing.</summary>
+    [Fact]
+    public void AWholeFreelancerIniInTheRecoveryFileGivesAProblem()
+    {
+        using var ws = Workspace();
+        WriteRecoveryJson(ws, """
+            { "formatVersion": 2, "files": [ { "path": "EXE\\freelancer.ini", "kind": "file",
+              "text": "[Freelancer]\r\ndata path = ..\\data\r\n" } ] }
+            """);
+        var session = ws.Session("act");
+
+        var problem = Assert.Single(session.RestoreRecovery());
+
+        Assert.Equal("The recovery file has a text for freelancer.ini that is not a patch of [Data] lines, so the edits " +
+                     "do not apply to it.", problem.Message);
+        Assert.Empty(session.DataLines!.Lines);
+        Assert.True(session.HasRecovery);
+    }
+
+    /// <summary>The base data gets a file at the path of an unsaved new bank after the recovery write. The problem names
+    /// the bank, and no edit applies.</summary>
+    [Fact]
+    public void AFileOfTheLowerLayerAtThePathOfANewBankGivesAProblem()
+    {
+        using var ws = AssetWorkspace();
+        var session = ws.Session("act");
+        session.Execute(EditCommand.NewAsset(Bank, BankBytes));
+        Assert.Empty(session.WriteRecovery());
+        session.Dispose();
+        ws.WriteBase(Bank, "a file of the base data");
+
+        var restored = ws.Session("act");
+        var problem = Assert.Single(restored.RestoreRecovery());
+
+        Assert.Equal((Bank, "The base data or a lower mod now has a file at this path, so the edits do not apply to it."),
+            (problem.Source, problem.Message));
+        Assert.False(restored.CanUndo);
+        Assert.True(restored.HasRecovery);
+    }
 }
