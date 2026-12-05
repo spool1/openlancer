@@ -1070,11 +1070,12 @@
     },
     "open_view": {
       "title": "Open a view of the editor",
-      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. Give one of the three. To show another item, for example a voice, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line or a sound in the Inspector. Give one of the four. To show another item, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "fields": {
         "system": "The system to open in the Scene: its nickname or its system: reference.",
         "mission": "The mission script to open in the Mission tab, for example msn:DATA\\MISSIONS\\M01A\\m01a.ini.",
-        "cutscene": "The cutscene to open in the Cutscene tab, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_scene.thn."
+        "cutscene": "The cutscene to open in the Cutscene tab, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_scene.thn.",
+        "item": "The voice, the comm line or the sound to show: its voice:, comm: or list:sound/ reference, for example comm:my_pilot/my_line_01. The editor selects it and shows the Inspector with its page."
       }
     },
     "select_items": {
@@ -1777,7 +1778,8 @@
     "capture_hidden": "The panel {panel} does not show now. Ask the user to show the panel, then call the tool again.",
     "capture_no_game": "No OpenLancer game runs. Start one with play or mission_play.",
     "capture_not_png": "The image of the game is not a PNG image that the editor can read. {reason}",
-    "open_view_one": "Give exactly one of the arguments system, mission and cutscene.",
+    "open_view_one": "Give exactly one of the arguments system, mission, cutscene and item.",
+    "open_view_item": "open_view cannot show {ref} as an item. Give a voice:, comm: or list:sound/ reference. To show another item, use select_items.",
     "select_one": "The editor selects one item at a time. Give one reference in refs.",
     "select_kind": "The editor cannot select {ref}. Give the reference of a section, a trigger, a line, a mission script, a cutscene or a cutscene element.",
     "render_no_system": "The Scene shows no system. Open a system with open_view, then try again.",
@@ -2859,8 +2861,8 @@
     "width": "The width of the image in pixels.",
     "height": "The height of the image in pixels.",
     "AgentLimits.render_pixels": "The most pixels on each side of an image of render_scene and render_cutscene. A larger panel of capture_panel gives a smaller image.",
-    "OpenedView.kind": "The view that opened: system, mission or cutscene.",
-    "OpenedView.ref": "The reference of the system, the mission script or the cutscene.",
+    "OpenedView.kind": "The view that opened: system, mission or cutscene, or item for the page of an item in the Inspector.",
+    "OpenedView.ref": "The reference of the system, the mission script, the cutscene or the item.",
     "SelectionView.ref": "The reference of the selected item.",
     "SelectionView.framed": "True when the view moved to show the item.",
     "SceneShotView.system": "The system: reference of the image.",

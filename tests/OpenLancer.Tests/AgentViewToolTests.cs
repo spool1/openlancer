@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using ModelContextProtocol.Protocol;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Thn;
@@ -13,6 +14,7 @@ using OpenLancer.Editor;
 using OpenLancer.Editor.Agent;
 using OpenLancer.Editor.Universe;
 using OpenLancer.Mcp;
+using OpenLancer.Runtime.Audio;
 using OpenLancer.Studio.Agent;
 using Xunit;
 using static OpenLancer.Tests.AgentCalls;
@@ -74,7 +76,7 @@ public sealed class AgentViewToolTests
         Assert.Equal("system:Li02", (string?)byRef["ref"]);
         Assert.Equal([(ViewKind.System, "Li01"), (ViewKind.System, "Li02")], views.Opened);
         Assert.Equal(("invalid_argument", "BadArgument"), (none.Code, none.Detail));
-        Assert.Equal("Give exactly one of the arguments system, mission and cutscene.", none.Message);
+        Assert.Equal("Give exactly one of the arguments system, mission, cutscene and item.", none.Message);
         Assert.Equal(("invalid_argument", "BadArgument"), (two.Code, two.Detail));
         Assert.Equal(("not_found", ItemRefs.NotFound), (missing.Code, missing.Detail));
     }
@@ -134,14 +136,15 @@ public sealed class AgentViewToolTests
         Assert.Equal(2, views.Selected.Count);
     }
 
-    /// <summary>select_items takes a voice, a comm line and a sound in the editor host. The editor selects the section,
-    /// and the Inspector shows it. The host without a window gives not_available, as for each other reference. open_view
-    /// opens only a system, a mission or a cutscene, so it refuses a voice as a system.</summary>
+    /// <summary>select_items takes a voice, a comm line and a sound in the editor host: of the base data, and a voice
+    /// and an unsaved line of the active mod. The editor selects the section, and the Inspector shows it. The host
+    /// without a window gives not_available, as for each other reference.</summary>
     [Fact]
     public void SelectItemsSelectsAVoiceACommLineAndASoundInTheInspector()
     {
         using var ws = AgentItemToolVoiceTests.Workspace();
         var session = ws.Session("act");
+        AddModLine(session);
         var editor = new FakeAgentEditor { Edits = session };
         var host = new EditorAgentHost(editor);
         var views = (FakeAgentViews)editor.Views;
@@ -151,17 +154,20 @@ public sealed class AgentViewToolTests
             Ok(host, "select_items", """{ "refs": ["voice:BASE_PILOT"] }"""),
             Ok(host, "select_items", """{ "refs": ["comm:base_pilot/base_line_a"], "frame": false }"""),
             Ok(host, "select_items", """{ "refs": ["list:sound/ol_base_sound"] }"""),
+            Ok(host, "select_items", """{ "refs": ["voice:act_vane"] }"""),
+            Ok(host, "select_items", """{ "refs": ["comm:act_vane/act_vane_01"] }"""),
         };
 
-        Assert.Equal(["voice:base_pilot", "comm:base_pilot/base_line_a", @"sec:DATA\AUDIO\sounds.ini#Sound/ol_base_sound"],
+        Assert.Equal(["voice:base_pilot", "comm:base_pilot/base_line_a", @"sec:DATA\AUDIO\sounds.ini#Sound/ol_base_sound",
+                "voice:act_vane", "comm:act_vane/act_vane_01"],
             results.Select(r => (string?)r["ref"]));
         Assert.All(results, r => Assert.Equal("inspector", (string?)r["place"]));
         var voice = session.Voices.Find("base_pilot")!;
-        Assert.Equal(voice.Section, views.Selected[0].Target.Section);
-        Assert.Equal(voice.Line("base_line_a")!.Section, views.Selected[1].Target.Section);
+        var mine = session.Voices.Find("act_vane")!;
+        Assert.Equal([voice.Section, voice.Line("base_line_a")!.Section, ItemRefs.ResolveSection(session,
+                ItemRefs.Parse("list:sound/ol_base_sound")), mine.Section, mine.Line("act_vane_01")!.Section],
+            views.Selected.Select(s => s.Target.Section));
         Assert.False(views.Selected[1].Frame);
-        Assert.Equal(("Sound", "ol_base_sound"), (views.Selected[2].Target.Section!.Id.Type,
-            views.Selected[2].Target.Section!.Id.Key));
         Assert.All(views.Selected, s => Assert.True(s.Target.System == null && !s.Target.InMission));
 
         var missing = Error(host, "select_items", """{ "refs": ["comm:base_pilot/no_line"] }""");
@@ -169,9 +175,60 @@ public sealed class AgentViewToolTests
         Assert.StartsWith("The edit view has no comm line of base_pilot 'no_line'.", missing.Message);
         var headless = Error(new TestAgentHost(session), "select_items", """{ "refs": ["voice:base_pilot"] }""");
         Assert.Equal(("not_available", "EditorOnly"), (headless.Code, headless.Detail));
-        var open = Error(host, "open_view", """{ "system": "voice:base_pilot" }""");
-        Assert.Equal(("invalid_argument", "BadArgument"), (open.Code, open.Detail));
-        Assert.Equal(3, views.Selected.Count);
+        Assert.Equal(5, views.Selected.Count);
+    }
+
+    /// <summary>open_view shows a voice, a comm line or a sound in the Inspector from its own reference or from the sec:
+    /// reference of its section. The result gives the reference of the item. It refuses another item, a comm line that
+    /// does not exist, and a voice as a system. The host without a window gives not_available.</summary>
+    [Fact]
+    public void OpenViewShowsAVoiceACommLineAndASoundInTheInspector()
+    {
+        using var ws = AgentItemToolVoiceTests.Workspace();
+        var session = ws.Session("act");
+        AddModLine(session);
+        var editor = new FakeAgentEditor { Edits = session };
+        var host = new EditorAgentHost(editor);
+        var views = (FakeAgentViews)editor.Views;
+        var sound = ItemRefs.ResolveSection(session, ItemRefs.Parse("list:sound/ol_base_sound"));
+        JsonObject Open(string reference) => Ok(host, "open_view", $$"""{ "item": {{Json(reference)}} }""");
+
+        var results = new[]
+        {
+            Open("voice:BASE_PILOT"), Open("comm:base_pilot/base_line_a"), Open("list:sound/OL_BASE_SOUND"),
+            Open(ItemRefs.Of(sound)), Open("comm:act_vane/act_vane_01"),
+            Open(ItemRefs.Of(session.Voices.Find("base_pilot")!.Section)),
+        };
+
+        Assert.All(results, r => Assert.Equal("item", (string?)r["kind"]));
+        Assert.Equal(["voice:base_pilot", "comm:base_pilot/base_line_a", ItemRefs.Of(sound), ItemRefs.Of(sound),
+            "comm:act_vane/act_vane_01", "voice:base_pilot"], results.Select(r => (string?)r["ref"]));
+        var voice = session.Voices.Find("base_pilot")!;
+        Assert.Equal([voice.Section, voice.Line("base_line_a")!.Section, sound, sound,
+            session.Voices.Find("act_vane")!.Line("act_vane_01")!.Section, voice.Section], views.OpenedItems);
+
+        var other = Error(host, "open_view", """{ "item": "obj:ol_station_talk" }""");
+        Assert.Equal(("invalid_argument", "BadArgument"), (other.Code, other.Detail));
+        Assert.Contains("open_view cannot show obj:ol_station_talk as an item.", other.Message);
+        var missing = Error(host, "open_view", """{ "item": "comm:base_pilot/no_line" }""");
+        Assert.Equal("not_found", missing.Code);
+        var two = Error(host, "open_view", """{ "system": "Li01", "item": "voice:base_pilot" }""");
+        Assert.Equal(("invalid_argument", "BadArgument"), (two.Code, two.Detail));
+        var asSystem = Error(host, "open_view", """{ "system": "voice:base_pilot" }""");
+        Assert.Equal(("invalid_argument", "BadArgument"), (asSystem.Code, asSystem.Detail));
+        var headless = Error(new TestAgentHost(session), "open_view", """{ "item": "voice:base_pilot" }""");
+        Assert.Equal(("not_available", "EditorOnly"), (headless.Code, headless.Detail));
+        Assert.Equal(6, views.OpenedItems.Count);
+        Assert.Empty(views.Opened);
+    }
+
+    /// <summary>Adds the voice <c>act_vane</c> to the active mod, with the line <c>act_vane_01</c> that is not
+    /// saved.</summary>
+    private static void AddModLine(EditSession session)
+    {
+        AgentItemToolVoiceTests.Run(session, VoicePlans.CreateVoice(session, "act_vane"));
+        AgentItemToolVoiceTests.Run(session, VoicePlans.AddLine(session, VoiceBankWriter.Instance, "act_vane",
+            "act_vane_01", AgentItemToolVoiceTests.Tone(), "Hello.", LineSource.Recorded));
     }
 
     [Fact]

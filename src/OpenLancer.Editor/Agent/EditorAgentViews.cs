@@ -57,6 +57,14 @@ internal sealed class EditorAgentViews(EditorWindow window) : IAgentViews
         }
     }
 
+    /// <summary>Selects the item as a click of the user does, so the Inspector shows its page, and shows the
+    /// Inspector.</summary>
+    public void OpenItem(SectionRef section)
+    {
+        window.Selection = section;
+        window.ShowPanel(InspectorPanel.PanelId);
+    }
+
     /// <summary>
     /// Selects an item as a click of the user does. The Cutscene tab selects an element of a cutscene, the Mission tab a
     /// section of a mission script, and the Scene an item of a system. Each other section shows in the Inspector. With

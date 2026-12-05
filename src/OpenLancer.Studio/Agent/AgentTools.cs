@@ -546,7 +546,8 @@ public static class AgentTools
         // A stop removes no data and starts nothing. Pause does not keep a game of the agent running.
         PlayTool("play_stop", new ToolHints(ReadOnly: false, Destructive: false, Idempotent: false), ToolInput.None,
             typeof(PlayStopView), PlayTools.Stop, runsInPause: true),
-        View("open_view", ToolGroup.Studio, ToolHints.View, new ToolInput(Text("system"), Text("mission"), Text("cutscene")),
+        View("open_view", ToolGroup.Studio, ToolHints.View, new ToolInput(Text("system"), Text("mission"), Text("cutscene"),
+                Text("item")),
             typeof(OpenedView), ViewTools.OpenView),
         View("select_items", ToolGroup.Studio, ToolHints.View,
             new ToolInput(new TextListParam("refs", true), new FlagParam("frame", true)),

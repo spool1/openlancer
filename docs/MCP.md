@@ -261,19 +261,20 @@ The state of the audio of a line is one of these values:
 - `unreadable`: the game cannot play the audio of the line.
 - `unsaved`: the audio of the line is not saved. It differs from the bank of the last save.
 
-`get_item`, `find_references` and `select_items` also take a `voice:` reference, a `comm:` reference and a `list:sound/` reference. A sound is a `[Sound]` of a sounds file, for example a sound that a room cutscene plays. A result gives the `voice:` and `comm:` forms, also for a `sec:` reference of the section. An `extend` section and a section that the game drops keep the `sec:` form.
+`get_item`, `find_references`, `select_items` and `open_view` also take a `voice:` reference, a `comm:` reference and a `list:sound/` reference. A sound is a `[Sound]` of a sounds file, for example a sound that a room cutscene plays. A result gives the `voice:` and `comm:` forms, also for a `sec:` reference of the section. An `extend` section and a section that the game drops keep the `sec:` form.
 
 - `get_item` gives the fields of the `[Voice]` or of the `[Sound]`. A comm line and a sound also give `audio`: the state of the audio, its length, its sample rate and its format. It also gives the peak and the RMS level in dB of full scale, `clipped` for a run of samples at full scale, and the milliseconds of silence at the start. The levels are of the mix of the channels to mono. `audio` also gives the transcript and the source from the active mod. A sound plays the file of its `file` line, so its state is `ok`, `missing`, `unreadable` or `unsaved`.
 - `find_references` gives the INI lines and the mission lines that name the item, and the files that name it as text, for example a cutscene. A comm line name is a name in one voice. So a `comm:` reference gives only the mission lines that send the line with its voice or wait for it, and no files. The `sec:` reference of a sound gives the same mission lines as its `list:sound/` reference.
 - `list_values` gives the lists `voice`, `comm_line`, `sound`, `head`, `body`, `accessory` and `costume`. A row of `voice` gives the `voice:` reference of the voice that the game keeps. A row of `comm_line` gives the voice of the line in its detail.
-- `select_items` selects the section, and the Inspector shows it. `open_view` opens only a system, a mission or a cutscene.
+- `select_items` selects the section, and the Inspector shows it.
+- `open_view` with the argument `item` selects the section and shows the Inspector with its page. The result gives the kind `item` and the reference of the item. `item` takes only a voice, a comm line or a sound. For another item, use `select_items`.
 
 ### The tools of the editor
 
 These tools work only in the editor host.
 
 - `get_console` gives the entries of the Console.
-- `open_view` opens a system in the Scene, a mission in the Mission tab or a cutscene in the Cutscene tab.
+- `open_view` opens a system in the Scene, a mission in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line or a sound in the Inspector.
 - `select_items` selects an item, as a click does. By default, it also opens the view of the item and moves the view to it. With `frame: false`, it opens no view and does not move the camera.
 - `render_scene` gives an image of a system from a camera that the agent chooses. The camera of the Scene does not move, and the Scene keeps its system. The result also gives the place of each item in the image.
 - `render_cutscene` gives an image of a cutscene at a time. The preview in the Cutscene tab does not change. A space script shows without its system. A script of the image with a path text that is not only a path does not go to the engine. The call then gives `refused` with the detail `NoPreview`, and the message names the entity.

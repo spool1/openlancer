@@ -62392,7 +62392,7 @@
     {
       "name": "open_view",
       "title": "Open a view of the editor",
-      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. Give one of the three. To show another item, for example a voice, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line or a sound in the Inspector. Give one of the four. To show another item, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -62413,6 +62413,12 @@
             "minLength": 1,
             "maxLength": 1024,
             "description": "The cutscene to open in the Cutscene tab, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_scene.thn."
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The voice, the comm line or the sound to show: its voice:, comm: or list:sound/ reference, for example comm:my_pilot/my_line_01. The editor selects it and shows the Inspector with its page."
           }
         },
         "additionalProperties": false
@@ -62424,13 +62430,14 @@
             "enum": [
               "system",
               "mission",
-              "cutscene"
+              "cutscene",
+              "item"
             ],
-            "description": "The view that opened: system, mission or cutscene."
+            "description": "The view that opened: system, mission or cutscene, or item for the page of an item in the Inspector."
           },
           "ref": {
             "type": "string",
-            "description": "The reference of the system, the mission script or the cutscene."
+            "description": "The reference of the system, the mission script, the cutscene or the item."
           },
           "rev": {
             "type": "string",

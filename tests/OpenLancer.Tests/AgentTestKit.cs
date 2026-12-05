@@ -128,6 +128,9 @@ internal sealed class FakeAgentViews : IAgentViews
 
     public List<(SelectTarget Target, bool Frame)> Selected { get; } = [];
 
+    /// <summary>The sections of the items that <c>open_view</c> showed in the Inspector.</summary>
+    public List<SectionRef> OpenedItems { get; } = [];
+
     public SceneShotRequest? Scene { get; private set; }
 
     public CutsceneShotRequest? Cutscene { get; private set; }
@@ -143,6 +146,8 @@ internal sealed class FakeAgentViews : IAgentViews
             throw ViewTools.NotLoaded(target, "system");
         Opened.Add((kind, target));
     }
+
+    public void OpenItem(SectionRef section) => OpenedItems.Add(section);
 
     public SelectionView Select(SelectTarget target, bool frame)
     {

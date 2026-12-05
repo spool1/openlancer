@@ -26,13 +26,16 @@ public enum AgentPanel
     Universe,
 }
 
-/// <summary>A view that <c>open_view</c> opens: a system in the Scene, a mission in the Mission tab or a cutscene in the
-/// Cutscene tab.</summary>
+/// <summary>A view that <c>open_view</c> opens: a system in the Scene, a mission in the Mission tab, a cutscene in the
+/// Cutscene tab, or the page of an item in the Inspector.</summary>
 public enum ViewKind
 {
     System,
     Mission,
     Cutscene,
+
+    /// <summary>A voice, a comm line or a sound. The editor selects it, and the Inspector shows its page.</summary>
+    Item,
 }
 
 /// <summary>Where the editor selects the item of <c>select_items</c>.</summary>
@@ -64,7 +67,7 @@ public enum AgentDataLoad
 }
 
 /// <summary>What <c>open_view</c> opened.</summary>
-/// <param name="Ref">The reference of the system, the mission script or the cutscene.</param>
+/// <param name="Ref">The reference of the system, the mission script, the cutscene or the item.</param>
 public sealed record OpenedView(ViewKind Kind, string Ref);
 
 /// <summary>
@@ -189,6 +192,10 @@ public interface IAgentViews
     /// <param name="target">The nickname of the system, or the install path of the script or of the cutscene.</param>
     void Open(ViewKind kind, string target);
 
+    /// <summary>Selects an item that no center tab shows, for example a voice, and shows the Inspector with its
+    /// page.</summary>
+    void OpenItem(SectionRef section);
+
     /// <summary>
     /// Selects an item. With <paramref name="frame"/>, the editor opens the view of the item, shows its tab and moves the
     /// view to it. The view is the Scene camera, the graph of the Mission tab or the free camera of the Cutscene tab.
@@ -230,11 +237,17 @@ internal static class ViewTools
     public static ToolStep OpenView(ToolCall call)
     {
         var args = call.Args;
-        var given = new[] { "system", "mission", "cutscene" }.Where(args.Has).ToList();
+        var given = new[] { "system", "mission", "cutscene", "item" }.Where(args.Has).ToList();
         if (given.Count != 1)
             throw ToolInput.Bad(given.Count == 0 ? "system" : given[1], AgentTexts.Error("open_view_one"));
         var session = call.Session;
         var text = args.Text(given[0])!;
+        if (given[0] == "item")
+        {
+            var section = OpenItem(session, text);
+            Views(call, "open_view").OpenItem(section);
+            return ToolResult.Of(new OpenedView(ViewKind.Item, ItemRefs.Canonical(session, section)));
+        }
         ViewKind kind;
         string target;
         string reference;
@@ -399,6 +412,20 @@ internal static class ViewTools
             }
         }
         return ((int)(call.Args.Whole("width") ?? max), (int)(call.Args.Whole("height") ?? max));
+    }
+
+    /// <summary>The section of the item of <c>open_view</c>: a section of a voices file, which holds a voice or a comm
+    /// line, or a <c>[Sound]</c> of a sounds file.</summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for another item, or the error of a
+    /// reference that does not resolve.</exception>
+    private static SectionRef OpenItem(EditSession session, string text)
+    {
+        var reference = ItemRefs.Parse(text);
+        if (reference.Kind is ItemRefKind.Voice or ItemRefKind.CommLine or ItemRefKind.ListEntry or ItemRefKind.Section &&
+            ItemRefs.ResolveSection(session, reference) is var section &&
+            (session.IsVoicesFile(section.Path) || ItemAudio.IsSound(session, section)))
+            return section;
+        throw ToolInput.Bad("item", AgentTexts.Error("open_view_item", ("ref", text)));
     }
 
     /// <summary>The item of a reference of <c>select_items</c>.</summary>
