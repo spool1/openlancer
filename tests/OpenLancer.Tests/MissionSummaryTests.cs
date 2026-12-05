@@ -155,6 +155,33 @@ public sealed class MissionSummaryTests
         Assert.DoesNotContain(bundle.Values, r => r.Tooltip.Contains("click", System.StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>The row "Voice lines" counts the comm lines that the game plays without audio when the caller knows
+    /// the audio (section F.1 of the dialogue design). Without the audio, the row gives no such count.</summary>
+    [Fact]
+    public void TheVoiceLinesRowCountsTheLinesWithoutAudioWhenTheCallerKnowsThem()
+    {
+        using var folder = new MissionFolder();
+        folder.Write(Script, Story + """
+
+            [Trigger]
+            nickname = t_comm
+            Cnd_True = no_params
+            Act_SendComm = Player, Player, comm_a
+            Act_SendComm = Player, Player, comm_b
+            """);
+        var result = MissionRun.Execute(folder.Inputs());
+        var analysis = result.Of(Script)!;
+
+        var known = MissionSummary.Bundle(result, analysis, 1).Single(r => r.Name == "Voice lines");
+        var unknown = MissionSummary.Bundle(result, analysis).Single(r => r.Name == "Voice lines");
+
+        Assert.Equal("2 comm lines, 0 missing, 1 without audio", known.Value);
+        Assert.Contains("without audio", known.Tooltip);
+        Assert.Equal("2 comm lines, 0 missing", unknown.Value);
+        Assert.DoesNotContain("without audio", unknown.Tooltip);
+        Assert.Equal((MissionBundleAction.ShowSection, "voice"), (known.Action, known.Section));
+    }
+
     [Fact]
     public void TheTextIdsComeInGroupsAndTheCommLinesOnce()
     {
