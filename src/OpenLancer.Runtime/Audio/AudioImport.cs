@@ -18,6 +18,17 @@ namespace OpenLancer.Runtime.Audio;
 /// <param name="Seconds">The length of the decoded audio in seconds.</param>
 public sealed record AudioFacts(string? Format, int Channels, int SampleRate, double Seconds);
 
+/// <summary>The facts and the levels of an audio file that the engine decoder reads (see
+/// <see cref="AudioImport.Measure"/>). The levels are of the mix of the channels to mono, the mix that the import
+/// makes.</summary>
+/// <param name="Facts">The facts of the file.</param>
+/// <param name="PeakDb">The highest sample, in dB of full scale.</param>
+/// <param name="RmsDb">The RMS level of all samples, in dB of full scale.</param>
+/// <param name="Clipped">True when a channel has a run of samples at full scale, a sign of distortion.</param>
+/// <param name="LeadingSilenceMs">The milliseconds of silence at the start: the parts of 10 ms before the first part
+/// whose RMS level is above <see cref="AudioImport.SilenceDb"/>. All of the audio when no part is above it.</param>
+public sealed record AudioLevels(AudioFacts Facts, double PeakDb, double RmsDb, bool Clipped, int LeadingSilenceMs);
+
 /// <summary>
 /// Makes the audio of a new line from a file of the user. The import reads WAV (PCM or MP3 data), MP3, Ogg Vorbis and
 /// FLAC through the engine decoder. It mixes the channels to mono, changes the sample rate to 22,050 Hz, removes the
@@ -167,6 +178,24 @@ public static class AudioImport
     }
 
     /// <summary>
+    /// The facts and the levels of an audio file that the decoder reads, or null with the refusal of
+    /// <see cref="Describe"/>. The decoder reads the whole file, so an agent can judge a line before or after its
+    /// import.
+    /// </summary>
+    /// <param name="source">The audio file.</param>
+    /// <param name="refusal">Why the decoder cannot read the file, or null.</param>
+    public static AudioLevels? Measure(AudioSource source, out EditError? refusal)
+    {
+        using var decoder = Open(source, out refusal);
+        if (decoder == null)
+            return null;
+        var meter = new Meter(decoder.Frequency);
+        Decode(decoder, meter);
+        return meter.Finish(new AudioFacts(FormatOf(decoder), ChannelsOf(decoder.Format), decoder.Frequency,
+            meter.Count / (double)decoder.Frequency));
+    }
+
+    /// <summary>
     /// The decoder of an input file with 8-bit or 16-bit samples in 1 or 2 channels and a sample rate, or null with the
     /// refusal of <see cref="Import"/>.
     /// </summary>
@@ -244,8 +273,9 @@ public static class AudioImport
         return char.ToLowerInvariant(reason[0]) + reason[1..];
     }
 
-    /// <summary>Reads all samples of the decoder into the collector, as mono values from -1 to 1.</summary>
-    private static void Decode(AudioDecoder decoder, Collector collector)
+    /// <summary>Reads all samples of the decoder into the sink, as mono values from -1 to 1, until the sink
+    /// stops.</summary>
+    private static void Decode(AudioDecoder decoder, SampleSink sink)
     {
         var sixteen = decoder.Format is LdFormat.Mono16 or LdFormat.Stereo16;
         var channels = ChannelsOf(decoder.Format);
@@ -253,14 +283,14 @@ public static class AudioImport
         var buffer = new byte[64 * 1024];
         var runs = new int[channels];
         var filled = 0;
-        while (!collector.TooLong)
+        while (!sink.Stop)
         {
             var read = decoder.Read(buffer, filled, buffer.Length - filled);
             if (read <= 0)
                 break;
             filled += read;
             var frames = filled / frameBytes;
-            for (var f = 0; f < frames && !collector.TooLong; f++)
+            for (var f = 0; f < frames && !sink.Stop; f++)
             {
                 double sum = 0;
                 for (var c = 0; c < channels; c++)
@@ -270,10 +300,10 @@ public static class AudioImport
                     var full = sixteen ? raw is short.MaxValue or short.MinValue : raw is 127 or -128;
                     runs[c] = full ? runs[c] + 1 : 0;
                     if (runs[c] >= 3)
-                        collector.Clipped = true;
+                        sink.Clipped = true;
                     sum += sixteen ? raw / 32768.0 : raw / 128.0;
                 }
-                collector.Add((float)(sum / channels));
+                sink.Add((float)(sum / channels));
             }
             var rest = filled - frames * frameBytes;
             Array.Copy(buffer, frames * frameBytes, buffer, 0, rest);
@@ -382,6 +412,62 @@ public static class AudioImport
         }
     }
 
+    /// <summary>Takes the mono samples of <see cref="Decode"/>.</summary>
+    private abstract class SampleSink
+    {
+        /// <summary>True when a channel has a run of samples at full scale. <see cref="Decode"/> sets it.</summary>
+        public bool Clipped { get; set; }
+
+        /// <summary>True when the sink needs no more samples. The decode then stops.</summary>
+        public virtual bool Stop => false;
+
+        public abstract void Add(float sample);
+    }
+
+    /// <summary>Measures the mono samples: the peak, the RMS level, and the silence at the start in parts of 10 ms, as
+    /// the trim finds it (see <see cref="Collector"/>).</summary>
+    private sealed class Meter(int rate) : SampleSink
+    {
+        private readonly double threshold = Math.Pow(10, SilenceDb / 10);
+        private readonly int frameLength = Math.Max(1, rate * FrameMs / 1000);
+        private double sum;
+        private double peak;
+        private double frameSum;
+        private int frameCount;
+        private long loudStart = -1;
+
+        /// <summary>The number of mono samples.</summary>
+        public long Count { get; private set; }
+
+        public override void Add(float sample)
+        {
+            double value = sample;
+            sum += value * value;
+            peak = Math.Max(peak, Math.Abs(value));
+            frameSum += value * value;
+            Count++;
+            if (++frameCount == frameLength)
+                EndFrame();
+        }
+
+        public AudioLevels Finish(AudioFacts facts)
+        {
+            if (frameCount > 0)
+                EndFrame();
+            var silence = loudStart < 0 ? Count : loudStart;
+            return new AudioLevels(facts, Db(peak), Db(Count == 0 ? 0 : Math.Sqrt(sum / Count)), Clipped,
+                (int)Math.Round(silence * 1000.0 / rate));
+        }
+
+        private void EndFrame()
+        {
+            if (loudStart < 0 && frameSum / frameCount > threshold)
+                loudStart = Count - frameCount;
+            frameSum = 0;
+            frameCount = 0;
+        }
+    }
+
     /// <summary>The kept mono samples at the input rate, or null when the audio is too long or no part is louder than
     /// <see cref="SilenceDb"/>.</summary>
     private sealed record Collected(float[]? Samples, long TrimmedSamples, bool Clipped, bool TooLong);
@@ -392,7 +478,7 @@ public static class AudioImport
     /// loud part. The collector keeps only the samples that a result within the limit can use, so a long input does not
     /// fill the memory. A loud part after the limit proves that the result is too long, and the decode then stops.
     /// </summary>
-    private sealed class Collector(int rate, bool trim, double maxSeconds)
+    private sealed class Collector(int rate, bool trim, double maxSeconds) : SampleSink
     {
         private readonly int keep = trim ? rate * KeepMs / 1000 : 0;
         private readonly long max = (long)Math.Floor(maxSeconds * rate);
@@ -405,12 +491,12 @@ public static class AudioImport
         private long keptStart = -1;
         private long lastLoudEnd = -1;
 
-        public bool Clipped { get; set; }
-
         /// <summary>True when the result is longer than the limit. The decode then stops.</summary>
         public bool TooLong { get; private set; }
 
-        public void Add(float sample)
+        public override bool Stop => TooLong;
+
+        public override void Add(float sample)
         {
             frame[frameCount++] = sample;
             if (frameCount == frame.Length)

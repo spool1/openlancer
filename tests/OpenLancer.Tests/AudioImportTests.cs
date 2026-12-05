@@ -361,6 +361,35 @@ public sealed class AudioImportTests
             deepRefusal!.Message);
     }
 
+    /// <summary>The levels of a file are of the mix to mono: a sine with the peak 0.5 has a peak of -6 dB and an RMS level
+    /// of -9 dB. The silence at the start counts the parts of 10 ms at or below -50 dB before the sound. A file of
+    /// silence is silent from start to end. The decoder reads an Ogg file too.</summary>
+    [Fact]
+    public void TheLevelsOfAFileGiveThePeakTheRmsLevelTheClipsAndTheSilenceAtTheStart()
+    {
+        static AudioLevels Levels(string name, byte[] bytes) => AudioImport.Measure(AudioSource.Of(name, bytes),
+            out var refusal) ?? throw new InvalidOperationException(refusal!.Message);
+
+        var line = Levels("line.wav", Wav(44100, 2, 1, t => t < 0.25 ? 0 : 0.5 * Math.Sin(2 * Math.PI * 440 * t)));
+        Assert.Equal(new AudioFacts("wav", 2, 44100, 1), line.Facts);
+        Assert.Equal(-6.02, line.PeakDb, 0.01);
+        Assert.Equal(-10.28, line.RmsDb, 0.02);
+        Assert.False(line.Clipped);
+        Assert.Equal(250, line.LeadingSilenceMs);
+
+        var silent = Levels("silence.wav", Wav(22050, 1, 0.5, _ => 0));
+        Assert.Equal((-200.0, -200.0, 500), (silent.PeakDb, silent.RmsDb, silent.LeadingSilenceMs));
+        Assert.True(Levels("loud.wav", Wav(22050, 1, 0.5, Sine(1.5))).Clipped);
+        var ogg = Levels("tone.ogg", AudioSamples.Ogg);
+        Assert.Equal(("ogg_vorbis", 0.75), (ogg.Facts.Format, Math.Round(ogg.Facts.Seconds, 2)));
+        // The sine of the Ogg file has a peak of -18 dB. The codec changes the samples a little.
+        Assert.InRange(ogg.PeakDb, -19, -17);
+
+        Assert.Null(AudioImport.Measure(AudioSource.Of("notes.wav", Encoding.ASCII.GetBytes("This text is not audio.")),
+            out var refusal));
+        Assert.Equal(AudioImport.Unreadable, refusal!.Detail);
+    }
+
     [Fact]
     public void ClippedInputIsMarked()
     {
