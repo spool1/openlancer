@@ -100,7 +100,9 @@ public sealed class MissionHdeRetailTests(ITestOutputHelper output)
         var problems = run.Problems.ToList();
         output.WriteLine($"{problems.Count} base-game problems.");
 
-        Assert.Equal(202, problems.Count);
+        Assert.Equal(203, problems.Count);
+        // The Send comm line with a face of mission 4 plays a comm line of another voice, as in vanilla.
+        Assert.Single(problems, p => p.Rule == "V09");
         // One ship build names a pilot that the game data does not have (final finding 14 of MCP1-3).
         var build = Assert.Single(problems, p => p.Target?.Id.Type == "NPCShipArch");
         Assert.Equal(("M23", "pilot"), (build.Rule, build.Key));
