@@ -70,6 +70,9 @@ public sealed partial class AgentVoiceToolTests
         var session = host.Session!;
         var before = VoicedState(session);
         var revision = session.Revision;
+        // The batch makes the first voice of the mod, so it also adds the [Data] line of its voices file.
+        Assert.DoesNotContain(@"voices = MODS\act\AUDIO\voices.ini", before, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("voices\nnone", before);
 
         var preview = Ok(host, "edit_batch", VoicedBatch.TrimEnd()[..^1] + """, "preview": true }""");
 
