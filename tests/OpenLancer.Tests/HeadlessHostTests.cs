@@ -358,4 +358,34 @@ public sealed class HeadlessHostTests
         Assert.Equal(("lower_mod", "missing"), ((string?)voice["origin"]!["layer"], (string?)voice["bank_state"]));
         Assert.Equal(["low_line"], voice["lines"]!.AsArray().Select(l => (string?)l!["line"]));
     }
+
+    /// <summary>The host without a window reads a file of the import folder next to the profile and adds it as a comm
+    /// line, with the decoder and the bank writer of the engine. After a save, a new session plays the line from the
+    /// bank.</summary>
+    [Fact]
+    public void AVoiceLineWithAudioGoesIntoTheBankInTheHostWithoutAWindow()
+    {
+        using var ws = AgentVoiceToolTests.Workspace();
+        var folder = Path.Combine(Path.GetDirectoryName(ws.ProfilePath)!, "import", "audio");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "vane_01.ogg"), AudioSamples.Ogg);
+
+        JsonObject line, saved;
+        using (var host = HeadlessHost.Open(ws.ProfilePath, "act", new HeadlessOptions { WritesRecovery = false }))
+        {
+            Ok(host, "voice_create", """{ "nickname": "act_vane" }""");
+            line = Ok(host, "voice_add_line", """{ "voice": "act_vane", "audio_file": "vane_01.ogg" }""");
+            saved = Ok(host, "save");
+        }
+        using var reader = HeadlessHost.OpenReadOnly(ws.ProfilePath, "act");
+        var voice = Ok(reader, "get_voice", """{ "voice": "act_vane" }""");
+
+        Assert.Equal(("comm:act_vane/act_vane_01", 48000, 1),
+            ((string?)line["line"], (int)line["audio"]!["input_rate"]!, (int)line["audio"]!["input_channels"]!));
+        Assert.True((bool)saved["saved"]!, saved.ToJsonString());
+        Assert.Equal(("active_mod", "ok"), ((string?)voice["origin"]!["layer"], (string?)voice["bank_state"]));
+        var row = voice["lines"]!.AsArray().Single()!;
+        Assert.Equal(("act_vane_01", "ok"), ((string?)row["line"], (string?)row["audio"]));
+        Assert.Equal((double)line["audio"]!["seconds"]!, (double)row["seconds"]!, 2);
+    }
 }

@@ -37,6 +37,10 @@ internal sealed class VoicePlan : EditPlan
     /// <summary>The nickname of the sound that the command makes, or null.</summary>
     public string? Sound { get; internal set; }
 
+    /// <summary>The imported audio that the command writes, or null when the plan takes no audio. A plan that refuses
+    /// keeps the audio that it was given, so a caller can still show the numbers of the take.</summary>
+    public ImportedAudio? Audio { get; internal set; }
+
     /// <summary>The install paths of the files that the command makes: the voices file or the sounds file of the mod, a
     /// bank, or the WAV file of a sound.</summary>
     public IReadOnlyList<string> NewFiles { get; internal set; } = [];
@@ -143,10 +147,18 @@ internal static partial class VoicePlans
     internal static readonly IReadOnlyList<string> FemaleScripts =
         ["SC_FMHEAD_MOTION_WALLA_CASL_000LV_XA_%", "SC_FMBODY_CHRB_IDLE_SMALL_000LV_XA_05"];
 
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_]*$")]
+    /// <summary>The form of a voice name as a regular expression: a letter, then at most 30 letters, digits and
+    /// <c>_</c>. The schema of an agent tool gives it, so it is also a pattern of JSON Schema.</summary>
+    public const string VoiceNameForm = "^[A-Za-z][A-Za-z0-9_]{0,30}$";
+
+    /// <summary>The form of the name of a comm line or a sound as a regular expression: 1 to 63 letters, digits,
+    /// <c>_</c> and <c>-</c>. The schema of an agent tool gives it, so it is also a pattern of JSON Schema.</summary>
+    public const string LineNameForm = "^[A-Za-z0-9_-]{1,63}$";
+
+    [GeneratedRegex(VoiceNameForm)]
     private static partial Regex VoiceNamePattern();
 
-    [GeneratedRegex("^[A-Za-z0-9_-]+$")]
+    [GeneratedRegex(LineNameForm)]
     private static partial Regex LineNamePattern();
 
     /// <summary>
@@ -243,7 +255,7 @@ internal static partial class VoicePlans
     public static VoicePlan AddLine(EditSession session, IVoiceBankCodec banks, string voice, string? line,
         ImportedAudio audio, string? transcript, LineSource source, int attenuation = DefaultAttenuation)
     {
-        var plan = new VoicePlan("Add comm line");
+        var plan = new VoicePlan("Add comm line") { Audio = audio };
         if (ActiveModOf(session, plan) is not { } active || EntryProblem(plan, LineWord, transcript, source, attenuation))
             return plan;
         if (session.Voices.Find(voice.Trim()) is not { } found)
@@ -314,7 +326,7 @@ internal static partial class VoicePlans
     public static VoicePlan SetLine(EditSession session, IVoiceBankCodec banks, string voice, string line,
         ImportedAudio? audio = null, string? transcript = null, int? attenuation = null, LineSource? source = null)
     {
-        var plan = new VoicePlan($"Change comm line {line.Trim()}");
+        var plan = new VoicePlan($"Change comm line {line.Trim()}") { Audio = audio };
         if (ActiveModOf(session, plan) is not { } active)
             return plan;
         if (audio == null && transcript == null && attenuation == null && source == null)

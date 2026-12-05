@@ -42,6 +42,11 @@
     "if_revision": "Refuse the edit when the edit view changed after this revision. Give the rev of a result that you read.",
     "with_patch": "With preview: also give the patch text of each INI file and each cutscene that the edit changes.",
     "confirm": "Apply an edit that changes more than its targets. Without it, such an edit gives needs_confirmation.",
+    "audio_file": "The audio file: a file name from list_audio_files, for example vane_01.wav or vane\\line_02.ogg. The tool reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB.",
+    "transcript": "What the line or the sound says, at most 1,000 characters. Only the editor shows it. The games show no text.",
+    "speech_service": "The service and the voice that made the audio, for example local Kokoro, am_adam. Give it only with source speech_service, and then it is necessary.",
+    "trim_silence": "Remove the silence at the start and the end of the audio file, and keep 50 ms of it. Give it only with audio_file. The default is true.",
+    "normalize": "Set the level of the audio to the level of the retail lines, with a peak of at most -1 dB. Give it only with audio_file. The default is true.",
     "$defs.line": "A line of a trigger or of an order list: its key, and its values by name or its texts by position.",
     "$defs.line.key": "A condition key (Cnd_...), an action key (Act_...) or an order key, for example Cnd_Timer or GotoVec.",
     "$defs.line.values": "The values by their names, for example {\"seconds\": 3}. describe_mission_name gives the names and the kinds of the values. A key without values, for example Cnd_True, needs none. The editor then writes no_params, as the game data does.",
@@ -917,6 +922,34 @@
         "outputs": "The triggers that each output of the instance starts, by output id, for example {\"done\": [\"my_next\"]}. A trigger is a nickname or a trg: reference of the same script."
       }
     },
+    "voice_create": {
+      "title": "Make a voice",
+      "description": "Makes a voice of the active mod for the comm lines of one speaker. The first voice also makes the voices file of the mod and its [Data] line in freelancer.ini. The tool makes one Undo step. Then add the lines with voice_add_line.",
+      "fields": {
+        "nickname": "The name of the voice: a letter, then letters, digits and '_', at most 31 characters. The game makes the file name DATA\\AUDIO\\<nickname>.utf from it. Start it with the mod id, for example mymod_vane.",
+        "face": "The animation of the head and the body in the comm window: male, female or none. The default is male.",
+        "like": "Copy the face animation of this voice: its nickname or its voice: reference. Do not give face too."
+      }
+    },
+    "voice_add_line": {
+      "title": "Add a comm line to a voice",
+      "description": "Imports an audio file of the import folder and adds it as a comm line to a voice of the active mod. The audio goes into the bank of the voice. The tool makes one Undo step. The result gives the numbers of the import, so you can judge the take. Set preview to true to see them first.",
+      "fields": {
+        "voice": "A voice of the active mod: its nickname or its voice: reference. A voice of the base game or of another mod gives refused. Make a voice with voice_create.",
+        "line": "The name of the comm line, for example mymod_vane_01. Use letters, digits, '_' and '-', at most 63 characters. Without it, the editor makes <voice>_<nn> with the next free number.",
+        "source": "Where the audio comes from: recorded or speech_service. The default is recorded.",
+        "volume_db": "The level of the line in dB, from -30 to 0. The game plays the line at this level. The default is -6, as most retail mission lines."
+      }
+    },
+    "voice_set_line": {
+      "title": "Change a comm line",
+      "description": "Changes the audio, the transcript, the level or the source of a comm line of the active mod. The name stays, so the mission lines that name the line stay valid. Give at least one value to change. The tool makes one Undo step. A call that changes nothing gives no_change.",
+      "fields": {
+        "line": "The comm line: its comm: reference, for example comm:mymod_vane/mymod_vane_01. get_voice gives the comm lines of a voice.",
+        "source": "Where the audio comes from: recorded or speech_service. Without it, the source stays.",
+        "volume_db": "The new level of the line in dB, from -30 to 0. Without it, the level stays."
+      }
+    },
     "mission_start_plan": {
       "title": "Plan a play of a mission",
       "description": "Gives the plan of a play of one mission script from a start, as the Play start page of the editor shows it. The plan gives the kind of the start, the story state, the start place and the setup triggers. A plan that cannot start gives the status refused and the reason. This tool changes nothing.",
@@ -1014,6 +1047,17 @@
       "fields": {
         "entity": "The reference of the entity, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#entity/my_camera.",
         "flags": "The flags that are on after the edit: REFERENCE, LIT_DYNAMIC, LIT_AMBIENT and HIDDEN. A SOUND takes SPATIAL in place of LIT_DYNAMIC. An empty list sets all flags off."
+      }
+    },
+    "sound_create": {
+      "title": "Make a sound for a room cutscene",
+      "description": "Imports an audio file of the import folder and makes a sound of the active mod with it. The first sound also makes the sounds file of the mod and its [Data] line in freelancer.ini. The tool makes one Undo step. Then add a SOUND entity with the sound as template, and a START_SOUND event.",
+      "fields": {
+        "nickname": "The name of the sound. Use letters, digits, '_' and '-', at most 63 characters. A SOUND entity of a cutscene takes it as its template. Start it with the mod id.",
+        "source": "Where the audio comes from: recorded or speech_service. The default is recorded.",
+        "kind": "voice plays the sound at the voice volume of the game options. normal plays it at the sound effect volume. The default is voice.",
+        "is_2d": "True plays the sound with no position in the room. False plays it from the position of its entity. The default is true.",
+        "volume_db": "The level of the sound in dB, from -30 to 0. The game plays the sound at this level. The default is 0, as the retail sounds of the room cutscenes."
       }
     },
     "save": {
@@ -1999,6 +2043,10 @@
     "play_base_only": "The argument 'base' is only for a start at a base. Remove it, or use start: base.",
     "play_ref": "The argument '{name}' takes a nickname or a {name}: reference, not {ref}.",
     "voice_ref": "The argument '{name}' takes a nickname or a voice: reference, not {ref}.",
+    "comm_ref": "The argument '{name}' takes a comm: reference of a comm line, not {ref}.",
+    "voice_import_flag": "The argument '{name}' changes only the import of a new audio file. Give audio_file too, or remove {name}.",
+    "voice_speech_service_recorded": "The argument 'speech_service' needs source speech_service. Give that source, or remove speech_service.",
+    "voice_speech_service_missing": "Give speech_service when source is speech_service.",
     "trace_since_play": "The argument 'since' is a sequence number in one play. Also give the play number of the last result in play, or remove since."
   },
   "resources": {
@@ -3147,6 +3195,19 @@
     "VolumeEditResult.zone": "The zone: reference of the zone of the item, or none.",
     "VolumeEditResult.file": "The install path of the file of the item, or of the file that the call deletes.",
     "VolumeEditResult.new_file": "True when the call made the file as a new file of the active mod.",
+    "VoiceEditResult.voice": "The voice: reference of the voice, or none for a sound.",
+    "VoiceEditResult.line": "The comm: reference of the comm line that the call adds or changes, or none.",
+    "VoiceEditResult.sound": "The list:sound/ reference of the new sound, or none. A SOUND entity of a cutscene takes its nickname as template.",
+    "VoiceEditResult.audio": "The numbers of the audio import, or none when the call takes no audio file. Use them to judge the take.",
+    "VoiceEditResult.new_files": "The install paths of the files that the call makes. Examples are the voices file and the sounds file of the mod, a bank and the WAV file of a sound.",
+    "VoiceEditResult.changed_files": "The install paths of the files that the call changes as a whole: a bank, or EXE\\freelancer.ini for a new [Data] line.",
+    "ImportedAudioView.seconds": "The length of the audio after the import, in seconds.",
+    "ImportedAudioView.peak_db": "The highest sample after the import, in dB of full scale.",
+    "ImportedAudioView.rms_db": "The RMS level of all samples after the import, in dB of full scale. The level step sets a line to -11.1, or lower when the peak limit of -1 dB stops it.",
+    "ImportedAudioView.clipped": "True when the input has a run of samples at full scale, or when the import cut samples at full scale. Both are signs of distortion.",
+    "ImportedAudioView.trimmed_ms": "The milliseconds of silence that the trim removed at the start and the end.",
+    "ImportedAudioView.input_rate": "The sample rate of the input file in Hz. The import changes the rate to 22,050 Hz.",
+    "ImportedAudioView.input_channels": "The channels of the input file: 1 or 2. The import mixes the channels to mono.",
     "VolumeChangeResult.volume": "The nebula: or field: reference of the item, or none for scene_cut_hole.",
     "VolumeChangeResult.zone": "The zone: reference of the hole, or none for a tool that changes no hole.",
     "VolumeChangeResult.file": "The install path of the file of the item, or none for scene_cut_hole. files gives each changed file.",

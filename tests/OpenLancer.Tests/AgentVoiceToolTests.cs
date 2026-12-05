@@ -21,7 +21,7 @@ namespace OpenLancer.Tests;
 /// has voices of the base data with each bank state, a voice of a lower mod, an <c>extend</c>, a loose WAV file, an
 /// object and mission lines that name the voices. The data is invented.
 /// </summary>
-public sealed class AgentVoiceToolTests
+public sealed partial class AgentVoiceToolTests
 {
     static AgentVoiceToolTests() => AppHandler.ConsoleInit(silent: true);
 

@@ -53,7 +53,7 @@ internal static partial class VoicePlans
         LineSource source, SoundKind kind = SoundKind.Voice, bool is2d = true, int attenuation = DefaultSoundAttenuation)
     {
         nickname = nickname.Trim();
-        var plan = new VoicePlan($"Create sound {nickname}");
+        var plan = new VoicePlan($"Create sound {nickname}") { Audio = audio };
         if (ActiveModOf(session, plan) is not { } active || EntryProblem(plan, SoundWord, transcript, source, attenuation))
             return plan;
         if (SoundNameProblem(nickname) is { } nameProblem)

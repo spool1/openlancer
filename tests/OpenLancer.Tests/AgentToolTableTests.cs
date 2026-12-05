@@ -113,9 +113,9 @@ public sealed class AgentToolTableTests
 
     /// <summary>The kind and the hints of each tool (section 7.0 of the MCP1 design, review finding R7 of MCP1-2). A
     /// query changes nothing. <c>open_view</c> and <c>select_items</c> change what the user sees, so they are not
-    /// read-only. An edit that can change or remove data is destructive. Only <c>set_fields</c> and the cutscene tools
-    /// with an absolute value, <c>cutscene_set_duration</c> and <c>cutscene_set_flags</c>, are idempotent, because MCP
-    /// has one hint for each tool. The Console, the play tools and the view tools need the window of the
+    /// read-only. An edit that can change or remove data is destructive. Only <c>set_fields</c>, <c>voice_set_line</c>
+    /// and the cutscene tools with an absolute value, <c>cutscene_set_duration</c> and <c>cutscene_set_flags</c>, are
+    /// idempotent, because MCP has one hint for each tool. The Console, the play tools and the view tools need the window of the
     /// editor. Pause refuses each tool that changes something, except play_stop.</summary>
     [Fact]
     public void EachToolHasTheKindAndTheHintsOfWhatItChanges()
@@ -561,6 +561,9 @@ public sealed class AgentToolTableTests
         ["mission_insert_trigger"] = (ToolKind.Edit, new ToolHints(false, true, false)),
         ["mission_add_item"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["mission_place_prefab"] = (ToolKind.Edit, new ToolHints(false, false, false)),
+        ["voice_create"] = (ToolKind.Edit, new ToolHints(false, false, false)),
+        ["voice_add_line"] = (ToolKind.Edit, new ToolHints(false, false, false)),
+        ["voice_set_line"] = (ToolKind.Edit, new ToolHints(false, true, true)),
         ["mission_start_plan"] = (ToolKind.Query, new ToolHints(true, false, true)),
         ["mission_play"] = (ToolKind.Play, new ToolHints(false, true, false)),
         ["mission_play_trace"] = (ToolKind.Query, new ToolHints(true, false, true)),
@@ -571,6 +574,7 @@ public sealed class AgentToolTableTests
         ["cutscene_move_events"] = (ToolKind.Edit, new ToolHints(false, true, false)),
         ["cutscene_set_duration"] = (ToolKind.Edit, new ToolHints(false, true, true)),
         ["cutscene_set_flags"] = (ToolKind.Edit, new ToolHints(false, true, true)),
+        ["sound_create"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["save"] = (ToolKind.Session, new ToolHints(false, true, false)),
         ["undo"] = (ToolKind.Session, new ToolHints(false, true, false)),
         ["redo"] = (ToolKind.Session, new ToolHints(false, true, false)),
