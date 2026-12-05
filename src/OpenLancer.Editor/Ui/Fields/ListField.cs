@@ -11,6 +11,15 @@ using OpenLancer.Editor.Inspector;
 
 namespace OpenLancer.Editor.Ui.Fields;
 
+/// <summary>The picker of the reference cells of one data list whose rows the caller makes, for example the comm line
+/// picker of the lines of a conversation.</summary>
+/// <param name="List">The id of the data list of the cells.</param>
+/// <param name="Model">Makes the rows from the cells of the row and the value of the cell, when the popup opens.</param>
+/// <param name="RowButton">Draws a small button at the right end of an entry row, or null (see
+/// <see cref="ListPicker.Draw"/>).</param>
+internal sealed record ListCellPicker(string List, Func<IReadOnlyList<string>, string, ListPickerModel> Model,
+    Action<ListPickerRow>? RowButton);
+
 /// <summary>
 /// The list field (AGENTS.md UI rule 3, section 11.1 of the M6a design): a list with one row for each entry, with named
 /// cells, as the ReorderableList of Unity. The editable state uses the shared <see cref="ReorderableList"/> with Add,
@@ -46,10 +55,12 @@ internal sealed class ListField
     /// gets the blue bar.</param>
     /// <param name="overridden">True for a list field of a prefab instance that overrides the prefab. The label is bold
     /// and gets the violet bar (section 8.6 of the M6b design).</param>
+    /// <param name="cellPicker">The picker of the reference cells of one data list whose rows the caller makes, or
+    /// null.</param>
     public ListFieldModel? Draw(string id, ListFieldModel model, HelpText? help, string? readOnly,
         IReadOnlyList<ListCellProblem>? problems = null,
         Func<string, IReadOnlyList<(ListEntry Entry, string Name)>>? entries = null, bool changed = false,
-        bool overridden = false)
+        bool overridden = false, ListCellPicker? cellPicker = null)
     {
         ImGui.PushID(id);
         var spec = model.Spec;
@@ -106,7 +117,7 @@ internal sealed class ListField
         {
             var mixed = spec.Codec == ListFieldCodec.MixedKeys;
             var edited = ReorderableList.Draw("##rows", model.Rows.Select((r, i) => new EditRow(r, i)).ToList(),
-                (index, item, width) => item with { Row = Edit(model, item.Row, index, width, entries) },
+                (index, item, width) => item with { Row = Edit(model, item.Row, index, width, entries, cellPicker) },
                 mixed ? null : () => new EditRow(new ListFieldRow(spec.Keys[0], [], null) { Changed = true }, -1),
                 AddLabel(spec));
             if (edited != null)
@@ -209,7 +220,7 @@ internal sealed class ListField
     /// <summary>The cells of one editable row, each with the editor of its column. A mixed-keys row starts with the
     /// plain name of its key.</summary>
     private ListFieldRow Edit(ListFieldModel model, ListFieldRow row, int index, float width,
-        Func<string, IReadOnlyList<(ListEntry Entry, string Name)>>? entries)
+        Func<string, IReadOnlyList<(ListEntry Entry, string Name)>>? entries, ListCellPicker? cellPicker)
     {
         var spec = model.Spec;
         if (spec.Codec == ListFieldCodec.MixedKeys)
@@ -244,7 +255,7 @@ internal sealed class ListField
                 first = false;
                 ImGui.PushID(v);
                 ImGui.SetNextItemWidth(cellWidth);
-                cells[v] = Cell(column, cells[v], cellWidth, entries) ?? cells[v];
+                cells[v] = Cell(column, cells[v], cellWidth, entries, cells, cellPicker) ?? cells[v];
                 ImGui.PopID();
             }
         }
@@ -253,8 +264,10 @@ internal sealed class ListField
     }
 
     /// <summary>The editor of one value of a cell. Returns the new text after an edit, or null.</summary>
+    /// <param name="cells">The cells of the row, for the rows of <paramref name="cellPicker"/>.</param>
     private string? Cell(ListColumn column, string text, float width,
-        Func<string, IReadOnlyList<(ListEntry Entry, string Name)>>? entries)
+        Func<string, IReadOnlyList<(ListEntry Entry, string Name)>>? entries, IReadOnlyList<string> cells,
+        ListCellPicker? cellPicker)
     {
         string? result = null;
         switch (column.Kind)
@@ -274,7 +287,17 @@ internal sealed class ListField
                     ImGui.PopStyleColor();
                 }
 
-                result = picker.Draw("##picker", open, text, () => entries(list), none: true, ObjectKinds.OtherObject);
+                if (cellPicker != null && cellPicker.List.Equals(list, StringComparison.OrdinalIgnoreCase))
+                {
+                    var row = cells.ToList();
+                    result = picker.Draw("##picker", open, text, () => cellPicker.Model(row, text), ObjectKinds.OtherObject,
+                        cellPicker.RowButton);
+                }
+                else
+                {
+                    result = picker.Draw("##picker", open, text, () => entries(list), none: true, ObjectKinds.OtherObject);
+                }
+
                 break;
             case ListColumnKind.Token when column.Tokens is { Count: > 0 } words:
                 if (ImGui.BeginCombo("##token", text.Length == 0 ? column.Name : column.TokenText(text)))

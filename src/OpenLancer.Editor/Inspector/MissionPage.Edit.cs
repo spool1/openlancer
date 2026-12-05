@@ -15,6 +15,7 @@ using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Missions;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Editor.Ui.Fields;
+using CommLineChoice = OpenLancer.Studio.Commands.CommLineChoice;
 
 namespace OpenLancer.Editor.Inspector;
 
@@ -28,6 +29,10 @@ namespace OpenLancer.Editor.Inspector;
 internal sealed partial class MissionPage
 {
     private const string PickTip = "Click a point in the Scene to set this position. Esc cancels.";
+
+    /// <summary>The id of the list field of the lines of a conversation: the <c>line</c> lines of a
+    /// <c>[Dialog]</c>.</summary>
+    private const string ConversationLines = "Dialog.line";
 
     private readonly Dictionary<string, ValuePicker> pickers = [];
 
@@ -237,7 +242,7 @@ internal sealed partial class MissionPage
         }
 
         pickerFrames[id] = ImGui.GetFrameCount();
-        var picked = picker.Draw("##picker", open, edit.Value, () => Entries(edit), edit.NoneWord != null, kind);
+        var picked = picker.Draw("##picker", open, edit.Value, () => PickerModel(edit), kind, PlayButton(edit.List));
         if (picked != null)
         {
             var value = picked.Length == 0 && edit.NoneWord is { Length: > 0 } none ? none : picked;
@@ -279,6 +284,62 @@ internal sealed partial class MissionPage
                 : lists.List(id);
         }
     }
+
+    /// <summary>
+    /// The rows of the picker of a field. The comm line picker shows the lines of the voice of the line first, and the
+    /// voice picker gives the face and the comm lines of each voice (section F.1 of the dialogue design).
+    /// </summary>
+    private ListPickerModel PickerModel(FieldEdit edit)
+    {
+        var none = edit.NoneWord != null;
+        if (window.Session is { } session && edit.List is { } list)
+        {
+            var audio = window.Audio.CommLines(session.Edits);
+            if (list.Equals(CommLinePicker.List, StringComparison.OrdinalIgnoreCase))
+            {
+                var voice = edit.Line is { } line && page.Analysis is { } analysis
+                    ? audio.VoiceOf(analysis.Document, line)
+                    : null;
+                return CommLinePicker.Model(audio.Choices(), voice, edit.Value, none);
+            }
+
+            if (list.Equals(CommLinePicker.VoiceList, StringComparison.OrdinalIgnoreCase))
+            {
+                return new ListPickerModel(Entries(edit), none, edit.Value,
+                    note: entry => CommLinePicker.VoiceNote(audio.FaceAndLines(entry.Value)));
+            }
+        }
+
+        return new ListPickerModel(Entries(edit), none, edit.Value);
+    }
+
+    /// <summary>The Play button of a row of the comm line picker, or null for the picker of another list.</summary>
+    private Action<ListPickerRow>? PlayButton(string? list) =>
+        list != null && list.Equals(CommLinePicker.List, StringComparison.OrdinalIgnoreCase) &&
+        window.Session is { } session
+            ? row =>
+            {
+                if (row.Item is CommLineChoice choice &&
+                    window.Audio.CommLines(session.Edits).Line(choice.Voice, choice.Line) is { } line)
+                {
+                    AudioPageParts.LineButton(window.Audio, session, line);
+                }
+            }
+            : null;
+
+    /// <summary>The comm line picker of the cells of the lines of a conversation. The first cell of a row is its
+    /// speaker, so the picker shows the lines of the voice of the speaker first. Null for another list field.</summary>
+    private ListCellPicker? CellPicker(ListFieldSpec spec) =>
+        window.Session is { } session && spec.Id.Equals(ConversationLines, StringComparison.OrdinalIgnoreCase)
+            ? new ListCellPicker(CommLinePicker.List, (cells, value) =>
+            {
+                var audio = window.Audio.CommLines(session.Edits);
+                var voice = cells.Count > 0 && page.Analysis is { } analysis
+                    ? audio.SpeakerVoice(analysis.Document, cells[0])
+                    : null;
+                return CommLinePicker.Model(audio.Choices(), voice, value, true);
+            }, PlayButton(CommLinePicker.List))
+            : null;
 
     /// <summary>The entries of the lists of a picker, with their display names.</summary>
     private IReadOnlyList<(ListEntry Entry, string Name)> Entries(FieldEdit edit)
@@ -626,7 +687,7 @@ internal sealed partial class MissionPage
         {
             var changed = widget.Draw(key, list, null, readOnly, problems,
                 entries: id => Entries(new FieldEdit(EditWidget.Picker, "") { List = id, Scope = edit?.Scope }),
-                changed: field.Changed, overridden: field.Override);
+                changed: field.Changed, overridden: field.Override, cellPicker: CellPicker(list.Spec));
             if (changed != null && edit?.MakeList is { } make)
             {
                 Run(make(changed));

@@ -30,7 +30,18 @@ internal sealed class ValuePicker
     /// <param name="none">True when the picker offers "None": the value can be empty.</param>
     /// <param name="kind">The kind of the entries, for their glyph.</param>
     public string? Draw(string id, bool openNow, string current,
-        Func<IReadOnlyList<(ListEntry Entry, string Name)>> entries, bool none, ObjectKind kind)
+        Func<IReadOnlyList<(ListEntry Entry, string Name)>> entries, bool none, ObjectKind kind) =>
+        Draw(id, openNow, current, () => new ListPickerModel(entries(), none, current), kind);
+
+    /// <summary>
+    /// Draws the popup of the picker with rows that the caller makes, for example the comm line picker. Returns the value
+    /// of a pick in this frame, the value of the opening after Esc, or null without a change.
+    /// </summary>
+    /// <param name="makeModel">Makes the rows when the popup opens.</param>
+    /// <param name="rowButton">Draws a small button at the right end of an entry row, or null (see
+    /// <see cref="ListPicker.Draw"/>).</param>
+    public string? Draw(string id, bool openNow, string current, Func<ListPickerModel> makeModel, ObjectKind kind,
+        Action<ListPickerRow>? rowButton = null)
     {
         if (openNow)
         {
@@ -38,7 +49,7 @@ internal sealed class ValuePicker
         }
 
         string? result = null;
-        picker.Draw(id, openNow, () => new ListPickerModel(entries(), none, current), kind, _ => 0, _ => open,
+        picker.Draw(id, openNow, makeModel, kind, _ => 0, _ => open,
             (_, events, value) =>
             {
                 if (events.Activated)
@@ -60,7 +71,7 @@ internal sealed class ValuePicker
                 {
                     open = false;
                 }
-            });
+            }, rowButton: rowButton);
         return result;
     }
 }

@@ -5,6 +5,7 @@ using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Missions;
 using OpenLancer.Editor;
+using OpenLancer.Editor.Inspector;
 using OpenLancer.Editor.Missions;
 using OpenLancer.Studio.Agent;
 using OpenLancer.Studio.Commands;
@@ -267,6 +268,25 @@ public sealed class MissionPageModelTests
             fields[0].Help);
         Assert.All(fields, f => Assert.Null(f.Severity));
         Assert.Empty(SteLint.Problems(PageAudio.NotInVoice));
+    }
+
+    /// <summary>The edit of the comm line value of a line holds the line. So the comm line picker finds the voice of the
+    /// speaker of the line and shows its comm lines first.</summary>
+    [Fact]
+    public void TheCommLineFieldOfALineKnowsItsLineForThePicker()
+    {
+        var (result, analysis) = Run(Full + "\n[Trigger]\nnickname = t_comm\nCnd_True = no_params\n" +
+                                     "Act_SendComm = s1, Player, comm_a\n");
+        var trigger = analysis.Index.Trigger("t_comm")!;
+
+        var page = MissionPageModel.For(new PageContext(result, analysis, false, false) { ReadOnlyOf = _ => null },
+            new MissionRef(Script, MissionItemKind.Trigger, trigger.Section.Ref));
+
+        var edit = page.Sections.SelectMany(s => s.Fields).Select(f => f.Edit)
+            .Single(e => e?.List == CommLinePicker.List)!;
+        Assert.Equal("comm_a", edit.Value);
+        Assert.Equal("Act_SendComm", edit.Line!.Key);
+        Assert.Same(trigger.Actions.Single(), edit.Line);
     }
 
     /// <summary>A row of a trigger card shows the start of the transcript of its comm line, at most 60 characters,

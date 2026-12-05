@@ -41,6 +41,13 @@ internal sealed record ListPickerRow(ListRowKind Kind, string Value, string Name
     /// <summary>A dim text at the right of the row, for example a short label. The search also finds it.</summary>
     public string Note { get; init; } = "";
 
+    /// <summary>More lines of the footer of the row, for example the transcript of a comm line.</summary>
+    public IReadOnlyList<string> Details { get; init; } = [];
+
+    /// <summary>The item of a row of a list that the caller makes, for the button at the right of the row (see
+    /// <see cref="ListPicker.Draw"/>), or null.</summary>
+    public object? Item { get; init; }
+
     /// <summary>The tag of an entry of the active mod: "new" for an entry that is not saved, else "mod".</summary>
     public string Tag => Entry is { Origin: ValueOrigin.ActiveMod } entry ? entry.Unsaved ? "new" : "mod" : "";
 
@@ -66,10 +73,15 @@ internal sealed class ListPickerModel
     /// <param name="current">The value of the field: empty when the key has no line.</param>
     /// <param name="currentExists">True when the value of the field names a file that exists, for a rule with the flag
     /// exists. A value outside the list then gets an "other folder" row, not a "Missing" row.</param>
+    /// <param name="note">Gives the note of an entry, for example the face and the comm lines of a voice, or null for no
+    /// note.</param>
     public ListPickerModel(IEnumerable<(ListEntry Entry, string Name)> entries, bool none, string current,
-        bool currentExists = false)
+        bool currentExists = false, Func<ListEntry, string>? note = null)
         : this(entries.Select(e => new ListPickerRow(ListRowKind.Entry, e.Entry.Value,
-                    string.IsNullOrWhiteSpace(e.Name) ? e.Entry.Value : e.Name, e.Entry))
+                    string.IsNullOrWhiteSpace(e.Name) ? e.Entry.Value : e.Name, e.Entry)
+                {
+                    Note = note?.Invoke(e.Entry) ?? "",
+                })
                 .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(r => r.Value, StringComparer.OrdinalIgnoreCase)
                 .ToList(), none, current.Trim(), currentExists)
@@ -77,12 +89,13 @@ internal sealed class ListPickerModel
     }
 
     /// <summary>The rows of a list that the caller orders and groups, for example the animation clips of a cutscene
-    /// event. A value outside the list gets the "Missing" row first. The list has no "None".</summary>
+    /// event. A value outside the list gets the "Missing" row first.</summary>
     /// <param name="entries">The entry rows, in the order of the list.</param>
     /// <param name="current">The value of the field: empty when the field has no value. The value keeps its spaces, so a
     /// value with a space at the start or at the end gets the "Missing" row.</param>
-    public ListPickerModel(IReadOnlyList<ListPickerRow> entries, string current)
-        : this(entries, false, current, false)
+    /// <param name="none">True when the field can have no value: the first row is "None".</param>
+    public ListPickerModel(IReadOnlyList<ListPickerRow> entries, string current, bool none = false)
+        : this(entries, none, current, false)
     {
     }
 
@@ -166,7 +179,7 @@ internal sealed class ListPickerModel
         }
         var name = Is(row.Name, row.Value) ? row.Value : $"{row.Name} ({row.Value})";
         if (row.Entry is not { } entry)
-            return [name, kind];
+            return [name, kind, .. row.Details];
         var lines = new List<string>
         {
             name,
@@ -185,6 +198,7 @@ internal sealed class ListPickerModel
             lines.Add(entry.Detail);
         if (entry.Problem != null)
             lines.Add(entry.Problem);
+        lines.AddRange(row.Details);
         return lines;
     }
 
@@ -279,6 +293,9 @@ internal sealed class ListPicker
     // The row of the pane: the row that the mouse hovered or the keys selected last.
     private int paneRow = -1;
 
+    // The button at the right end of an entry row of the popup that draws now, or null.
+    private Action<ListPickerRow>? rowButton;
+
     /// <summary>The popup of a field. Call it in each frame for each field with a list, after the field draws, in the
     /// ImGui id scope of the field.</summary>
     /// <param name="open">Opens the popup in this frame, for example after a click on the field.</param>
@@ -288,9 +305,13 @@ internal sealed class ListPicker
     /// <param name="owns">True when the open field edit belongs to the popup with an ImGui id.</param>
     /// <param name="route">Gives the events of the popup and the value of the selected row to the field edits.</param>
     /// <param name="pane">The side pane in place of the footer, or null.</param>
+    /// <param name="rowButton">Draws a small button at the right end of an entry row, for example the Play button of a
+    /// comm line, or null. A click on the button does not pick the row.</param>
     public void Draw(string id, bool open, Func<ListPickerModel> makeModel, ObjectKind kind, Func<ListEntry, int> usedBy,
-        Func<uint, bool> owns, Action<uint, FieldEvents, string> route, ListPickerPane? pane = null)
+        Func<uint, bool> owns, Action<uint, FieldEvents, string> route, ListPickerPane? pane = null,
+        Action<ListPickerRow>? rowButton = null)
     {
+        this.rowButton = rowButton;
         var popup = ImGui.GetID(id);
         var style = ImGui.GetStyle();
         var width = MathF.Round(PopupWidth * ImGuiHelper.Scale);
@@ -406,6 +427,12 @@ internal sealed class ListPicker
         return lines;
     }
 
+    /// <summary>The width of a small button with the Play glyph or the Stop glyph, for the button at the right end of a
+    /// row.</summary>
+    private static float RowButtonWidth() =>
+        MathF.Max(ImGui.CalcTextSize(EditorIcons.Play.ToString()).X, ImGui.CalcTextSize(EditorIcons.Stop.ToString()).X) +
+        2 * ImGui.GetStyle().FramePadding.X;
+
     /// <summary>The value of the selected row.</summary>
     private string Value() => model != null && selected >= 0 && selected < model.Rows.Count ? model.Rows[selected].Value : "";
 
@@ -482,6 +509,13 @@ internal sealed class ListPicker
                     : item.Kind == ListRowKind.None ? EditorTheme.TextDim : EditorTheme.Text;
                 ImGui.PushStyleColor(ImGuiCol.Text, color);
                 var icon = item.Kind == ListRowKind.Entry ? $"{kind.Icon}  " : "    ";
+                var button = item.Kind == ListRowKind.Entry ? rowButton : null;
+                if (button != null)
+                {
+                    // The button after the row takes the mouse over the row.
+                    ImGui.SetNextItemAllowOverlap();
+                }
+
                 if (ImGui.Selectable($"{icon}{item.Text}##row{index}", index == selected,
                         ImGuiSelectableFlags.AllowDoubleClick))
                 {
@@ -506,6 +540,17 @@ internal sealed class ListPicker
                 {
                     ImGui.SameLine();
                     ImGui.TextDisabled(note);
+                }
+
+                if (button != null)
+                {
+                    // The button goes to the right end of the row.
+                    ImGui.SameLine();
+                    var free = ImGui.GetContentRegionAvail().X - RowButtonWidth();
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + MathF.Max(0, free));
+                    ImGui.PushID(index);
+                    button(item);
+                    ImGui.PopID();
                 }
             }
         }

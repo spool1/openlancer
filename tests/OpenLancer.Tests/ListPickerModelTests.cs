@@ -279,6 +279,87 @@ public sealed class ListPickerModelTests
         Assert.Equal([0, 1], ListPicker.Lines([Row("a"), Row("b")], [0, 1]));
     }
 
+    private static readonly CommLineChoice[] CommLines =
+    [
+        Choice("ol_pilot", "ol_pilot_02", "Break and attack."),
+        Choice("ol_pilot", "ol_pilot_01", "Form up on me."),
+        Choice("ol_base", "ol_base_01", null),
+        Choice("ol_ace", "ol_ace_01", new string('a', 50)),
+        Choice("OL_PILOT", "ol_pilot_03", null),
+    ];
+
+    private static CommLineChoice Choice(string voice, string line, string? transcript) =>
+        new(voice, line, new SectionRef(@"DATA\AUDIO\ol_voices.ini", new SectionIdentity("Sound", line)),
+            @"DATA\AUDIO\ol_voices.ini", transcript);
+
+    /// <summary>The comm line picker shows the lines of the voice of the speaker first, by name. The lines of each other
+    /// voice follow in a group of their voice, and the header and the footer tell that the voice is not the voice of the
+    /// speaker (section F.1 of the dialogue design). The note is the start of the transcript.</summary>
+    [Fact]
+    public void TheCommLinePickerShowsTheVoiceOfTheSpeakerFirstAndGroupsTheOtherVoices()
+    {
+        var model = CommLinePicker.Model(CommLines, new LineVoice("s_wing", "ol_pilot"), "ol_pilot_02", none: false);
+
+        Assert.Equal(["ol_pilot_01", "ol_pilot_02", "ol_pilot_03", "ol_ace_01", "ol_base_01"],
+            model.Rows.Select(r => r.Value));
+        Assert.Equal(["ol_pilot: the voice of s_wing", "ol_pilot: the voice of s_wing", "ol_pilot: the voice of s_wing",
+                "ol_ace: not the voice of s_wing", "ol_base: not the voice of s_wing"],
+            model.Rows.Select(r => r.Group));
+        Assert.Equal(1, model.Current);
+        Assert.Equal("Form up on me.", model.Rows[0].Note);
+        Assert.Equal(new string('a', 40) + "...", model.Rows[3].Note);
+        Assert.Same(CommLines[1], model.Rows[0].Item);
+        Assert.Null(model.Rows[0].Entry);
+
+        var own = ListPickerModel.Footer(model.Rows[0], "Comm line", _ => 0);
+        Assert.Equal(["ol_pilot_01", "Comm line", @"A comm line of the voice ol_pilot, in AUDIO\ol_voices.ini.",
+            "Transcript: Form up on me."], own);
+        var other = ListPickerModel.Footer(model.Rows[4], "Comm line", _ => 0);
+        Assert.Equal(MissionAudio.NotInVoiceReason("s_wing", "ol_pilot", "ol_base_01"), other[^1]);
+        Assert.All(model.Rows.SelectMany(r => r.Details), d => Assert.Empty(SteLint.Problems(d)));
+        // The search finds the transcript.
+        Assert.Equal([0], model.Visible("form up"));
+    }
+
+    /// <summary>A line with its own voice has no speaker, so the headers name the line. Without the voice of the line,
+    /// the groups are the voices in name order without a reason. A value outside the lines gets the "Missing" row, and
+    /// a value that can be empty gets "None".</summary>
+    [Fact]
+    public void TheCommLinePickerWithoutASpeakerOrAVoiceGroupsByVoice()
+    {
+        var own = CommLinePicker.Model(CommLines, new LineVoice(null, "ol_base"), "", none: false);
+        Assert.Equal("ol_base: the voice of this line", own.Rows[0].Group);
+        Assert.Equal("ol_ace: not the voice of this line", own.Rows[1].Group);
+
+        var plain = CommLinePicker.Model(CommLines, null, "ol_gone", none: true);
+        Assert.Equal([ListRowKind.None, ListRowKind.Missing], plain.Rows.Take(2).Select(r => r.Kind));
+        Assert.Equal(["ol_ace", "ol_base", "ol_pilot", "ol_pilot", "ol_pilot"], plain.Rows.Skip(2).Select(r => r.Group));
+        Assert.Equal(["ol_ace_01", "ol_base_01", "ol_pilot_01", "ol_pilot_02", "ol_pilot_03"],
+            plain.Rows.Skip(2).Select(r => r.Value));
+        Assert.All(plain.Rows.Skip(2), r => Assert.DoesNotContain(r.Details, d => d.Contains("talks with")));
+    }
+
+    /// <summary>The voice picker shows the face and the number of comm lines of each voice in the note of its
+    /// row.</summary>
+    [Fact]
+    public void TheVoicePickerShowsTheFaceAndTheLineCount()
+    {
+        var entries = new (ListEntry, string)[] { (Entry("ol_pilot"), ""), (Entry("ol_base"), ""), (Entry("ol_gone"), "") };
+        (string, int)? FactsOf(string voice) => voice switch
+        {
+            "ol_pilot" => ("Female", 12),
+            "ol_base" => ("No face", 1),
+            _ => null,
+        };
+
+        var model = new ListPickerModel(entries, false, "ol_pilot",
+            note: e => CommLinePicker.VoiceNote(FactsOf(e.Value)));
+
+        Assert.Equal(["ol_base", "ol_gone", "ol_pilot"], model.Rows.Select(r => r.Value));
+        Assert.Equal(["No face, 1 comm line", "", "Female, 12 comm lines"], model.Rows.Select(r => r.Note));
+        Assert.Equal([2], model.Visible("female"));
+    }
+
     /// <summary>A popup that does not fit below its field moves left and up into the work area. A popup that is larger
     /// than the area starts at the top left corner of the area.</summary>
     [Fact]
