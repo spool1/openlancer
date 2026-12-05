@@ -10,6 +10,7 @@ using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Editor.Agent;
+using OpenLancer.Editor.Database;
 using OpenLancer.Editor.Editing;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Missions;
@@ -231,6 +232,25 @@ internal sealed partial class EditorWindow : IAgentEditor, IFollowView
             SelectInTab(CenterMode.Cutscene, selection ?? root);
         }
 
+        return true;
+    }
+
+    /// <summary>Follow mode of the agent edits: shows the row of a voice or a comm line in the Database (see
+    /// <see cref="ShowInDatabase"/>).</summary>
+    bool IFollowView.ShowInDatabase(SectionRef section) => ShowInDatabase(section);
+
+    /// <summary>Shows the row of a voice or a comm line in the Database category "Voices" and shows the Database, for
+    /// follow mode and <c>open_view</c> (see <see cref="DatabasePanel.Reveal"/>). The caller selects the
+    /// section.</summary>
+    /// <returns>False when the Database has no row for the section, or without the game data.</returns>
+    internal bool ShowInDatabase(SectionRef section)
+    {
+        if (!database.Reveal(section))
+        {
+            return false;
+        }
+
+        ShowPanel(DatabasePanel.PanelId);
         return true;
     }
 

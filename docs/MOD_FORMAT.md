@@ -2077,7 +2077,7 @@ The Database has the category "Voices". It has a row for each voice that the gam
 | Lines | The number of comm lines that the game keeps. |
 | Lines without audio | The number of comm lines for which the game finds no audio. These lines are silent. |
 
-The arrow of a row opens the comm lines of the voice. A line without audio says "No audio". The filter matches the name of a voice or of a comm line. A dot marks a voice with an unsaved edit of its sections or its bank. The robot glyph marks a voice or a line that an agent edit changed after the last save. A voice row selects the `[Voice]`, and a line row selects its `[Sound]`. The Inspector then shows the voice page or the comm line page.
+The arrow of a row opens the comm lines of the voice. A line without audio says "No audio". The filter matches the name of a voice or of a comm line. A dot marks a voice with an unsaved edit of its sections or its bank. The robot glyph marks a voice or a line that an agent edit changed after the last save. For 4 seconds after an agent edit, its row also shows a pulse ring around its glyph. A voice row selects the `[Voice]`, and a line row selects its `[Sound]`. The Inspector then shows the voice page or the comm line page. With **Agent > Follow agent** on, an agent edit of a voice or a comm line selects its row, as "Follow mode" in [MCP.md](MCP.md) tells.
 
 The table reads the bank of each voice. So the category makes its rows only when you select it.
 

@@ -65,6 +65,15 @@ internal interface IFollowView
     /// null for the cutscene.</param>
     /// <returns>False when the Cutscene tab cannot open the cutscene, for example while the game data loads.</returns>
     bool ShowInCutscene(string path, object? selection, bool select);
+
+    /// <summary>
+    /// Shows the row of a voice or of a comm line in the Database category "Voices", and shows the Database. The
+    /// category opens the row of the voice of a comm line and scrolls to the row. The caller selects the section, so the
+    /// Inspector shows its page.
+    /// </summary>
+    /// <returns>False when the Database has no row for the section, for example for a sound, or without the game
+    /// data.</returns>
+    bool ShowInDatabase(SectionRef section);
 }
 
 /// <summary>What the panels did in one frame, for follow mode. The window reads it before and after the panels
@@ -97,9 +106,10 @@ internal readonly record struct FollowFrame(
 /// follows Unity (decision D249): a create or a duplicate selects the new item, a delete clears the selection, and a
 /// rename keeps it. In a cutscene, the selection is the same as after an edit of the user in the Timeline
 /// (<see cref="CutsceneWorkspace.SelectionAfter"/>): the new events, else the last new entity. A delete in a cutscene
-/// selects the cutscene. An item without a place in the Scene, for example a loadout, shows in the Inspector, and the
-/// view does not change. Follow mode does not leave prefab mode, as Unity keeps prefab mode open when the scene changes.
-/// An edit of a mission then shows only in the Console. A camera input, a pan or a zoom of the mission graph, or a
+/// selects the cutscene. A voice or a comm line shows in the Database category "Voices", with the pulse ring on its row,
+/// and the Inspector shows its page (section F.1 of the dialogue design). Another item without a place in the Scene, for
+/// example a loadout, shows in the Inspector, and the view does not change. Follow mode does not leave prefab mode, as
+/// Unity keeps prefab mode open when the scene changes. An edit of a mission then shows only in the Console. A camera input, a pan or a zoom of the mission graph, or a
 /// selection of the user stops follow mode until the user turns it on again. An edit in a new system that the loaded game
 /// data does not have yet shows the save card of the Scene and selects the <c>[system]</c> of the system. With follow
 /// mode off, the agent never changes the view or the selection. Only a selection of a section that an agent edit removed
@@ -241,7 +251,8 @@ internal sealed class AgentFollow(AgentSettings settings, IFollowView view)
     /// tab for an item of a mission script, in the Scene for an item of a system, else in the Inspector. An item of a new
     /// system that the loaded game data does not have yet shows the save card of the Scene, and the Inspector shows the
     /// <c>[system]</c> of the system. An item that the Mission tab or the Scene cannot show also shows in the Inspector,
-    /// for example a section of a ship build file. In prefab mode, an item of a mission file does not show.
+    /// for example a section of a ship build file. Of the items that show only in the Inspector, the first voice or comm
+    /// line also shows in the Database. In prefab mode, an item of a mission file does not show.
     /// </summary>
     /// <param name="select">True to select an item of the Cutscene tab, the Scene or the Mission tab. In the Cutscene
     /// tab, the selection is that of all the elements of the cutscene in <paramref name="references"/> (see
@@ -249,7 +260,7 @@ internal sealed class AgentFollow(AgentSettings settings, IFollowView view)
     /// Inspector shows only the selection.</param>
     private void Show(IReadOnlyList<string> references, bool select)
     {
-        SectionRef? inspector = null;
+        var inspector = new List<SectionRef>();
         foreach (var reference in references)
         {
             if (CutsceneItemOf(reference) is var (cutscene, element))
@@ -279,10 +290,12 @@ internal sealed class AgentFollow(AgentSettings settings, IFollowView view)
                     return;
                 }
             }
-            inspector ??= section;
+            inspector.Add(section);
         }
-        if (inspector != null)
-            view.Selection = inspector;
+        if (inspector.Count == 0)
+            return;
+        // A tab of the center shows an item first, so the Database shows only an item of the Inspector.
+        view.Selection = inspector.FirstOrDefault(view.ShowInDatabase) ?? inspector[0];
     }
 
     /// <summary>

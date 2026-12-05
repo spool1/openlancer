@@ -58,9 +58,10 @@ internal sealed class EditorAgentViews(EditorWindow window) : IAgentViews
     }
 
     /// <summary>Selects the item as a click of the user does, so the Inspector shows its page, and shows the
-    /// Inspector.</summary>
+    /// Inspector. A voice or a comm line also shows in the Database category "Voices", as in follow mode.</summary>
     public void OpenItem(SectionRef section)
     {
+        window.ShowInDatabase(section);
         window.Selection = section;
         window.ShowPanel(InspectorPanel.PanelId);
     }

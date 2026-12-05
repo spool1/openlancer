@@ -6,6 +6,7 @@ using OpenLancer.Editor.Agent;
 using OpenLancer.Editor.Editing;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Tests;
 
@@ -13,7 +14,11 @@ namespace OpenLancer.Tests;
 /// state that each test sets.</summary>
 internal sealed class FakeAgentEditor : IAgentEditor
 {
-    public FakeAgentEditor() => Follow = new AgentFollow(Settings, FollowView);
+    public FakeAgentEditor()
+    {
+        Follow = new AgentFollow(Settings, FollowView);
+        FollowView.HasDatabaseRow = section => edits != null && VoiceViews.RowOf(edits, section) != null;
+    }
 
     private EditSession? edits;
 
@@ -162,6 +167,24 @@ internal sealed class FakeFollowView : IFollowView
         if (!NewSystems.Contains(system))
             return false;
         SaveCards.Add(system);
+        return true;
+    }
+
+    /// <summary>The sections that have a row in the Database of the test. The fake editor gives the rows of the
+    /// category "Voices" of its session.</summary>
+    public System.Func<SectionRef, bool> HasDatabaseRow { get; set; } = _ => false;
+
+    /// <summary>False to act as a Database without the game data.</summary>
+    public bool CanShowDatabase { get; set; } = true;
+
+    /// <summary>Each request to show a row in the Database.</summary>
+    public System.Collections.Generic.List<SectionRef> DatabaseShown { get; } = [];
+
+    public bool ShowInDatabase(SectionRef section)
+    {
+        if (!CanShowDatabase || !HasDatabaseRow(section))
+            return false;
+        DatabaseShown.Add(section);
         return true;
     }
 

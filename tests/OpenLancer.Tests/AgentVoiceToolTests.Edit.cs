@@ -40,7 +40,7 @@ public sealed partial class AgentVoiceToolTests
 
     /// <summary>Writes tone files into the default import folder of the profile: two readable WAV files, a silent file,
     /// a file of 61 s and a WAV name that holds text.</summary>
-    private static void WriteImportFiles(TestWorkspace ws)
+    internal static void WriteImportFiles(TestWorkspace ws)
     {
         var folder = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ws.ProfilePath)!, "import", "audio"));
         Directory.CreateDirectory(folder);

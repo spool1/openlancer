@@ -1114,12 +1114,12 @@
     },
     "open_view": {
       "title": "Open a view of the editor",
-      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line or a sound in the Inspector. Give one of the four. To show another item, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line or a sound in the Inspector, and a voice or a comm line in the Database. Give one of the four. To show another item, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "fields": {
         "system": "The system to open in the Scene: its nickname or its system: reference.",
         "mission": "The mission script to open in the Mission tab, for example msn:DATA\\MISSIONS\\M01A\\m01a.ini.",
         "cutscene": "The cutscene to open in the Cutscene tab, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_scene.thn.",
-        "item": "The voice, the comm line or the sound to show: its voice:, comm: or list:sound/ reference, for example comm:my_pilot/my_line_01. The editor selects it and shows the Inspector with its page."
+        "item": "The voice, the comm line or the sound to show: its voice:, comm: or list:sound/ reference, for example comm:my_pilot/my_line_01. The editor selects it and shows the Inspector with its page. A voice or a comm line also shows in the category Voices of the Database."
       }
     },
     "select_items": {

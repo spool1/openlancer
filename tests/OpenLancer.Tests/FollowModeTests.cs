@@ -1,6 +1,7 @@
 using System.Linq;
 using System.Numerics;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Agent;
@@ -13,8 +14,8 @@ namespace OpenLancer.Tests;
 /// <summary>
 /// Follow mode of the agent edits (section 8.5 of the MCP1 design, decisions D719 and D720), with the editor host and a
 /// fake view of the window. With follow mode on, the editor opens and frames the item of each agent edit, also in the
-/// Mission tab and in the Cutscene tab, and the selection follows Unity. With follow mode off, the agent never changes
-/// the view or the selection, except that a selected section that an agent edit removes goes.
+/// Mission tab, in the Cutscene tab and in the Database, and the selection follows Unity. With follow mode off, the agent
+/// never changes the view or the selection, except that a selected section that an agent edit removes goes.
 /// </summary>
 public sealed class FollowModeTests
 {
@@ -898,6 +899,92 @@ public sealed class FollowModeTests
 
         Assert.Empty(view.CutsceneShown);
         Assert.Equal(selected, view.Selection);
+    }
+
+    /// <summary>The editor host over the voices workspace with tone files in its import folder. The fake Database has
+    /// the rows of the category "Voices" of the session.</summary>
+    private static (TestWorkspace Ws, EditSession Session, FakeAgentEditor Editor, EditorAgentHost Host) Voices()
+    {
+        var ws = AgentVoiceToolTests.Workspace();
+        AgentVoiceToolTests.WriteImportFiles(ws);
+        return Editor(ws);
+    }
+
+    private static SectionRef SectionOf(EditSession session, string reference) =>
+        ItemRefs.ResolveSection(session, ItemRefs.Parse(reference));
+
+    /// <summary>An agent create of a voice and of a comm line shows the new item in the Database category "Voices" and
+    /// selects it, so the Inspector shows its page (section F.1 of the dialogue design). The other views do not
+    /// change.</summary>
+    [Fact]
+    public void AnAgentVoiceOrCommLineShowsInTheDatabaseAndGetsTheSelection()
+    {
+        var (ws, session, editor, host) = Voices();
+        using var _ = ws;
+        var view = editor.FollowView;
+
+        Ok(host, "voice_create", """{ "nickname": "act_vane" }""");
+        var voice = SectionOf(session, "voice:act_vane");
+        Assert.Equal([voice], view.DatabaseShown);
+        Assert.Equal(voice, view.Selection);
+
+        Ok(host, "voice_add_line", """{ "voice": "act_vane", "line": "act_vane_01", "audio_file": "vane_01.wav" }""");
+        var line = SectionOf(session, "comm:act_vane/act_vane_01");
+        Assert.Equal("Sound", line.Id.Type);
+        Assert.Equal([voice, line], view.DatabaseShown);
+        Assert.Equal(line, view.Selection);
+        Assert.Empty(view.Shown);
+        Assert.Empty(view.MissionShown);
+        Assert.Empty(view.CutsceneShown);
+    }
+
+    /// <summary>A rename of a voice shows the voice with its new name in the Database and keeps it selected. An agent
+    /// delete clears the selection, and the agent undo of the delete shows the voice in the Database again.</summary>
+    [Fact]
+    public void ARenameAndTheUndoOfADeleteShowTheVoiceInTheDatabase()
+    {
+        var (ws, session, editor, host) = Voices();
+        using var _ = ws;
+        var view = editor.FollowView;
+        Ok(host, "voice_create", """{ "nickname": "act_vane" }""");
+
+        Ok(host, "rename_item", """{ "ref": "voice:act_vane", "new_name": "act_wren" }""");
+        var renamed = SectionOf(session, "voice:act_wren");
+        Assert.Equal(renamed, view.DatabaseShown[^1]);
+        Assert.Equal(renamed, view.Selection);
+
+        Ok(host, "delete_items", """{ "refs": ["voice:act_wren"], "confirm": true }""");
+        Assert.Null(view.Selection);
+        Ok(host, "undo");
+        Assert.Equal(renamed, view.DatabaseShown[^1]);
+        Assert.Equal(renamed, view.Selection);
+    }
+
+    /// <summary>A sound has no row in the Database, so it shows only in the Inspector. Without the game data, the
+    /// Database shows no row, and a new voice shows only in the Inspector too. With follow mode off, an agent voice
+    /// changes nothing of the view.</summary>
+    [Fact]
+    public void ASoundOrAVoiceWithoutTheDatabaseShowsOnlyInTheInspector()
+    {
+        var (ws, session, editor, host) = Voices();
+        using var _ = ws;
+        var view = editor.FollowView;
+
+        Ok(host, "sound_create", """{ "nickname": "act_hello", "audio_file": "vane_01.wav" }""");
+        Assert.Empty(view.DatabaseShown);
+        Assert.Equal(SectionOf(session, "list:sound/act_hello"), view.Selection);
+
+        view.CanShowDatabase = false;
+        Ok(host, "voice_create", """{ "nickname": "act_vane" }""");
+        Assert.Empty(view.DatabaseShown);
+        Assert.Equal(SectionOf(session, "voice:act_vane"), view.Selection);
+
+        view.CanShowDatabase = true;
+        editor.Follow.Set(false);
+        view.Selection = null;
+        Ok(host, "voice_create", """{ "nickname": "act_ozu" }""");
+        Assert.Empty(view.DatabaseShown);
+        Assert.Null(view.Selection);
     }
 
     /// <summary>A selection of the user in the Timeline or in the Hierarchy of a cutscene stops follow mode, as a
