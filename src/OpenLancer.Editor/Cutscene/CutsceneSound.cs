@@ -15,9 +15,9 @@ namespace OpenLancer.Editor.Cutscene;
 /// The sounds and the voice lines of one load of the game data, as the preview looks for them before it gives a name to
 /// the engine (section 5.3 of the M8b design). A name that the data does not have gives one warning, and the engine
 /// never gets it. Else the engine writes a warning at each start (GameDataManager.cs:239-250). An entry whose file is
-/// <c>audio\null.wav</c> is silent without a warning, as in the engine (SoundManager.cs:193-197). A sound that the loaded game data does not
-/// have and W has plays the file of W, so the preview plays a new sound of the mod before the save (section F.1 of the
-/// dialogue design).
+/// <c>audio\null.wav</c> is silent without a warning, as in the engine (SoundManager.cs:193-197).
+/// A sound that the loaded game data does not have and W has plays the file of W, so the preview plays a new sound of
+/// the mod before the save (section F.1 of the dialogue design).
 /// </summary>
 /// <param name="entry">Null when the audio data has no entry with a name, true for a silent entry, else false.</param>
 /// <param name="voiceLine">True when the voice data has a voice with a line, and the voice has its file.</param>
@@ -190,7 +190,7 @@ internal sealed class CutsceneSound(EditorWindow window) : ISoundOutput, IDispos
 
     public object? Start(SoundCue cue, double offset, float pitch)
     {
-        if (Instance(cue, offset) is not var (instance, at))
+        if (Instance(cue, offset) is not ({ } instance, var at))
         {
             return null;
         }
@@ -211,7 +211,7 @@ internal sealed class CutsceneSound(EditorWindow window) : ISoundOutput, IDispos
     public void PlayOnce(SoundCue cue)
     {
         StopSingle();
-        if (Instance(cue, null) is var (instance, _))
+        if (Instance(cue, null) is ({ } instance, _))
         {
             instance.Play(false, 0);
             instance.SetAttenuation(cue.Attenuation);
