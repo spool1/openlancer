@@ -144,6 +144,22 @@ public sealed class SoundPageTests
 
     /// <summary>The section "Cutscenes" lists each SOUND entity that plays the sound. A hidden entity and a COMPOUND with
     /// the same template do not count.</summary>
+    /// <summary>"Used by" of a sound lists the INI lines that name it, for example the open sound of a solar
+    /// archetype.</summary>
+    [Fact]
+    public void UsedByListsTheIniLinesThatNameTheSound()
+    {
+        using var ws = Workspace();
+        File.AppendAllText(Path.Combine(ws.Base, ListWorkspace.SolarPath),
+            "\n[Solar]\nnickname = ol_sound_door\nopen_sound = ol_base_sound\n");
+        var session = ws.Session("act");
+
+        var user = Assert.Single(Sound(session, BaseSound).IniUsers);
+
+        Assert.Equal(("open_sound", "ol_sound_door"), (user.Key, user.Section.Id.Key));
+        Assert.Empty(Sound(session, new SectionRef(SoundsPath, new SectionIdentity("Sound", "ol_no_file"))).IniUsers);
+    }
+
     [Fact]
     public void TheCutscenesOfASoundAreItsSoundEntities()
     {

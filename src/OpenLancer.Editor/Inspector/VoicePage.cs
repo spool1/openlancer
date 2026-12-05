@@ -62,7 +62,7 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
         "The comm lines of the voice that the game keeps, in load order. Each line has a name, the audio in the bank " +
         "and a transcript that only the editor shows.",
         "Import audio adds a [Sound] to the voices file of the mod and the audio to the bank. It also adds an entry " +
-        @"with the source of the audio to audio\lines.json. Play writes nothing.");
+        "with the source of the audio to audio/lines.json. Play writes nothing.");
 
     /// <summary>The tooltip of the Name row of a voice that the mod can change.</summary>
     internal const string NameTip =
@@ -92,8 +92,8 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
             AudioImport.Extensions.Skip(1).Select(e => e.TrimStart('.')).ToArray()));
 
     private readonly SchemaPage sectionPage = new(window, grid);
+    private readonly PageFieldEdit<string> nameEdit = new();
     private Page? page;
-    private string? nameEdit;
 
     /// <summary>The view of the page of a voice, with the edit view that it came from and the lengths of the
     /// lines.</summary>
@@ -186,9 +186,20 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
     public void Reset()
     {
         page = null;
-        nameEdit = null;
+        nameEdit.Clear();
         measure?.Cancel();
         measure = null;
+    }
+
+    /// <summary>Renames the voice of an open edit of the Name field when the field stopped drawing, for example because
+    /// the selection moved during the edit. The selection does not change. Call it once each frame before the pages
+    /// draw.</summary>
+    public void EndLostEdits(int frame)
+    {
+        if (window.Session is { } session && nameEdit.TakeLost(frame) is { } name)
+        {
+            SetName(session, name.Start, name.Value, follow: false);
+        }
     }
 
     private CancellationTokenSource? measure;
@@ -302,23 +313,38 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
     /// <summary>The Name field: Enter or a click outside renames the voice through its plan.</summary>
     private void NameField(EditorSession session, VoicePageView view)
     {
-        var text = nameEdit ?? view.Nickname;
+        var text = nameEdit.ValueOr(view.Section, view.Nickname);
         ImGui.SetNextItemWidth(-1);
+        AudioItemPage.PushItemId(view.Section);
         ImGui.InputText("##name", ref text, MaxName);
+        ImGui.PopID();
         if (ImGui.IsItemActive())
         {
-            nameEdit = text;
+            nameEdit.Active(view.Section, view.Nickname, text, ImGui.GetFrameCount());
             return;
         }
 
-        nameEdit = null;
-        if (ImGui.IsItemDeactivatedAfterEdit() && text.Trim() != view.Nickname && text.Trim().Length > 0)
+        nameEdit.End(view.Section);
+        if (ImGui.IsItemDeactivatedAfterEdit())
         {
-            var plan = VoiceCommands.RenameVoice(session.Edits, view.Nickname, text.Trim());
-            if (window.Commands.Run(plan).Status != EditStatus.Refused && plan.SelectAfter is { } renamed)
-            {
-                window.Selection = renamed;
-            }
+            SetName(session, view.Nickname, text, follow: true);
+        }
+    }
+
+    /// <summary>Renames a voice through its plan, when the text gives a new name.</summary>
+    /// <param name="follow">True to select the voice after the rename.</param>
+    private void SetName(EditorSession session, string nickname, string text, bool follow)
+    {
+        var name = text.Trim();
+        if (name.Length == 0 || name == nickname)
+        {
+            return;
+        }
+
+        var plan = VoiceCommands.RenameVoice(session.Edits, nickname, name);
+        if (window.Commands.Run(plan).Status != EditStatus.Refused && follow && plan.SelectAfter is { } renamed)
+        {
+            window.Selection = renamed;
         }
     }
 

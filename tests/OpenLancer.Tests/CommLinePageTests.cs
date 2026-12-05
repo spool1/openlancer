@@ -273,10 +273,24 @@ public sealed class CommLinePageTests
                  {
                      CommLinePage.LineTranscriptTip, CommLinePage.LineVolumeTip, CommLinePage.VoiceTip,
                      AudioItemPage.AudioTip, AudioItemPage.LengthTip, AudioItemPage.FormatTip, AudioItemPage.LevelTip,
-                     AudioItemPage.SourceTip,
+                     AudioItemPage.SourceTip, AudioItemPage.NameTip("comm line", false),
+                     AudioItemPage.NameTip("comm line", true),
+                     AudioItemPage.TranscriptHelp(CommLinePage.LineTranscriptTip, null),
                  }.Concat(Enum.GetValues<LinePlaySource>().Select(s => AudioPageParts.PlayTip(s, "comm line"))))
         {
             Assert.Empty(SteLint.Problems(text));
         }
+    }
+
+    /// <summary>The Transcript tooltip of a line that can change tells how to set it. The tooltip of a locked line
+    /// gives only the reason.</summary>
+    [Fact]
+    public void TheTranscriptTooltipOfALockedLineGivesOnlyTheReason()
+    {
+        const string reason = "A mod cannot change a comm line of a voice of the base game.";
+
+        Assert.EndsWith("Leave the field to set it.", AudioItemPage.TranscriptHelp(CommLinePage.LineTranscriptTip, null));
+        Assert.Equal($"{CommLinePage.LineTranscriptTip} {reason}",
+            AudioItemPage.TranscriptHelp(CommLinePage.LineTranscriptTip, reason));
     }
 }

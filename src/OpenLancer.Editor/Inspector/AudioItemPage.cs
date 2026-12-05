@@ -8,6 +8,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Editor.Dialogs;
+using OpenLancer.Editor.Editing;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Studio;
 using OpenLancer.Studio.Agent;
@@ -52,16 +53,15 @@ internal abstract class AudioItemPage
                                      "sample. 0 dB is full scale. The audio import sets new audio to about -18 dB RMS.";
 
     /// <summary>The tooltip of the Source row.</summary>
-    internal const string SourceTip = @"How the audio was made, from audio\lines.json of the active mod. Only the editor " +
+    internal const string SourceTip = "How the audio was made, from audio/lines.json of the active mod. Only the editor " +
                                       "reads it.";
 
     private readonly SchemaPage sectionPage;
     private readonly PlanDialog dialog;
+    private readonly PageFieldEdit<string> nameEdit = new();
+    private readonly PageFieldEdit<string> transcriptEdit = new();
+    private readonly PageFieldEdit<int> volumeEdit = new();
     private Page? page;
-    private SectionRef? editSection;
-    private string? nameEdit;
-    private string? transcriptEdit;
-    private int? volumeEdit;
 
     protected AudioItemPage(EditorWindow window, PropertyGrid grid, PlanDialog dialog)
     {
@@ -151,6 +151,17 @@ internal abstract class AudioItemPage
     internal static string LevelText(double rmsDb, double peakDb) =>
         string.Create(CultureInfo.InvariantCulture, $"RMS {rmsDb:0.0} dB, peak {peakDb:0.0} dB");
 
+    /// <summary>The tooltip of the Name row of an item, for example of a "comm line".</summary>
+    /// <param name="locked">True when the item cannot change its name.</param>
+    internal static string NameTip(string noun, bool locked) => locked
+        ? $"The name of the {noun}. Other files name the {noun} with it."
+        : $"The name of the {noun}. A new name also changes the other files that name it. Enter sets it.";
+
+    /// <summary>The tooltip of the Transcript row: the text of the row and how to set it, or why it cannot change.</summary>
+    /// <param name="locked">Why the transcript cannot change now, or null.</param>
+    internal static string TranscriptHelp(string tip, string? locked) =>
+        locked == null ? $"{tip} Leave the field to set it." : $"{tip} {locked}";
+
     /// <summary>The source of the audio in plain words.</summary>
     internal static string SourceText(LineSourceKind? source, string? speechService) => source switch
     {
@@ -164,8 +175,35 @@ internal abstract class AudioItemPage
     public virtual void Reset()
     {
         page = null;
-        editSection = null;
-        EndFieldEdits();
+        nameEdit.Clear();
+        transcriptEdit.Clear();
+        volumeEdit.Clear();
+    }
+
+    /// <summary>Sets the open edit of a field on its own item when the field stopped drawing, for example because the
+    /// selection moved during the edit. The selection does not change. Call it once each frame before the pages
+    /// draw.</summary>
+    public void EndLostEdits(int frame)
+    {
+        if (Window.Session is not { } session)
+        {
+            return;
+        }
+
+        if (nameEdit.TakeLost(frame) is { } name)
+        {
+            SetName(session, name.Section, name.Start, name.Value, follow: false);
+        }
+
+        if (transcriptEdit.TakeLost(frame) is { } transcript)
+        {
+            SetTranscript(session, transcript.Section, transcript.Start, transcript.Value);
+        }
+
+        if (volumeEdit.TakeLost(frame) is { } volume)
+        {
+            SetVolume(session, volume.Section, volume.Start, volume.Value);
+        }
     }
 
     public void Draw(SectionRef section)
@@ -179,12 +217,6 @@ internal abstract class AudioItemPage
         {
             PanelStates.Message(SchemaPage.NoSection);
             return;
-        }
-
-        if (!section.Equals(editSection))
-        {
-            editSection = section;
-            EndFieldEdits();
         }
 
         if (PageOf(session.Edits, section) is not { } model)
@@ -227,8 +259,7 @@ internal abstract class AudioItemPage
             Grid.NoteRow($"{EditorIcons.Lock}  {locked}{more}");
         }
 
-        Grid.Help(locked == null ? $"The name of the {Noun}. A new name also changes each line that names it. Enter " +
-                                   "sets it." : $"The name of the {Noun}. A line names the {Noun} with it.");
+        Grid.Help(NameTip(Noun, locked != null));
         if (locked == null)
         {
             Grid.Row("Name", () => NameField(session, view));
@@ -292,7 +323,7 @@ internal abstract class AudioItemPage
     /// shows the text read-only.</summary>
     private void Transcript(EditorSession session, AudioItemPageView view, string? locked)
     {
-        Grid.Help(locked == null ? TranscriptTip : $"{TranscriptTip} {locked}");
+        Grid.Help(TranscriptHelp(TranscriptTip, locked));
         if (locked != null && string.IsNullOrEmpty(view.Transcript))
         {
             Grid.Text("Transcript", null);
@@ -301,10 +332,13 @@ internal abstract class AudioItemPage
 
         Grid.Row("Transcript", () =>
         {
-            var text = transcriptEdit ?? view.Transcript ?? "";
+            var current = view.Transcript ?? "";
+            var text = transcriptEdit.ValueOr(view.Section, current);
             var size = new Vector2(-1, ImGui.GetTextLineHeight() * 4 + ImGui.GetStyle().FramePadding.Y * 2);
             var flags = locked != null ? ImGuiInputTextFlags.ReadOnly : ImGuiInputTextFlags.None;
+            PushItemId(view.Section);
             ImGui.InputTextMultiline("##transcript", ref text, (uint)AudioItemViews.MaxTranscript * 4, size, flags);
+            ImGui.PopID();
             if (locked != null)
             {
                 return;
@@ -312,16 +346,26 @@ internal abstract class AudioItemPage
 
             if (ImGui.IsItemActive())
             {
-                transcriptEdit = text;
+                transcriptEdit.Active(view.Section, current, text, ImGui.GetFrameCount());
                 return;
             }
 
-            transcriptEdit = null;
-            if (ImGui.IsItemDeactivatedAfterEdit() && text.Trim() != (view.Transcript ?? ""))
+            transcriptEdit.End(view.Section);
+            if (ImGui.IsItemDeactivatedAfterEdit())
             {
-                Window.Commands.Run(VoiceCommands.SetTranscript(session.Edits, view.Section, text));
+                SetTranscript(session, view.Section, current, text);
             }
         });
+    }
+
+    /// <summary>Sets the transcript of an item through the plan, when the text differs from the transcript before the
+    /// edit.</summary>
+    private void SetTranscript(EditorSession session, SectionRef section, string start, string text)
+    {
+        if (text.Trim() != start)
+        {
+            Window.Commands.Run(VoiceCommands.SetTranscript(session.Edits, section, text));
+        }
     }
 
     /// <summary>The Volume row: a slider from the lowest volume to 0 dB. The end of the drag sets the volume through the
@@ -332,49 +376,76 @@ internal abstract class AudioItemPage
         Grid.Row("Volume (dB)", () =>
         {
             var current = view.Attenuation ?? 0;
-            var value = volumeEdit ?? current;
+            var value = volumeEdit.ValueOr(view.Section, current);
             ImGui.BeginDisabled(locked != null);
             ImGui.SetNextItemWidth(-1);
+            PushItemId(view.Section);
             ImGui.SliderInt("##volume", ref value, AudioItemViews.MinVolume, 0, "%d dB", ImGuiSliderFlags.AlwaysClamp);
+            ImGui.PopID();
             ImGui.EndDisabled();
             if (ImGui.IsItemActive())
             {
-                volumeEdit = value;
+                volumeEdit.Active(view.Section, current, value, ImGui.GetFrameCount());
                 return;
             }
 
-            volumeEdit = null;
-            if (locked == null && ImGui.IsItemDeactivatedAfterEdit() && value != current)
+            volumeEdit.End(view.Section);
+            if (locked == null && ImGui.IsItemDeactivatedAfterEdit())
             {
-                Window.Commands.Run(VoiceCommands.SetVolume(session.Edits, view.Section, value));
+                SetVolume(session, view.Section, current, value);
             }
         });
+    }
+
+    /// <summary>Sets the volume of an item through the plan, when it differs from the volume before the edit.</summary>
+    private void SetVolume(EditorSession session, SectionRef section, int start, int value)
+    {
+        if (value != start)
+        {
+            Window.Commands.Run(VoiceCommands.SetVolume(session.Edits, section, value));
+        }
     }
 
     /// <summary>The Name field: Enter or a click outside renames the item through its plan.</summary>
     private void NameField(EditorSession session, AudioItemPageView view)
     {
-        var text = nameEdit ?? view.Name;
+        var text = nameEdit.ValueOr(view.Section, view.Name);
         ImGui.SetNextItemWidth(-1);
+        PushItemId(view.Section);
         ImGui.InputText("##name", ref text, MaxName);
+        ImGui.PopID();
         if (ImGui.IsItemActive())
         {
-            nameEdit = text;
+            nameEdit.Active(view.Section, view.Name, text, ImGui.GetFrameCount());
             return;
         }
 
-        nameEdit = null;
-        if (ImGui.IsItemDeactivatedAfterEdit() && text.Trim() != view.Name && text.Trim().Length > 0)
+        nameEdit.End(view.Section);
+        if (ImGui.IsItemDeactivatedAfterEdit())
         {
-            var plan = VoiceCommands.RenameItem(session.Edits, view.Section, text.Trim());
-            if (plan.CanRun && plan.NeedsConfirmation)
-            {
-                dialog.Show(plan, rename: true, () => Rename(plan));
-            }
-            else
-            {
-                Rename(plan);
-            }
+            SetName(session, view.Section, view.Name, text, follow: true);
+        }
+    }
+
+    /// <summary>Renames an item through its plan, when the text gives a new name. A rename that changes other files
+    /// asks first.</summary>
+    /// <param name="follow">True to select the item after the rename.</param>
+    private void SetName(EditorSession session, SectionRef section, string start, string text, bool follow)
+    {
+        var name = text.Trim();
+        if (name.Length == 0 || name == start)
+        {
+            return;
+        }
+
+        var plan = VoiceCommands.RenameItem(session.Edits, section, name);
+        if (plan.CanRun && plan.NeedsConfirmation)
+        {
+            dialog.Show(plan, rename: true, () => Rename(plan, follow));
+        }
+        else
+        {
+            Rename(plan, follow);
         }
     }
 
@@ -402,10 +473,11 @@ internal abstract class AudioItemPage
         }
     }
 
-    /// <summary>Runs a rename. The selection follows the item to its new section.</summary>
-    private void Rename(EditPlan plan)
+    /// <summary>Runs a rename. When <paramref name="follow"/> is true, the selection follows the item to its new
+    /// section.</summary>
+    private void Rename(EditPlan plan, bool follow)
     {
-        if (Window.Commands.Run(plan).Status != EditStatus.Refused && plan.SelectAfter is { } renamed)
+        if (Window.Commands.Run(plan).Status != EditStatus.Refused && follow && plan.SelectAfter is { } renamed)
         {
             Window.Selection = renamed;
         }
@@ -423,13 +495,10 @@ internal abstract class AudioItemPage
     /// <summary>Why the user cannot rename or delete the item now, or null.</summary>
     private string? CanEdit(AudioItemPageView view) => view.LockReason ?? Window.Session?.NoEditReason;
 
-    /// <summary>Ends the open edits of the Name, Transcript and Volume fields without a change.</summary>
-    private void EndFieldEdits()
-    {
-        nameEdit = null;
-        transcriptEdit = null;
-        volumeEdit = null;
-    }
+    /// <summary>Gives the next field an ImGui id of its item. The field of another item then does not take the text or
+    /// the state of this field. The rows of the page are not bound, so the grid gives each row only the id of its
+    /// place.</summary>
+    internal static void PushItemId(SectionRef section) => ImGui.PushID(section.ToString().ToLowerInvariant());
 
     /// <summary>The view of the page of a section, made again after each change of the edit view. A new view with audio
     /// starts the decode of the audio on a thread of its own.</summary>

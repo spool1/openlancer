@@ -149,6 +149,10 @@ internal sealed class InspectorPanel : IDisposable
     public void Draw(object? item)
     {
         grid.EndLostEdit();
+        var frame = ImGui.GetFrameCount();
+        voicePage.EndLostEdits(frame);
+        commLinePage.EndLostEdits(frame);
+        soundPage.EndLostEdits(frame);
         thnPage.Frame();
         audioDialog.Draw();
         if (item == null)

@@ -21,12 +21,12 @@ internal sealed class CommLinePage(EditorWindow window, PropertyGrid grid, PlanD
         "A line that a voice says: one [Sound] of a voices file. A mission line sends it with the voice, and the game " +
         "plays its audio from the bank of the voice.",
         "The Name row renames the line, its audio in the bank and each mission line that names it. The Volume row writes " +
-        @"the attenuation line of the [Sound]. The Transcript row writes the entry of the line in audio\lines.json. " +
+        "the attenuation line of the [Sound]. The Transcript row writes the entry of the line in audio/lines.json. " +
         "Delete removes the [Sound] and its audio.");
 
     /// <summary>The tooltip of the Transcript row.</summary>
     internal const string LineTranscriptTip =
-        "What the line says. The editor and the agent read it. The game does not show it. Leave the field to set it.";
+        "What the line says. The editor and the agent read it. The game does not show it.";
 
     /// <summary>The tooltip of the Volume row.</summary>
     internal const string LineVolumeTip =
