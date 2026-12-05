@@ -348,4 +348,53 @@ public sealed partial class VoiceSaveGateTests
         ], SpeakerProblems(session));
         Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
     }
+
+    /// <summary>A script of the active mod whose comm lines use their own voice.</summary>
+    private const string OwnVoiceText = """
+        [Mission]
+
+        [NPC]
+        nickname = ol_npc_1
+        voice = ol_voice
+
+        [MsnShip]
+        nickname = ol_ship_1
+        system = ol_system
+        npc = ol_npc_1
+
+        [Trigger]
+        nickname = ol_start
+        InitState = ACTIVE
+        Cnd_True = no_params
+        Act_EtherComm = ol_voice, 0, Player, ol_other_line, -1, ol_head, ol_body
+        Act_EtherComm = ol_other_voice, 0, Player, ol_other_line, -1, ol_head, ol_body
+        Act_SendComm = ol_ship_1, Player, ol_other_line, -1, ol_other_voice, 0, ol_head, ol_body
+        Act_SendComm = ol_ship_1, Player, ol_hello, -1, ol_other_voice, 0, ol_head, ol_body
+        Act_ChangeState = SUCCEED
+        """;
+
+    /// <summary>Send comm line with a face plays its comm line with its own voice. A Send comm line with a voice and a
+    /// head of the body parts uses its own voice too, not the voice of its sender. Each one needs the comm line in the
+    /// voice that plays it.</summary>
+    [Fact]
+    public void ALineWithItsOwnVoiceNeedsTheCommLineInThatVoice()
+    {
+        using var m = Create(setup: ws =>
+        {
+            ws.WriteBase(@"EXE\freelancer.ini", "[Freelancer]\ndata path = ..\\data\n\n" + TestWorkspace.ResourcesSection +
+                                                "\n[Data]\nvoices = audio\\voices.ini\nbodyparts = characters\\bodyparts.ini\n");
+            ws.WriteBase(@"DATA\AUDIO\voices.ini", MissionVoices);
+            ws.WriteBase(@"DATA\CHARACTERS\bodyparts.ini", "[Head]\nnickname = ol_head\n[Body]\nnickname = ol_body\n");
+        }, modFiles: new() { [@"files\" + ModScript] = OwnVoiceText });
+
+        var problems = VoiceProblems(m, ModScript);
+
+        Assert.Equal(
+        [
+            ("V09", $"This Send comm line with a face talks with the voice ol_voice, and that voice has no comm line " +
+                    $"ol_other_line. {Stops}"),
+            ("V09", $"ol_ship_1 talks with the voice ol_other_voice, and that voice has no comm line ol_hello. {Stops}"),
+        ], problems.Select(p => (p.Rule!, p.Message)));
+        Assert.All(problems, p => Assert.Equal(DiagnosticSeverity.Error, p.Severity));
+    }
 }
