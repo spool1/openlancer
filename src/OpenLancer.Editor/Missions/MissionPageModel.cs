@@ -266,6 +266,36 @@ internal sealed record PageAudio(CommLineAudio Line, string? State, string? Stat
     /// <summary>The state of a line that is not in the voice of its speaker.</summary>
     public const string NotInVoice = "Not in the voice of the speaker";
 
+    /// <summary>The most characters of a transcript that a row of a trigger card shows.</summary>
+    public const int CardChars = 60;
+
+    /// <summary>The text after the line name of a comm line in a row of a trigger card: the start of the transcript in
+    /// quotes and the length. An empty text without a transcript and without a known length.</summary>
+    /// <param name="seconds">The length of the audio, NaN while it is not known (see
+    /// <see cref="AudioTexts.LengthText"/>).</param>
+    public static string CardText(string? transcript, double seconds)
+    {
+        var start = AudioTexts.TranscriptStart(transcript, CardChars);
+        var parts = new[] { start.Length > 0 ? $"\"{start}\"" : "", AudioTexts.LengthText(seconds) };
+        var text = string.Join(" ", parts.Where(p => p.Length > 0));
+        return text.Length > 0 ? "  " + text : "";
+    }
+
+    /// <summary>The lines of the tooltip of a comm line in a row of a trigger card: all of the transcript, the length,
+    /// and the state of a line that the game plays silent, with its reason.</summary>
+    /// <param name="seconds">The length of the audio, NaN while it is not known.</param>
+    public static IReadOnlyList<string> CardTip(MissionCommLine line, double seconds)
+    {
+        var lines = new List<string>();
+        if (line.Audio?.Transcript is { } transcript && !string.IsNullOrWhiteSpace(transcript))
+            lines.Add($"Transcript: {transcript.Trim()}");
+        if (AudioTexts.LengthText(seconds) is { Length: > 0 } length)
+            lines.Add($"Length: {length}");
+        if (Of(line) is { State: { } state, StateTip: var tip, Severity: not null })
+            lines.Add(tip != null ? $"{state}. {tip}" : state);
+        return lines;
+    }
+
     /// <summary>The audio part of a comm line of a script, or null for a line that no voice has.</summary>
     public static PageAudio? Of(MissionCommLine line) => line.Audio is not { } audio
         ? null
@@ -408,8 +438,8 @@ internal sealed partial record MissionPageModel(string Title, string Kind, char 
         sections.Add(VoiceLines(index, context));
         sections.Add(Texts(index, text));
         var header = analysis.Document.OfKind(MissionSectionKind.Mission).FirstOrDefault();
-        var files = MissionSummary.Bundle(result, analysis, context.WithoutAudio(index)).Select(b => new PageField(b.Name, b.Value, FileTooltip(b),
-            b.ActionPhrase != null ? new BundleLink(analysis.Script.Path, b) : null)).ToList();
+        var files = MissionSummary.Bundle(result, analysis, context.WithoutAudio(index)).Select(b => new PageField(b.Name,
+            b.Value, FileTooltip(b), b.ActionPhrase != null ? new BundleLink(analysis.Script.Path, b) : null)).ToList();
         if (header != null && context.Editable(header.Ref))
             files.Insert(0, ShipBuildFileField(context, header));
         sections.Add(new PageSection("files", "Files", EditorIcons.Folder, schema.Help["missionFiles"], files, []));

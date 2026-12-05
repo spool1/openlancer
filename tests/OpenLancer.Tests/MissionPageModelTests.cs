@@ -269,6 +269,31 @@ public sealed class MissionPageModelTests
         Assert.Empty(SteLint.Problems(PageAudio.NotInVoice));
     }
 
+    /// <summary>A row of a trigger card shows the start of the transcript of its comm line, at most 60 characters,
+    /// and the length after the line name. The tooltip shows all of the transcript, the length and the state of a
+    /// silent line.</summary>
+    [Fact]
+    public void ATriggerCardRowGivesTheTranscriptStartAndTheLength()
+    {
+        var transcript = new string('a', 70) + "\nThe second line.";
+
+        Assert.Equal("  \"" + new string('a', PageAudio.CardChars) + "...\" 2.35 s", PageAudio.CardText(transcript, 2.351));
+        Assert.Equal("  \"Hold the lane.\"", PageAudio.CardText("Hold the lane.", double.NaN));
+        Assert.Equal("  1.00 s", PageAudio.CardText(null, 1));
+        Assert.Equal("", PageAudio.CardText(" ", double.NaN));
+
+        var line = new MissionCommLine("comm_a", CommLineState.Audio, Audio("comm_a", LineAudioState.Ok, transcript),
+            null);
+        Assert.Equal([$"Transcript: {transcript}", "Length: 2.35 s"], PageAudio.CardTip(line, 2.351));
+        var silent = new MissionCommLine("comm_b", CommLineState.NotInVoice, Audio("comm_b", LineAudioState.Ok),
+            "Not in the voice.");
+        Assert.Equal([$"{PageAudio.NotInVoice}. Not in the voice."], PageAudio.CardTip(silent, double.NaN));
+        // A line that the session did not save keeps the plain look. The card does not repeat that state.
+        var unsaved = new MissionCommLine("comm_c", CommLineState.Audio, Audio("comm_c", LineAudioState.Unsaved), null);
+        Assert.Empty(PageAudio.CardTip(unsaved, double.NaN));
+        Assert.Empty(PageAudio.CardTip(new MissionCommLine("comm_d", CommLineState.Missing, null, null), double.NaN));
+    }
+
     /// <summary>The row "Voice lines" of the section "Files" counts the comm lines that the game plays without audio,
     /// only when the page knows the audio.</summary>
     [Fact]

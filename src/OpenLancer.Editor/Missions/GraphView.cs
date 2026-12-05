@@ -15,6 +15,7 @@ using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Editor.Ui.Fields;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor.Missions;
 
@@ -1062,6 +1063,9 @@ internal sealed partial class GraphView : IDisposable
                           node.Trigger != null && Equals(row.Section, node.Trigger.Section.Ref)
             ? row.Row
             : -1;
+        var audio = window.Session?.Edits is { } edits && Graph is { } graph
+            ? (Lines: window.Audio.CommLines(edits), graph.Index)
+            : ((MissionAudio Lines, MissionIndex Index)?)null;
         for (var i = 0; i < node.Rows.Count; i++)
         {
             var graphRow = node.Rows[i];
@@ -1109,8 +1113,13 @@ internal sealed partial class GraphView : IDisposable
 
             right = LinkChips(script, node, graphRow, i, drawList, font, min, right, width / 2);
 
+            // A comm line shows the start of its transcript and its length after the line name (section F.1 of the
+            // dialogue design).
+            var comm = audio is var (lines, index) ? lines.Of(index, graphRow.Line) : null;
+            var seconds = comm?.Audio?.Wav is { } wav ? window.Audio.Lengths.Of(wav) : double.NaN;
+            var text = Shown(graphRow.Text) + (comm != null ? PageAudio.CardText(comm.Audio?.Transcript, seconds) : "");
             var textWidth = TextFit.AddText(drawList, font, SmallSize, new Vector2(textX, textY), EditorTheme.ToAbgr(color),
-                Shown(graphRow.Text), right - textX);
+                text, right - textX);
             if (graphRow.Kind == GraphRowKind.IgnoredCondition)
             {
                 // The game ignores a condition before the last one (TR1), so the row is struck through.
@@ -1121,7 +1130,7 @@ internal sealed partial class GraphView : IDisposable
 
             if (hovered && pendingTooltip == null)
             {
-                pendingTooltip = Shown(RowTip(node, graphRow));
+                pendingTooltip = Shown(RowTip(node, graphRow, comm != null ? PageAudio.CardTip(comm, seconds) : []));
             }
 
             rowRects[(node.Key, graphRow.Line.Entry)] = (NodeEditor.CanvasToScreen(min), NodeEditor.CanvasToScreen(max));
@@ -1205,10 +1214,14 @@ internal sealed partial class GraphView : IDisposable
         return null;
     }
 
-    /// <summary>The tooltip of a row: its text, its problems and its OpenLancer mark.</summary>
-    private static string RowTip(GraphNode node, GraphRow row)
+    /// <summary>The tooltip of a row: its text, the audio of its comm line, its problems and its OpenLancer
+    /// mark.</summary>
+    /// <param name="audio">The lines of the audio of the comm line of the row (see
+    /// <see cref="PageAudio.CardTip"/>).</param>
+    private static string RowTip(GraphNode node, GraphRow row, IReadOnlyList<string> audio)
     {
         var lines = new List<string> { row.Text };
+        lines.AddRange(audio);
         if (row.Kind == GraphRowKind.BeforeNickname)
         {
             lines.Add("The game ignores this line, because it comes before the nickname.");

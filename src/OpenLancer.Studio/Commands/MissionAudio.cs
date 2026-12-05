@@ -92,8 +92,8 @@ internal sealed class MissionAudio
     /// <summary>The state text of a line that is not in the voice of its speaker. The save checks give the same rule
     /// (V09).</summary>
     public static string NotInVoiceReason(string? speaker, string voice, string line) =>
-        $"{speaker ?? "This line"} talks with the voice {voice}, and that voice has no comm line {line}. The game plays " +
-        "nothing and ends the line only when another comm line plays at that time.";
+        $"{speaker ?? "This line"} talks with the voice {voice}, and that voice has no comm line {line}. The game " +
+        "plays nothing and ends the line only when another comm line plays at that time.";
 
     /// <summary>The comm line of a voice with its audio, or null when the voice does not have the line.</summary>
     public CommLineAudio? Line(string voice, string line) =>
