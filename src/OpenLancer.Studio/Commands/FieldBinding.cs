@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Lists;
@@ -50,6 +51,12 @@ internal sealed class FieldBinding
     public const string NotRingLinkReason =
         "The game reads this line only on a trade lane ring, but this object is not a trade lane ring. Remove the line " +
         "in the raw INI block.";
+
+    /// <summary>Why a row and a field edit cannot change the name of a voice, a comm line or a sound, or the WAV file of
+    /// a sound (see <see cref="VoicePlans.IsNameKey"/>).</summary>
+    public const string VoiceNameReason =
+        "A rename changes this line together with the audio of the item. A change of the line alone parts the item " +
+        "from its audio.";
 
     /// <summary>Why a section of a file without a known schema is read-only (decision D123).</summary>
     public const string NoSchemaReason = "The editor cannot edit this file yet. It reads it for the lists.";
@@ -133,12 +140,16 @@ internal sealed class FieldBinding
     }
 
     /// <summary>
-    /// Why the Inspector cannot change a section, or null: the section is read-only in the edit view, or the editor does
-    /// not know the schema of its file. The editor reads such a file only for the lists, for example the
-    /// <c>[Solar]</c> that the follow button of an archetype selects (decision D123).
+    /// Why the Inspector cannot change a section, or null: the section is a voice, a comm line or a sound of the base
+    /// game or of a lower mod (see <see cref="VoicePlans.LowerItemReason"/>), the section is read-only in the edit view,
+    /// or the editor does not know the schema of its file. The editor reads such a file only for the lists, for example
+    /// the <c>[Solar]</c> that the follow button of an archetype selects (decision D123).
     /// </summary>
+    /// <remarks>The reason of a voice item comes first, because the patch layer refuses a comm line of a lower layer
+    /// with a reason about its missing nickname, which does not tell the user why.</remarks>
     public static string? SectionLock(EditSession session, SectionRef section, SectionView view) =>
-        view.ReadOnlyReason ?? (session.KnowsSchema(section.Path) ? null : NoSchemaReason);
+        VoicePlans.LowerItemReason(session, section) ?? view.ReadOnlyReason ??
+        (session.KnowsSchema(section.Path) ? null : NoSchemaReason);
 
     /// <summary>
     /// The reason of <see cref="SectionLock"/> as a sentence for the Inspector, or null. A lock of the patch layer is a
@@ -146,7 +157,8 @@ internal sealed class FieldBinding
     /// chip of the Inspector, the raw INI block and the note of a page show this text.
     /// </summary>
     public static string? SectionLockText(EditSession session, SectionRef section, SectionView view) =>
-        view.PatchLock is { } clause ? PatchLockStart + clause : SectionLock(session, section, view);
+        VoicePlans.LowerItemReason(session, section) ??
+        (view.PatchLock is { } clause ? PatchLockStart + clause : SectionLock(session, section, view));
 
     /// <summary>The start of the sentence of a lock of the patch layer (see <see cref="SectionLockText"/>).</summary>
     public const string PatchLockStart = "The active mod cannot change this section, because ";
@@ -154,7 +166,7 @@ internal sealed class FieldBinding
     /// <summary>
     /// Why a row cannot change one key of a section that takes edits, or null. A row cannot change the key entry that a
     /// patch finds the section by, or a key of a group of lines that belong together. It also cannot change the file
-    /// of a system or a base.
+    /// of a system or a base, the name of a voice, a comm line or a sound, or the WAV file of a sound.
     /// </summary>
     internal static string? KeyLock(EditSession session, SectionRef section, SectionView view, KeySchema? key, string name)
     {
@@ -163,6 +175,8 @@ internal sealed class FieldBinding
         // For example, a change of the encounter lines of a zone gives its faction lines to another encounter.
         if (view.IsLinked(name))
             return "This key belongs to a group of lines that belong together. The Inspector cannot edit the group.";
+        if (VoicePlans.IsNameKey(session, section, name))
+            return VoiceNameReason;
         return name.Equals(SystemFileKey, StringComparison.OrdinalIgnoreCase) ? FileReason(session, section) : null;
     }
 

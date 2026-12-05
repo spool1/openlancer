@@ -42,6 +42,50 @@ internal static partial class VoicePlans
 {
     private const string ExtendKey = "extend";
     private const string FileKey = "file";
+    private const string NicknameKey = "nickname";
+    private const string MsgKey = "msg";
+
+    /// <summary>
+    /// The voice, the comm line or the sound of a section of W, or null for another section. These are the
+    /// <c>[Voice]</c> that defines a voice, a <c>[Sound]</c> that the game keeps as a comm line of a voice, and a
+    /// <c>[Sound]</c> of a sounds file that the list of sounds keeps. A <c>[Voice]</c> with <c>extend</c> and a section
+    /// that the game drops are not items of the plans.
+    /// </summary>
+    public static VoiceItem? ItemAt(EditSession session, SectionRef section)
+    {
+        if (session.Voices.DefinedAt(section) is { } voice)
+            return VoiceItem.OfVoice(voice.Nickname);
+        if (session.Voices.LineAt(section) is ({ } owner, { } line))
+            return VoiceItem.OfLine(owner.Nickname, line.Name);
+        return section.Id.Type.Equals(SoundType, StringComparison.OrdinalIgnoreCase) &&
+               session.IsSoundsFile(section.Path) && section.Id.Key is { } key &&
+               session.Lists.List(SoundList)?.Find(key) is { Section: { } kept } sound && kept.Equals(section)
+            ? VoiceItem.OfSound(sound.Value)
+            : null;
+    }
+
+    /// <summary>
+    /// True for a key that only a rename changes: the <c>nickname</c> of a <c>[Voice]</c>, the <c>msg</c> of a
+    /// <c>[Sound]</c> of a voices file, and the <c>nickname</c> and the <c>file</c> of a <c>[Sound]</c> of a sounds
+    /// file. A rename moves the bank, the leaf or the WAV file with the name. A change of the key alone would part the
+    /// item from its audio.
+    /// </summary>
+    /// <remarks>The <c>file</c> of a comm line names a loose WAV file, which the game reads only when the voice has no
+    /// bank. A rename does not change it, so a field edit can.</remarks>
+    public static bool IsNameKey(EditSession session, SectionRef section, string name)
+    {
+        var type = section.Id.Type;
+        if (session.IsVoicesFile(section.Path))
+        {
+            return type.Equals(VoiceType, StringComparison.OrdinalIgnoreCase)
+                ? name.Equals(NicknameKey, StringComparison.OrdinalIgnoreCase)
+                : type.Equals(SoundType, StringComparison.OrdinalIgnoreCase) &&
+                  name.Equals(MsgKey, StringComparison.OrdinalIgnoreCase);
+        }
+        return type.Equals(SoundType, StringComparison.OrdinalIgnoreCase) && session.IsSoundsFile(section.Path) &&
+               (name.Equals(NicknameKey, StringComparison.OrdinalIgnoreCase) ||
+                name.Equals(FileKey, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>
     /// Plans a new name for a voice, a comm line or a sound of the active mod, as one entry of the edit history: "Rename
@@ -160,7 +204,7 @@ internal static partial class VoicePlans
         if (RefuseTakenLine(plan, found, name))
             return plan;
 
-        var commands = new List<EditCommand> { EditCommand.SetLinesFromText(kept.Section, "msg", [name]) };
+        var commands = new List<EditCommand> { EditCommand.SetLinesFromText(kept.Section, MsgKey, [name]) };
         if (ReadBank(session, banks, plan, found, out var bank) is not { } leaves)
             return plan;
         var at = leaves.FindIndex(l => VoiceBankFormat.LeafHash(l.Name) == kept.Hash);

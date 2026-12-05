@@ -343,9 +343,7 @@ internal static class VoiceEditTools
     {
         Voice = plan.Voice is { } voice ? ItemRefs.OfVoice(voice) : null,
         Line = plan is { Voice: { } owner, Line: { } line } ? ItemRefs.OfCommLine(owner, line) : null,
-        Sound = plan.Sound is { } sound
-            ? ItemRefs.Format(new ItemReference(ItemRefKind.ListEntry, sound) { Scope = "sound" })
-            : null,
+        Sound = plan.Sound is { } sound ? ItemRefs.OfSound(sound) : null,
         Audio = plan.Audio is { } audio ? ImportedAudioView.Of(audio) : null,
         NewFiles = plan.NewFiles,
         ChangedFiles = plan.ChangedFiles,

@@ -212,6 +212,10 @@ public static class ItemRefs
     public static string OfCommLine(string voice, string line) =>
         Format(new ItemReference(ItemRefKind.CommLine, line) { Scope = voice });
 
+    /// <summary>The <c>list:sound/</c> form of a sound of a sounds file.</summary>
+    public static string OfSound(string nickname) =>
+        Format(new ItemReference(ItemRefKind.ListEntry, nickname) { Scope = "sound" });
+
     /// <summary>The section part of a reference, for example <c>MBase/ol_base&gt;MRoom/bar~1</c>.</summary>
     public static string SectionText(SectionIdentity id)
     {

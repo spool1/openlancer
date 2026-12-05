@@ -598,10 +598,12 @@ internal static class EditTools
     /// system file and the <c>[system]</c> sections of <c>universe.ini</c> are in the group Scene. So are the sections of
     /// <c>mBases.ini</c> and <c>news.ini</c>: they are below <c>DATA\MISSIONS</c>, but they hold the bar data and the news
     /// of the bases. So a host that hides Missions still edits bases. A section of another file under
-    /// <c>DATA\MISSIONS</c> is in the group Missions.</summary>
+    /// <c>DATA\MISSIONS</c> is in the group Missions. A voice and a comm line are in the group Missions, and a sound of
+    /// a sounds file is in the group Cutscenes, as the tools that make them are.</summary>
     internal static ToolGroup? GroupOf(EditSession session, SectionRef section) =>
         session.IsMBasesFile(section.Path) || session.IsNewsFile(section.Path) ? ToolGroup.Scene
-        : SectionKeys.IsMissionFile(section.Path) ? ToolGroup.Missions
+        : SectionKeys.IsMissionFile(section.Path) || session.IsVoicesFile(section.Path) ? ToolGroup.Missions
+        : session.IsSoundsFile(section.Path) ? ToolGroup.Cutscenes
         : session.IsSystemFile(section.Path) || session.IsSystemSection(section)
             ? ToolGroup.Scene
             : null;

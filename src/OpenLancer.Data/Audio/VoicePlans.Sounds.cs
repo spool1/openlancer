@@ -125,9 +125,7 @@ internal static partial class VoicePlans
         }
         if (found.Origin != ValueOrigin.ActiveMod)
         {
-            plan.Refuse(section.Path, found.Origin == ValueOrigin.Base
-                ? $"A sound of the base game {stays}. Its audio is in a file of the game."
-                : $"A sound of the mod {found.ModId} {stays}. Its audio is in a file of that mod.", section, BaseGameSound);
+            plan.Refuse(section.Path, LowerSoundText(found.Origin, found.ModId, stays), section, BaseGameSound);
             return null;
         }
         var own = ContentPaths.SoundsFile(active.Id);

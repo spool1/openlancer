@@ -1962,6 +1962,7 @@
     "base_not_taken": "The archetype {archetype} takes no base. Only a station archetype with a docking sphere takes a base.",
     "base_ref": "The argument '{name}' takes a nickname or a base: reference, not {ref}.",
     "base_copy": "duplicate_items does not copy the base {ref}. Use base_create with the base as the template.",
+    "voice_copy": "A copy of a voice needs new audio. Use voice_create and voice_add_line.",
     "parent_object": "The parent {ref} is not an object. Give the reference of an object, for example obj:my_station_1.",
     "parent_other_system": "The parent {ref} is not in the system {system}. Give an object of the same system.",
     "asset_ref": "The argument 'asset' takes an asset: reference from search_assets, not {ref}.",

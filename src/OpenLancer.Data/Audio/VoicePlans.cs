@@ -472,9 +472,44 @@ internal static partial class VoicePlans
     {
         if (voice.Origin == ValueOrigin.ActiveMod)
             return false;
-        plan.Refuse(voice.Section.Path, $"The voice {voice.Nickname} is a voice of {OwnerOf(voice.Origin, voice.ModId)}. A " +
-                                        $"mod cannot {verb} it.", voice.Section, BaseGameVoice);
+        plan.Refuse(voice.Section.Path, LowerVoiceText(voice, verb), voice.Section, BaseGameVoice);
         return true;
+    }
+
+    /// <summary>Why a mod cannot make an edit of a voice of the base game or of a lower mod.</summary>
+    /// <param name="verb">The edit, for example "rename" or "remove".</param>
+    private static string LowerVoiceText(Voice voice, string verb) =>
+        $"The voice {voice.Nickname} is a voice of {OwnerOf(voice.Origin, voice.ModId)}. A mod cannot {verb} it.";
+
+    /// <summary>Why a mod cannot make an edit of a comm line of a voice of the base game or of a lower mod.</summary>
+    /// <param name="stays">What the line does, for example "keeps its name" or "stays".</param>
+    private static string LowerLineText(Voice voice, string stays) => voice.Origin == ValueOrigin.Base
+        ? $"A comm line of the base game {stays}. Its audio is in a file of the game."
+        : $"A comm line of the mod {voice.ModId} {stays}. Its audio is in a file of that mod.";
+
+    /// <summary>Why a mod cannot make an edit of a sound of the base game or of a lower mod.</summary>
+    /// <param name="stays">What the sound does, for example "keeps its name" or "stays".</param>
+    private static string LowerSoundText(ValueOrigin origin, string? modId, string stays) => origin == ValueOrigin.Base
+        ? $"A sound of the base game {stays}. Its audio is in a file of the game."
+        : $"A sound of the mod {modId} {stays}. Its audio is in a file of that mod.";
+
+    /// <summary>
+    /// Why the active mod cannot change a section, or null: the section is a voice, a comm line or a sound of the base
+    /// game or of a lower mod (see <see cref="ItemAt"/>). The plans refuse to change such an item, and a field edit
+    /// cannot change it either. The game reads the comm lines of such a voice only from its own bank.
+    /// </summary>
+    public static string? LowerItemReason(EditSession session, SectionRef section)
+    {
+        if (!session.IsVoicesFile(section.Path) && !session.IsSoundsFile(section.Path))
+            return null;
+        if (session.Voices.DefinedAt(section) is { } voice)
+            return voice.Origin == ValueOrigin.ActiveMod ? null : LowerVoiceText(voice, "change");
+        if (session.Voices.LineAt(section) is ({ } owner, _))
+            return owner.Origin == ValueOrigin.ActiveMod ? null : LowerLineText(owner, "stays as it is");
+        return ItemAt(session, section) is { Kind: VoiceItemKind.Sound } item &&
+               session.Lists.List(SoundList)?.Find(item.Name) is { Origin: not ValueOrigin.ActiveMod } sound
+            ? LowerSoundText(sound.Origin, sound.ModId, "stays as it is")
+            : null;
     }
 
     /// <summary>The voice of W with a nickname, or null after a refusal of the plan: W has no such voice, the voice is
@@ -499,9 +534,7 @@ internal static partial class VoicePlans
     {
         if (voice.Origin == ValueOrigin.ActiveMod)
             return false;
-        plan.Refuse(line.Section.Path, voice.Origin == ValueOrigin.Base
-            ? $"A comm line of the base game {stays}. Its audio is in a file of the game."
-            : $"A comm line of the mod {voice.ModId} {stays}. Its audio is in a file of that mod.", line.Section, BaseGameLine);
+        plan.Refuse(line.Section.Path, LowerLineText(voice, stays), line.Section, BaseGameLine);
         return true;
     }
 

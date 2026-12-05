@@ -599,7 +599,7 @@ internal static class ItemQueries
     private static string? SoundEntry(EditSession session, SectionRef section) =>
         ItemAudio.IsSound(session, section) && section.Id.Key is { } key &&
         session.Lists.List(SoundList)?.Find(key) is { Section: { } kept } entry && kept.Equals(section)
-            ? ItemRefs.Format(new ItemReference(ItemRefKind.ListEntry, entry.Value) { Scope = SoundList })
+            ? ItemRefs.OfSound(entry.Value)
             : null;
 
     /// <summary>

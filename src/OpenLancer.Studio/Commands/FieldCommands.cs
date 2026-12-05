@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LibreLancer.Data.Ini;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
@@ -138,8 +139,8 @@ public static class FieldCommands
     /// the text of each line (see <see cref="SetLines"/>). A value that the list checks refuse goes into the edit
     /// view, and the result gives the new problem, as the Inspector does.</para>
     /// <para>A key that the Inspector cannot change refuses (see <see cref="Lock"/>). Examples are the key line (use the
-    /// rename), a key of a group of linked lines, the file of a system, the link of a jump connection and a read-only
-    /// section.</para>
+    /// rename), a key of a group of linked lines, the file of a system, the link of a jump connection, the name of a
+    /// voice, a comm line or a sound and the WAV file of a sound (use the rename too) and a read-only section.</para>
     /// <para>A change of a section of a nebula file or an asteroid field file that two or more items use asks first
     /// (see <see cref="VolumePlans.AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>). The change also
     /// changes the other items. The Inspector asks the same question before the first edit of such a file in one
@@ -232,6 +233,11 @@ public static class FieldCommands
             return (MissionErrors.ReadOnlySection, reason);
         if (name.Equals(KeyLine(session, section, view), StringComparison.OrdinalIgnoreCase))
             return (MissionErrors.KeyLine, "This key finds the section. Use rename_item to give the item a new name.");
+        if (VoicePlans.IsNameKey(session, section, name))
+        {
+            return (MissionErrors.KeyLine, "This key names the item and its audio. Use rename_item to give the item a " +
+                                           "new name.");
+        }
         var key = session.Schema(section, name);
         if (FieldBinding.KeyLock(session, section, view, key, name) is not { } locked)
             return FieldBinding.LinkLock(session, section, name) is { } link ? (MissionErrors.FieldNotWritable, link) : null;

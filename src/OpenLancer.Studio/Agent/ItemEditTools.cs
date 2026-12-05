@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using OpenLancer.Data;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
@@ -19,8 +20,9 @@ namespace OpenLancer.Studio.Agent;
 /// <see cref="EditTools"/>. A section of an INI file gets the commands of the Scene, the Inspector and the Database. An
 /// item of a mission file gets the mission commands of the mission studio (the first item of section 7.4, see
 /// <c>ItemEditTools.Missions.cs</c>). An entity or an event of a cutscene gets the commands of the Cutscene tab
-/// (section 7.5 of the MCP1 design, see <c>ItemEditTools.Cutscenes.cs</c>). One call with items of more than one kind
-/// runs all commands in one batch, so it is one Undo step.
+/// (section 7.5 of the MCP1 design, see <c>ItemEditTools.Cutscenes.cs</c>). A voice, a comm line or a sound gets the
+/// voice commands (section E.4 of the dialogue design, see <c>ItemEditTools.Voices.cs</c>). One call with items of more
+/// than one kind runs all commands in one batch, so it is one Undo step.
 /// </summary>
 internal static partial class ItemEditTools
 {
@@ -109,8 +111,10 @@ internal static partial class ItemEditTools
     /// <see cref="RenameMissionItem"/>). A <c>[system]</c> of <c>universe.ini</c> calls the rename of a system (see
     /// <see cref="SystemPlans.Rename"/>), which changes only a system that the active mod adds. A <c>[Base]</c> calls
     /// the rename of a base (see <see cref="BaseCommands.Rename"/>), which changes only a base that the active mod adds
-    /// and moves its files. Another item calls the rename of the Database, which changes only an item that the active
-    /// mod adds (review finding R4 of MCP1-2). The result gives the old and the new reference.
+    /// and moves its files. A voice, a comm line or a sound calls the rename of the voice plans (see
+    /// <see cref="RenameVoiceItem"/>), which changes only an item of the active mod and moves its audio. Another item
+    /// calls the rename of the Database, which changes only an item that the active mod adds (review finding R4 of
+    /// MCP1-2). The result gives the old and the new reference.
     /// </summary>
     public static ToolStep RenameItem(ToolCall call) => EditTools.Apply(call, scope =>
     {
@@ -138,6 +142,11 @@ internal static partial class ItemEditTools
             RenameBase(scope, section, name);
             return;
         }
+        if (VoicePlans.ItemAt(session, section) is { } voiceItem)
+        {
+            RenameVoiceItem(scope, section, voiceItem, name);
+            return;
+        }
         var scene = SceneSections.KindOf(session, section) != null;
         var item = scene ? ScenePlans.RenameTarget(session, section) : section;
         var from = ItemRefs.Canonical(session, item);
@@ -162,7 +171,8 @@ internal static partial class ItemEditTools
     /// <c>[system]</c> of <c>universe.ini</c> goes with its file, its bases and the partners of its jump objects (see
     /// <see cref="SystemPlans.Delete"/>). Each system delete is one plan. The bases of the call go in one plan (see
     /// <see cref="BaseCommands.Delete"/>), and the characters of bases in one plan (see
-    /// <see cref="BaseCommands.DeleteCharacters"/>). The plan of the other items of the system files runs last. These
+    /// <see cref="BaseCommands.DeleteCharacters"/>). The voices, the comm lines and the sounds go in one plan (see
+    /// <see cref="DeleteVoiceItems"/>). The plan of the other items of the system files runs last. These
     /// plans do not take the items that went with a deleted system. The editor has no delete of a data item, so such a
     /// reference refuses (review finding R4 of MCP1-2). Mission items go with the deletes of the mission studio (see
     /// <see cref="DeleteMissionItems"/>). A delete of a nebula or an asteroid field adds the notes of section C.4 of the
@@ -180,6 +190,9 @@ internal static partial class ItemEditTools
         var characters = scene.Where(s => session.IsCharacterSection(s) && session.Get(s) != null).ToList();
         if (characters.Count > 0)
             scope.Run(BaseCommands.DeleteCharacters(session, characters), characters);
+        var voices = scene.Where(s => PlanOf(session, s) == DeletePlan.Voice).ToList();
+        if (voices.Count > 0)
+            DeleteVoiceItems(call, scope, voices);
         var items = scene.Where(s => PlanOf(session, s) == DeletePlan.Items && session.Get(s) != null).ToList();
         if (items.Count > 0)
         {
@@ -205,7 +218,8 @@ internal static partial class ItemEditTools
     /// Mission items get the copies of the mission
     /// studio (see <see cref="DuplicateMissionItems"/>), and cutscene events get the copies of the Timeline (see
     /// <see cref="DuplicateCutsceneEvents"/>). The offset does not move these copies either, and the result warns about
-    /// them too. A base refuses, because <c>base_create</c> makes a new base from a template base. With
+    /// them too. A base refuses, because <c>base_create</c> makes a new base from a template base. A voice, a comm line
+    /// and a sound refuse, because a copy needs new audio. With
     /// <c>volume_files: copy</c>, each copy of a nebula or a field gets its own file in the active mod (see
     /// <see cref="VolumePlans.Copies"/>). A note names the new files.
     /// </summary>
@@ -219,6 +233,9 @@ internal static partial class ItemEditTools
             throw new EditException(new EditError(EditErrorKind.Refused, BaseTools.BaseCopy,
                 AgentTexts.Error("base_copy", ("ref", reference))) { Field = "refs", Target = reference });
         }
+        // A copy of a voice, a comm line or a sound would have no audio of its own (section E.4 of the dialogue design).
+        if (scene.FirstOrDefault(s => VoicePlans.ItemAt(scope.Session, s) != null) is { } voice)
+            throw VoiceCopyRefusal(scope.Session, voice);
         var offset = call.Args.Point("offset") is { } point && point != Vector3.Zero ? point : (Vector3?)null;
         var timeOffset = call.Args.Number("time_offset");
         if (timeOffset != null && cutscene.Count == 0)
@@ -262,12 +279,14 @@ internal static partial class ItemEditTools
     }
 
     /// <summary>The plans of a delete of INI sections. A delete runs one plan for each system and one for the bases.
-    /// It runs one more for the characters of bases, and one for the other items.</summary>
+    /// It runs one more for the characters of bases, one for the voices, the comm lines and the sounds, and one for the
+    /// other items.</summary>
     private enum DeletePlan
     {
         System,
         Base,
         Character,
+        Voice,
         Items,
     }
 
@@ -276,6 +295,7 @@ internal static partial class ItemEditTools
         session.IsSystemSection(section) ? DeletePlan.System
         : session.IsBaseSection(section) ? DeletePlan.Base
         : session.IsCharacterSection(section) ? DeletePlan.Character
+        : VoicePlans.ItemAt(session, section) != null ? DeletePlan.Voice
         : DeletePlan.Items;
 
     /// <summary>Copies items of a system, then moves the copies with a position by the offset. A copy of a nebula or a
