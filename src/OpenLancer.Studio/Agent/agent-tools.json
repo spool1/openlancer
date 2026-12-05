@@ -2579,7 +2579,7 @@
     "ItemAudioView.sample_rate": "The sample rate in Hz, or none when there is no audio that OpenLancer can read.",
     "ItemAudioView.format": "The container and the codec, for example wav or wav_mp3, or none when there is no audio that OpenLancer can read.",
     "ItemAudioView.peak_db": "The highest sample in dB of full scale, or none when there is no audio that OpenLancer can read. Silence gives -200.",
-    "ItemAudioView.rms_db": "The RMS level of all samples in dB of full scale, or none when there is no audio that OpenLancer can read. The level step of the import sets a line to -11.1.",
+    "ItemAudioView.rms_db": "The RMS level of all samples in dB of full scale, or none when there is no audio that OpenLancer can read. The level step of the import sets a line to -11.1, or lower when the peak limit of -1 dB stops it.",
     "ItemAudioView.clipped": "True when the audio has a run of samples at full scale, a sign of distortion. None when there is no audio that OpenLancer can read.",
     "ItemAudioView.leading_silence_ms": "The milliseconds of silence at the start, at or below -50 dB, before the sound starts. None when there is no audio that OpenLancer can read.",
     "ItemAudioView.transcript": "What the line or the sound says, or none. Only the editor shows it.",

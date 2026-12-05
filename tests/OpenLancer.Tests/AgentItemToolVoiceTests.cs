@@ -83,11 +83,11 @@ public sealed class AgentItemToolVoiceTests
     }
 
     /// <summary>A sine of 0.5 s with the peak 0.5, imported without the trim and the level step.</summary>
-    private static ImportedAudio Tone() =>
+    internal static ImportedAudio Tone() =>
         AudioImport.Import(AudioSource.Of("tone.wav", AudioImportTests.Wav(22050, 1, 0.5, AudioImportTests.Sine(0.5))),
             out var refusal, trimSilence: false, normalize: false) ?? throw new InvalidOperationException(refusal!.Message);
 
-    private static void Run(EditSession session, VoicePlan plan)
+    internal static void Run(EditSession session, VoicePlan plan)
     {
         Assert.True(plan.CanRun, string.Join("\n", plan.Refusals.Select(r => r.Message)));
         session.Execute(plan.Command!);
@@ -216,6 +216,8 @@ public sealed class AgentItemToolVoiceTests
                 (double?)audio["peak_db"], (bool?)audio["clipped"], (int?)audio["leading_silence_ms"]));
         Assert.Null(audio["source"]);
         Assert.EndsWith("ol_voice_2.ini#Trigger/ol_sound/3", Assert.Single(MissionLines(sound, "mission_used_by")));
+        Assert.Equal(MissionLines(sound, "mission_used_by"),
+            MissionLines(Item(host, (string)sound["ref"]!, usedBy: true), "mission_used_by"));
 
         var mine = Item(host, "list:sound/act_hello")["audio"]!;
         Assert.Equal(("unsaved", 0.5, "Welcome to the bar.", "recorded"), ((string?)mine["state"],
@@ -230,7 +232,8 @@ public sealed class AgentItemToolVoiceTests
 
     /// <summary>find_references gives the INI lines and the mission lines that name a voice, a comm line and a sound.
     /// A comm line counts only where its voice sends it or where a trigger waits for it, also from the sec: reference of
-    /// its section. Only the voice and the sound give text mentions.</summary>
+    /// its section. A sound counts also from the sec: reference of its section. Only the voice and the sound give text
+    /// mentions.</summary>
     [Fact]
     public void FindReferencesGivesTheLinesThatNameAVoiceACommLineAndASound()
     {
@@ -243,6 +246,7 @@ public sealed class AgentItemToolVoiceTests
         var line = Find("comm:base_loose/loose_1");
         var bySection = Find(ItemRefs.Of(session.Voices.Find("base_loose")!.Line("loose_1")!.Section));
         var sound = Find("list:sound/ol_base_sound");
+        var soundBySection = Find(ItemRefs.Of(ItemRefs.ResolveSection(session, ItemRefs.Parse("list:sound/ol_base_sound"))));
 
         var ini = Assert.Single(voice["lines"]!.AsArray())!;
         Assert.Equal(("obj:ol_station_talk", "voice", "voice"), ((string?)ini["ref"], (string?)ini["key"],
@@ -258,5 +262,6 @@ public sealed class AgentItemToolVoiceTests
 
         Assert.EndsWith("ol_voice_2.ini#Trigger/ol_sound/3", Assert.Single(MissionLines(sound, "mission_lines")));
         Assert.NotNull(sound["mentions"]);
+        Assert.Equal(MissionLines(sound, "mission_lines"), MissionLines(soundBySection, "mission_lines"));
     }
 }

@@ -63,8 +63,7 @@ internal sealed class ItemAudio
             var entry = VoiceTools.EntriesOf(session).Find(voice.Nickname, line.Name);
             return new ItemAudio(audio.State, audio.Wav, line.Name + ".wav", entry?.Transcript, entry?.Source);
         }
-        if (!section.Id.Type.Equals(SoundType, StringComparison.OrdinalIgnoreCase) || !session.IsSoundsFile(section.Path) ||
-            session.Get(section) is not { } view)
+        if (!IsSound(session, section) || session.Get(section) is not { } view)
             return null;
         var sound = section.Id.Key is { } nickname ? VoiceTools.EntriesOf(session).FindSound(nickname) : null;
         var file = view.Lines("file").Select(l => l.Values.Count > 0 ? l.Values[0].ToString()?.Trim() : null)
@@ -79,6 +78,10 @@ internal sealed class ItemAudio
             : LineAudioState.Ok;
         return new ItemAudio(fileState, wav, Path.GetFileName(path), sound?.Transcript, sound?.Source);
     }
+
+    /// <summary>True for a <c>[Sound]</c> of a sounds file, the section of a <c>list:sound/</c> reference.</summary>
+    public static bool IsSound(EditSession session, SectionRef section) =>
+        section.Id.Type.Equals(SoundType, StringComparison.OrdinalIgnoreCase) && session.IsSoundsFile(section.Path);
 
     /// <summary>The view of the audio, with the facts and the levels from the engine decoder. Audio that the decoder
     /// cannot read is unreadable.</summary>

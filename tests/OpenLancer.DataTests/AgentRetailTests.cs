@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -182,7 +183,11 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
         using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "mcp1bench");
         List<(string Tool, string Arguments)> calls;
         using (var first = HeadlessHost.OpenReadOnly(workspace.ProfilePath, workspace.ModId))
+        {
             calls = Calls(first);
+            // get_item reads the audio of a comm line from the bank of its voice in the session part of the call.
+            calls.Add(("get_item", $$"""{ "ref": {{JsonSerializer.Serialize(LineOfTheLargestBank(first.Session!))}} }"""));
+        }
         using var host = HeadlessHost.OpenReadOnly(workspace.ProfilePath, workspace.ModId);
 
         foreach (var (tool, arguments) in calls)
@@ -218,6 +223,21 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
             output.WriteLine($"{median,8:0.00} ms  {call}");
         Assert.All(times.Where(t => t.Gated),
             t => Assert.True(t.Median < FrameMilliseconds, $"{t.Call}: {t.Median:0.00} ms"));
+    }
+
+    /// <summary>The <c>comm:</c> reference of a line of the voice with the largest bank file.</summary>
+    private static string LineOfTheLargestBank(OpenLancer.Data.Editing.EditSession session)
+    {
+        var root = GameDataPaths.RequireBase();
+        long Size(string path)
+        {
+            var file = Path.Combine(root, path.Replace('\\', Path.DirectorySeparatorChar));
+            return File.Exists(file) ? new FileInfo(file).Length : 0;
+        }
+        var voice = session.Voices.Voices.Where(v => v.Bank is { Exists: true, Problem: null })
+            .MaxBy(v => Size(v.Bank!.Path))!;
+        var line = voice.Lines.First(l => voice.Bank!.HasLeaf(l.Hash));
+        return OpenLancer.Data.Editing.Commands.ItemRefs.OfCommLine(voice.Nickname, line.Name);
     }
 
     /// <summary>

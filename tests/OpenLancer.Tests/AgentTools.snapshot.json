@@ -2843,7 +2843,7 @@
                       "number",
                       "null"
                     ],
-                    "description": "The RMS level of all samples in dB of full scale, or none when there is no audio that OpenLancer can read. The level step of the import sets a line to -11.1."
+                    "description": "The RMS level of all samples in dB of full scale, or none when there is no audio that OpenLancer can read. The level step of the import sets a line to -11.1, or lower when the peak limit of -1 dB stops it."
                   },
                   "clipped": {
                     "type": [

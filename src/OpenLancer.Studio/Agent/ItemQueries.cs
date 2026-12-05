@@ -170,6 +170,9 @@ internal static class ItemQueries
     /// <summary>The data list of the voices.</summary>
     private const string VoiceList = "voice";
 
+    /// <summary>The data list of the sounds of the sounds files.</summary>
+    private const string SoundList = "sound";
+
     public static ToolStep GetItem(ToolCall call)
     {
         var session = call.Session;
@@ -569,8 +572,8 @@ internal static class ItemQueries
 
     /// <summary>The mission lines that name an item of the game data, or none when no mission line can name it. A
     /// mission line names an object, a system, a base, a voice, a comm line, a sound or an entry of some data lists. A
-    /// voice and a comm line have their own references, so a <c>sec:</c> reference of their section finds the lines
-    /// too.</summary>
+    /// voice and a comm line have their own references, and a sound has its <c>list:sound/</c> reference. So a
+    /// <c>sec:</c> reference of their section finds the lines too.</summary>
     private static IReadOnlyList<MissionReferenceView> MissionLinesOf(EditSession session, ItemReference reference,
         SectionRef section)
     {
@@ -578,7 +581,7 @@ internal static class ItemQueries
         var text = ItemRefs.Parse(canonical).Kind is ItemRefKind.Voice or ItemRefKind.CommLine ? canonical
             : reference.Kind is ItemRefKind.Object or ItemRefKind.System or ItemRefKind.Base or ItemRefKind.ListEntry
                 ? reference.ToString()
-                : null;
+                : SoundEntry(session, section);
         if (text == null)
             return [];
         try
@@ -590,6 +593,14 @@ internal static class ItemQueries
             return [];
         }
     }
+
+    /// <summary>The <c>list:sound/</c> reference of a <c>[Sound]</c> of a sounds file that the list of sounds keeps,
+    /// or null for another section.</summary>
+    private static string? SoundEntry(EditSession session, SectionRef section) =>
+        ItemAudio.IsSound(session, section) && section.Id.Key is { } key &&
+        session.Lists.List(SoundList)?.Find(key) is { Section: { } kept } entry && kept.Equals(section)
+            ? ItemRefs.Format(new ItemReference(ItemRefKind.ListEntry, entry.Value) { Scope = SoundList })
+            : null;
 
     /// <summary>
     /// The mission lines that name a name: as a system object, and as a system, a base or an entry of each data list
