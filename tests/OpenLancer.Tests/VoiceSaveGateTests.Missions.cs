@@ -70,6 +70,7 @@ public sealed partial class VoiceSaveGateTests
         system = ol_system
         line = ol_ship_1, Player, ol_hello
         line = Player, ol_ship_1, ol_player_new
+        line = ol_beacon, Player, ol_player_old
 
         [Trigger]
         nickname = ol_start
@@ -81,6 +82,7 @@ public sealed partial class VoiceSaveGateTests
         Act_SendComm = ol_ship_1, Player, ol_hello, -1, ol_other_voice, 0, NO_HEAD
         Act_SendComm = ol_ship_silent, Player, ol_hello
         Act_SendComm = Player, ol_ship_1, ol_player_old
+        Act_SendComm = Player, ol_ship_1, ol_hello
         Act_StartDialog = ol_talk
         Act_ChangeState = SUCCEED
         """;
@@ -101,9 +103,9 @@ public sealed partial class VoiceSaveGateTests
     private static IReadOnlyList<Diagnostic> VoiceProblems(MissionEdits m, string script) =>
         m.Missions.Model(script).Problems.Where(p => p.Rule is "V09" or "V10" or "V14").ToList();
 
-    /// <summary>A line of an NPC ship, of a mission solar, a [Dialog] row and a line of the player play a comm line
-    /// that is not in the voice of the speaker. Each one stops the save. The player gets a hint for a new line. A line
-    /// whose voice has the comm line gives no problem.</summary>
+    /// <summary>Two [Dialog] rows and a Send comm line of an NPC ship, of a mission solar and of the player play a comm
+    /// line that is not in the voice of the speaker. Each one stops the save. The player gets a hint for a new line. A
+    /// line whose voice has the comm line gives no problem.</summary>
     [Fact]
     public void AMissionLineWithACommLineThatIsNotInItsVoiceStopsTheSave()
     {
@@ -115,14 +117,17 @@ public sealed partial class VoiceSaveGateTests
         [
             $"Player talks with the voice trent_voice, and that voice has no comm line ol_player_new. {Stops} For a new " +
             "line of the player, use Send comm line from Player with a voice of the mod and a head.",
+            $"ol_beacon talks with the voice ol_other_voice, and that voice has no comm line ol_player_old. {Stops}",
             $"ol_ship_1 talks with the voice ol_voice, and that voice has no comm line ol_other_line. {Stops}",
             $"ol_beacon talks with the voice ol_other_voice, and that voice has no comm line ol_hello. {Stops}",
+            $"Player talks with the voice trent_voice, and that voice has no comm line ol_hello. {Stops} For a new line " +
+            "of the player, use Send comm line from Player with a voice of the mod and a head.",
         ], errors.Select(e => e.Message));
         Assert.All(errors, e => Assert.Equal((DiagnosticSeverity.Error, "act"), (e.Severity, e.Origin!.ModId)));
-        Assert.Contains(errors, e => e.Target!.Id.Type == "Dialog" && e.Key == "line");
+        Assert.Equal(2, errors.Count(e => e.Target!.Id.Type == "Dialog" && e.Key == "line"));
         var result = m.Session.Save();
         Assert.False(result.Saved);
-        Assert.Equal(3, result.Problems.Count(p => p.Rule == "V09"));
+        Assert.Equal(5, result.Problems.Count(p => p.Rule == "V09"));
     }
 
     /// <summary>A Send comm line with a voice value and no head, or the head NO_HEAD, uses the voice of its sender. A
