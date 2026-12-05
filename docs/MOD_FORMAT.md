@@ -2104,9 +2104,11 @@ The audio state of a line is one of these:
 | No audio | The game finds no audio, so the line is silent. |
 | Cannot play | The game cannot play the audio, so the line is silent. |
 
-Play plays a line with an unsaved state from the memory of the editor, so you hear an agent line before the save. It plays a saved line from the loaded game data, as the game plays it. A second click stops the line.
+Play plays a line with an unsaved state from the memory of the editor, so you hear an agent line before the save. It plays a loose file from the memory of the editor too, as the retail games play it. It plays a saved line of a bank from the loaded game data, as the game plays it. A second click stops the line.
 
-A voice of the base game or of a lower mod is read-only. The page gives the reason, and Play still plays its lines. The completeness panel of a voice of the base game hides the steps that the base game misses too.
+A mod cannot rename a voice of the base game or of a lower mod, remove it or add comm lines to it. The rows of its page are read-only, and the page gives the reason. A patch in the raw INI block can still change the fields of its `[Voice]`, but not its key lines (see "Whole files"). Play still plays its lines. The completeness panel of a voice of the base game hides the steps that the base game misses too. A missing step of a voice of a lower mod names that mod and has no fix.
+
+A bank that the game cannot read gives an error in the completeness panel. "Import audio..." does not replace such a bank. Correct or delete the bank file of the mod first.
 
 An `extend` section and a `[Voice]` that the game drops have no voice page. They show their keys with a note. The note of an `extend` section links to the voice that it adds lines to.
 

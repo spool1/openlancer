@@ -220,12 +220,14 @@ internal static class VoiceViews
     }
 
     /// <summary>The three parts of a voice that the game needs: the <c>[Voice]</c> without an error, the bank, and comm
-    /// lines with audio. A missing part of a voice of the base game is hidden, because the base game misses it
-    /// too.</summary>
+    /// lines with audio. A missing part of a voice of the base game is hidden, because the base game misses it too. A
+    /// missing part of a voice of a lower mod names that mod and has no fix, because the active mod cannot add it.
+    /// </summary>
     private static CompletenessReport Completeness(EditSession session, Voice voice, VoiceBankState bank,
         IReadOnlyList<VoiceLineView> lines)
     {
         var missing = voice.Origin == ValueOrigin.Base ? CompletenessState.Hidden : CompletenessState.Missing;
+        var owner = voice.Origin == ValueOrigin.ActiveMod ? null : VoicePlans.OwnerOf(voice.Origin, voice.ModId);
         var sections = voice.Extends.Prepend(voice.Section).ToHashSet();
         var error = VoiceChecks.ProblemsOf(session, voice)
             .FirstOrDefault(p => p.Severity == DiagnosticSeverity.Error && p.Target is { } target &&
@@ -245,23 +247,41 @@ internal static class VoiceViews
                 bankReason),
             VoiceBankState.Missing when loose => new CompletenessStep(BankStep, CompletenessState.Done,
                 "The voice has no bank, so the game plays the loose file of each comm line."),
+            VoiceBankState.Missing when owner != null => new CompletenessStep(BankStep, missing, bankReason,
+                $"The voice has no bank. It is a voice of {owner}, so the active mod cannot make its bank."),
             VoiceBankState.Missing => new CompletenessStep(BankStep, missing, bankReason,
                 "The voice has no bank yet. Import audio for a comm line to make it.", Fix: ImportFix),
+            // The page of the voice shows already, so the step has no target. The bank is a file, not a section.
             _ => new CompletenessStep(BankStep, missing, bankReason,
-                voice.Bank?.Problem ?? "The game cannot read the bank.", voice.Section, IsError: true),
+                UnreadableDetail(voice.Bank?.Problem, owner), IsError: true),
         };
 
         const string linesReason = "The game plays the audio of a comm line when a mission sends it. A line without " +
                                    "audio is silent.";
         var silent = lines.Where(l => l.Audio is LineAudioState.Missing or LineAudioState.Unreadable).ToList();
         var linesStep = lines.Count == 0
-            ? new CompletenessStep(LinesStep, missing, linesReason,
-                "The voice has no comm lines. Import audio to add one.", Fix: ImportFix)
+            ? owner != null
+                ? new CompletenessStep(LinesStep, missing, linesReason,
+                    $"The voice has no comm lines. It is a voice of {owner}, so the active mod cannot add lines to it.")
+                : new CompletenessStep(LinesStep, missing, linesReason,
+                    "The voice has no comm lines. Import audio to add one.", Fix: ImportFix)
             : silent.Count == 0
                 ? new CompletenessStep(LinesStep, CompletenessState.Done, linesReason)
                 : new CompletenessStep(LinesStep, missing, linesReason, SilentDetail(silent, lines.Count),
                     silent[0].Section);
         return new CompletenessReport(CompletenessTitle, [sectionStep, bankStep, linesStep]);
+    }
+
+    /// <summary>The detail of the bank step of a bank that the game cannot read: the problem and what to do. An import
+    /// does not replace such a bank, so the step has no fix.</summary>
+    /// <param name="owner">The layer of a voice of the base game or of a lower mod, or null for a voice of the active
+    /// mod.</param>
+    private static string UnreadableDetail(string? problem, string? owner)
+    {
+        var text = problem is { Length: > 0 } ? problem.TrimEnd().TrimEnd('.') + "." : "The game cannot read the bank.";
+        return owner == null
+            ? $"{text} Correct or delete the bank file of the mod."
+            : $"{text} The bank is a file of {owner}.";
     }
 
     /// <summary>The detail of the lines step: how many lines are silent, and the names of the first ones.</summary>

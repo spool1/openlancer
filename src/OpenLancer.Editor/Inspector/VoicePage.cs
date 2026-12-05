@@ -65,13 +65,17 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
     internal static readonly HelpText LinesHelp = new("Comm lines",
         "The comm lines of the voice that the game keeps, in load order. Each line has a name, the audio in the bank " +
         "and a transcript that only the editor shows.",
-        "Import audio adds a [Sound] to the voices file of the mod, the audio to the bank and the transcript to " +
-        @"audio\lines.json. Play writes nothing.");
+        "Import audio adds a [Sound] to the voices file of the mod and the audio to the bank. It also adds an entry " +
+        @"with the source of the audio to audio\lines.json. Play writes nothing.");
 
     /// <summary>The tooltip of the Name row of a voice that the mod can change.</summary>
     internal const string NameTip =
         "The nickname of the voice. A new name also renames the bank and changes each line that names the voice. " +
         "Enter sets it.";
+
+    /// <summary>The tooltip of the Name row of a voice that the page cannot change. The note above the row tells
+    /// why.</summary>
+    internal const string LockedNameTip = "The nickname of the voice. A mission line names the voice with it.";
 
     /// <summary>The tooltip of the Face animation row.</summary>
     internal const string FaceTip =
@@ -88,6 +92,15 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>The tooltip of a Play button that cannot play.</summary>
     internal const string NoAudioTip = "The line has no audio that the game can play.";
+
+    /// <summary>The tooltip of the Play button of a line that does not play now: what Play plays.</summary>
+    internal static string PlayTip(LinePlaySource source) => source switch
+    {
+        LinePlaySource.None => NoAudioTip,
+        LinePlaySource.Staged => "Play the line from memory. The game plays it after the save.",
+        LinePlaySource.LooseFile => "Play the loose file of the line, as the retail games play it.",
+        _ => "Play the line as the game plays it.",
+    };
 
     /// <summary>The file types of the file dialog of "Import audio...".</summary>
     private static readonly FileDialogFilters AudioFilters =
@@ -272,12 +285,12 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
         }
 
         var locked = CanEdit(view);
-        if (view.LockReason != null)
+        if (locked != null)
         {
-            grid.NoteRow($"{EditorIcons.Lock}  {view.LockReason} Play still plays its comm lines.");
+            grid.NoteRow($"{EditorIcons.Lock}  {locked} Play still plays its comm lines.");
         }
 
-        grid.Help(NameTip);
+        grid.Help(locked != null ? LockedNameTip : NameTip);
         if (locked != null)
         {
             grid.Text("Name", view.Nickname);
@@ -478,10 +491,7 @@ internal sealed class VoicePage(EditorWindow window, PropertyGrid grid)
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip(source == LinePlaySource.None ? NoAudioTip
-                : playing ? "Stop the line."
-                : source == LinePlaySource.Staged ? "Play the line from memory. The game plays it after the save."
-                : "Play the line as the game plays it.");
+            ImGui.SetTooltip(playing ? "Stop the line." : PlayTip(source));
         }
     }
 

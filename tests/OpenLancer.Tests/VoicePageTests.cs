@@ -8,6 +8,7 @@ using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
+using OpenLancer.Editor;
 using OpenLancer.Editor.Inspector;
 using OpenLancer.Studio.Agent;
 using OpenLancer.Studio.Commands;
@@ -188,8 +189,10 @@ public sealed class VoicePageTests
         Assert.Equal(CompletenessState.Missing, Step(view, VoiceViews.BankStep).State);
     }
 
-    /// <summary>A voice of the base game is read-only with the reason of the plans. Its missing steps are hidden, because
-    /// the base game misses them too. Play still finds its audio state.</summary>
+    /// <summary>A voice of the base game is read-only. The reason names only the edits that the plans refuse, because a
+    /// patch can still change the fields of the [Voice]. Its missing steps are hidden, because the base game misses them
+    /// too. Play still finds its audio state. A missing step of a voice of a lower mod names the mod and has no fix,
+    /// because the page cannot import audio for it.</summary>
     [Fact]
     public void AVoiceOfTheBaseGameIsReadOnlyAndHidesItsMissingSteps()
     {
@@ -199,7 +202,8 @@ public sealed class VoicePageTests
         var view = Page(session, PilotVoice);
 
         Assert.False(view.CanEdit);
-        Assert.Equal("The voice pilot_f is a voice of the base game. A mod cannot change it.", view.LockReason);
+        Assert.Equal("The voice pilot_f is a voice of the base game. A mod cannot rename it, remove it or add comm lines " +
+                     "to it.", view.LockReason);
         Assert.Equal(VoiceViews.OtherFace, view.Face.Label);
         Assert.Equal(["SC_OL_HEAD_TEST", "SC_OL_BODY_TEST"], view.Scripts);
         Assert.Equal(CompletenessState.Hidden, Step(view, VoiceViews.BankStep).State);
@@ -209,8 +213,59 @@ public sealed class VoicePageTests
 
         var lower = Page(session, new SectionRef(@"DATA\MODS\lower\AUDIO\voices.ini",
             new SectionIdentity("Voice", "low_voice")));
-        Assert.Equal("The voice low_voice is a voice of the mod lower. A mod cannot change it.", lower.LockReason);
+        Assert.Equal("The voice low_voice is a voice of the mod lower. A mod cannot rename it, remove it or add comm " +
+                     "lines to it.", lower.LockReason);
         Assert.Equal(CompletenessState.Missing, Step(lower, VoiceViews.LinesStep).State);
+        var bank = Step(lower, VoiceViews.BankStep);
+        Assert.Equal((CompletenessState.Missing, (string?)null), (bank.State, bank.Fix));
+        Assert.Equal("The voice has no bank. It is a voice of the mod lower, so the active mod cannot make its bank.",
+            bank.Detail);
+        Assert.Empty(SteLint.Problems(lower.LockReason!));
+        Assert.Empty(SteLint.Problems(bank.Detail!));
+    }
+
+    /// <summary>A lower voice without comm lines names its mod in the lines step and has no fix.</summary>
+    [Fact]
+    public void ALowerVoiceWithoutLinesNamesItsModAndHasNoFix()
+    {
+        using var ws = FreelancerIniDataTests.Workspace(lowerFiles: new()
+        {
+            [@"patches\EXE\freelancer.ini"] = "[Data]\nol.append = true\nvoices = MODS\\lower\\AUDIO\\voices.ini\n",
+            [@"files\DATA\MODS\lower\AUDIO\voices.ini"] = "[Voice]\nnickname = low_quiet\n",
+        });
+        var session = ws.Session("act");
+
+        var lines = Step(Page(session, new SectionRef(@"DATA\MODS\lower\AUDIO\voices.ini",
+            new SectionIdentity("Voice", "low_quiet"))), VoiceViews.LinesStep);
+
+        Assert.Equal((CompletenessState.Missing, (string?)null), (lines.State, lines.Fix));
+        Assert.Equal("The voice has no comm lines. It is a voice of the mod lower, so the active mod cannot add lines " +
+                     "to it.", lines.Detail);
+        Assert.Empty(SteLint.Problems(lines.Detail!));
+    }
+
+    /// <summary>A bank that the game cannot read gives the problem and what to do. The step has no Go to, because the
+    /// page of the voice shows already, and no fix, because an import does not replace such a bank.</summary>
+    [Fact]
+    public void AnUnreadableBankTellsWhatToDoAndHasNoGoToAndNoFix()
+    {
+        using var ws = Workspace(new()
+        {
+            [@"patches\EXE\freelancer.ini"] = "[Data]\nol.append = true\nvoices = MODS\\act\\AUDIO\\voices.ini\n",
+            [@"files\DATA\MODS\act\AUDIO\voices.ini"] = "[Voice]\nnickname = act_hand\n[Sound]\nmsg = act_hand_1\n",
+            [@"files\DATA\AUDIO\act_hand.utf"] = "not a bank",
+        });
+        var session = ws.Session("act");
+
+        var view = Page(session, new SectionRef(VoicesFile, new SectionIdentity("Voice", "act_hand")));
+
+        Assert.Equal(VoiceBankState.Unreadable, view.BankState);
+        var bank = Step(view, VoiceViews.BankStep);
+        Assert.Equal((CompletenessState.Missing, true), (bank.State, bank.IsError));
+        Assert.Null(bank.GoTo);
+        Assert.Null(bank.Fix);
+        Assert.EndsWith(". Correct or delete the bank file of the mod.", bank.Detail);
+        Assert.DoesNotContain("..", bank.Detail);
     }
 
     /// <summary>The face dropdown offers male, female, no face and the face of each voice with other animations. A choice
@@ -349,8 +404,9 @@ public sealed class VoicePageTests
 
         foreach (var text in new[]
                  {
-                     VoicePage.NameTip, VoicePage.FaceTip, VoicePage.FileTip, VoicePage.ImportTip, VoicePage.NoAudioTip,
-                 })
+                     VoicePage.NameTip, VoicePage.LockedNameTip, VoicePage.FaceTip, VoicePage.FileTip,
+                     VoicePage.ImportTip, VoicePage.NoAudioTip,
+                 }.Concat(Enum.GetValues<LinePlaySource>().Select(VoicePage.PlayTip)))
         {
             Assert.Empty(SteLint.Problems(text));
         }

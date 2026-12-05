@@ -445,7 +445,7 @@ internal static partial class VoicePlans
     }
 
     /// <summary>The layer of an item in a message: "the base game" or "the mod &lt;id&gt;".</summary>
-    private static string OwnerOf(ValueOrigin origin, string? modId) =>
+    internal static string OwnerOf(ValueOrigin origin, string? modId) =>
         origin == ValueOrigin.Base ? "the base game" : $"the mod {modId}";
 
     /// <summary>The voice and the comm line of W with these names, or null after a refusal of the plan: W has no such
@@ -507,14 +507,15 @@ internal static partial class VoicePlans
 
     /// <summary>
     /// Why the active mod cannot change a voice and its lines, or null for a voice of the voices file of the active
-    /// mod. The plans give the same reason when they refuse. The voice page shows a voice with a reason read-only.
+    /// mod. The voice page shows a voice with a reason read-only. For a voice of the base game or of a lower mod, the
+    /// reason names only the edits that the plans refuse: a patch can still change the fields of its <c>[Voice]</c>.
     /// </summary>
     public static string? VoiceLockReason(EditSession session, Voice voice)
     {
         if (session.ReadOnlyReason is { } locked)
             return locked;
         if (voice.Origin != ValueOrigin.ActiveMod)
-            return LowerVoiceText(voice, "change");
+            return LowerVoiceText(voice, "rename it, remove it or add comm lines to");
         return session.ActiveMod is { } active ? OwnFileProblem(session, active, voice) : "The profile has no active mod.";
     }
 
