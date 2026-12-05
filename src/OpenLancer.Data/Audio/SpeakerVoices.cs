@@ -56,8 +56,8 @@ internal static class SpeakerVoices
         label = label.Trim();
         if (IsPlayer(label))
             return new VoiceOfSpeaker(true, facts.PlayerVoice);
-        // The order and the letter case of the game: ships, formations and loot compare without letter case, mission
-        // solars with letter case, and system objects without letter case.
+        // The order and the letter case of the game: ships and formations compare without letter case, loot and
+        // mission solars with letter case, and system objects without letter case.
         if (Item(script, MissionSectionKind.Ship, label, StringComparison.OrdinalIgnoreCase) is { } ship)
             return new VoiceOfSpeaker(true, ShipVoice(script, ship));
         if (Item(script, MissionSectionKind.Formation, label, StringComparison.OrdinalIgnoreCase) is { } formation)
@@ -68,7 +68,7 @@ internal static class SpeakerVoices
                 ? ShipVoice(script, leader)
                 : null);
         }
-        if (Item(script, MissionSectionKind.Loot, label, StringComparison.OrdinalIgnoreCase) != null)
+        if (Item(script, MissionSectionKind.Loot, label, StringComparison.Ordinal) != null)
             return new VoiceOfSpeaker(true, null);
         if (Item(script, MissionSectionKind.Solar, label, StringComparison.Ordinal) is { } solar)
             return new VoiceOfSpeaker(true, Value(solar.Section, "voice"));

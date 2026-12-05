@@ -110,6 +110,8 @@ public sealed class VoiceIndexTests
         voice = ol_pilot_f
         [MsnLoot]
         nickname = ol_crate
+        [MsnLoot]
+        nickname = ol_station_talk
         [Dialog]
         nickname = ol_talk
         system = Li01
@@ -199,7 +201,8 @@ public sealed class VoiceIndexTests
         // A mission solar compares with letter case, as in the game.
         Assert.Equal("ol_pilot_f", voices.SpeakerVoice(script, "ol_Solar"));
         Assert.Null(voices.SpeakerVoice(script, "ol_solar"));
-        // A system object compares without letter case.
+        // A loot compares with letter case and has no voice. A system object compares without letter case.
+        Assert.Null(voices.SpeakerVoice(script, "ol_station_talk"));
         Assert.Equal("ol_loose", voices.SpeakerVoice(script, "OL_STATION_TALK"));
         Assert.Equal("ol_pilot_f", voices.SpeakerVoice(script, "player"));
         Assert.Null(voices.SpeakerVoice(script, "ol_ship_silent"));
@@ -284,6 +287,68 @@ public sealed class VoiceIndexTests
         ], voices.Drops.Select(d => (d.Kind, d.Name)));
         Assert.All(voices.Voices,
             v => Assert.Null(v.Line("ol_line_dropped") ?? v.Line("ol_line_lost") ?? v.Line("ol_orphan")));
+    }
+
+    /// <summary>A [VoiceSound] counts as a [Sound]. An empty extend line after an extend line makes the block a voice
+    /// with its nickname again. A [Voice] without a nickname and without an extend makes no voice, so the game drops its
+    /// lines.</summary>
+    [Fact]
+    public void TheIndexAppliesTheOtherBlockRulesOfTheGame()
+    {
+        using var ws = Workspace();
+        ws.WriteBase(ListWorkspace.VoicesPath, BaseVoices + """
+
+            [Voice]
+            nickname = ol_sound_kind
+            [VoiceSound]
+            msg = ol_voice_sound
+            [Voice]
+            nickname = ol_again
+            extend = ol_pilot_f
+            extend =
+            [Sound]
+            msg = ol_again_1
+            [Voice]
+            script = SC_MLHEAD_OL_TEST
+            [Sound]
+            msg = ol_no_name
+            """);
+        var session = ws.Session("act");
+        var voices = session.Voices;
+
+        Assert.Equal(["ol_pilot_m", "ol_pilot_f", "ol_loose", "ol_broken", "ol_sound_kind", "ol_again", "ol_lower_voice"],
+            voices.Voices.Select(v => v.Nickname));
+        Assert.Equal(["ol_voice_sound"], Voice(session, "ol_sound_kind").Lines.Select(l => l.Name));
+        Assert.Equal(["ol_again_1"], Voice(session, "ol_again").Lines.Select(l => l.Name));
+        Assert.Empty(Voice(session, "ol_pilot_f").Extends);
+        Assert.Equal((VoiceDropKind.NoVoice, ""), voices.Drops.Select(d => (d.Kind, d.Name)).ElementAt(3));
+        Assert.All(voices.Voices, v => Assert.Null(v.Line("ol_no_name")));
+    }
+
+    /// <summary>For a repeated line of a voice without a bank, the game keeps the first line but plays the file of the
+    /// last line with the name.</summary>
+    [Fact]
+    public void ARepeatedLinePlaysTheFileOfItsLastSound()
+    {
+        using var ws = Workspace();
+        ws.WriteBase(ListWorkspace.VoicesPath, BaseVoices + """
+
+            [Voice]
+            nickname = ol_repeat
+            [Sound]
+            msg = ol_repeat_1
+            attenuation = -3
+            file = audio\ol_missing.wav
+            [Sound]
+            msg = ol_repeat_1
+            file = audio\ol_loose_1.wav
+            """);
+        var session = ws.Session("act");
+
+        var line = Assert.Single(Voice(session, "ol_repeat").Lines);
+
+        Assert.Equal((-3, @"audio\ol_loose_1.wav"), (line.Attenuation, line.File));
+        Assert.True(Playable(session, "ol_repeat", "ol_repeat_1"));
     }
 
     [Fact]

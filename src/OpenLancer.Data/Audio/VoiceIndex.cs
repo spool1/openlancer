@@ -317,9 +317,18 @@ internal sealed class VoiceIndex : ISpeakerFacts
                 foreach (var line in block.Lines)
                 {
                     if (target.Hashes.Add(line.Hash))
+                    {
                         target.Lines.Add(line);
-                    else
-                        result.Drops.Add(new VoiceDrop(VoiceDropKind.RepeatedLine, line.Section, line.Name));
+                        continue;
+                    }
+                    result.Drops.Add(new VoiceDrop(VoiceDropKind.RepeatedLine, line.Section, line.Name));
+                    // The game keeps the first line, but it files each file value under the line name. So the file of
+                    // the last line with the name plays.
+                    if (line.File != null)
+                    {
+                        var kept = target.Lines.FindIndex(l => l.Hash == line.Hash);
+                        target.Lines[kept] = target.Lines[kept] with { File = line.File };
+                    }
                 }
             }
         }
