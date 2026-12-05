@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using LibreLancer.Data.Ini;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.Editing.Scene;
@@ -225,6 +226,11 @@ public sealed partial class EditSession
     /// cube size below 1, a zone name of a volume section with more than 63 characters, and far asteroids without
     /// <c>[Field]</c> with a fill distance of 1 or more (see <see cref="Scene.VolumeChecks"/>). A warning for each
     /// volume file of the active mod that no section names. It does not block the save.</item>
+    /// <item>The errors of the voice checks of each voice, comm line, bank and sound that the active mod adds or
+    /// changes: a repeated voice or comm line, an extend of an unknown voice, a comm line without audio, audio that the
+    /// game cannot play, an empty <c>script</c> or <c>file</c> value, a file that no layer has, and an unknown sound type
+    /// (see <see cref="VoiceChecks"/>). A problem that the base game has too is a warning with the origin base
+    /// game.</item>
     /// <item>An error for each <c>[Data]</c> line of the active mod whose file W does not have, for example after the
     /// delete of the file (see <see cref="FreelancerIniData"/>). The merge refuses such a line at the next load.</item>
     /// </list>
@@ -332,12 +338,19 @@ public sealed partial class EditSession
         foreach (var problem in CutsceneGateErrors(active))
             Add(problem);
 
-        // The base checks come after the cutscene layer, and the volume checks after them (rule 7 of the 1.0 content
-        // scope).
+        // The base checks come after the cutscene layer, then the volume checks, then the voice checks (rule 7 of the
+        // 1.0 content scope).
         foreach (var problem in BaseChecks.SaveErrors(this))
             Add(problem);
         foreach (var problem in VolumeChecks.SaveErrors(this))
             Add(problem);
+        foreach (var problem in VoiceChecks.SaveProblems(this))
+        {
+            if (problem.Severity == DiagnosticSeverity.Error)
+                Add(problem);
+            else if (seen.Add((problem.Target, problem.Key?.ToLowerInvariant(), problem.Message, null)))
+                problems.Add(problem);
+        }
         foreach (var problem in DataLineErrors())
             Add(problem);
         foreach (var warning in VolumeChecks.UnusedFiles(this))

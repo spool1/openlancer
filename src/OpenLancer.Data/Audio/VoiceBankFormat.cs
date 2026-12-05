@@ -37,6 +37,12 @@ public static class VoiceBankFormat
 
     private const int IntermediateFlag = 0x10;
 
+    /// <summary>The place in a leaf node entry of the offset of its bytes in the data block.</summary>
+    private const int LeafDataAt = 16;
+
+    /// <summary>The place in a leaf node entry of the size of its bytes.</summary>
+    private const int LeafSizeAt = 24;
+
     /// <summary>The path of the bank of a voice, <c>DATA\AUDIO\&lt;nickname&gt;.utf</c>. The games look for a bank
     /// only there. The path is not in normal form, and a nickname can make a path that is not valid.</summary>
     public static string BankPath(string nickname) => $@"DATA\AUDIO\{nickname}.utf";
@@ -82,9 +88,43 @@ public static class VoiceBankFormat
     /// block of the stream, never the data block. Null with the reason when the bank does not pass the header rules,
     /// when a block is outside the stream, or when the root holds a folder node.
     /// </summary>
-    public static IReadOnlyList<string>? ReadLeafNames(Stream stream, out string? reason)
+    public static IReadOnlyList<string>? ReadLeafNames(Stream stream, out string? reason) =>
+        ReadNodes(stream, out _, out _, out reason)?.ConvertAll(n => n.Name);
+
+    /// <summary>
+    /// The leaves of a flat bank with their bytes, in file order. Null with the reason in the cases of
+    /// <see cref="ReadLeafNames"/>, and when the bytes of a leaf are outside the file.
+    /// </summary>
+    public static IReadOnlyList<VoiceBankLeaf>? ReadLeaves(Stream stream, out string? reason)
     {
-        var header = new byte[HeaderSize];
+        if (ReadNodes(stream, out var header, out var nodes, out reason) is not { } found)
+            return null;
+        long data = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(36));
+        var leaves = new List<VoiceBankLeaf>(found.Count);
+        foreach (var (name, node) in found)
+        {
+            long start = node + LeafSizeAt + 4 <= nodes.Length ? data + Int(nodes, node + LeafDataAt) : -1;
+            long size = start >= 0 ? Int(nodes, node + LeafSizeAt) : -1;
+            if (start < 0 || size < 0 || start + size > stream.Length)
+            {
+                reason = $"The audio of the leaf {name} is outside the file. The game does not read the bank.";
+                return null;
+            }
+            var bytes = new byte[size];
+            stream.Position = start;
+            stream.ReadExactly(bytes);
+            leaves.Add(new VoiceBankLeaf(name, bytes));
+        }
+        return leaves;
+    }
+
+    /// <summary>The leaf names of a flat bank and the offset of each leaf in the node block, with the header and the
+    /// node block. Null with the reason as <see cref="ReadLeafNames"/>.</summary>
+    private static List<(string Name, int Node)>? ReadNodes(Stream stream, out byte[] header, out byte[] nodes,
+        out string? reason)
+    {
+        header = new byte[HeaderSize];
+        nodes = [];
         var length = stream.Length;
         stream.Position = 0;
         var got = stream.ReadAtLeast(header, HeaderSize, throwOnEndOfStream: false);
@@ -96,11 +136,12 @@ public static class VoiceBankFormat
             reason = $"The bank has node entries of 0x{ShortEntrySize:X} bytes. The OpenLancer engine reads only entries of 0x{EntrySize:X} bytes.";
             return null;
         }
-        var nodes = Block(stream, length, header, 8, 12, "node", out reason);
-        var strings = nodes == null ? null : Block(stream, length, header, 24, 32, "string", out reason);
-        if (nodes == null || strings == null)
+        var nodeBlock = Block(stream, length, header, 8, 12, "node", out reason);
+        var strings = nodeBlock == null ? null : Block(stream, length, header, 24, 32, "string", out reason);
+        if (nodeBlock == null || strings == null)
             return null;
-        return Leaves(nodes, strings, out reason);
+        nodes = nodeBlock;
+        return Leaves(nodeBlock, strings, out reason);
     }
 
     /// <summary>The bytes of the block whose offset and size are at these header offsets.</summary>
@@ -121,10 +162,10 @@ public static class VoiceBankFormat
         return block;
     }
 
-    /// <summary>The names of the children of the root node at the start of the node block.</summary>
-    private static List<string>? Leaves(byte[] nodes, byte[] strings, out string? reason)
+    /// <summary>The names and the node offsets of the children of the root node at the start of the node block.</summary>
+    private static List<(string Name, int Node)>? Leaves(byte[] nodes, byte[] strings, out string? reason)
     {
-        var names = new List<string>();
+        var names = new List<(string Name, int Node)>();
         reason = "The node block of the bank is broken. The game does not read the bank.";
         if (nodes.Length < EntryHeadSize || (Int(nodes, 8) & IntermediateFlag) == 0)
             return null;
@@ -141,7 +182,7 @@ public static class VoiceBankFormat
                 reason = $"The bank holds the folder node \"{name}\". A voice bank holds only lines.";
                 return null;
             }
-            names.Add(name);
+            names.Add((name, next));
             next = Int(nodes, next);
         }
         reason = null;

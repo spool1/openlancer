@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using OpenLancer.Data.Audio;
 using OpenLancer.Data.IO;
 
@@ -45,7 +46,7 @@ public sealed partial class EditSession
     /// <param name="path">An install path in normal form.</param>
     internal VoiceBank VoiceBank(string path)
     {
-        if (ActiveMod is { } active && (modAssets.ContainsKey(path) || active.Files.ContainsKey(path)))
+        if (IsActiveModFile(path))
         {
             var unsaved = modAssets.TryGetValue(path, out var document) && document.HasChanges;
             byte[]? bytes;
@@ -84,4 +85,15 @@ public sealed partial class EditSession
     }
 
     private static string Unreadable(Exception e) => "The editor could not read the bank: " + e.Message;
+
+    /// <summary>True when the active mod has a file at an install path, or a command made, changed or deleted a binary
+    /// file of the active mod there. Then the file of W at the path comes from the active mod.</summary>
+    /// <param name="path">An install path in normal form.</param>
+    internal bool IsActiveModFile(string path) =>
+        ActiveMod is { } active && (modAssets.ContainsKey(path) || active.Files.ContainsKey(path));
+
+    /// <summary>The install paths of <see cref="IsActiveModFile"/>: the files of the active mod and the binary files
+    /// that the session opened.</summary>
+    internal IEnumerable<string> ActiveModFiles() =>
+        ActiveMod is { } active ? active.Files.Keys.Concat(modAssets.Keys).Distinct(VfsPath.Comparer) : [];
 }
