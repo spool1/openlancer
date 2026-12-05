@@ -48,6 +48,10 @@ internal sealed record StudioStatus(AgentHostKind Host)
 
     public HistoryRow? Redo { get; init; }
 
+    /// <summary>The absolute path of the audio import folder of the profile, or null while no profile is open. An agent
+    /// tool reads an audio file only from this folder.</summary>
+    public string? ImportFolder { get; init; }
+
     /// <summary>What the editor shows now, or null in a host without a window.</summary>
     public AgentView? View { get; init; }
 
@@ -94,6 +98,7 @@ internal static class StatusQueries
             Revision = session.Revision,
             Undo = session.UndoLabel is { } undo ? new HistoryRow(undo, session.UndoOrigin ?? EditOrigin.User) : null,
             Redo = session.RedoLabel is { } redo ? new HistoryRow(redo, session.RedoOrigin ?? EditOrigin.User) : null,
+            ImportFolder = host.ImportFolder?.FullPath,
         });
     }
 }

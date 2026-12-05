@@ -201,6 +201,13 @@ public abstract class AgentHost
     /// <summary>The limits of the calls.</summary>
     public abstract AgentLimits Limits { get; }
 
+    /// <summary>
+    /// The audio import folder of the open profile, or null while no profile is open. An agent tool reads an audio file
+    /// only from this folder. The host without a window has the default folder <c>import\audio</c> next to the profile
+    /// file. The editor host has the folder of its agent settings.
+    /// </summary>
+    public virtual AudioFolder? ImportFolder => Session is { } session ? new AudioFolder(session.Profile.FilePath) : null;
+
     /// <summary>The groups that the user hides (decision D725).</summary>
     public virtual IReadOnlySet<ToolGroup> HiddenGroups => new HashSet<ToolGroup>();
 

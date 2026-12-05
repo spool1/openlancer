@@ -123,6 +123,13 @@
             ],
             "description": "The step that Redo does again, or none."
           },
+          "import_folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The absolute path of the audio import folder of the profile, or none while no profile is open. A tool reads an audio file only from this folder. Put the audio files there, then call list_audio_files."
+          },
           "view": {
             "type": [
               "object",
@@ -8131,6 +8138,213 @@
       },
       "annotations": {
         "title": "Get a cutscene",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "list_audio_files",
+      "title": "List the audio files",
+      "description": "Lists the files of the audio import folder and its subfolders. Each audio file gives its length, its channels, its sample rate and its format. A file that OpenLancer cannot read gives a row with the reason, not an error. This tool changes nothing. studio_status gives the folder in import_folder. Put the audio files there first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Show only the files whose name holds this text, without letter case."
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The next_cursor of the previous page. Without it, the list starts at the first row."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most rows of the page. studio_status gives the default and the largest value."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "The absolute path of the audio import folder."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The name of the file in the import folder, with the subfolders. Give it as audio_file."
+                },
+                "size": {
+                  "type": "integer",
+                  "description": "The size of the file in bytes."
+                },
+                "seconds": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "The length of the audio in seconds, or none when OpenLancer cannot read the file."
+                },
+                "channels": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The channels: 1 for mono, 2 for stereo, or none when OpenLancer cannot read the file."
+                },
+                "sample_rate": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The sample rate in Hz, or none when OpenLancer cannot read the file."
+                },
+                "readable": {
+                  "type": "boolean",
+                  "description": "True when OpenLancer can read the file. An edit tool can still refuse a silent file or a file that is too long."
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why OpenLancer cannot read the file, or none."
+                }
+              },
+              "required": [
+                "name",
+                "size",
+                "readable"
+              ]
+            },
+            "description": "The files of this page, in the order of their names."
+          },
+          "total": {
+            "type": "integer",
+            "description": "The number of rows of all pages."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cursor of the next page, or none on the last page. Give it as the argument cursor."
+          },
+          "rev": {
+            "type": "string",
+            "description": "The revision of the edit view that the tool read, as text. A save does not change it."
+          },
+          "code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed"
+            ],
+            "description": "The kind of the error. Each kind has a fixed meaning, for example not_found or invalid_argument."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The detail code of the error, for example ReferenceNotFound or BadArgument."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong and how to correct it."
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the step of a batch that failed, or none."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference or the text that the error is about, or none."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The argument or the field that the error is about, or none."
+          },
+          "step_code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed",
+              null
+            ],
+            "description": "For the error step_failed: the code of the error of the step, for example not_found. Else none."
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "folder",
+              "rows",
+              "total"
+            ],
+            "description": "A result of the tool. The structured content of a call is a result or a tool error."
+          },
+          {
+            "description": "A tool error. The call has isError true. Read the message, then correct the call.",
+            "required": [
+              "code",
+              "detail",
+              "message"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "List the audio files",
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,

@@ -159,6 +159,8 @@ public static class AgentTools
             typeof(Page<CutsceneRow>), CutsceneQueries.ListCutscenes),
         Query("get_cutscene", ToolGroup.Cutscenes, new ToolInput(Text("ref", true), Cursor, Limit), typeof(CutsceneView),
             CutsceneQueries.GetCutscene),
+        Query("list_audio_files", ToolGroup.Missions, new ToolInput(TextFilter, Cursor, Limit), typeof(AudioFilesView),
+            AudioTools.ListAudioFiles),
         Query("get_raw_ini", ToolGroup.Studio, new ToolInput(Text("ref"), Text("file")), typeof(RawIniView),
             ItemQueries.GetRawIni),
         Query("check", ToolGroup.Studio, new ToolInput(

@@ -29,8 +29,14 @@ internal sealed class ToolCall(AgentHost host, string tool, ToolArgs args)
 
     /// <summary>The session of the open profile.</summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.NotAvailable"/> while no profile is open.</exception>
-    public EditSession Session => Host.Session ?? throw new EditException(new EditError(EditErrorKind.NotAvailable,
-        "NoProfile", AgentTexts.Error("no_profile")));
+    public EditSession Session => Host.Session ?? throw NoProfile();
+
+    /// <summary>The audio import folder of the open profile.</summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.NotAvailable"/> while no profile is open.</exception>
+    public AudioFolder ImportFolder => Host.ImportFolder ?? throw NoProfile();
+
+    private static EditException NoProfile() =>
+        new(new EditError(EditErrorKind.NotAvailable, "NoProfile", AgentTexts.Error("no_profile")));
 
     public ToolArgs Args { get; } = args;
 

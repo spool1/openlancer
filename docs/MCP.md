@@ -80,13 +80,14 @@ When another program uses the port, the server does not start. The status bar th
 
 ### The agent settings
 
-**Agent > Agent settings** has the port and the tool groups. Its section **Advanced** has the limits of one agent call.
+**Agent > Agent settings** has the port, the audio import folder and the tool groups. Its section **Advanced** has the limits of one agent call.
 
 | Setting | Default | What it does |
 |---|---|---|
 | Agent server port | 47815 | The port of the server on this computer. Stop the server to change it. |
 | Auto-save and continue when an MCP agent starts Play | Off | When an agent starts Play and the active mod has unsaved edits, the editor saves them and plays. Off: the editor asks you first. See "Agent Play" in [PLAY.md](PLAY.md). The setting applies to the tools `play` and `mission_play`. |
-| Agent tool groups | All groups | The agent can use the tools of the selected groups: Scene, Missions, Cutscenes and Play. The `scene_` tools, the `prop_group_` tools and `render_scene` are in the group Scene. So are the base tools `list_bases`, `get_base` and `base_create`. The `cutscene_` tools, `list_cutscenes`, `get_cutscene` and `render_cutscene` are in the group Cutscenes. `play`, `play_stop`, `mission_play` and `play_capture` are in the group Play. The other `mission_` tools and the read tools of the missions are in the group Missions. `mission_play` plays a mission script, so it also refuses when you clear the group Missions. These read tools are always available: `studio_status`, `get_item`, `find_references`, `list_values`, `get_raw_ini`, `check` and `get_console`. The edit tools of "The edit tools" are always available too, and so are `save`, `export_mod`, `publish_checklist`, `create_loadout`, `create_from_template`, `open_view`, `select_items` and `capture_panel`. A tool of a cleared group tells the agent that you cleared the group. An edit tool also refuses an item of a cleared group, for example an object of a system when you clear the group Scene, or a cutscene event when you clear the group Cutscenes. The sections of `mBases.ini` and `news.ini` are in the group Scene, because they hold the bar data and the news of the bases. So an edit tool changes them also when you clear the group Missions. |
+| Audio import folder | `import\audio` next to the profile file | The folder that the agent tools read the audio files from. **Select folder...** sets another folder. **Use the default folder** sets the default folder again. A relative folder is relative to the folder of the profile file. A change applies at the next call. See "Audio files". |
+| Agent tool groups | All groups | The agent can use the tools of the selected groups: Scene, Missions, Cutscenes and Play. The `scene_` tools, the `prop_group_` tools and `render_scene` are in the group Scene. So are the base tools `list_bases`, `get_base` and `base_create`. The `cutscene_` tools, `list_cutscenes`, `get_cutscene` and `render_cutscene` are in the group Cutscenes. `play`, `play_stop`, `mission_play` and `play_capture` are in the group Play. The other `mission_` tools and the read tools of the missions are in the group Missions. So is `list_audio_files`. `mission_play` plays a mission script, so it also refuses when you clear the group Missions. These read tools are always available: `studio_status`, `get_item`, `find_references`, `list_values`, `get_raw_ini`, `check` and `get_console`. The edit tools of "The edit tools" are always available too, and so are `save`, `export_mod`, `publish_checklist`, `create_loadout`, `create_from_template`, `open_view`, `select_items` and `capture_panel`. A tool of a cleared group tells the agent that you cleared the group. An edit tool also refuses an item of a cleared group, for example an object of a system when you clear the group Scene, or a cutscene event when you clear the group Cutscenes. The sections of `mBases.ini` and `news.ini` are in the group Scene, because they hold the bar data and the news of the bases. So an edit tool changes them also when you clear the group Missions. |
 | Rows of a page without a limit | 50 | The rows of a list result when the agent gives no limit. |
 | Largest page limit | 200 | The largest limit that the agent can ask for in one list result. |
 | Size of a result (KB) | 256 | The most text of one result. A larger result asks the agent for pages. An edit with a larger result changes nothing. |
@@ -188,7 +189,7 @@ These tools work in both hosts. They change nothing.
 
 | Tool | What it gives |
 |---|---|
-| `studio_status` | The profile, the active mod, the revision, the tool groups, the limits and the state of the game data (`data_load`). The agent calls it first. See "Save". |
+| `studio_status` | The profile, the active mod, the revision, the tool groups, the limits, the state of the game data (`data_load`) and the audio import folder (`import_folder`). The agent calls it first. See "Save" and "Audio files". |
 | `list_systems`, `get_system` | The star systems, and one system with its counts, bases, connections and problems. `get_system` also gives the place on the nav map, the zoom of the system map and the jump objects of the system. |
 | `get_universe`, `get_route`, `get_trade_lane` | The systems with their jump connections, the shortest routes from one system, and one trade lane with its rings. See "The universe tools". |
 | `list_bases`, `get_base` | The bases, and one base with its rooms, its characters, its market lines, its dock objects, its completeness and its problems. See "The base tools". |
@@ -200,6 +201,7 @@ These tools work in both hosts. They change nothing.
 | `mission_dry_run` | A dry run of one mission script, without a game world. The trigger rules of the game run step by step on the inputs that the agent gives. The result gives each step and the state after the last step. The section "The dry run" of `docs/MISSIONS.md` gives the rules. |
 | `mission_start_plan` | The plan of a play of one mission script from a start, as the Play start page shows it. A plan that cannot start gives the status `refused` and the reason. See "The start plan". |
 | `list_cutscenes`, `get_cutscene` | The cutscene scripts, and one script with its entities, its events and their fields, in pages. |
+| `list_audio_files` | The files of the audio import folder, with the length, the channels, the sample rate and the format of each audio file. See "Audio files". |
 | `get_raw_ini` | The INI text of a section or a file, with the problems of each line. |
 | `check` | The problems of the checks of the editor, in pages. |
 
@@ -210,6 +212,31 @@ These tools work in both hosts. They change nothing.
 Two or more nebulae or asteroid fields can use one file, as Unity renderers share a material. A change of such a file changes each of them.
 
 So `set_fields` on a section of a shared file gives `needs_confirmation`, and the message names the file and each nebula or field that uses it. Show the message to the user and ask. When the user agrees, call `set_fields` again with `confirm: true`. A file with one user does not ask. The Inspector asks the same question before the first edit of such a file in one selection.
+
+### Audio files
+
+A tool reads an audio file only from the audio import folder of the profile. So an agent cannot read other files of your computer. The default folder is `import\audio` next to the profile file. In the editor, **Agent > Agent settings** can set another folder. The oltool host always uses the default folder. `studio_status` gives the absolute path of the folder in `import_folder`.
+
+Copy the audio files into the folder, or let the agent program make them there. Then call `list_audio_files`. It gives one row for each file of the folder and of its subfolders, in the order of the names. It leaves out hidden files, system files and links. A folder that does not exist gives no rows.
+
+| Field | What it gives |
+|---|---|
+| `name` | The name of the file in the folder, with its subfolders, for example `vane\line_01.ogg`. A tool that reads an audio file takes this name in its argument `audio_file`. |
+| `size` | The size of the file in bytes. |
+| `seconds`, `channels`, `sample_rate` | The length of the audio, 1 or 2 channels, and the sample rate in Hz. |
+| `format` | The container and the codec, for example `wav`, `wav_mp3`, `mp3`, `ogg_vorbis` or `flac`. |
+| `readable`, `reason` | `readable` is true when OpenLancer can read the file. Else `reason` tells why, and the other facts are empty. A file that OpenLancer cannot read is a row, not an error. |
+
+OpenLancer reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. An edit tool can still refuse a readable file, for example a silent file.
+
+The name of an audio file follows these rules:
+
+- It is a file name or a relative path in the folder.
+- It has no drive, no root, no `:`, no `..` part and no device name, for example `CON`.
+- It has no character that Windows does not allow in a file name.
+- Its path goes through no link: no junction and no symbolic link.
+
+A name outside the rules gives `invalid_argument` with the detail `AudioPathNotAllowed`. A name with no file in the folder gives `not_found` with the detail `AudioMissing`.
 
 ### The tools of the editor
 
@@ -1538,7 +1565,7 @@ Never put a proxy or a tunnel in front of the port of the agent server. A Tailsc
 
 ### The active mod only
 
-The agent works on the open profile with its active mod, as you do in the editor. It reads the data of the base game and of the mods up to the active mod. An edit tool changes only the edit view of the active mod. `save` writes the edits into the patch files of the active mod. `export_mod` writes packages into the default export folder of the mod only. The prop group tools write the files of a group in the folder of the active mod. No tool writes into the game folder or into another mod. No tool takes a path on the disk: each path in a reference is an install path, for example `DATA\SHIPS\loadouts.ini`.
+The agent works on the open profile with its active mod, as you do in the editor. It reads the data of the base game and of the mods up to the active mod. An edit tool changes only the edit view of the active mod. `save` writes the edits into the patch files of the active mod. `export_mod` writes packages into the default export folder of the mod only. The prop group tools write the files of a group in the folder of the active mod. No tool writes into the game folder or into another mod. No tool takes a path on the disk: each path in a reference is an install path, for example `DATA\SHIPS\loadouts.ini`. The one exception is the name of an audio file in the audio import folder. A tool reads such a file only from that folder, with the rules of "Audio files".
 
 ### Data that goes to the agent
 

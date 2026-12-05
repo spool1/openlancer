@@ -103,6 +103,10 @@ internal sealed class EditorAgentHost(IAgentEditor editor, AgentExports? exports
 
     public override AgentLimits Limits => editor.Settings.Limits;
 
+    /// <summary>The audio import folder of the agent settings, for the open profile.</summary>
+    public override AudioFolder? ImportFolder =>
+        editor.Edits is { } session ? editor.Settings.ImportFolder(session.Profile.FilePath) : null;
+
     /// <summary>Pause of the Agent menu and of the status bar (decision D734).</summary>
     public override bool Paused => editor.Paused;
 

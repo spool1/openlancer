@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using System.Text.Json.Nodes;
 using ImGuiNET;
 using LibreLancer.ImUI;
 using OpenLancer.Editor.Dialogs;
+using OpenLancer.Editor.Games;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Studio.Agent;
 
@@ -144,7 +146,8 @@ internal sealed class AgentMenu(EditorWindow window, AgentController controller)
         "service. The server accepts connections from this computer only.";
 
     /// <summary>The agent settings: the port, the setting of agent Play (user decision of 2026-10-20 of the M6c design),
-    /// the tool groups and the limits (section 10 of the MCP1 design).</summary>
+    /// the audio import folder (section E.1 of the dialogue design), the tool groups and the limits (section 10 of the
+    /// MCP1 design).</summary>
     private void Settings(bool running)
     {
         var settings = window.Settings.Agent;
@@ -170,6 +173,8 @@ internal sealed class AgentMenu(EditorWindow window, AgentController controller)
             ImGui.SetItemTooltip(AutoSavePlayTip);
         }
 
+        AudioFolderField(settings);
+
         ImGui.SeparatorText("Agent tool groups");
         ImGui.SetItemTooltip("The agent can use the tools of the selected groups. A tool of a cleared group tells the agent " +
                              "that you cleared the group.");
@@ -188,6 +193,49 @@ internal sealed class AgentMenu(EditorWindow window, AgentController controller)
         if (ImGui.CollapsingHeader("Advanced"))
             Limits(settings);
     }
+
+    /// <summary>The label of the setting of the audio import folder.</summary>
+    internal const string AudioFolderLabel = "Audio import folder";
+
+    internal static readonly string AudioFolderTip =
+        "The agent tools read audio files only from this folder, for example the voice files of new comm lines. " +
+        $"The default folder is {AudioFolder.DefaultFolder} next to the profile file. A change applies at the next call.";
+
+    /// <summary>The field of the audio import folder: its path, a folder picker and a reset to the default
+    /// folder.</summary>
+    private void AudioFolderField(AgentSettings settings)
+    {
+        ImGui.SeparatorText(AudioFolderLabel);
+        ImGui.SetItemTooltip(AudioFolderTip);
+        ImGui.Text(AudioFolderText(settings, window.Session?.Edits?.Profile.FilePath));
+        ImGui.SetItemTooltip(AudioFolderTip);
+        if (ImGui.Button("Select folder..."))
+        {
+            FolderActions.Choose(window, AgentController.Source, folder =>
+            {
+                window.Settings.Agent.AudioFolder = Path.GetFullPath(folder);
+                window.Settings.Save();
+            });
+        }
+        ImGui.SetItemTooltip("Select the folder of the audio files for the agent tools.");
+        ImGui.SameLine();
+        ImGui.BeginDisabled(string.IsNullOrWhiteSpace(settings.AudioFolder));
+        if (ImGui.Button("Use the default folder"))
+        {
+            settings.AudioFolder = null;
+            window.Settings.Save();
+        }
+        ImGui.EndDisabled();
+        ImGui.SetItemTooltip($"Use the folder {AudioFolder.DefaultFolder} next to the profile file.");
+    }
+
+    /// <summary>The text of the field of the audio import folder: the absolute path for the open profile. Without a
+    /// profile, the setting, or the default folder next to the profile file.</summary>
+    /// <param name="profilePath">The path of the open profile file, or null while no profile is open.</param>
+    internal static string AudioFolderText(AgentSettings settings, string? profilePath) =>
+        profilePath != null ? settings.ImportFolder(profilePath).FullPath
+        : string.IsNullOrWhiteSpace(settings.AudioFolder) ? $"{AudioFolder.DefaultFolder} next to the profile file"
+        : settings.AudioFolder;
 
     /// <summary>The agent tools that start Play: <c>play</c> of MCP1-2 and <c>mission_play</c> of MCP1-3.</summary>
     internal static readonly IReadOnlyList<string> PlayTools = ["play", "mission_play"];

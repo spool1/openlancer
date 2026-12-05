@@ -192,6 +192,13 @@
         "limit": "The most entities and events of the page. studio_status gives the default and the largest value."
       }
     },
+    "list_audio_files": {
+      "title": "List the audio files",
+      "description": "Lists the files of the audio import folder and its subfolders. Each audio file gives its length, its channels, its sample rate and its format. A file that OpenLancer cannot read gives a row with the reason, not an error. This tool changes nothing. studio_status gives the folder in import_folder. Put the audio files there first.",
+      "fields": {
+        "text": "Show only the files whose name holds this text, without letter case."
+      }
+    },
     "get_raw_ini": {
       "title": "Get the raw INI text",
       "description": "Gives the INI text of a section or of a whole file of the edit view, with the problems of each line. Give a reference or a file. This tool changes nothing.",
@@ -2470,6 +2477,7 @@
     "StudioStatus.rev": "The revision of the edit view, as text. Each edit, undo and redo increases it. A save does not change it.",
     "StudioStatus.undo": "The step that Undo reverses, or none.",
     "StudioStatus.redo": "The step that Redo does again, or none.",
+    "StudioStatus.import_folder": "The absolute path of the audio import folder of the profile, or none while no profile is open. A tool reads an audio file only from this folder. Put the audio files there, then call list_audio_files.",
     "StudioStatus.view": "What the editor shows now, or none in the host without a window.",
     "StudioStatus.paused": "True while the user pauses the edits of the agent.",
     "StudioStatus.data_load": "ready, or reloading while the editor loads the game data, for example after a save. studio_status also runs during a load. Each other call waits until the load ends, so it reads the game data of the save. The host without a window always gives ready.",
@@ -2610,6 +2618,16 @@
     "AgentConsoleEntry.message": "The message of the entry.",
     "AgentConsoleEntry.ref": "The reference of the item that the entry is about, or none. An entry about a cutscene gives the element as the cutscene has it now, or the script.",
     "AgentConsoleEntry.origin": "Who causes the entry: base_game, mod, some_mod, openlancer or unknown.",
+    "AudioFilesView.folder": "The absolute path of the audio import folder.",
+    "AudioFilesView.rows": "The files of this page, in the order of their names.",
+    "AudioFileRow.name": "The name of the file in the import folder, with the subfolders. Give it as audio_file.",
+    "AudioFileRow.size": "The size of the file in bytes.",
+    "AudioFileRow.seconds": "The length of the audio in seconds, or none when OpenLancer cannot read the file.",
+    "AudioFileRow.channels": "The channels: 1 for mono, 2 for stereo, or none when OpenLancer cannot read the file.",
+    "AudioFileRow.sample_rate": "The sample rate in Hz, or none when OpenLancer cannot read the file.",
+    "AudioFileRow.format": "The container and the codec, for example wav, wav_mp3, mp3, ogg_vorbis or flac, or none when OpenLancer cannot read the file.",
+    "AudioFileRow.readable": "True when OpenLancer can read the file. An edit tool can still refuse a silent file or a file that is too long.",
+    "AudioFileRow.reason": "Why OpenLancer cannot read the file, or none.",
     "CutsceneRow.ref": "The thn: reference.",
     "CutsceneRow.path": "The install path of the script.",
     "CutsceneRow.category": "The folder group of the Cutscenes tab, for example bases or mods.",

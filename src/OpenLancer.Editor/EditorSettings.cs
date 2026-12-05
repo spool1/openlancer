@@ -170,6 +170,14 @@ internal sealed class AgentSettings
 
     public AgentLimits Limits { get; set; } = new();
 
+    /// <summary>The audio import folder of the agent tools, or null for <see cref="Studio.Agent.AudioFolder.DefaultFolder"/>
+    /// next to the profile file. A relative folder is relative to the folder of the profile file.</summary>
+    public string? AudioFolder { get; set; }
+
+    /// <summary>The audio import folder of a profile with this setting.</summary>
+    /// <param name="profilePath">The path of the profile file.</param>
+    public Studio.Agent.AudioFolder ImportFolder(string profilePath) => new(profilePath, AudioFolder);
+
     /// <summary>The hidden tool groups. A name that this editor does not know is ignored.</summary>
     [JsonIgnore]
     public IReadOnlySet<ToolGroup> HiddenToolGroups =>
