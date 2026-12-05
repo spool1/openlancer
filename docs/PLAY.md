@@ -241,6 +241,18 @@ A start in space at a point of the plan gets the start check of Play from camera
 
 OpenLancer can start only the scripts of the 14 story slots. A start in the linked game (Ctrl+F5) comes with a later version.
 
+### Comm lines
+
+OpenLancer Play ends a comm line of a mission as the retail games do:
+
+- A line with audio ends when its audio ends.
+- A line that is in its voice but has no audio plays nothing. It ends after about 3 s of game time.
+- A line that is not in its voice plays nothing, and the game log gets a warning. OpenLancer Play ends the line at once. The retail games end such a line at once only when another comm line plays at that time. Else they never end it, and a trigger that waits for the line never starts. So the save gate stops such a line of the mod (see "Voices and comm lines" in [MOD_FORMAT.md](MOD_FORMAT.md)).
+
+OpenLancer Play finds the voice of the player, of a mission ship and of a mission solar. For another speaker, for example an object of a system, it uses the voice `trent_voice`. Such a line ends when its audio ends, or at once without audio. The player always talks with `trent_voice` in OpenLancer Play. It does not read the `[Pilot] voice` of `NewCharacter.ini`.
+
+Known difference: OpenLancer Play shows no comm portrait for a line of Send comm line with a face, because that line has no sender ship. The retail games show the head of that line.
+
 ### A save during a mission play
 
 During a mission play, a save whose validation passes starts the mission again at the start of the play. The game does not reload at the place of the player. So you can change a mission and test it again from the same point.
