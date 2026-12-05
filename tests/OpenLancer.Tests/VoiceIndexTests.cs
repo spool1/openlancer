@@ -235,6 +235,30 @@ public sealed class VoiceIndexTests
         Assert.Null(VoiceOf(Assert.Single(index.Lines, l => l.Key == "Act_PlayMusic")));
     }
 
+    /// <summary>The copy of the voice data for the worker of the mission checks gives the voices of the session. It also
+    /// tells which speakers the game finds, and which comm lines each voice has after the rules of the game.</summary>
+    [Fact]
+    public void TheVoiceFactsOfTheMissionChecksGiveTheVoicesOfTheSession()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        var index = MissionTestData.Index(Script);
+        var facts = Assert.IsType<VoiceFacts>(session.MissionWorldInputs(FullCoverage.Instance).World.Voices);
+
+        foreach (var label in new[] { "ol_ship", "OL_SHIP", "ol_wing", "ol_Solar", "ol_solar", "OL_STATION_TALK", "player",
+                     "ol_ship_silent", "ol_crate", "ol_nobody" })
+            Assert.Equal(session.Voices.SpeakerVoice(index.Document, label),
+                SpeakerVoices.Of(facts, index.Document, label).Voice);
+        foreach (var line in index.Lines)
+            Assert.Equal(session.Voices.LineVoice(index.Document, line), SpeakerVoices.LineVoice(facts, index.Document, line));
+        Assert.Equal([true, true, false, false],
+            new[] { "ol_crate", "ol_ship_silent", "ol_solar", "ol_nobody" }
+                .Select(l => SpeakerVoices.Of(facts, index.Document, l).Found));
+        Assert.True(facts.HasLine("OL_PILOT_M", "ol_line_d"));
+        Assert.False(facts.HasLine("ol_pilot_m", "ol_line_dropped"));
+        Assert.False(facts.Knows("ol_unknown"));
+    }
+
     /// <summary>The first voice of a nickname wins, also against another letter case. An extend of an unknown voice and
     /// a line before the first voice have no voice. The first line of a name in a voice wins.</summary>
     [Fact]
