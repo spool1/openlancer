@@ -1155,6 +1155,7 @@ A comm line is a `[Sound]` section after its `[Voice]`, with `msg = <line name>`
 - The volume (`attenuation`) is a whole number from -30 to 0 dB. A new line has -6 dB, as most retail mission lines.
 - A change of a line can give it new audio, a new volume, a new transcript or a new source. The name stays, so the mission lines that name the line stay valid.
 - A rename of a voice, a line or a sound changes each line that names it (see "Rename of voices, comm lines and sounds").
+- A delete of a voice, a line or a sound takes its parts, and each line that names it shows "Missing" (see "Delete of voices, comm lines and sounds").
 
 ### Sounds
 
@@ -1572,6 +1573,25 @@ A rename of a comm line changes the `msg` line, the leaf of the line in the bank
 A rename of a sound changes the `nickname` line and the entry. When the `file` line names the WAV file of the old name, the file moves to the path of the new name, and the line follows. The template of each SOUND entity of the cutscenes, the sound values of the mission scripts and each line of the data lists that names the sound get the new name. A cutscene of a lower layer gets the change as a THN patch at the save.
 
 The new name follows the rule of a new item of its kind. It must differ from the old name in more than letter case, because the games find these names without letter case. A rename that changes another file, for example a mission script or a cutscene, asks first. A line that the editor cannot change keeps the old name, and a warning tells it.
+
+#### Delete of voices, comm lines and sounds
+
+The editor deletes only a voice, a comm line or a sound that the active mod adds. Each delete is one entry of the edit history, also a delete of more items. So one Undo gives back each file that it changes. A voice, a line or a sound of the base game or of a lower mod stays, because its audio is in a file of that layer.
+
+Each item goes with its parts, as a GameObject goes with its children in Unity:
+
+- A voice goes with its `[Voice]`, the `[Sound]` sections of its lines, its bank and the entries of its lines in `audio/lines.json`. Each `[Voice]` of the mod with `extend` that adds lines to the voice goes too, with its `[Sound]` sections.
+- A comm line goes with its `[Sound]`, its leaf in the bank and its entry. A bank without leaves goes.
+- A sound goes with its `[Sound]` and its entry. When the `file` line names the WAV file of its name, the WAV file goes too.
+- When the voices file or the sounds file of the mod loses its last section, the file goes. Its `[Data]` line of `freelancer.ini` goes too. When the mod adds no other `[Data]` line, the save deletes the patch of `freelancer.ini`. An `audio/lines.json` without entries goes too.
+
+A line that names an item that goes keeps the name and shows "Missing", as a reference to a deleted object does in Unity. One Undo heals it. The save stops at a mission line that shows "Missing" until you fix it. These lines show "Missing":
+
+- For a voice: the `voice` of an `[NPC]` and of an `[MsnSolar]`, and the voice of Send comm line and of Send comm line with a face.
+- For a comm line: the mission lines that name the line of this voice. These are Send comm line, Send comm line with a face, After a comm line and the lines of a conversation. A line of another voice with the same name stays valid.
+- For a sound: the sound values of the mission scripts. Also each line of the data lists whose rule makes the game ignore an unknown sound, for example the `space` music of a `[Music]` section.
+
+Some data list lines get no "Missing" mark, because the game reads them without the list. An example is the `voice` of an `[Object]` in a system file. The delete warns about each of them, because the game then plays no sound for that line. For example: "The object Li01_01 keeps the voice my_mod_vane, which is gone. The object then plays no sound." A delete with "Missing" lines, such warnings, or files that name the voice or the sound as text asks first. Another delete runs at once.
 
 #### Components
 
