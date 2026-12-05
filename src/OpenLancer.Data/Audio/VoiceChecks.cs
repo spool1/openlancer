@@ -131,7 +131,8 @@ internal static class VoiceChecks
         public List<Finding> Run()
         {
             var voicesFiles = session.DataFiles.Paths(EditSession.VoicesRole).ToList();
-            if (!onlyActiveMod || voicesFiles.Any(changed.Contains) || session.ActiveModFiles().Any(ModAssetDocument.IsBankPath))
+            if (!onlyActiveMod || voicesFiles.Any(changed.Contains) ||
+                session.ActiveModFiles().Any(ModAssetDocument.IsBankPath))
             {
                 foreach (var path in voicesFiles)
                     ReadVoicesFile(path);
@@ -365,7 +366,10 @@ internal static class VoiceChecks
         private void Add(SectionRef target, string message, IReadOnlyList<(SectionRef, string)> keys,
             IReadOnlyList<string?> files, string? key = null, int entry = -1) =>
             findings.Add(new Finding(
-                new Diagnostic(DiagnosticSeverity.Error, target.Path, message) { Target = target, Key = key, EntryIndex = entry },
+                new Diagnostic(DiagnosticSeverity.Error, target.Path, message)
+                {
+                    Target = target, Key = key, EntryIndex = entry,
+                },
                 keys.Distinct().ToList(), files.OfType<string>().Distinct(VfsPath.Comparer).ToList()));
 
         /// <summary>The line of the voice name of the <c>[Voice]</c> before a comm line, or nothing for a line before
