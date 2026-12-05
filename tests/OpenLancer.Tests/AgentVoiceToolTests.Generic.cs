@@ -25,6 +25,8 @@ public sealed partial class AgentVoiceToolTests
 
     private const string SoundWav = @"DATA\MODS\act\AUDIO\act_hum.wav";
 
+    private const string BaseSounds = @"DATA\AUDIO\story_sounds.ini";
+
     /// <summary>A script of the base data that uses the voice <c>act_vane</c> of the active mod and its line
     /// <c>act_vane_01</c>.</summary>
     private const string UserScriptText = """
@@ -297,27 +299,71 @@ public sealed partial class AgentVoiceToolTests
         Assert.False(Locked("list:sound/act_hum", "attenuation"));
     }
 
-    /// <summary>set_fields refuses a voice, a comm line or a sound of the base game or of a lower mod, with the reason
-    /// of the voice plans: the game reads the comm lines of such a voice only from its own bank.</summary>
+    /// <summary>set_fields changes the fields of a voice of a lower mod and of a sound of the base game with a patch,
+    /// also the file of the sound. A comm line of such a voice refuses, because a patch cannot find it. The refusal gives
+    /// the reason of the voice plans: the game reads the comm lines of such a voice only from its own bank.</summary>
     [Fact]
-    public void SetFieldsRefusesAVoiceALineOrASoundOfALowerLayer()
+    public void SetFieldsPatchesAVoiceAndASoundOfALowerLayerButNotTheirLines()
     {
         var (ws, session, host) = ItemHost();
         using var _ = ws;
         var revision = session.Revision;
 
         var line = Error(host, "set_fields", """{ "ref": "comm:base_pilot/base_line_a", "fields": { "attenuation": -10 } }""");
-        var voice = Error(host, "set_fields", """{ "ref": "voice:low_voice", "fields": { "script": "SC_FMHEAD_OL_TEST" } }""");
-        var sound = Error(host, "set_fields", """{ "ref": "list:sound/base_snd", "fields": { "attenuation": -4 } }""");
 
-        Assert.All([line, voice, sound], e => Assert.Equal(("refused", "ReadOnlySection"), (e.Code, e.Detail)));
+        Assert.Equal(("refused", "ReadOnlySection"), (line.Code, line.Detail));
         Assert.Equal("A comm line of the base game stays as it is. Its audio is in a file of the game.", line.Message);
-        Assert.Equal("The voice low_voice is a voice of the mod lower. A mod cannot change it.", voice.Message);
-        Assert.Equal("A sound of the base game stays as it is. Its audio is in a file of the game.", sound.Message);
         Assert.Equal(revision, session.Revision);
-        // The Inspector and the raw INI block show the same reason, also for a line that the patch layer cannot find.
+        // The Inspector and the raw INI block show the same reason in place of the reason of the patch layer.
         var section = session.Voices.Find("base_pilot")!.Line("base_line_a")!.Section;
         Assert.Equal(line.Message, FieldBinding.SectionLockText(session, section, session.Get(section)!));
+
+        Ok(host, "set_fields", """{ "ref": "voice:low_voice", "fields": { "script": [["SC_FMHEAD_OL_TEST"]] } }""");
+        Ok(host, "set_fields", """{ "ref": "list:sound/base_snd", "fields": { "attenuation": -4, "file": "audio\\other_snd.wav" } }""");
+
+        Assert.Equal(revision + 2, session.Revision);
+        Assert.Equal(["SC_FMHEAD_OL_TEST"], KeyedIn(session, LowerVoicesPath, "script"));
+        Assert.Equal(["-4"], KeyedIn(session, BaseSounds, "attenuation"));
+        Assert.Equal([@"audio\other_snd.wav"], KeyedIn(session, BaseSounds, "file"));
+    }
+
+    /// <summary>A comm line that the voices file of the active mod adds to a voice of the base game is in a file of the
+    /// mod. So set_fields changes it, also its msg, because a rename does not move audio of such a line.</summary>
+    [Fact]
+    public void SetFieldsChangesALineThatTheModAddsToAVoiceOfTheBaseGame()
+    {
+        var (ws, session, host) = ItemHost();
+        using var _ = ws;
+        session.Execute(EditCommand.AddSection(VoicesFile, "Voice", [ListWorkspace.Line("extend", "base_pilot")]));
+        session.Execute(EditCommand.AddSection(VoicesFile, "Sound", [ListWorkspace.Line("msg", "act_extra")]));
+        var section = session.Voices.Find("base_pilot")!.Line("act_extra")!.Section;
+
+        Assert.Null(FieldBinding.SectionLockText(session, section, session.Get(section)!));
+        Assert.Null(FieldBinding.Create(session, section, session.Get(section)!, "msg").ReadOnlyReason);
+        Ok(host, "set_fields", """{ "ref": "comm:base_pilot/act_extra", "fields": { "attenuation": -8, "msg": "act_more" } }""");
+
+        Assert.Equal(["act_vane_01", "act_more"], KeyedIn(session, VoicesFile, "msg"));
+        Assert.Equal(["-8"], KeyedIn(session, VoicesFile, "attenuation").Skip(1));
+    }
+
+    /// <summary>The file of a sound of the active mod is locked only while it names the WAV file of the name of the
+    /// sound, because only then does a rename change it. A file line that names another WAV file stays on a rename, so
+    /// set_fields changes it.</summary>
+    [Fact]
+    public void SetFieldsChangesTheFileOfASoundThatNamesAnotherWavFile()
+    {
+        var (ws, session, host) = ItemHost();
+        using var _ = ws;
+        var section = session.Lists.List("sound")!.Find("act_hum")!.Section!;
+        string? Reason(string key) => FieldBinding.Create(session, section, session.Get(section)!, key).ReadOnlyReason;
+        Assert.Equal(FieldBinding.VoiceNameReason, Reason("file"));
+
+        session.Execute(EditCommand.SetLinesFromText(section, "file", [@"audio\shared_hum.wav"]));
+
+        Assert.Null(Reason("file"));
+        Assert.NotNull(Reason("nickname"));
+        Ok(host, "set_fields", """{ "ref": "list:sound/act_hum", "fields": { "file": "audio\\other_hum.wav" } }""");
+        Assert.Equal([@"audio\other_hum.wav"], KeyedIn(session, SoundsFile, "file"));
     }
 
     /// <summary>duplicate_items refuses a voice, a comm line and a sound, because a copy needs new audio.</summary>

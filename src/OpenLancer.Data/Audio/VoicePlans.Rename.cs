@@ -65,26 +65,31 @@ internal static partial class VoicePlans
     }
 
     /// <summary>
-    /// True for a key that only a rename changes: the <c>nickname</c> of a <c>[Voice]</c>, the <c>msg</c> of a
-    /// <c>[Sound]</c> of a voices file, and the <c>nickname</c> and the <c>file</c> of a <c>[Sound]</c> of a sounds
-    /// file. A rename moves the bank, the leaf or the WAV file with the name. A change of the key alone would part the
-    /// item from its audio.
+    /// True for a key of an item of the active mod that only a rename changes: the <c>nickname</c> of its
+    /// <c>[Voice]</c>, the <c>msg</c> of its comm line, the <c>nickname</c> of its sound, and the <c>file</c> of its
+    /// sound when that line names the WAV file of its name. A rename moves the bank, the leaf or the WAV file with the
+    /// name. A change of the key alone would disconnect the item from its audio.
     /// </summary>
-    /// <remarks>The <c>file</c> of a comm line names a loose WAV file, which the game reads only when the voice has no
-    /// bank. A rename does not change it, so a field edit can.</remarks>
+    /// <remarks>A rename refuses an item of the base game or of a lower mod, and moves no audio of it. So its keys stay
+    /// open to a patch, except the key line that finds the section. The <c>file</c> of a comm line names a loose WAV
+    /// file, which the game reads only when the voice has no bank. A rename does not change it. A rename also does not
+    /// change a <c>file</c> line of a sound that names another WAV file. So a field edit can change these lines.</remarks>
     public static bool IsNameKey(EditSession session, SectionRef section, string name)
     {
-        var type = section.Id.Type;
-        if (session.IsVoicesFile(section.Path))
+        static bool Is(string name, string key) => name.Equals(key, StringComparison.OrdinalIgnoreCase);
+
+        if (session.ActiveMod is not { } active)
+            return false;
+        if (session.Voices.DefinedAt(section) is { } voice)
+            return voice.Origin == ValueOrigin.ActiveMod && Is(name, NicknameKey);
+        if (session.Voices.LineAt(section) is ({ } owner, _))
+            return owner.Origin == ValueOrigin.ActiveMod && Is(name, MsgKey);
+        if (ItemAt(session, section) is not { Kind: VoiceItemKind.Sound } item ||
+            session.Lists.List(SoundList)?.Find(item.Name) is not { Origin: ValueOrigin.ActiveMod })
         {
-            return type.Equals(VoiceType, StringComparison.OrdinalIgnoreCase)
-                ? name.Equals(NicknameKey, StringComparison.OrdinalIgnoreCase)
-                : type.Equals(SoundType, StringComparison.OrdinalIgnoreCase) &&
-                  name.Equals(MsgKey, StringComparison.OrdinalIgnoreCase);
+            return false;
         }
-        return type.Equals(SoundType, StringComparison.OrdinalIgnoreCase) && session.IsSoundsFile(section.Path) &&
-               (name.Equals(NicknameKey, StringComparison.OrdinalIgnoreCase) ||
-                name.Equals(FileKey, StringComparison.OrdinalIgnoreCase));
+        return Is(name, NicknameKey) || (Is(name, FileKey) && SoundWav(session, active, section, item.Name) != null);
     }
 
     /// <summary>

@@ -52,11 +52,11 @@ internal sealed class FieldBinding
         "The game reads this line only on a trade lane ring, but this object is not a trade lane ring. Remove the line " +
         "in the raw INI block.";
 
-    /// <summary>Why a row and a field edit cannot change the name of a voice, a comm line or a sound, or the WAV file of
-    /// a sound (see <see cref="VoicePlans.IsNameKey"/>).</summary>
+    /// <summary>Why a row and a field edit cannot change the name of a voice, a comm line or a sound of the active mod,
+    /// or the WAV file of such a sound (see <see cref="VoicePlans.IsNameKey"/>).</summary>
     public const string VoiceNameReason =
-        "A rename changes this line together with the audio of the item. A change of the line alone parts the item " +
-        "from its audio.";
+        "A rename changes this line together with the audio of the item. A change of the line alone disconnects the " +
+        "item from its audio.";
 
     /// <summary>Why a section of a file without a known schema is read-only (decision D123).</summary>
     public const string NoSchemaReason = "The editor cannot edit this file yet. It reads it for the lists.";
@@ -140,16 +140,21 @@ internal sealed class FieldBinding
     }
 
     /// <summary>
-    /// Why the Inspector cannot change a section, or null: the section is a voice, a comm line or a sound of the base
-    /// game or of a lower mod (see <see cref="VoicePlans.LowerItemReason"/>), the section is read-only in the edit view,
-    /// or the editor does not know the schema of its file. The editor reads such a file only for the lists, for example
-    /// the <c>[Solar]</c> that the follow button of an archetype selects (decision D123).
+    /// Why the Inspector cannot change a section, or null: the section is read-only in the edit view, or the editor does
+    /// not know the schema of its file. The editor reads such a file only for the lists, for example the
+    /// <c>[Solar]</c> that the follow button of an archetype selects (decision D123).
     /// </summary>
-    /// <remarks>The reason of a voice item comes first, because the patch layer refuses a comm line of a lower layer
-    /// with a reason about its missing nickname, which does not tell the user why.</remarks>
     public static string? SectionLock(EditSession session, SectionRef section, SectionView view) =>
-        VoicePlans.LowerItemReason(session, section) ?? view.ReadOnlyReason ??
+        LowerLineLock(session, section, view) ?? view.ReadOnlyReason ??
         (session.KnowsSchema(section.Path) ? null : NoSchemaReason);
+
+    /// <summary>
+    /// The reason of a comm line of a voice of the base game or of a lower mod that a patch cannot find, or null (see
+    /// <see cref="VoicePlans.LowerLineReason"/>). It replaces the reason of the patch layer, which names the missing
+    /// nickname of the line and does not tell the user why.
+    /// </summary>
+    private static string? LowerLineLock(EditSession session, SectionRef section, SectionView view) =>
+        view.PatchLock == null ? null : VoicePlans.LowerLineReason(session, section);
 
     /// <summary>
     /// The reason of <see cref="SectionLock"/> as a sentence for the Inspector, or null. A lock of the patch layer is a
@@ -157,7 +162,7 @@ internal sealed class FieldBinding
     /// chip of the Inspector, the raw INI block and the note of a page show this text.
     /// </summary>
     public static string? SectionLockText(EditSession session, SectionRef section, SectionView view) =>
-        VoicePlans.LowerItemReason(session, section) ??
+        LowerLineLock(session, section, view) ??
         (view.PatchLock is { } clause ? PatchLockStart + clause : SectionLock(session, section, view));
 
     /// <summary>The start of the sentence of a lock of the patch layer (see <see cref="SectionLockText"/>).</summary>
@@ -166,7 +171,8 @@ internal sealed class FieldBinding
     /// <summary>
     /// Why a row cannot change one key of a section that takes edits, or null. A row cannot change the key entry that a
     /// patch finds the section by, or a key of a group of lines that belong together. It also cannot change the file
-    /// of a system or a base, the name of a voice, a comm line or a sound, or the WAV file of a sound.
+    /// of a system or a base, the name of a voice, a comm line or a sound of the active mod, or the WAV file of such a
+    /// sound.
     /// </summary>
     internal static string? KeyLock(EditSession session, SectionRef section, SectionView view, KeySchema? key, string name)
     {

@@ -494,23 +494,16 @@ internal static partial class VoicePlans
         : $"A sound of the mod {modId} {stays}. Its audio is in a file of that mod.";
 
     /// <summary>
-    /// Why the active mod cannot change a section, or null: the section is a voice, a comm line or a sound of the base
-    /// game or of a lower mod (see <see cref="ItemAt"/>). The plans refuse to change such an item, and a field edit
-    /// cannot change it either. The game reads the comm lines of such a voice only from its own bank.
+    /// Why the active mod cannot change a comm line of a voice of the base game or of a lower mod, or null for another
+    /// section. The game reads the audio of such a line only from the bank of its voice. The field edits give this
+    /// reason only for a line that a patch cannot find, because the reason of the patch layer does not tell the user
+    /// why. The fields of a <c>[Voice]</c> and of a <c>[Sound]</c> of a sounds file of a lower layer stay open to a
+    /// patch.
     /// </summary>
-    public static string? LowerItemReason(EditSession session, SectionRef section)
-    {
-        if (!session.IsVoicesFile(section.Path) && !session.IsSoundsFile(section.Path))
-            return null;
-        if (session.Voices.DefinedAt(section) is { } voice)
-            return voice.Origin == ValueOrigin.ActiveMod ? null : LowerVoiceText(voice, "change");
-        if (session.Voices.LineAt(section) is ({ } owner, _))
-            return owner.Origin == ValueOrigin.ActiveMod ? null : LowerLineText(owner, "stays as it is");
-        return ItemAt(session, section) is { Kind: VoiceItemKind.Sound } item &&
-               session.Lists.List(SoundList)?.Find(item.Name) is { Origin: not ValueOrigin.ActiveMod } sound
-            ? LowerSoundText(sound.Origin, sound.ModId, "stays as it is")
+    public static string? LowerLineReason(EditSession session, SectionRef section) =>
+        session.Voices.LineAt(section) is ({ Origin: not ValueOrigin.ActiveMod } owner, _)
+            ? LowerLineText(owner, "stays as it is")
             : null;
-    }
 
     /// <summary>The voice of W with a nickname, or null after a refusal of the plan: W has no such voice, the voice is
     /// not a voice of the active mod, or it is not in the voices file of the mod (see <see cref="OwnFileProblem"/>).</summary>

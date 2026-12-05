@@ -140,7 +140,8 @@ public static class FieldCommands
     /// view, and the result gives the new problem, as the Inspector does.</para>
     /// <para>A key that the Inspector cannot change refuses (see <see cref="Lock"/>). Examples are the key line (use the
     /// rename), a key of a group of linked lines, the file of a system, the link of a jump connection, the name of a
-    /// voice, a comm line or a sound and the WAV file of a sound (use the rename too) and a read-only section.</para>
+    /// voice, a comm line or a sound of the active mod and the WAV file of such a sound (use the rename too) and a
+    /// read-only section.</para>
     /// <para>A change of a section of a nebula file or an asteroid field file that two or more items use asks first
     /// (see <see cref="VolumePlans.AskWhenShared(EditSession, EditPlan, string, SectionRef?)"/>). The change also
     /// changes the other items. The Inspector asks the same question before the first edit of such a file in one
