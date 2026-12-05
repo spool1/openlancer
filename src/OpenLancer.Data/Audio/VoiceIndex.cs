@@ -163,7 +163,7 @@ internal sealed class VoiceIndex : ISpeakerFacts
 
     /// <summary>The file of the new player, relative to the data folder. Its <c>[Pilot] voice</c> is the voice of the
     /// player.</summary>
-    private const string NewCharacterFile = @"CHARACTERS\NewCharacter.ini";
+    internal const string NewCharacterFile = @"CHARACTERS\NewCharacter.ini";
 
     private readonly EditSession session;
     private readonly Lazy<Merged> merged;
@@ -278,9 +278,7 @@ internal sealed class VoiceIndex : ISpeakerFacts
         get
         {
             var sections = session.DataPath(NewCharacterFile) is { } path ? session.WorkingSections(path) : null;
-            return sections?.Where(s => Is(s.Name, "Pilot")).Select(s => SpeakerVoices.Value(s, "voice"))
-                       .FirstOrDefault(v => v != null)
-                   ?? PlayerFallbackVoice;
+            return PlayerVoiceOf(sections);
         }
     }
 
@@ -292,6 +290,13 @@ internal sealed class VoiceIndex : ISpeakerFacts
     }
 
     bool ISpeakerFacts.IsHead(string name) => session.Lists.List("head")?.Find(name.Trim()) != null;
+
+    /// <summary>The voice of the player in the sections of <c>NewCharacter.ini</c>: the first <c>[Pilot] voice</c>, or
+    /// <see cref="PlayerFallbackVoice"/>.</summary>
+    internal static string PlayerVoiceOf(IReadOnlyList<Section>? newCharacter) =>
+        newCharacter?.Where(s => Is(s.Name, "Pilot")).Select(s => SpeakerVoices.Value(s, "voice"))
+            .FirstOrDefault(v => v != null)
+        ?? PlayerFallbackVoice;
 
     private static bool Is(string a, string b) => a.Trim().Equals(b, StringComparison.OrdinalIgnoreCase);
 
@@ -333,35 +338,25 @@ internal sealed class VoiceIndex : ISpeakerFacts
     /// nickname makes a voice.</summary>
     private Builder? Target(Merged result, Dictionary<uint, Builder> builders, FileTable table, VoiceFile.Block block)
     {
-        var drop = (VoiceDropKind?)null;
-        var name = block.Extend ?? block.Nickname ?? "";
-        Builder? target = null;
-        if (block.Index < 0 || name.Length == 0)
-            drop = VoiceDropKind.NoVoice;
-        else if (block.Extend is { } extend)
+        if (VoiceFile.DropOf(block, builders.ContainsKey) is { } drop)
         {
-            target = builders.GetValueOrDefault(FLHash.CreateID(extend));
-            if (target == null)
-                drop = VoiceDropKind.UnknownExtend;
+            // A voice-level drop names its [Voice]. The lines of a block outside a voice have no [Voice].
+            if (block.Index >= 0)
+                result.Drops.Add(new VoiceDrop(drop, table.Ref(block.Index), block.Name));
             else
-                target.Extends.Add(table.Ref(block.Index));
+                result.Drops.AddRange(block.Lines.Select(l => new VoiceDrop(drop, l.Section, l.Name)));
+            return null;
         }
-        else if (builders.ContainsKey(FLHash.CreateID(name)))
-            drop = VoiceDropKind.RepeatedVoice;
-        else
+        if (block.Extend != null)
         {
-            var (origin, modId, _, _) = session.EntryOrigin(table, block.Index, "nickname");
-            target = new Builder(name, builders.Count, table.Ref(block.Index), origin, modId, block.Face);
-            builders.Add(target.Hash, target);
+            var known = builders[FLHash.CreateID(block.Name)];
+            known.Extends.Add(table.Ref(block.Index));
+            return known;
         }
-        if (drop is not { } kind)
-            return target;
-        // A voice-level drop names its [Voice]. The lines of a block outside a voice have no [Voice].
-        if (block.Index >= 0)
-            result.Drops.Add(new VoiceDrop(kind, table.Ref(block.Index), name));
-        else
-            result.Drops.AddRange(block.Lines.Select(l => new VoiceDrop(kind, l.Section, l.Name)));
-        return null;
+        var (origin, modId, _, _) = session.EntryOrigin(table, block.Index, "nickname");
+        var target = new Builder(block.Name, builders.Count, table.Ref(block.Index), origin, modId, block.Face);
+        builders.Add(target.Hash, target);
+        return target;
     }
 
     private sealed class Merged
@@ -430,20 +425,54 @@ internal sealed class VoiceFile
     /// extend.</param>
     /// <param name="Face">The face from the <c>script</c> lines.</param>
     /// <param name="Lines">The lines with a <c>msg</c> value, in file order.</param>
-    public sealed record Block(int Index, string? Nickname, string? Extend, VoiceFace Face, IReadOnlyList<VoiceLine> Lines);
+    public sealed record Block(int Index, string? Nickname, string? Extend, VoiceFace Face, IReadOnlyList<VoiceLine> Lines)
+    {
+        /// <summary>The voice name of the block: the extend, else the nickname, else an empty text.</summary>
+        public string Name => Extend ?? Nickname ?? "";
+    }
 
     /// <summary>Reads the blocks of a voices file, as the game reads the file.</summary>
     public static VoiceFile Read(FileTable table)
     {
-        var blocks = new List<Block>();
         var ownerAt = new string?[table.Working.Count];
+        return new VoiceFile(table, Parse(table.Working, table.Ref, ownerAt), ownerAt);
+    }
+
+    /// <summary>
+    /// The blocks of the sections of a voices file outside the edit session, for example a file of the base folder. Such
+    /// a file has no section identities, so each line names its section by its type and its place in the file.
+    /// </summary>
+    /// <param name="path">The install path of the file.</param>
+    public static IReadOnlyList<Block> ReadBlocks(string path, IReadOnlyList<Section> sections) =>
+        Parse(sections, i => new SectionRef(path, new SectionIdentity(sections[i].Name, null, Ordinal: i)),
+            new string?[sections.Count]);
+
+    /// <summary>
+    /// What the game does with a block when it merges the voices files in load order. A block with a new nickname makes
+    /// a voice, and a block with an extend adds its lines to an earlier voice. The game drops each other block.
+    /// </summary>
+    /// <param name="known">True when an earlier block made a voice with the FLHash.</param>
+    /// <returns>Null when the block makes or extends a voice, else the drop.</returns>
+    public static VoiceDropKind? DropOf(Block block, Func<uint, bool> known)
+    {
+        if (block.Index < 0 || block.Name.Length == 0)
+            return VoiceDropKind.NoVoice;
+        var isKnown = known(FLHash.CreateID(block.Name));
+        if (block.Extend != null)
+            return isKnown ? null : VoiceDropKind.UnknownExtend;
+        return isKnown ? VoiceDropKind.RepeatedVoice : null;
+    }
+
+    private static List<Block> Parse(IReadOnlyList<Section> sections, Func<int, SectionRef> reference, string?[] ownerAt)
+    {
+        var blocks = new List<Block>();
         int index = -1;
         string? nickname = null, extend = null, owner = null;
         var face = VoiceFace.None;
         var lines = new List<VoiceLine>();
-        for (var i = 0; i < table.Working.Count; i++)
+        for (var i = 0; i < sections.Count; i++)
         {
-            var section = table.Working[i];
+            var section = sections[i];
             if (Is(section.Name, "Voice"))
             {
                 if (index >= 0 || lines.Count > 0)
@@ -460,13 +489,13 @@ internal sealed class VoiceFile
             else if (Is(section.Name, "Sound") || Is(section.Name, "VoiceSound"))
             {
                 ownerAt[i] = owner;
-                if (LineOf(section, table.Ref(i)) is { } line)
+                if (LineOf(section, reference(i)) is { } line)
                     lines.Add(line);
             }
         }
         if (index >= 0 || lines.Count > 0)
             blocks.Add(new Block(index, nickname, extend, face, lines));
-        return new VoiceFile(table, blocks, ownerAt);
+        return blocks;
     }
 
     /// <summary>

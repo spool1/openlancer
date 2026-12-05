@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data;
@@ -145,7 +146,7 @@ public sealed partial class VoiceSaveGateTests
         [
             noHead,
             noHead,
-            "ol_ship_silent has no voice. The game plays no sound for the comm line ol_hello. Give the pilot a voice.",
+            "ol_ship_silent has no voice. The game plays no sound for the comm line ol_hello. Give ol_ship_silent a voice.",
         ], warnings.Select(w => w.Message));
         Assert.Equal(["V10", "V10", "V14"], warnings.Select(w => w.Rule));
         Assert.All(warnings, w => Assert.Equal("act", w.Origin!.ModId));
@@ -203,5 +204,148 @@ public sealed partial class VoiceSaveGateTests
         Assert.Equal(EditStatus.Applied, applied.Status);
         var warning = Assert.Single(applied.NewProblems);
         Assert.Equal((DiagnosticSeverity.Warning, message), (warning.Severity, warning.Message));
+    }
+
+    private const string BaseScript = @"DATA\MISSIONS\OL_TALK\ol_talk.ini";
+
+    /// <summary>The voices of the base data for <see cref="BaseScript"/>. The object Li01_01 and the player talk with
+    /// <c>pilot_f</c>.</summary>
+    private const string SpeakerVoicesText = """
+        [Voice]
+        nickname = pilot_f
+        [Sound]
+        msg = ol_hello
+        [Voice]
+        nickname = quiet_voice
+        [Sound]
+        msg = ol_other
+        [Voice]
+        nickname = third_voice
+        [Sound]
+        msg = ol_third
+        [Sound]
+        msg = ol_hello
+        """;
+
+    /// <summary>A script of the base game that no mod changes. Its second line never ends in the base game too.</summary>
+    private const string BaseScriptText = """
+        [Mission]
+
+        [Trigger]
+        nickname = ol_start
+        InitState = ACTIVE
+        Cnd_True = no_params
+        Act_SendComm = Li01_01, Player, ol_hello
+        Act_SendComm = Li01_01, Player, ol_third
+        Act_SendComm = Player, Li01_01, ol_hello
+        """;
+
+    private const string NewCharacterPath = @"DATA\CHARACTERS\NewCharacter.ini";
+
+    private const string QuietPlayer = "[Pilot]\nnickname = ol_new\nvoice = quiet_voice\n";
+
+    /// <summary>The workspace of <see cref="FreelancerIniDataTests"/> with <see cref="BaseScript"/>.</summary>
+    private static TestWorkspace SpeakerWorkspace(Dictionary<string, string>? lowerFiles = null,
+        Dictionary<string, string>? activeFiles = null)
+    {
+        var ws = FreelancerIniDataTests.Workspace(lowerFiles, activeFiles);
+        ws.WriteBase(ListWorkspace.VoicesPath, SpeakerVoicesText);
+        ws.WriteBase(BaseScript, BaseScriptText);
+        ws.WriteBase(NewCharacterPath, "[Pilot]\nnickname = ol_new\nvoice = pilot_f\n");
+        return ws;
+    }
+
+    /// <summary>The problems of the voice rules of <see cref="BaseScript"/>: the text, the severity, and the mod or null
+    /// for the base game.</summary>
+    private static List<(string Message, DiagnosticSeverity Severity, string? Mod)> SpeakerProblems(EditSession session) =>
+        session.Missions.Model(BaseScript).Problems.Where(p => p.Rule is "V09" or "V14")
+            .Select(p => (p.Message, p.Severity, p.Origin!.IsBaseGame ? null : p.Origin.ModId)).ToList();
+
+    private static string NotInVoice(string speaker, string voice, string line) =>
+        $"{speaker} talks with the voice {voice}, and that voice has no comm line {line}. {Stops}" +
+        (speaker == "Player"
+            ? " For a new line of the player, use Send comm line from Player with a voice of the mod and a head."
+            : "");
+
+    private static readonly (string, DiagnosticSeverity, string?) BaseProblem =
+        (NotInVoice("Li01_01", "pilot_f", "ol_third"), DiagnosticSeverity.Warning, null);
+
+    /// <summary>The active mod gives the object Li01_01 a voice without the comm line of a line of the base game. The
+    /// conversation stops in the game, so the save stops. A line that never ends in the base game too stays a warning of
+    /// the base game. The undo makes the save pass again.</summary>
+    [Fact]
+    public void AModThatChangesTheVoiceOfAnObjectStopsALineOfTheBaseGame()
+    {
+        using var ws = SpeakerWorkspace();
+        var session = ws.Session("act");
+        Assert.Equal([BaseProblem], SpeakerProblems(session));
+        var station = session.Sections(Normal(ListWorkspace.Li01Path)).First(s => s.Id.Key == "Li01_01");
+
+        session.Execute(EditCommand.SetLinesFromText(station, "voice", ["quiet_voice"]));
+
+        Assert.Equal(
+        [
+            (NotInVoice("Li01_01", "quiet_voice", "ol_hello"), DiagnosticSeverity.Error, "act"),
+            (NotInVoice("Li01_01", "quiet_voice", "ol_third"), DiagnosticSeverity.Warning, null),
+        ], SpeakerProblems(session));
+        var result = session.Save();
+        Assert.False(result.Saved);
+        Assert.Single(result.Problems, p => p.Rule == "V09" && p.Severity == DiagnosticSeverity.Error);
+        session.Undo();
+        Assert.True(session.Save().Saved);
+    }
+
+    /// <summary>A whole <c>NewCharacter.ini</c> of the active mod gives the player a voice without the comm line of a
+    /// line of the base game. The save stops.</summary>
+    [Fact]
+    public void AModThatChangesTheVoiceOfThePlayerStopsALineOfTheBaseGame()
+    {
+        using var ws = SpeakerWorkspace(activeFiles: new() { [@"files\" + NewCharacterPath] = QuietPlayer });
+        var session = ws.Session("act");
+
+        Assert.Equal(
+        [
+            BaseProblem,
+            (NotInVoice("Player", "quiet_voice", "ol_hello"), DiagnosticSeverity.Error, "act"),
+        ], SpeakerProblems(session));
+        Assert.False(session.Save().Saved);
+    }
+
+    /// <summary>A whole voices file of the active mod takes a comm line from a voice of the base game. Each line of the
+    /// base game that plays it with that voice stops the save.</summary>
+    [Fact]
+    public void AModThatTakesACommLineFromAVoiceStopsTheLinesOfTheBaseGameThatPlayIt()
+    {
+        using var ws = SpeakerWorkspace(activeFiles: new()
+        {
+            [@"files\" + ListWorkspace.VoicesPath] = "[Voice]\nnickname = pilot_f\n[Sound]\nmsg = ol_bye\n" +
+                SpeakerVoicesText[SpeakerVoicesText.IndexOf("[Voice]", 1, StringComparison.Ordinal)..],
+        });
+        var session = ws.Session("act");
+        Assert.Null(session.Voices.Find("pilot_f")!.Line("ol_hello"));
+
+        Assert.Equal(
+        [
+            (NotInVoice("Li01_01", "pilot_f", "ol_hello"), DiagnosticSeverity.Error, "act"),
+            BaseProblem,
+            (NotInVoice("Player", "pilot_f", "ol_hello"), DiagnosticSeverity.Error, "act"),
+        ], SpeakerProblems(session));
+        Assert.False(session.Save().Saved);
+    }
+
+    /// <summary>A lower mod that changes the voice of the player causes the problem, so it is a warning of that mod. The
+    /// save of the active mod goes on.</summary>
+    [Fact]
+    public void AVoiceThatALowerModChangesGivesAWarningOfThatMod()
+    {
+        using var ws = SpeakerWorkspace(lowerFiles: new() { [@"files\" + NewCharacterPath] = QuietPlayer });
+        var session = ws.Session("act");
+
+        Assert.Equal(
+        [
+            BaseProblem,
+            (NotInVoice("Player", "quiet_voice", "ol_hello"), DiagnosticSeverity.Warning, "lower"),
+        ], SpeakerProblems(session));
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
     }
 }

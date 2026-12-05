@@ -151,7 +151,8 @@ internal static class SpeakerVoices
     internal static string? Value(Section section, string key) =>
         section.FirstOrDefault(e => Is(e.Name, key) && e.Count > 0) is { } line ? NonEmpty(line[0].ToString()) : null;
 
-    private static string? NonEmpty(string? text) => text?.Trim() is { Length: > 0 } trimmed ? trimmed : null;
+    /// <summary>The text without spaces at the ends, or null for an empty text.</summary>
+    internal static string? NonEmpty(string? text) => text?.Trim() is { Length: > 0 } trimmed ? trimmed : null;
 
     private static bool Is(string a, string b) => a.Trim().Equals(b, StringComparison.OrdinalIgnoreCase);
 }
@@ -183,6 +184,41 @@ internal sealed class VoiceFacts : ISpeakerFacts
 
     public string PlayerVoice { get; }
 
+    /// <summary>The mods that change the voice data of the base game, or null for the voice data of W. Only the voice
+    /// data of the base game for the base-game runs has it (see <see cref="WithBase"/>).</summary>
+    public VoiceChanges? Changes { get; private init; }
+
+    /// <summary>The voice of each object of the systems, or null, by its nickname without letter case.</summary>
+    internal IReadOnlyDictionary<string, string?> Objects => objects;
+
+    /// <summary>The FLHash of each comm line of each voice, by the FLHash of the voice.</summary>
+    internal IReadOnlyDictionary<uint, IReadOnlySet<uint>> Lines => lines;
+
+    /// <summary>The voice data of the base game for the base-game runs of the mission checks (decision D551). It keeps
+    /// the heads of this voice data.</summary>
+    /// <param name="changes">The mods that change the parts that differ from this voice data.</param>
+    internal VoiceFacts WithBase(string playerVoice, IReadOnlyDictionary<string, string?> baseObjects,
+        IReadOnlyDictionary<uint, IReadOnlySet<uint>> baseLines, VoiceChanges changes) =>
+        new(playerVoice, baseObjects, heads, baseLines) { Changes = changes };
+
+    /// <summary>The comm lines of each voice of the voices files in load order, with the merge rule of the game (see
+    /// <see cref="VoiceFile.DropOf"/>).</summary>
+    /// <param name="files">The blocks of each voices file in load order.</param>
+    internal static IReadOnlyDictionary<uint, IReadOnlySet<uint>> MergeLines(IEnumerable<IReadOnlyList<VoiceFile.Block>> files)
+    {
+        var result = new Dictionary<uint, HashSet<uint>>();
+        foreach (var block in files.SelectMany(f => f))
+        {
+            if (VoiceFile.DropOf(block, result.ContainsKey) != null)
+                continue;
+            var hash = FLHash.CreateID(block.Name);
+            if (!result.TryGetValue(hash, out var target))
+                result[hash] = target = [];
+            target.UnionWith(block.Lines.Select(l => l.Hash));
+        }
+        return result.ToDictionary(p => p.Key, p => (IReadOnlySet<uint>)p.Value);
+    }
+
     public bool TryObjectVoice(string name, out string? voice) => objects.TryGetValue(name.Trim(), out voice);
 
     public bool IsHead(string name) => heads.Contains(name.Trim());
@@ -193,4 +229,37 @@ internal sealed class VoiceFacts : ISpeakerFacts
     /// <summary>True when a voice has a comm line, by the FLHash of the line name as the game finds it.</summary>
     public bool HasLine(string voice, string line) =>
         lines.TryGetValue(FLHash.CreateID(voice.Trim()), out var hashes) && hashes.Contains(FLHash.CreateID(line.Trim()));
+}
+
+/// <summary>
+/// The mods that change the voice data of the base game (decision D551): the voice of the player, the voice of an
+/// object of a system, and the comm lines of a voice. It holds only the parts whose value differs from the base game.
+/// Each part has the last mod that changes its file.
+/// </summary>
+/// <param name="Player">The mod that changes the voice of the player, or null.</param>
+/// <param name="Objects">The mod that changes the voice of each object, by its nickname without letter case.</param>
+/// <param name="Voices">The mod that changes the comm lines of each voice, by the FLHash of the voice.</param>
+internal sealed record VoiceChanges(string? Player, IReadOnlyDictionary<string, string> Objects,
+    IReadOnlyDictionary<uint, string> Voices)
+{
+    /// <summary>True when the mod changes a part.</summary>
+    public bool Names(string mod) =>
+        string.Equals(Player, mod, StringComparison.OrdinalIgnoreCase) ||
+        Objects.Values.Concat(Voices.Values).Contains(mod, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The mod that changes the voice data that a comm line of a mission script reads, or null. The voice of the speaker
+    /// counts first: the voice of the player or of an object of a system. Then the comm lines of the voice that plays
+    /// the line count.
+    /// </summary>
+    /// <param name="current">The voice data of W.</param>
+    public string? ModOf(ISpeakerFacts current, MissionDocument script, MissionLine line)
+    {
+        if (SpeakerVoices.OwnVoice(current, line) == null && SpeakerVoices.SpeakerOf(line) is { } speaker &&
+            (SpeakerVoices.IsPlayer(speaker) ? Player : Objects.GetValueOrDefault(speaker.Trim())) is { } mod)
+            return mod;
+        return SpeakerVoices.LineVoice(current, script, line) is { } voice
+            ? Voices.GetValueOrDefault(FLHash.CreateID(voice.Trim()))
+            : null;
+    }
 }

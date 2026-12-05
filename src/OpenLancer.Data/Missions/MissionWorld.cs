@@ -82,12 +82,18 @@ public sealed class MissionWorld
         this.fileExists = fileExists;
     }
 
-    /// <summary>The voice data of W that the voice rules of the mission checks read, or null when the world does not
-    /// know it. Then the checks skip the voice rules.</summary>
+    /// <summary>The voice data that the voice rules of the mission checks read, or null when the world does not know
+    /// it. Then the checks skip the voice rules. The world of the edit view has the voice data of W. The world of the
+    /// base-game runs has the voice data of the base game when the mods change it (see
+    /// <see cref="VoiceFacts.Changes"/>).</summary>
     internal VoiceFacts? Voices => voices;
 
-    /// <summary>The world with the voice data of W (see <see cref="Voices"/>).</summary>
+    /// <summary>The world with other voice data (see <see cref="Voices"/>).</summary>
     internal MissionWorld WithVoices(VoiceFacts facts) => new(this, facts);
+
+    /// <summary>True when a mod changes a part of the voice data of the base game that this world holds (see
+    /// <see cref="VoiceFacts.Changes"/>).</summary>
+    public bool ChangesVoicesOf(string mod) => voices?.Changes?.Names(mod) == true;
 
     private MissionWorld(MissionWorld world, VoiceFacts voices)
     {

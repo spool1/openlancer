@@ -225,16 +225,18 @@ public sealed partial class MissionEditor
     /// <summary>
     /// The mission errors of the save gate (section 6.10 of the M6b design): the errors of each script that the active
     /// mod changes. When the active mod removes or renames a name of the game data, also the errors of each other
-    /// script, so a line of any layer that names such a name blocks the save (decision D81). The origin rule of D551
-    /// makes each problem of a lower mod or of the base game a warning, so each error here is an error of the active
-    /// mod.
+    /// script, so a line of any layer that names such a name blocks the save (decision D81). The same is true when the
+    /// active mod changes the voice data that the comm lines read: the voice of the player, the voice of an object of a
+    /// system, or the comm lines of a voice. The origin rule of D551 makes each problem of a lower mod or of the base
+    /// game a warning, so each error here is an error of the active mod.
     /// </summary>
     internal IEnumerable<Diagnostic> SaveErrors(string activeMod)
     {
         var scripts = ScriptPaths();
         if (scripts.Count == 0)
             return [];
-        var removes = world.Inputs().BaseWorld is { } names && names.RemovesNamesOf(activeMod);
+        var removes = world.Inputs().BaseWorld is { } names &&
+                      (names.RemovesNamesOf(activeMod) || names.ChangesVoicesOf(activeMod));
         // A change of the ship build file of a script changes the problems of the script too (final finding 14 of
         // MCP1-3).
         bool Changes(string? path) =>

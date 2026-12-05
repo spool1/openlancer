@@ -46,6 +46,10 @@ public static class MissionChecks
         "M27", "V09",
     ];
 
+    /// <summary>True for a rule that reads the voice data outside the script: V09 and V14. A mod that changes the voice
+    /// data of the base game can cause their problems in a script that no mod changes.</summary>
+    public static bool IsVoiceRule(string? rule) => rule is "V09" or "V14";
+
     /// <summary>The severity of a rule for a line of the active mod.</summary>
     public static DiagnosticSeverity SeverityOf(string rule) =>
         ErrorRules.Contains(rule) ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning;
@@ -423,11 +427,12 @@ public static class MissionChecks
             foreach (var line in index.Lines.Where(SpeakerVoices.Sends))
             {
                 var owner = line.Trigger?.Nickname ?? Id(line.Section);
-                if (MissionIndex.Is(line.Key, "Act_SendComm") && Text(line.Value(4)) is { } value &&
-                    (Text(line.Value(6)) is not { } head || MissionIndex.Is(head, SpeakerVoices.NoHead)))
+                if (MissionIndex.Is(line.Key, "Act_SendComm") && SpeakerVoices.NonEmpty(line.Value(4)) is { } value &&
+                    (SpeakerVoices.NonEmpty(line.Value(6)) is not { } head || MissionIndex.Is(head, SpeakerVoices.NoHead)))
                     Add("V10", line.Section, line.Entry,
                         $"The voice {value} of this Send comm line has no effect, because the line has no head. The game " +
-                        $"uses the voice of {Text(line.Value(0)) ?? "the sender"}.", $"{owner}|{line.Key}|{value}");
+                        $"uses the voice of {SpeakerVoices.NonEmpty(line.Value(0)) ?? "the sender"}.",
+                        $"{owner}|{line.Key}|{value}");
                 if (SpeakerVoices.CommLineOf(line) is not { } name ||
                     line.References.Any(r => r.Kind == MissionValueKind.CommLine && r.State == MissionReferenceState.Missing))
                     continue;
@@ -442,7 +447,7 @@ public static class MissionChecks
                     if (found.Voice == null)
                     {
                         Add("V14", line.Section, line.Entry,
-                            $"{speaker} has no voice. The game plays no sound for the comm line {name}. Give the pilot a " +
+                            $"{speaker} has no voice. The game plays no sound for the comm line {name}. Give {speaker} a " +
                             "voice.", $"{owner}|{speaker}|{name}");
                         continue;
                     }
@@ -457,11 +462,11 @@ public static class MissionChecks
                 if (fromSpeaker && SpeakerVoices.IsPlayer(who))
                     message += " For a new line of the player, use Send comm line from Player with a voice of the mod " +
                                "and a head.";
-                Add("V09", line.Section, line.Entry, message, $"{owner}|{who}|{voice}|{name}");
+                // The subject has no voice. A line that never ends in the base game too is a problem of the base game,
+                // also when a mod changes the voice that plays it.
+                Add("V09", line.Section, line.Entry, message, $"{owner}|{who}|{name}");
             }
         }
-
-        private static string? Text(string? value) => value?.Trim() is { Length: > 0 } text ? text : null;
 
         /// <summary>The value of the system line of an item that does not jump, or null.</summary>
         private static string? FixedSystem(MissionSection item)

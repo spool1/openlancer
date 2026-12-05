@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.IO;
@@ -33,8 +34,9 @@ public sealed record MissionInputs
 
     /// <summary>
     /// The names of the base game for the base-game runs (decision D551). They are the names of <see cref="World"/> and
-    /// the names that a mod removes or renames. Null when no mod removes or renames a name that the checks read. Then
-    /// the base-game runs use <see cref="World"/>.
+    /// the names that a mod removes or renames, with the voice data of the base game when a mod changes it. Null when no
+    /// mod removes or renames a name that the checks read and no mod changes the voice data. Then the base-game runs use
+    /// <see cref="World"/>.
     /// </summary>
     public MissionWorld? BaseWorld { get; init; }
 
@@ -388,8 +390,9 @@ public static class MissionRun
     }
 
     /// <remarks>The base-game run of a script (decision D551) checks the base-game version of a script that a mod
-    /// changes. It also checks a script that no mod changes when a mod removes or renames a name that the script names.
-    /// Then the base-game run uses the names of the base game, so a problem that the mod causes shows.</remarks>
+    /// changes. It also checks a script that no mod changes when a mod removes or renames a name that the script names,
+    /// or when a mod changes the voice data that a comm line of the script reads. Then the base-game run uses the names
+    /// and the voice data of the base game, so a problem that the mod causes shows.</remarks>
     private static MissionAnalysis Analyze(MissionInputs inputs, MissionScriptInfo script, MissionDocument document,
         byte[] bytes, Func<MissionScriptInfo, BaseRun?>? baseRun)
     {
@@ -397,13 +400,13 @@ public static class MissionRun
         var problems = MissionChecks.Run(index, inputs.Options);
         var run = baseRun != null ? baseRun(script) : ChangedBaseRun(inputs, script);
         if (run == null && script.State == MissionScriptState.BaseGame && inputs.BaseWorld is { } names &&
-            NamesRemovedName(index, names))
+            (NamesRemovedName(index, names) || HasChangedVoice(problems, names)))
         {
             var baseIndex = MissionIndex.Build(document, inputs.Schema, names, inputs.Coverage);
             run = new BaseRun(baseIndex, MissionChecks.Run(baseIndex, inputs.Options));
         }
         var classified = MissionOrigins.Apply(problems, run?.Problems, script, inputs.Ledger, inputs.ActiveModId,
-            problem => RemovedNameOf(index, problem, inputs.BaseWorld));
+            problem => RemovedNameOf(index, problem, inputs.BaseWorld) ?? VoiceChangeOf(index, problem, inputs.BaseWorld));
         var prefabs = MissionPrefabs.Retail.Match(index);
         var shipFile = document.OfKind(MissionSectionKind.Mission).Select(s => ItemIndex.First(s.Section, "npc_ship_file"))
             .OfType<string>().Select(inputs.DataPath).OfType<string>().FirstOrDefault();
@@ -464,16 +467,37 @@ public static class MissionRun
         index.Lines.SelectMany(l => l.References).Any(r => r.State == MissionReferenceState.Missing &&
                                                             baseWorld.RemovedBy(r.Kind, r.Name) != null);
 
+    /// <summary>True when a mod changes the voice data of the base game and the script has a problem of a voice rule.
+    /// The base-game run then tells whether the base game has the problem too.</summary>
+    private static bool HasChangedVoice(IReadOnlyList<Diagnostic> problems, MissionWorld baseWorld) =>
+        baseWorld.Voices?.Changes != null && problems.Any(p => MissionChecks.IsVoiceRule(p.Rule));
+
     /// <summary>The mod that removes or renames a name of the line of a problem, or null.</summary>
     private static string? RemovedNameOf(MissionIndex index, Diagnostic problem, MissionWorld? baseWorld)
     {
-        if (baseWorld == null || problem.Target is not { } target || problem.EntryIndex < 0 ||
-            index.Document.Find(target) is not { } section)
+        if (baseWorld == null)
             return null;
-        return index.LinesOf(section).Where(l => l.Entry == problem.EntryIndex).SelectMany(l => l.References)
+        return LinesOf(index, problem).SelectMany(l => l.References)
             .Where(r => r.State == MissionReferenceState.Missing)
             .Select(r => baseWorld.RemovedBy(r.Kind, r.Name)).FirstOrDefault(m => m != null);
     }
+
+    /// <summary>The mod that changes the voice data of the base game that the line of a problem of a voice rule reads,
+    /// or null (see <see cref="VoiceChanges.ModOf"/>).</summary>
+    private static string? VoiceChangeOf(MissionIndex index, Diagnostic problem, MissionWorld? baseWorld)
+    {
+        if (baseWorld?.Voices?.Changes is not { } changes || !MissionChecks.IsVoiceRule(problem.Rule) ||
+            index.World.Voices is not { } current)
+            return null;
+        return LinesOf(index, problem).Select(l => changes.ModOf(current, index.Document, l))
+            .FirstOrDefault(m => m != null);
+    }
+
+    /// <summary>The lines of the entry of a problem.</summary>
+    private static IEnumerable<MissionLine> LinesOf(MissionIndex index, Diagnostic problem) =>
+        problem.Target is { } target && problem.EntryIndex >= 0 && index.Document.Find(target) is { } section
+            ? index.LinesOf(section).Where(l => l.Entry == problem.EntryIndex)
+            : [];
 
     /// <summary>The bytes and the document of a script, or null when it cannot be read or parsed.</summary>
     private static (byte[] Bytes, MissionDocument Document)? Read(FileSystem files, string path)

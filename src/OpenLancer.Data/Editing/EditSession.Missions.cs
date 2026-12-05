@@ -65,10 +65,15 @@ public sealed partial class EditSession
         var ini = FreelancerIni;
         var objects = SystemObjects(out var objectVoices);
         // The voice rules read the voice data of W from the world, so the worker does not read the session.
+        var facts = Voices.Facts(objectVoices);
         var world = new MissionWorld(names, relative =>
                 DataPaths.Resolve(ini, relative) is { } path && files.FileExists(path), BaseSystems(), objects)
-            .WithVoices(Voices.Facts(objectVoices));
-        var removed = RemovedNames(baseFiles, world);
+            .WithVoices(facts);
+        var modOf = FileMods();
+        var removed = RemovedNames(baseFiles, world, modOf);
+        var baseWorld = removed.Count > 0 ? world.WithRemoved(removed) : null;
+        if (BaseVoiceFacts(baseFiles, facts, modOf) is { } baseVoices)
+            baseWorld = (baseWorld ?? world).WithVoices(baseVoices);
         var targets = ActiveMod?.Manifest.Targets;
         return new MissionInputs
         {
@@ -76,7 +81,7 @@ public sealed partial class EditSession
             BaseView = baseFiles,
             FreelancerIni = ini,
             World = world,
-            BaseWorld = removed.Count > 0 ? world.WithRemoved(removed) : null,
+            BaseWorld = baseWorld,
             Ledger = new LedgerView(EditView.Ledger),
             Coverage = coverage,
             ActiveModId = ActiveMod?.Id,
@@ -277,37 +282,46 @@ public sealed partial class EditSession
             .FirstOrDefault();
 
     /// <summary>
-    /// The names that the base folder without mods (B) has and the edit view does not have, by kind, each with the last
-    /// mod that changes its file (decision D551 of the M6a design). A mod removes or renames such a name, so a mission
-    /// line that names it has a problem only with the mods. Only the files that the mods change can lose a name, so a
-    /// profile without mods reads no file. A file that the active mod changes, also with an edit that it did not save,
-    /// has the active mod as its last mod (section 6.10 of the M6b design).
+    /// Gives the last mod that changes a file, or null when no mod changes it (decision D551 of the M6a design). A file
+    /// that the active mod changes, also with an edit that it did not save, has the active mod as its last mod (section
+    /// 6.10 of the M6b design).
     /// </summary>
-    private Dictionary<MissionValueKind, IReadOnlyDictionary<string, string>> RemovedNames(FileSystem baseFiles,
-        MissionWorld world)
+    private Func<string, string?> FileMods()
     {
-        var result = new Dictionary<MissionValueKind, IReadOnlyDictionary<string, string>>();
-        if (EditView.Mods.Count == 0)
-            return result;
         var ledger = EditView.Ledger;
         var active = ActiveChangedPaths().ToHashSet(VfsPath.Comparer);
-        string? ModOf(string path)
+        return path =>
         {
             var normal = VfsPath.Normalize(path) ?? path;
             if (active.Contains(normal))
                 return ActiveMod!.Id;
             return ledger.ModsThatChangeFile(normal) is [.., var last] ? last : null;
-        }
+        };
+    }
+
+    /// <summary>
+    /// The names that the base folder without mods (B) has and the edit view does not have, by kind, each with the last
+    /// mod that changes its file (decision D551 of the M6a design). A mod removes or renames such a name, so a mission
+    /// line that names it has a problem only with the mods. Only the files that the mods change can lose a name, so a
+    /// profile without mods reads no file.
+    /// </summary>
+    /// <param name="modOf">Gives the last mod that changes a file (see <see cref="FileMods"/>).</param>
+    private Dictionary<MissionValueKind, IReadOnlyDictionary<string, string>> RemovedNames(FileSystem baseFiles,
+        MissionWorld world, Func<string, string?> modOf)
+    {
+        var result = new Dictionary<MissionValueKind, IReadOnlyDictionary<string, string>>();
+        if (EditView.Mods.Count == 0)
+            return result;
         foreach (var (kind, list) in WorldLists)
         {
-            if (Lists.NamesOnlyInBase(list, baseFiles, ModOf) is { Count: > 0 } only)
+            if (Lists.NamesOnlyInBase(list, baseFiles, modOf) is { Count: > 0 } only)
                 result[kind] = only;
         }
         // The objects of the system files, as the nickname index reads them: the [Object] sections.
         var objects = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in Systems.Files)
         {
-            if (ModOf(path) is not { } mod || DataLists.BaseSections(baseFiles, path) is not { } sections)
+            if (modOf(path) is not { } mod || DataLists.BaseSections(baseFiles, path) is not { } sections)
                 continue;
             foreach (var section in sections.Where(s => s.Name.Equals("Object", StringComparison.OrdinalIgnoreCase)))
             {
