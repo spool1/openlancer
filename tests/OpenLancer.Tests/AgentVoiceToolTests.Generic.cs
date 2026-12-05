@@ -7,6 +7,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Strings;
 using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
 using Xunit;
 using static OpenLancer.Tests.AgentCalls;
 
@@ -314,6 +315,9 @@ public sealed partial class AgentVoiceToolTests
         Assert.Equal("The voice low_voice is a voice of the mod lower. A mod cannot change it.", voice.Message);
         Assert.Equal("A sound of the base game stays as it is. Its audio is in a file of the game.", sound.Message);
         Assert.Equal(revision, session.Revision);
+        // The Inspector and the raw INI block show the same reason, also for a line that the patch layer cannot find.
+        var section = session.Voices.Find("base_pilot")!.Line("base_line_a")!.Section;
+        Assert.Equal(line.Message, FieldBinding.SectionLockText(session, section, session.Get(section)!));
     }
 
     /// <summary>duplicate_items refuses a voice, a comm line and a sound, because a copy needs new audio.</summary>

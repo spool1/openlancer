@@ -137,6 +137,30 @@ public sealed class VoiceSchemaTests
         Assert.DoesNotContain(problems, p => p.Key == "file");
     }
 
+    /// <summary>The rows of the Inspector lock the keys that only a rename changes: the nickname of a voice, the msg of
+    /// a comm line, and the nickname and the file of a sound. The rename moves the audio with the name. The file of a
+    /// comm line and the other keys stay open.</summary>
+    [Fact]
+    public void TheRowsLockTheKeysThatOnlyARenameChanges()
+    {
+        using var ws = FreelancerIniDataTests.Workspace();
+        var session = Session(ws);
+        var voice = Only(session, VoicesFile, "Voice");
+        var line = Only(session, VoicesFile, "Sound");
+        var sound = Only(session, SoundsFile, "Sound");
+        string? Reason(SectionRef section, string key) =>
+            FieldBinding.Create(session, section, session.Get(section)!, key).ReadOnlyReason;
+
+        Assert.Equal(FieldBinding.VoiceNameReason, Reason(line, "msg"));
+        Assert.Equal(FieldBinding.VoiceNameReason, Reason(sound, "file"));
+        Assert.NotNull(Reason(voice, "nickname"));
+        Assert.NotNull(Reason(sound, "nickname"));
+        Assert.Null(Reason(line, "file"));
+        Assert.Null(Reason(line, "attenuation"));
+        Assert.Null(Reason(voice, "script"));
+        Assert.Null(Reason(sound, "is_2d"));
+    }
+
     [Fact]
     public void SetFieldsChangesTheAttenuationAndTheFileOfACommLine()
     {
