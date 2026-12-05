@@ -114,6 +114,31 @@ internal static class VoiceCommands
     internal static VoicePlan Rename(EditSession session, VoiceItem item, string newName) =>
         VoicePlans.Rename(session, VoiceBankWriter.Instance, item, newName);
 
+    /// <summary>Plans a new nickname for a voice of the active mod, for the Name row of the voice page. See
+    /// <see cref="VoicePlans.Rename"/>.</summary>
+    internal static EditPlan RenameVoice(EditSession session, string voice, string newName) =>
+        Rename(session, VoiceItem.OfVoice(voice), newName);
+
+    /// <summary>
+    /// Plans a new comm line of a voice of the active mod from an audio file that the user picks, for "Import
+    /// audio..." of the voice page (section 2.2, rule 11 of the content plan). It reads the file (see
+    /// <see cref="ReadFile"/>) and plans the line as <c>voice_add_line</c> does, with the first free name, the recorded
+    /// source and no transcript.
+    /// </summary>
+    /// <param name="path">The full path of the file.</param>
+    /// <exception cref="EditException">The file does not read, or the import refuses it.</exception>
+    internal static EditPlan ImportLine(EditSession session, string voice, string path) =>
+        AddLine(session, voice, null, ReadFile(path), null, LineSource.Recorded);
+
+    /// <summary>
+    /// Plans the face of a voice in the comm window, for the Face animation row of the voice page: the
+    /// <c>script</c> lines of a choice of <see cref="VoicePageView.FaceChoices"/>. The plan of the field edits writes
+    /// them, as <c>set_fields</c> does, so the entry adds no new rule.
+    /// </summary>
+    /// <param name="voice">The <c>[Voice]</c> that defines the voice.</param>
+    internal static EditPlan SetFace(EditSession session, SectionRef voice, VoiceFaceChoice face) =>
+        FieldCommands.SetLines(session, voice, "script", face.Scripts, $"Set face {face.Label}");
+
     /// <summary>Plans the delete of voices, comm lines and sounds of the active mod, with their parts. The lines that
     /// name them show "Missing". See <see cref="VoicePlans.Delete"/>.</summary>
     internal static VoicePlan Delete(EditSession session, IReadOnlyList<VoiceItem> targets) =>

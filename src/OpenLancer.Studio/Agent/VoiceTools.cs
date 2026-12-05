@@ -8,6 +8,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Runtime.Audio;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -167,8 +168,8 @@ internal static class VoiceTools
         var problems = VoiceChecks.ProblemsOf(session, voice).Select(d => AgentRows.ProblemOf(session, d))
             .Where(p => AgentRows.Shows(p, baseGame: false)).ToList();
         var view = new VoiceView(ItemRefs.OfVoice(voice.Nickname), voice.Nickname, session.StoredPath(voice.Section.Path),
-            OriginOf(session, voice), extends, ScriptsOf(session, voice), voice.Face, voice.BankPath, StateOf(voice.Bank),
-            [], page.Total, page.NextCursor, users.Take(call.Limits.ListRows).ToList(), users.Count, problems);
+            OriginOf(session, voice), extends, VoiceViews.ScriptsOf(session, voice), voice.Face, voice.BankPath,
+            StateOf(voice.Bank), [], page.Total, page.NextCursor, users.Take(call.Limits.ListRows).ToList(), users.Count, problems);
         return ToolStep.Then(cancel => OwnThread.Run(() =>
         {
             var result = new List<VoiceLineRow>();
@@ -197,7 +198,8 @@ internal static class VoiceTools
     private static bool HasProblems(VoiceIndex voices, Voice voice) =>
         voice.Bank is { Exists: true, Problem: not null } || voice.Lines.Any(l => !voices.Playable(voice, l));
 
-    private static VoiceBankState StateOf(VoiceBank? bank) =>
+    /// <summary>The state of the bank of a voice, from W.</summary>
+    internal static VoiceBankState StateOf(VoiceBank? bank) =>
         bank is not { Exists: true } ? VoiceBankState.Missing
         : bank.Problem != null ? VoiceBankState.Unreadable
         : bank.Unsaved ? VoiceBankState.Unsaved
@@ -206,13 +208,7 @@ internal static class VoiceTools
     /// <summary>The layer of the <c>[Voice]</c> that defines the voice. The voice is unsaved when a section of it or its
     /// bank has an edit that the session did not save.</summary>
     private static ItemOrigin OriginOf(EditSession session, Voice voice) =>
-        new(voice.Origin, voice.ModId,
-            session.IsUnsaved(voice.Section) || voice.Extends.Any(session.IsUnsaved) ||
-            voice.Lines.Any(l => session.IsUnsaved(l.Section)) || voice.Bank is { Unsaved: true });
-
-    private static IReadOnlyList<string> ScriptsOf(EditSession session, Voice voice) =>
-        session.Get(voice.Section)?.Lines("script").Where(l => l.Values.Count > 0)
-            .Select(l => l.Values[0].ToString()?.Trim() ?? "").Where(v => v.Length > 0).ToList() ?? [];
+        new(voice.Origin, voice.ModId, VoiceViews.IsUnsaved(session, voice));
 
     /// <summary>The entries of <c>audio\lines.json</c> of the active mod. Empty without an active mod, and when the file
     /// does not read. The save gate reports a file that does not read.</summary>
@@ -230,13 +226,15 @@ internal static class VoiceTools
 
     /// <summary>The lines that name the voice: the lines of the INI files first, then the lines of the mission scripts,
     /// for example the voice of an NPC or of a comm line.</summary>
-    private static List<VoiceUseRow> UsersOf(EditSession session, Voice voice) =>
-    [
-        .. session.Lists.ReferencesTo("voice", voice.Nickname)
-            .Select(r => new VoiceUseRow(ItemRefs.Canonical(session, r.Section), r.Key)),
-        .. session.Missions.References.Uses(MissionReferences.VoiceKinds, voice.Nickname)
-            .Select(u => new VoiceUseRow(MissionLineRef(u), u.Key)),
-    ];
+    private static List<VoiceUseRow> UsersOf(EditSession session, Voice voice)
+    {
+        var (ini, missions) = VoiceViews.UsersOf(session, voice.Nickname);
+        return
+        [
+            .. ini.Select(r => new VoiceUseRow(ItemRefs.Canonical(session, r.Section), r.Key)),
+            .. missions.Select(u => new VoiceUseRow(MissionLineRef(u), u.Key)),
+        ];
+    }
 
     private static string MissionLineRef(MissionNameUse use) =>
         new RowRef(new ItemRef(use.Section.Path, use.Section.Id), use.Row).Reference;

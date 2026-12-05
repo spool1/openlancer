@@ -505,6 +505,19 @@ internal static partial class VoicePlans
             ? LowerLineText(owner, "stays as it is")
             : null;
 
+    /// <summary>
+    /// Why the active mod cannot change a voice and its lines, or null for a voice of the voices file of the active
+    /// mod. The plans give the same reason when they refuse. The voice page shows a voice with a reason read-only.
+    /// </summary>
+    public static string? VoiceLockReason(EditSession session, Voice voice)
+    {
+        if (session.ReadOnlyReason is { } locked)
+            return locked;
+        if (voice.Origin != ValueOrigin.ActiveMod)
+            return LowerVoiceText(voice, "change");
+        return session.ActiveMod is { } active ? OwnFileProblem(session, active, voice) : "The profile has no active mod.";
+    }
+
     /// <summary>The voice of W with a nickname, or null after a refusal of the plan: W has no such voice, the voice is
     /// not a voice of the active mod, or it is not in the voices file of the mod (see <see cref="OwnFileProblem"/>).</summary>
     /// <param name="verb">The edit in the message, for example "rename" or "remove".</param>

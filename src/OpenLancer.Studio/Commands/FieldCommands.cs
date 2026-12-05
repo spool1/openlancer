@@ -40,11 +40,15 @@ public static class FieldCommands
     /// </summary>
     /// <param name="name">The INI key, as the row of the Inspector spells it.</param>
     /// <param name="lines">The value text of each line, with the values separated by ", ".</param>
-    public static EditPlan SetLines(EditSession session, SectionRef section, string name, IReadOnlyList<string> lines)
+    /// <param name="label">The label of the entry in the edit history, or null for "Set &lt;name&gt;" and "Remove
+    /// &lt;name&gt;". A page control gives a plain label, for example "Set face Female".</param>
+    public static EditPlan SetLines(EditSession session, SectionRef section, string name, IReadOnlyList<string> lines,
+        string? label = null)
     {
         if (lines.Count == 0)
-            return RemoveKey(session, section, name);
-        var plan = CommandPlan.Of($"Set {name}", () => EditCommand.SetLinesFromText(section, name, lines), [section]);
+            return RemoveKey(session, section, name, label);
+        var plan = CommandPlan.Of(label ?? $"Set {name}",
+            () => Labeled(label, EditCommand.SetLinesFromText(section, name, lines)), [section]);
         return plan.CanRun && session.LineTextError(section, name, lines) is { } error
             ? CommandPlan.Refused(plan.Label, error, section, MissionErrors.FieldValue)
             : plan;
@@ -73,8 +77,14 @@ public static class FieldCommands
     }
 
     /// <summary>Plans the remove of all lines of a key. The engine then uses its default.</summary>
-    public static EditPlan RemoveKey(EditSession session, SectionRef section, string name) =>
-        CommandPlan.Of($"Remove {name}", () => EditCommand.RemoveName(section, name), [section]);
+    /// <param name="label">The label of the entry in the edit history, or null for "Remove &lt;name&gt;".</param>
+    public static EditPlan RemoveKey(EditSession session, SectionRef section, string name, string? label = null) =>
+        CommandPlan.Of(label ?? $"Remove {name}", () => Labeled(label, EditCommand.RemoveName(section, name)),
+            [section]);
+
+    /// <summary>The command with a label of a page control, as one edit, or the command itself without a label.</summary>
+    private static EditCommand Labeled(string? label, EditCommand command) =>
+        label == null ? command : EditCommand.Group(label, [command]);
 
     /// <summary>Plans the revert of a key: it gets back the lines of the base data and the mods that load before the
     /// active mod (see <see cref="EditCommand.Revert"/>).</summary>
