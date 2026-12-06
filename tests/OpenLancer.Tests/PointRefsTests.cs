@@ -151,8 +151,9 @@ public sealed class PointRefsTests : IDisposable
         var warning = Assert.Single(moving);
         Assert.Equal((PointRefs.MovingAnchor, PointRefs.Anchor), (warning.Rule, warning.Ref));
         Assert.Equal("The pose of 'zz_escort' is its place at the start of the mission. When the trigger runs, the ship " +
-                     "can be far from it. Use frame anchor, or give anchor_pose in mission_add_space_cutscene.",
-            warning.Message);
+                     "can be far from it. Use frame anchor, or add an Act_RelocateShip line for it to the trigger of the " +
+                     "line with mission_add_action.", warning.Message);
+        AgentSpaceContextTests.AssertNamesOnlyTools(warning.Message);
         Assert.Equal((new Vector3(100, 200, 300), 0), (ring, still.Count));
     }
 
@@ -175,7 +176,9 @@ public sealed class PointRefsTests : IDisposable
         var noLine = Refusal("anchor", ScriptD);
         Assert.Equal((EditErrorKind.Refused, PointRefs.NoAnchorPose), (noLine.Kind, noLine.Detail));
         Assert.Equal("Cutscene 'd' has no mission line yet, so the anchor has no pose. Use frame anchor, or place the " +
-                     "line with mission_add_space_cutscene first.", noLine.Message);
+                     "prefab spaceCutscene with mission_place_prefab first. Then start its trigger with Act_ActTrig from a " +
+                     "trigger that has a system.", noLine.Message);
+        AgentSpaceContextTests.AssertNamesOnlyTools(noLine.Message);
         var noStart = Refusal(Sec("MsnShip/zz_lost"));
         Assert.Equal((EditErrorKind.Refused, PointRefs.NoStartPose), (noStart.Kind, noStart.Detail));
     }

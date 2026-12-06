@@ -214,7 +214,8 @@ public static class PointRefs
         {
             throw new EditException(new EditError(EditErrorKind.Refused, NoAnchorPose,
                 $"Cutscene '{name}' has no mission line yet, so the anchor has no pose. Use frame anchor, or place the " +
-                "line with mission_add_space_cutscene first.") { Target = Anchor });
+                "prefab spaceCutscene with mission_place_prefab first. Then start its trigger with Act_ActTrig from a " +
+                "trigger that has a system.") { Target = Anchor });
         }
         if (uses.FirstOrDefault(u => u.Start != null) is not { } use)
         {
@@ -228,9 +229,13 @@ public static class PointRefs
         }
         if (!use.StartExact && use.StartRule != SpaceStartRule.SystemObject)
         {
+            var move = use.MainObject.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase)
+                ? "an Act_MovePlayer line"
+                : "an Act_RelocateShip line for it";
             warnings.Add(new Problem(DiagnosticSeverity.Warning,
                 $"The pose of '{use.MainObject}' is its place at the start of the mission. When the trigger runs, the " +
-                "ship can be far from it. Use frame anchor, or give anchor_pose in mission_add_space_cutscene.")
+                $"ship can be far from it. Use frame anchor, or add {move} to the trigger of the line with " +
+                "mission_add_action.")
             {
                 Rule = MovingAnchor,
                 Ref = Anchor,

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
@@ -307,8 +308,10 @@ public sealed class AgentSpaceContextTests
         }
 
         var noUse = Error(host, "get_space_context", $$"""{ "cutscene": {{Thn(PointRefsTests.ScriptD)}} }""");
-        Assert.Equal("No mission line plays this cutscene in space. Give script, system and anchor, or add the line with " +
-                     "mission_add_space_cutscene.", noUse.Message);
+        Assert.Equal("No mission line plays this cutscene in space. Give script, system and anchor, or place the prefab " +
+                     "spaceCutscene with mission_place_prefab. Then start its trigger with Act_ActTrig from a trigger " +
+                     "that has a system.", noUse.Message);
+        AssertNamesOnlyTools(noUse.Message);
         Assert.Equal(("invalid_argument", "script"), Fail("{}"));
         Assert.Equal(("invalid_argument", "system"), Fail($$"""{ "script": {{Json(MissionRef)}} }"""));
         Assert.Equal(("invalid_argument", "script"), Fail("""{ "system": "Zz02" }"""));
@@ -322,4 +325,16 @@ public sealed class AgentSpaceContextTests
 
     private static (string? Code, string? Detail) Code((string? Code, string? Detail, string? Message) error) =>
         (error.Code, error.Detail);
+
+    /// <summary>Each word of a text in the form of a tool name, for example <c>mission_place_prefab</c>, is a tool of
+    /// this build. A text must not send the agent to a tool that comes in a later phase. A name in quotes is a name of
+    /// the data, for example a nickname, so it does not count.</summary>
+    internal static void AssertNamesOnlyTools(string text)
+    {
+        var tools = AgentTools.All.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var words = Regex.Matches(Regex.Replace(text, "'[^']*'", ""), @"\b[a-z]+(?:_[a-z]+)+\b").Select(m => m.Value)
+            .ToList();
+        Assert.NotEmpty(words);
+        Assert.All(words, word => Assert.True(tools.Contains(word), $"{word} in: {text}"));
+    }
 }

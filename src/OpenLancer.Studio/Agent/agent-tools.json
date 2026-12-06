@@ -1930,7 +1930,7 @@
     "cutscene_field_number": "The value of {path} must be a number of seconds.",
     "cutscene_field_form": "The value of {path} must be {form}.",
     "space_context_input": "Give cutscene, or give script and system.",
-    "space_context_no_use": "No mission line plays this cutscene in space. Give script, system and anchor, or add the line with mission_add_space_cutscene.",
+    "space_context_no_use": "No mission line plays this cutscene in space. Give script, system and anchor, or place the prefab spaceCutscene with mission_place_prefab. Then start its trigger with Act_ActTrig from a trigger that has a system.",
     "space_context_use": "The cutscene has no row {use} in uses. Give a value from 0 to {last}.",
     "cutscene_look_at_position": "The event has no props.spatialprops.pos, so a look_at rotation has no position to look from. Set props.spatialprops.pos in the same call.",
     "cutscene_name_empty": "The name of an entity cannot be empty. Give a new name.",
