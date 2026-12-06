@@ -232,6 +232,11 @@ public sealed partial class EditSession
     /// game cannot play, an empty <c>script</c> or <c>file</c> value, a file that no layer has, and an unknown sound type
     /// (see <see cref="VoiceChecks"/>). A problem that the base game has too is a warning with the origin base
     /// game.</item>
+    /// <item>The errors of the base scene checks of each base scene file that the active mod adds or changes: a base or
+    /// a room that the game does not have, a cutscene that no layer has or that plays only in space, a character that is
+    /// not in <c>specific_npc.ini</c>, a value above its retail length, a spot that the room does not have, and too few
+    /// spots in the reserve (see <see cref="BaseSceneChecks"/>). A problem that the base game has too is a warning with
+    /// the origin base game.</item>
     /// <item>An error for each <c>[Data]</c> line of the active mod whose file W does not have, for example after the
     /// delete of the file (see <see cref="FreelancerIniData"/>). The merge refuses such a line at the next load.</item>
     /// </list>
@@ -239,8 +244,8 @@ public sealed partial class EditSession
     /// value."</para>
     /// <para>A field-check error or a missing required key that the base game has too does not block the save. The list
     /// has it as a warning with the origin base game (the key rule, decision D508 of the console filter design, see
-    /// <see cref="IsBaseGameProblem(Diagnostic)"/>). The voice checks apply the same key rule (see
-    /// <see cref="IsBaseGameKey"/>), and the mission checks apply the origin rule. All other errors block.</para>
+    /// <see cref="IsBaseGameProblem(Diagnostic)"/>). The voice checks and the base scene checks apply the same key rule
+    /// (see <see cref="IsBaseGameKey"/>), and the mission checks apply the origin rule. All other errors block.</para>
     /// </remarks>
     public IReadOnlyList<Diagnostic> SaveProblems()
     {
@@ -340,13 +345,13 @@ public sealed partial class EditSession
         foreach (var problem in CutsceneGateErrors(active))
             Add(problem);
 
-        // The base checks come after the cutscene layer, then the volume checks, then the voice checks (rule 7 of the
-        // 1.0 content scope).
+        // The base checks come after the cutscene layer, then the volume checks, then the voice checks with the base
+        // scene checks (rule 7 of the 1.0 content scope).
         foreach (var problem in BaseChecks.SaveErrors(this))
             Add(problem);
         foreach (var problem in VolumeChecks.SaveErrors(this))
             Add(problem);
-        foreach (var problem in VoiceChecks.SaveProblems(this))
+        foreach (var problem in VoiceChecks.SaveProblems(this).Concat(BaseSceneChecks.SaveProblems(this)))
         {
             if (problem.Severity == DiagnosticSeverity.Error)
                 Add(problem);
