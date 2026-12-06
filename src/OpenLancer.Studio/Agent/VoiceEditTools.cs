@@ -145,7 +145,7 @@ internal static class VoiceEditTools
 
     /// <summary>The error kind and the argument of each refusal of <see cref="VoicePlans.AddLine"/>. The schema
     /// already holds the limits of the volume and the transcript, so a value that the plan refuses is the name of the
-    /// speech service.</summary>
+    /// speech service. A name of only spaces passes the schema, and the plan refuses it as a missing name.</summary>
     private static readonly Dictionary<string, (EditErrorKind Kind, string? Field)> AddLineRefusals = new()
     {
         [MissionErrors.ItemNotFound] = (EditErrorKind.NotFound, "voice"),
@@ -157,6 +157,7 @@ internal static class VoiceEditTools
         [VoicePlans.LineTaken] = (EditErrorKind.NameTaken, "line"),
         [VoicePlans.HashTaken] = (EditErrorKind.NameTaken, "line"),
         [MissionErrors.FieldValue] = (EditErrorKind.InvalidValue, "speech_service"),
+        [VoicePlans.SpeechServiceMissing] = (EditErrorKind.InvalidArgument, "speech_service"),
     };
 
     /// <summary>The error kind and the argument of each refusal of <see cref="VoicePlans.SetLine"/>.</summary>
@@ -169,6 +170,7 @@ internal static class VoiceEditTools
         [VoicePlans.BankUnreadable] = (EditErrorKind.Refused, "line"),
         [VoicePlans.NothingToSet] = (EditErrorKind.InvalidArgument, null),
         [MissionErrors.FieldValue] = (EditErrorKind.InvalidValue, "speech_service"),
+        [VoicePlans.SpeechServiceMissing] = (EditErrorKind.InvalidArgument, "speech_service"),
     };
 
     /// <summary>The error kind and the argument of each refusal of <see cref="VoicePlans.CreateSound"/>.</summary>
@@ -178,6 +180,7 @@ internal static class VoiceEditTools
         [VoicePlans.SoundTaken] = (EditErrorKind.NameTaken, "nickname"),
         [FreelancerIniData.FormatTooOld] = (EditErrorKind.Refused, null),
         [MissionErrors.FieldValue] = (EditErrorKind.InvalidValue, "speech_service"),
+        [VoicePlans.SpeechServiceMissing] = (EditErrorKind.InvalidArgument, "speech_service"),
     };
 
     private static WholeParam Volume(int? fallback) =>
@@ -243,9 +246,14 @@ internal static class VoiceEditTools
             var args = call.Args;
             var (voice, line) = LineOf(session, args.Text("line")!);
             var audio = args.Has("audio_file") ? Read(call) : null;
-            if (audio == null && new[] { "trim_silence", "normalize" }.FirstOrDefault(args.Has) is { } flag)
+            // The flags change only the import of a new file. Their default value, true, means the same as no flag.
+            if (audio == null && new[] { "trim_silence", "normalize" }.FirstOrDefault(f => args.Has(f) && !args.Flag(f))
+                    is { } flag)
                 throw ToolInput.Bad(flag, AgentTexts.Error("voice_import_flag", ("name", flag)));
-            var source = args.Has("source") || args.Has("speech_service") ? SourceOf(args) : null;
+            var source = args.Has("speech_service") && !args.Has("source") &&
+                         VoiceTools.EntriesOf(session).Find(voice.Nickname, line.Name)?.Source.IsSpeechService == true
+                ? new LineSource(args.Text("speech_service"))
+                : args.Has("source") || args.Has("speech_service") ? SourceOf(args) : null;
             var plan = EditTools.At("audio_file", () => VoiceCommands.SetLine(session, voice.Nickname, line.Name, audio,
                 args.Text("transcript"), (int?)args.Whole("volume_db"), source, args.Flag("trim_silence"),
                 args.Flag("normalize"), call.Limits.LineSeconds));

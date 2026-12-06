@@ -270,6 +270,9 @@ public sealed partial class AgentVoiceToolTests
             Add(""" "audio_file": "vane_01.wav", "speech_service": "local Kokoro" """));
         Assert.Equal(("invalid_value", "FieldValue", "speech_service"),
             Add(""" "audio_file": "vane_01.wav", "source": "speech_service", "speech_service": "a\tb" """));
+        // A name of only spaces passes the schema, and the plan refuses it as a missing name.
+        Assert.Equal(("invalid_argument", "SpeechServiceMissing", "speech_service"),
+            Add(""" "audio_file": "vane_01.wav", "source": "speech_service", "speech_service": "  " """));
         Assert.Equal("invalid_argument", Add(""" "line": "act.vane", "audio_file": "vane_01.wav" """).Item1);
         Assert.Equal("invalid_argument", Add(""" "audio_file": "vane_01.wav", "volume_db": 1 """).Item1);
         Assert.Equal(revision, session.Revision);
@@ -336,6 +339,31 @@ public sealed partial class AgentVoiceToolTests
         Assert.Equal(("invalid_argument", "SpeechServiceMissing", "speech_service"),
             Set($$"""{ "line": "{{Line1}}", "source": "speech_service" }"""));
         Assert.Equal(revision, session.Revision);
+    }
+
+    /// <summary>voice_set_line takes a new service name alone for a line whose source is a speech service. A recorded
+    /// line needs the source too. The import flags with their default value, true, change nothing without a file, so
+    /// the call takes them.</summary>
+    [Fact]
+    public void SetLineTakesAServiceNameAloneForALineOfASpeechServiceAndTheDefaultFlags()
+    {
+        var (ws, session, host) = EditHost();
+        using var _ = ws;
+        Ok(host, "voice_create", """{ "nickname": "act_vane" }""");
+        AddLine1(host);
+        string? Service() => VoiceTools.EntriesOf(session).Find("act_vane", "act_vane_01")!.Source.SpeechService;
+
+        var recorded = Refusal(host, "voice_set_line", $$"""{ "line": "{{Line1}}", "speech_service": "local Kokoro, am_adam" }""");
+        Ok(host, "voice_set_line", $$"""{ "line": "{{Line1}}", "source": "speech_service", "speech_service": "local Kokoro, am_adam" }""");
+        var renamed = Ok(host, "voice_set_line",
+            $$"""{ "line": "{{Line1}}", "speech_service": "local Kokoro, af_bella", "trim_silence": true, "normalize": true }""");
+        var blank = Refusal(host, "voice_set_line", $$"""{ "line": "{{Line1}}", "speech_service": "  " }""");
+
+        Assert.Equal(("invalid_argument", "BadArgument", "speech_service"), recorded);
+        Assert.Equal("applied", (string?)renamed["status"]);
+        Assert.Equal("local Kokoro, af_bella", Service());
+        Assert.Equal(("invalid_argument", "SpeechServiceMissing", "speech_service"), blank);
+        Assert.Equal("local Kokoro, af_bella", Service());
     }
 
     /// <summary>The first sound makes the sounds file, its <c>[Data]</c> line and the WAV file of the sound in one Undo

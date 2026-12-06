@@ -775,6 +775,7 @@ public sealed class McpServerTests
             "The default folder is import\\audio next to the profile file.",
             "It has no drive, no root, no ':', no '..' part and no device name",
             "The path goes through no junction and no symbolic link.",
+            "No part has the characters \" < > | ? * or more than 255 characters.",
             "AudioPathNotAllowed",
             "A replay stops at a call whose file changed after the call.",
             // The conversion and the limits.
@@ -811,13 +812,13 @@ public sealed class McpServerTests
         var steps = text[text.IndexOf("The steps of a base scene with a voice line:", StringComparison.Ordinal)..];
         string[] order =
         [
-            "1. Call get_base", "2. The base has at most 31 characters, and the room at most 63 characters.",
-            "3. Call sound_create", "4. Call cutscene_create", "5. Call cutscene_add_entity with the type DEFORMABLE",
+            "1. Call get_base", "The name of the base has at most 31 characters, and the name of the room at most 63 characters.",
+            "2. Call sound_create", "3. Call cutscene_create", "4. Call cutscene_add_entity with the type DEFORMABLE",
             "Give it the position and the orientation of the spot of the character.",
-            "6. Call set_fields on the camera of the cutscene", "camera_position", "camera_orientation",
-            "7. Call cutscene_add_entity with the type SOUND", "8. Call cutscene_add_event with the type START_SOUND",
-            "9. Call base_scene_create", "10. Give add_to", "11. The tool writes", "12. Call get_item",
-            "13. The retail games cut a value",
+            "5. Call set_fields on the camera of the cutscene", "camera_position", "camera_orientation",
+            "6. Call cutscene_add_entity with the type SOUND", "7. Call cutscene_add_event with the type START_SOUND",
+            "8. Call base_scene_create", "9. Give add_to", "10. The tool writes", "11. Call get_item",
+            "12. The retail games cut a value",
         ];
         Assert.Equal(order.Select(s => steps.IndexOf(s, StringComparison.Ordinal)).Order(),
             order.Select(s => steps.IndexOf(s, StringComparison.Ordinal)));
@@ -881,6 +882,9 @@ public sealed class McpServerTests
             "4. Call voice_create for each new speaker", "Call voice_create for the player too",
             "5. Call voice_add_line with the voice mymod_vane, the first file as audio_file, its transcript and preview true.",
             "6. Call edit_batch with the label \"Add the comm lines\". Give one voice_add_line step for each other file.",
+            "7. Call get_voice with each new voice. Make sure that each line has the audio state ok, or unsaved before the save.",
+            "A line that is missing or unreadable needs a new file.",
+            $"Call mission_start_plan with the script {script} and the start {trigger}. plan.place gives the position of the player.",
             "9. Call edit_batch with the label \"Add the voiced conversation\"",
             "- mission_add_item with the kind npc", "- set_text with the reference", "- mission_add_item with the kind ship",
             $"- mission_add_action with the trigger {trigger} and the action Act_SpawnShip",

@@ -8710,7 +8710,7 @@
           "problems_only": {
             "type": "boolean",
             "default": false,
-            "description": "Show only the voices with a comm line that has no audio, or with a bank that the game cannot read."
+            "description": "Show only the voices with a comm line that has no audio, or with a bank that the game cannot read. A line whose bank leaf is not audio does not count. get_voice gives it as unreadable."
           },
           "cursor": {
             "type": "string",
@@ -8790,7 +8790,7 @@
                 },
                 "lines_without_audio": {
                   "type": "integer",
-                  "description": "The number of comm lines for which the game finds no audio. The game waits 3 s at such a line and then goes on."
+                  "description": "The number of comm lines for which the game finds no audio. The game waits 3 s at such a line and then goes on. A line whose bank leaf is not audio counts as a line with audio here. get_voice gives it as unreadable."
                 },
                 "bank": {
                   "enum": [
@@ -9087,7 +9087,7 @@
                     "unreadable",
                     "unsaved"
                   ],
-                  "description": "ok, missing, loose_file, unreadable or unsaved. missing: the game finds no audio. loose_file: the voice has no bank, and the line plays a WAV file that OpenLancer Play does not play. unreadable: the game cannot play the audio. unsaved: the audio is not saved."
+                  "description": "ok, missing, loose_file, unreadable or unsaved. missing: the game finds no audio. loose_file: the voice has no bank. The retail games play the WAV file of the line, but OpenLancer Play plays only the bank. unreadable: the game cannot play the audio. unsaved: the audio is not saved."
                 },
                 "transcript": {
                   "type": [
@@ -56722,7 +56722,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64,
-            "description": "The service and the voice that made the audio, for example local Kokoro, am_adam. Give it only with source speech_service, and then it is necessary."
+            "description": "The service and the voice that made the audio, for example local Kokoro, am_adam. Give it only with source speech_service, and then it is necessary. voice_set_line also takes it alone for a line whose source is speech_service."
           },
           "volume_db": {
             "type": "integer",
@@ -57392,7 +57392,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64,
-            "description": "The service and the voice that made the audio, for example local Kokoro, am_adam. Give it only with source speech_service, and then it is necessary."
+            "description": "The service and the voice that made the audio, for example local Kokoro, am_adam. Give it only with source speech_service, and then it is necessary. voice_set_line also takes it alone for a line whose source is speech_service."
           },
           "volume_db": {
             "type": "integer",
@@ -63160,7 +63160,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 64,
-            "description": "The service and the voice that made the audio, for example local Kokoro, am_adam. Give it only with source speech_service, and then it is necessary."
+            "description": "The service and the voice that made the audio, for example local Kokoro, am_adam. Give it only with source speech_service, and then it is necessary. voice_set_line also takes it alone for a line whose source is speech_service."
           },
           "kind": {
             "type": "string",

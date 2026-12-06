@@ -276,7 +276,7 @@ public sealed class AgentToolTableTests
         var voiced = Assert.Single(AgentPrompts.All, p => p.Name == "voiced_conversation");
         Assert.Equal(["studio_status", "list_values", "get_mission", "mission_dry_run", "list_audio_files", "list_voices",
             "get_voice", "check", "set_text", "mission_add_trigger", "mission_add_action", "mission_add_item", "voice_create",
-            "voice_add_line", "edit_batch"], voiced.Tools);
+            "voice_add_line", "mission_start_plan", "edit_batch"], voiced.Tools);
         Assert.Equal(["mission_play", "save"], voiced.OptionalTools);
         Assert.Equal(["script", "system", "trigger"], voiced.Arguments.Select(a => a.Name));
         Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced], AgentPrompts.All);
