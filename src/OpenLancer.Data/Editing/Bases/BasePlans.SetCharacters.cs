@@ -526,7 +526,7 @@ public static partial class BasePlans
 
     /// <summary>The values of the first fixture of a role in the <c>[MRoom]</c> sections of a room of a base, or
     /// null.</summary>
-    private static IReadOnlyList<ValueBase>? FixtureOf(EditSession session, string baseNickname, string room, string role)
+    internal static IReadOnlyList<ValueBase>? FixtureOf(EditSession session, string baseNickname, string room, string role)
     {
         if (!session.MBaseBlocks.TryGetValue(baseNickname, out var block))
             return null;

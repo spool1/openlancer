@@ -75,18 +75,30 @@ public sealed class BaseSceneChecksTests
                      "room cutscene.", space.Message);
     }
 
-    /// <summary>The game finds the character that <c>npc</c> names, else the character with the name of the actor. An
-    /// npc line that names no character gets the error. A character without an npc line can name a character of the
-    /// room by its role, as retail does for a bartender, so it gets no error.</summary>
+    /// <summary>The game first finds a character of the room whose role is the actor: a fixture of the room in
+    /// mBases.ini. Else it takes the character that <c>npc</c> names, else the character with the name of the actor.
+    /// When it finds none, the retail games stop, so the save gate gives an error.</summary>
     [Fact]
-    public void ACharacterThatIsNotInSpecificNpcIniStopsTheSave()
+    public void ACharacterThatTheGameCannotFindStopsTheSave()
     {
+        const string end = " The game finds no character for the [Char], and the retail games stop when the scene starts. " +
+                           "OpenLancer Play does not show it.";
         var npc = Single(BaseSceneWorkspace.Scene.Replace("npc = ol_trent", "npc = ol_nobody"));
-        Assert.Equal($"The character ol_nobody of the base scene {Path} is not in specific_npc.ini. The game does not show " +
-                     "the character.", npc.Message);
+        Assert.Equal($"The character ol_nobody of the base scene {Path} is not in specific_npc.ini. The actor trent is not " +
+                     "such a character, and no character of the room Bar has it as its role." + end, npc.Message);
         Assert.Equal(("npc", "Char"), (npc.Key, npc.Target!.Id.Type));
 
-        Assert.Empty(Check(BaseSceneWorkspace.Scene.Replace("npc = ol_trent\n", "")));
+        var actor = Single(BaseSceneWorkspace.Scene.Replace("npc = ol_trent\n", ""));
+        Assert.Equal($"The actor trent of a [Char] of the base scene {Path} is not a character of specific_npc.ini. No " +
+                     "character of the room Bar has the role trent either." + end, actor.Message);
+        Assert.Equal("actor", actor.Key);
+
+        var bare = Single(BaseSceneWorkspace.Scene.Replace("npc = ol_trent\nactor = trent", ""));
+        Assert.Equal($"A [Char] of the base scene {Path} has no npc line and no actor." + end, bare.Message);
+
+        var noActor = Single(BaseSceneWorkspace.Scene.Replace("npc = ol_trent\nactor = trent", "npc = ol_nobody"));
+        Assert.Equal($"The character ol_nobody of the base scene {Path} is not in specific_npc.ini, and its [Char] has no " +
+                     "actor." + end, noActor.Message);
 
         // An actor with the name of a character of specific_npc.ini gives the character. The cutscene has no entity
         // with that actor, so only that warning remains.
@@ -94,6 +106,21 @@ public sealed class BaseSceneChecksTests
             .Replace("actor = trent", "actor = ol_trent"), DiagnosticSeverity.Warning);
         Assert.StartsWith(@"The cutscene missions\ol\ol_bar_talk.thn has no character entity with the actor ol_trent.",
             named.Message);
+
+        // The bar has a fixture with the role bartender, so the game finds that character, also when the npc line names
+        // no character. Only the warning about the actor remains.
+        foreach (var role in new[] { "actor = BARTENDER", "npc = ol_nobody\nactor = bartender" })
+        {
+            var fixture = Single(BaseSceneWorkspace.Scene.Replace("npc = ol_trent\nactor = trent", role),
+                DiagnosticSeverity.Warning);
+            Assert.StartsWith(@"The cutscene missions\ol\ol_bar_talk.thn has no character entity with the actor ",
+                fixture.Message);
+        }
+
+        // Without a known room, the check cannot tell the roles, so only the error of the room remains.
+        var room = Single(BaseSceneWorkspace.Scene.Replace("Ol01_01_Base, Bar", "Ol01_01_Base, Kitchen")
+            .Replace("npc = ol_trent\n", ""));
+        Assert.Equal("location", room.Key);
     }
 
     /// <summary>A character whose actor no character entity of the cutscene has gets a warning. A COMPOUND with an

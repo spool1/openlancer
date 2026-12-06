@@ -21,10 +21,11 @@ namespace OpenLancer.Data.Editing.Bases;
 /// never plays.</item>
 /// <item>A script of <c>[CharacterEncounter]</c> names a cutscene that no layer has, or a cutscene that only an
 /// <c>Act_CallThorn</c> line plays. A base scene needs a room cutscene.</item>
-/// <item>The <c>npc</c> line of a <c>[Char]</c> names no character of <c>specific_npc.ini</c>, and the actor is not the
-/// name of such a character either. The game finds the character that <c>npc</c> names, else the character with the
-/// name of <c>actor</c>. Without one, the game shows no character. A <c>[Char]</c> without an <c>npc</c> line can name a
-/// character of the room by its role, for example the bartender of a retail bar, so it gets no error.</item>
+/// <item>The game finds no character for a <c>[Char]</c>. The game first looks for a character of the room whose role
+/// is the actor, for example the bartender of a retail bar. Such a character has a fixture of the room in
+/// <c>mBases.ini</c>. Else the game takes the character of <c>specific_npc.ini</c> that <c>npc</c> names, else the one
+/// with the name of the actor. Without one, the retail games stop when the scene starts. When the room is not known,
+/// the check accepts each actor.</item>
 /// <item>A value is longer than the retail games read: a script or the room at most 63 characters, the base or an
 /// actor at most 31 characters. The retail games cut the value.</item>
 /// <item>A spot of <c>[Reserve]</c> or <c>[Char]</c> is not a spot of the room (see <see cref="RoomSpots"/>). The game
@@ -179,7 +180,7 @@ internal static class BaseSceneChecks
                     continue;
                 var character = new Character(refs[i], Last(sections[i], "npc"), Last(sections[i], "actor"),
                     Last(sections[i], "spot"));
-                var shows = CheckCharacter(character, npcs, actors);
+                var shows = CheckCharacter(character, npcs, actors, room);
                 var spot = character.Spot;
                 if (spot != null && spots != null && !Has(spots, spot))
                 {
@@ -282,15 +283,20 @@ internal static class BaseSceneChecks
         /// <summary>Checks the NPC and the actor of a <c>[Char]</c>. True when the game shows the character in
         /// OpenLancer Play: it has an actor and a character of <c>specific_npc.ini</c>.</summary>
         private bool CheckCharacter(Character c, HashSet<string> npcs,
-            (HashSet<string> Actors, List<(string Value, string Path)> Scripts)? actors)
+            (HashSet<string> Actors, List<(string Value, string Path)> Scripts)? actors,
+            (string Base, string Room, BaseRoomFile File)? room)
         {
             var known = c.Npc != null && npcs.Contains(c.Npc) || c.Actor != null && npcs.Contains(c.Actor);
-            // A [Char] without an npc line can name a character of the room by its role, for example the bartender of a
-            // retail bar. So only an npc line that names no character is an error.
-            if (!known && c.Npc != null)
+            // The game first finds a character of the room whose role is the actor. Without a known room, the check
+            // cannot tell the roles, so it accepts the actor.
+            var roomRole = c.Actor != null &&
+                           (room is not { } place || BasePlans.FixtureOf(session, place.Base, place.Room, c.Actor) != null);
+            if (!known && !roomRole)
             {
-                Add(c.Section, $"The character {c.Npc} of the base scene {file} is not in specific_npc.ini. The game does " +
-                               "not show the character.", [(c.Section, "npc"), (c.Section, "actor")], NpcFiles(), "npc");
+                Add(c.Section, $"{NoCharacter(c, room?.Room)} The game finds no character for the [Char], and the retail " +
+                               "games stop when the scene starts. OpenLancer Play does not show it.",
+                    [(c.Section, "npc"), (c.Section, "actor")], [.. NpcFiles(), session.Bases.MBasesPath],
+                    c.Npc != null ? "npc" : "actor");
             }
             if (c.Actor == null)
             {
@@ -313,6 +319,20 @@ internal static class BaseSceneChecks
             }
             return known;
         }
+
+        /// <summary>The start of the message of a <c>[Char]</c> for which the game finds no character. The room is not
+        /// null when the <c>[Char]</c> has an actor.</summary>
+        private string NoCharacter(Character c, string? room) => (c.Npc, c.Actor) switch
+        {
+            (null, null) => $"A [Char] of the base scene {file} has no npc line and no actor.",
+            ({ } npc, null) => $"The character {npc} of the base scene {file} is not in specific_npc.ini, and its [Char] " +
+                               "has no actor.",
+            (null, { } actor) => $"The actor {actor} of a [Char] of the base scene {file} is not a character of " +
+                                 $"specific_npc.ini. No character of the room {room} has the role {actor} either.",
+            ({ } npc, { } actor) => $"The character {npc} of the base scene {file} is not in specific_npc.ini. The actor " +
+                                    $"{actor} is not such a character, and no character of the room {room} has it as its " +
+                                    "role.",
+        };
 
         /// <summary>The nicknames of the <c>[NPC]</c> sections of <c>specific_npc.ini</c> in W, without letter
         /// case.</summary>
