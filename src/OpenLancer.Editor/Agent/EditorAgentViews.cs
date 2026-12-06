@@ -144,6 +144,9 @@ internal sealed class EditorAgentViews(EditorWindow window) : IAgentViews
         var job = window.AgentRender.RenderCutscene(plan, request.Time, request.Camera, request.Width, request.Height);
         var reference = CutsceneQueries.Ref(plan.Path);
         var context = plan.Context.Label;
+        // The render loads no stage, so each image of a space script shows the script without its system. When the
+        // render loads the stage, a system that CutsceneWorkspace.NotSavedSystemOf finds must still stay out of the
+        // image, as in the Cutscene tab, because the game data does not have that system.
         var withoutSystem = plan.Plan.System != null;
         return async cancel =>
         {

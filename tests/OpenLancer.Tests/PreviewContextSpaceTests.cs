@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using LibreLancer.Data;
+using LibreLancer.Data.GameData.World;
 using LibreLancer.Data.IO;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Cutscene;
 using OpenLancer.Runtime.Thn;
@@ -259,6 +261,144 @@ public sealed class PreviewContextSpaceTests : IDisposable
         var banner = CutsceneWorkspace.NotSavedSystemLine("Zz03");
         Assert.Equal([banner], CutsceneWorkspace.BannersOf(plan, null, null, banner));
         Assert.Null(CutsceneWorkspace.NotSavedSystemOf(PreviewContext.ScriptOnly.Plan(Script, items, references), items));
+    }
+
+    /// <summary>
+    /// The choices of the Cutscene tab go out of date only after an INI edit that changed the revision of the session.
+    /// An edit of a script alone does not make them out of date, and a step of a transaction waits for the commit.
+    /// </summary>
+    [Fact]
+    public void TheChoicesGoOutOfDateOnlyAfterAnIniEditThatChangedTheRevision()
+    {
+        var age = new CutsceneWorkspace.ChoicesAge();
+        age.Made(4);
+        Assert.False(age.IsStale(4));
+
+        age.Note(new EditChange([], false, false, [Script]));
+        Assert.False(age.IsStale(5));
+
+        age.Note(new EditChange([], false, false, []) { Files = [SpaceScenesTests.MissionPath] });
+        Assert.False(age.IsStale(4));
+        Assert.True(age.IsStale(5));
+
+        age.Made(5);
+        Assert.False(age.IsStale(5));
+        Assert.False(age.IsStale(6));
+    }
+
+    /// <summary>
+    /// The edits of a session make the choices out of date: not the step of a transaction, but its commit, and an undo.
+    /// After new choices, they are up to date.
+    /// </summary>
+    [Fact]
+    public void ACommitAndAnUndoOfAMissionLineMakeTheChoicesOutOfDate()
+    {
+        using var install = SpaceScenesTests.Install("[MsnShip]\nnickname = zz_escort\nposition = 1, 2, 3\n" +
+                                                     "[Trigger]\nnickname = t1\nsystem = Zz01\n");
+        var session = install.Session("act");
+        var age = new CutsceneWorkspace.ChoicesAge();
+        session.Changed += age.Note;
+        age.Made(session.Revision);
+
+        using (var gesture = session.Begin("Call the script"))
+        {
+            gesture.Apply(MissionTestData.Raw(EditCommand.SetLinesFromText(
+                new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t1")), "Act_CallThorn",
+                [@"missions\\mx01\\a.thn, zz_escort"])));
+            Assert.False(age.IsStale(session.Revision));
+            gesture.Commit();
+        }
+
+        Assert.True(age.IsStale(session.Revision));
+        age.Made(session.Revision);
+        Assert.False(age.IsStale(session.Revision));
+
+        session.Undo();
+        Assert.True(age.IsStale(session.Revision));
+    }
+
+    /// <summary>
+    /// New choices keep the chosen row. The preview builds again only when the record of the row changed, for example
+    /// after an edit of the start of the main object, or when the row is gone.
+    /// </summary>
+    [Fact]
+    public void NewChoicesChangeTheContextOnlyWhenItsRowChangedOrIsGone()
+    {
+        using var install = SpaceScenesTests.Install("[MsnShip]\nnickname = zz_escort\nposition = 1, 2, 3\n" +
+                                                     "[Trigger]\nnickname = t1\nsystem = Zz01\n" +
+                                                     "Act_CallThorn = missions\\mx01\\a.thn, zz_escort\n");
+        var session = install.Session("act");
+        var space = WorkingChoices(install, session)[0];
+        Assert.Equal(PreviewContextKind.Space, space.Kind);
+        Assert.Null(CutsceneWorkspace.ContextAfterRemake(WorkingChoices(install, session), space));
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("MsnShip", "zz_escort")), "position",
+            ["4, 5, 6"])));
+
+        var moved = CutsceneWorkspace.ContextAfterRemake(WorkingChoices(install, session), space);
+        Assert.Equal((PreviewContextKind.Space, new Vector3(4, 5, 6)), (moved!.Kind, moved.Use!.Start!.Position));
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t1")), "Act_CallThorn", [])));
+
+        Assert.Equal(PreviewContextKind.ScriptOnly,
+            CutsceneWorkspace.ContextAfterRemake(WorkingChoices(install, session), moved)!.Kind);
+    }
+
+    /// <summary>
+    /// An image of the agent uses the chosen context of the open cutscene and makes no choices for it. While the choices
+    /// are out of date, it takes the new record of the chosen row, or the first choice when the row is gone. Another
+    /// cutscene, or no chosen context, takes the first choice.
+    /// </summary>
+    [Fact]
+    public void AnImageTakesTheChosenContextOrItsNewRecordWhenTheChoicesAreOutOfDate()
+    {
+        var space = new PreviewContext(PreviewContextKind.Space, null, null, null, null) { System = "Zz01" };
+        var moved = space with { ShipPackage = Package };
+        IReadOnlyList<PreviewContext> fresh = [moved, PreviewContext.ScriptOnly];
+        IReadOnlyList<PreviewContext> gone = [PreviewContext.ScriptOnly];
+        Func<IReadOnlyList<PreviewContext>> none = () => throw new InvalidOperationException("No choices are made.");
+        const string other = @"DATA\MISSIONS\MX01\b.thn";
+
+        Assert.Same(space, CutsceneWorkspace.ShotContext(Script, Script.ToLowerInvariant(), space, false, none));
+        Assert.Same(moved, CutsceneWorkspace.ShotContext(Script, Script, space, true, () => fresh));
+        Assert.Same(PreviewContext.ScriptOnly, CutsceneWorkspace.ShotContext(Script, Script, space, true, () => gone));
+        Assert.Same(moved, CutsceneWorkspace.ShotContext(other, Script, PreviewContext.ScriptOnly, false, () => fresh));
+        Assert.Same(moved, CutsceneWorkspace.ShotContext(Script, null, null, false, () => fresh));
+        Assert.Same(moved, CutsceneWorkspace.ShotContext(Script, Script, null, false, () => fresh));
+    }
+
+    /// <summary>
+    /// A system of the game data whose file has unsaved edits gets the banner of the unsaved edits. A new system that is
+    /// not saved gets only its own banner, although its new file is an unsaved edit.
+    /// </summary>
+    [Fact]
+    public void ASystemThatIsNotSavedGetsNoBannerOfUnsavedEdits()
+    {
+        using var install = SpaceScenesTests.Install(
+            "[Trigger]\nnickname = t1\nsystem = Zz01\nAct_CallThorn = missions\\mx01\\a.thn\n" +
+            "[Trigger]\nnickname = t3\nCnd_SpaceEnter = Zz03\nAct_CallThorn = missions\\mx01\\a.thn\n");
+        var session = install.Session("act");
+        var (references, items) = (ThnReferences.Scan(FileSystem.FromPath(install.Base)), ItemsWithoutSystems());
+        items.Systems.Add(new StarSystem
+            { Nickname = "Zz01", CRC = FLHash.CreateID("Zz01"), SourceFile = @"DATA\UNIVERSE\SYSTEMS\ZZ01\zz01.ini" });
+        SpaceScenesTests.AddSystemZz03(session);
+
+        var plans = WorkingChoices(install, session).Where(c => c.Kind == PreviewContextKind.Space)
+            .ToDictionary(c => c.System!, c => c.Plan(Script, items, references));
+        var zz03 = plans["Zz03"];
+        Assert.Contains(session.SystemPath("Zz03")!, session.EditedPaths, VfsPath.Comparer);
+        Assert.Equal("Zz03", CutsceneWorkspace.NotSavedSystemOf(zz03, items));
+        Assert.Null(CutsceneWorkspace.UnsavedSystemOf(zz03, session, items));
+        Assert.Null(CutsceneWorkspace.UnsavedSystemOf(plans["Zz01"], session, items));
+
+        session.Execute(EditCommand.AddSection(session.SystemPath("Zz01")!, "Object",
+            [ListWorkspace.Line("nickname", "zz01_buoy"), ListWorkspace.Line("pos", "1, 2, 3")]));
+
+        Assert.Equal("Zz01", CutsceneWorkspace.UnsavedSystemOf(plans["Zz01"], session, items));
+        Assert.Null(CutsceneWorkspace.UnsavedSystemOf(zz03, session, items));
+        Assert.Null(CutsceneWorkspace.UnsavedSystemOf(null, session, items));
     }
 
     private const string Package = "zz_package";

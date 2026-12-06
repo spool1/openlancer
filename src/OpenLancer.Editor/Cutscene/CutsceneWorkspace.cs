@@ -58,10 +58,8 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     // The scan of the INI files of the game data that the references came from.
     private (GameDataManager? Data, ThnReferences? References) scan;
 
-    // The revision of the session when the choices were made, and an INI edit since then. Only the INI files of W give
-    // the Space rows, so an edit of a script alone does not make the choices again.
-    private long choicesRevision;
-    private bool choicesStale;
+    // Tells when an edit of W made the choices out of date.
+    private readonly ChoicesAge choicesAge = new();
 
     // The star system behind a space script, kept between scripts (decision D646), and the system of a load that
     // failed or of a system that the game data does not have, with the banner text. The next frame does not load that
@@ -711,12 +709,21 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     /// null.</summary>
     private void UpdateUnsavedSystem()
     {
-        unsavedSystem = Plan?.System is { } system && session is { GameData: { } data, Edits: { IsDirty: true } edits } &&
-                        NotSavedSystemOf(Plan, data.Items) == null && edits.SystemPath(system) is { } file &&
-                        edits.EditedPaths.Contains(file, VfsPath.Comparer)
+        unsavedSystem = session is { GameData: { } data } && UnsavedSystemOf(Plan, session.Edits, data.Items) is { } system
             ? UnsavedSystemLine(session.SystemLabel(system))
             : null;
     }
+
+    /// <summary>
+    /// The system of a plan whose file has unsaved edits, or null. A system that the game data does not have gets only
+    /// the banner of <see cref="NotSavedSystemOf"/>, also when its new file is an unsaved edit.
+    /// </summary>
+    /// <param name="plan">The plan of the open context, or null.</param>
+    internal static string? UnsavedSystemOf(PreviewPlan? plan, EditSession edits, GameItemDb items) =>
+        plan?.System is { } system && edits.IsDirty && NotSavedSystemOf(plan, items) == null &&
+        edits.SystemPath(system) is { } file && edits.EditedPaths.Contains(file, VfsPath.Comparer)
+            ? system
+            : null;
 
     /// <summary>The banner of a system with unsaved edits (decision D648).</summary>
     internal static string UnsavedSystemLine(string name) =>
@@ -843,15 +850,11 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     private void MakeChoices(GameDataManager data)
     {
         Choices = ChoicesOf(Path!, session!, data);
-        (choicesRevision, choicesStale) = (session!.Edits.Revision, false);
+        choicesAge.Made(session!.Edits.Revision);
     }
 
-    /// <summary>
-    /// True when an INI edit changed W since the choices were made, so a Space row can come or go. An edit of a script
-    /// alone does not make the choices again. A step of a transaction and a preview do not change the revision of the
-    /// session, so the choices wait for the commit.
-    /// </summary>
-    private bool ChoicesStale => choicesStale && session?.Edits.Revision != choicesRevision;
+    /// <summary>True when an edit of W made the choices out of date (see <see cref="ChoicesAge"/>).</summary>
+    private bool ChoicesStale => session != null && choicesAge.IsStale(session.Edits.Revision);
 
     /// <summary>Makes the choices again after an edit of W. The chosen context stays when it is still a choice. The
     /// preview builds again only when the context changed, for example when the undo of a mission line removed its
@@ -859,11 +862,18 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     private void RemakeChoices(GameDataManager data)
     {
         MakeChoices(data);
-        var context = ContextAfterReload(Choices, Context!);
-        if (!Equals(context, Context))
+        if (ContextAfterRemake(Choices, Context!) is { } context)
         {
             SetContext(context);
         }
+    }
+
+    /// <summary>The context after new choices of the same game data, or null when the chosen context stays as it is.
+    /// The record of the chosen row can change, for example when an edit moved the start of its main object.</summary>
+    internal static PreviewContext? ContextAfterRemake(IReadOnlyList<PreviewContext> choices, PreviewContext chosen)
+    {
+        var context = ContextAfterReload(choices, chosen);
+        return Equals(context, chosen) ? null : context;
     }
 
     /// <summary>The contexts that fit a cutscene, the suggested context first, with the ship package of Play.</summary>
@@ -898,16 +908,29 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         var data = current.GameData ?? throw new InvalidOperationException("The game data is not loaded.");
         var working = current.Edits.Cutscene(path) ?? throw new InvalidOperationException(
             current.Edits.CutsceneReadOnlyReason(path) ?? $"The edit view has no cutscene {path}.");
-        // The chosen context with the lines of W, also while the Cutscene tab does not show. The preview does not change.
-        var context = !VfsPath.Comparer.Equals(path, Path) || Context == null ? ChoicesOf(path, current, data)[0]
-            : ChoicesStale ? ContextAfterReload(ChoicesOf(path, current, data), Context)
-            : Context;
+        var context = ShotContext(path, Path, Context, ChoicesStale, () => ChoicesOf(path, current, data));
         var plan = context.Plan(path, data.Items, References(), working);
         var scripts = new[] { plan.SetScript, plan.Fidget }.Concat(plan.Scripts).OfType<string>()
             .Distinct(VfsPath.Comparer)
             .ToDictionary(p => p, p => ScriptBytes(current.Edits, data.Items.VFS, p, path), VfsPath.Comparer);
         return new CutsceneShotPlan(path, context, plan, scripts, data);
     }
+
+    /// <summary>
+    /// The context of an image of the agent: the chosen context of the open cutscene, also while the Cutscene tab does
+    /// not show, else the first choice. While the choices are out of date, the image takes the new record of the chosen
+    /// row, or the first choice when the row is gone. The preview of the user does not change.
+    /// </summary>
+    /// <param name="path">The install path of the cutscene of the image.</param>
+    /// <param name="open">The install path of the open cutscene, or null.</param>
+    /// <param name="chosen">The chosen context of the open cutscene, or null.</param>
+    /// <param name="stale">True when an edit of W made the choices out of date.</param>
+    /// <param name="choices">Makes the choices of the cutscene of the image from W.</param>
+    internal static PreviewContext ShotContext(string path, string? open, PreviewContext? chosen, bool stale,
+        Func<IReadOnlyList<PreviewContext>> choices) =>
+        !VfsPath.Comparer.Equals(path, open) || chosen == null ? choices()[0]
+        : stale ? ContextAfterReload(choices(), chosen)
+        : chosen;
 
     /// <summary>
     /// The references of the INI files of the loaded game data. The scan runs once for each load of the data, because
@@ -965,6 +988,30 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
             () => current.Edits.NewCutscenes.Where(p => !data.Items.VFS.FileExists(p)),
             unsaved => CutsceneCategories.Build(Scripts(),
                 CutsceneFacts.From(data.Items, References(), current.Name, ModName, unsaved)));
+    }
+
+    /// <summary>
+    /// Tells when an edit of W made the choices of the Cutscene tab out of date. Only the INI files of W give the Space
+    /// rows, so an edit of a script alone does not make the choices out of date. A step of a transaction and a preview
+    /// do not change the revision of the session, so the choices wait for the commit.
+    /// </summary>
+    internal sealed class ChoicesAge
+    {
+        // The revision of the session when the choices were made, and an INI edit since then.
+        private long revision;
+        private bool iniEdit;
+
+        /// <summary>Notes an edit, an undo or a redo of W.</summary>
+        public void Note(EditChange change) => iniEdit |= change.Files.Count > 0;
+
+        /// <summary>True when an INI edit changed W after the choices were made, and the revision of the session
+        /// changed.</summary>
+        /// <param name="current">The revision of the session now.</param>
+        public bool IsStale(long current) => iniEdit && current != revision;
+
+        /// <summary>Notes that the choices were made from W at a revision of the session.</summary>
+        /// <param name="current">The revision of the session now.</param>
+        public void Made(long current) => (revision, iniEdit) = (current, false);
     }
 
     /// <summary>
@@ -1152,8 +1199,8 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     /// </summary>
     private void Changed(EditChange change)
     {
-        // The next frame makes the choices again after the commit (see ChoicesStale).
-        choicesStale |= change.Files.Count > 0;
+        // The next frame makes the choices again after the commit (see ChoicesAge).
+        choicesAge.Note(change);
         UpdateUnsavedSystem();
         // An undo of New cutscene takes the open cutscene away, so the clock cannot build it.
         if (Path != null && change.Cutscenes.Contains(Path, VfsPath.Comparer) && session?.Edits.Cutscene(Path) == null)
