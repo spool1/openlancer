@@ -2873,7 +2873,7 @@
     "MentionsView.pending": "True while the editor builds the text index. Call the tool again in a few seconds.",
     "MentionsView.files": "The files that name the nickname or the file name as text.",
     "StoryMention.path": "The install path of the file.",
-    "StoryMention.count": "How often the file names the nickname.",
+    "StoryMention.count": "How often the file names the nickname or the file name.",
     "PropGroupRow.ref": "The group: reference.",
     "PropGroupRow.mod": "The id of the mod that has the group.",
     "PropGroupRow.editable": "True when the group is a group of the active mod.",

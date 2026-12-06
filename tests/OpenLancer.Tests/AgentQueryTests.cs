@@ -229,7 +229,8 @@ public sealed class AgentQueryTests
     /// <summary>
     /// <c>find_references</c> on a <c>thn:</c> script reference gives each line of W that names the script one time: the
     /// room and fidget lines in <c>lines</c>, and the mission lines in <c>mission_lines</c>. An unsaved mission line
-    /// counts at once, and its undo removes it. The mentions are the files that name the file name as text. A script
+    /// counts at once, and its undo removes it. The <c>Act_AddAmbient</c> and <c>Act_RemoveAmbient</c> lines of a
+    /// mission are in <c>mission_lines</c> one time. The mentions are the files that name the file name as text. A script
     /// that no line names gives no line. An entity reference keeps its refusal.
     /// </summary>
     [Fact]
@@ -268,6 +269,22 @@ public sealed class AgentQueryTests
         Assert.Equal(3, (int)unsaved["total"]!);
         Assert.Equal(rooms, Lines(undone));
         Assert.Empty(MissionLines(undone));
+
+        // An ambient line of a mission comes only from the mission queries, because lines leaves out the mission
+        // files. Its value can have another letter case and another slash.
+        EditCommand AddToT1(string key, string value) => MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(mission, new SectionIdentity("Trigger", "t1")), key, [value]));
+        session.Execute(AddToT1("Act_AddAmbient", "missions/MX01/D.thn, bar, zz02_01_base"));
+        session.Execute(AddToT1("Act_RemoveAmbient", @"MISSIONS\MX01\D.THN"));
+        var ambient = Find(PointRefsTests.ScriptD);
+        session.Undo();
+        session.Undo();
+
+        Assert.Equal(rooms, Lines(ambient));
+        Assert.Equal([$"line:{mission}#Trigger/t1/4|Act_AddAmbient|0", $"line:{mission}#Trigger/t1/5|Act_RemoveAmbient|0"],
+            MissionLines(ambient));
+        Assert.Equal(4, (int)ambient["total"]!);
+        Assert.Empty(MissionLines(Find(PointRefsTests.ScriptD)));
         Assert.False((bool)saved["mentions"]!["pending"]!);
         Assert.Equal([@"DATA\MISSIONS\mbases.ini", AgentCutsceneToolTests.BarFile],
             saved["mentions"]!["files"]!.AsArray().Select(f => (string?)f!["path"]), StringComparer.OrdinalIgnoreCase);

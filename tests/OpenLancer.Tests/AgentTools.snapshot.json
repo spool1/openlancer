@@ -2821,7 +2821,7 @@
                         },
                         "count": {
                           "type": "integer",
-                          "description": "How often the file names the nickname."
+                          "description": "How often the file names the nickname or the file name."
                         }
                       },
                       "required": [
@@ -4975,7 +4975,7 @@
                     },
                     "count": {
                       "type": "integer",
-                      "description": "How often the file names the nickname."
+                      "description": "How often the file names the nickname or the file name."
                     }
                   },
                   "required": [
