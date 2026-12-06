@@ -1314,6 +1314,47 @@ A rotation also takes a look-at form: `{ "look_at": <point form>, "up": [0, 1, 0
 - `spatialprops.orient` of an entity in `set_fields`. The rotation looks from `spatialprops.pos` of the entity. A new `spatialprops.pos` in the same call applies first.
 - `props.spatialprops.q_orient` of an event in `set_fields`. The rotation looks from `props.spatialprops.pos` of the event. An event without that position gives `invalid_value`.
 
+#### Shots of a space cutscene
+
+`cutscene_add_shot` adds one shot to a space cutscene in one Undo step. A shot is a new CAMERA with the space lens, the events that move the camera, and a cut to the camera at `start`. The cut goes from the last MONITOR of the script, because the game shows the view of the last MONITOR. When the script has a SET_CAMERA event at `start`, that event gets the new camera, and the tool adds no second cut. The tool changes only the script and asks for no confirmation.
+
+In space, the game moves only one entity of the script: the entity with the user property `main_object`. That entity takes the pose of the anchor of the mission line in each frame. The other entities stay at their positions in the system. So `frame` tells where the camera lives:
+
+| Frame | The points |
+|---|---|
+| `anchor` | Offsets from the live anchor, in the axes of the anchor: `[x, y, z]`, or `{ "at": "anchor", "offset": [x, y, z] }`. The camera or its path attaches to the `main_object` entity. |
+| `system` | Point forms in the axes of the system (see "Point forms and look-at rotations"). The anchor form is the start pose of the anchor. |
+
+The default frame is `anchor` for `follow`, and when `position` or a point names the anchor. Else the default is `system`. A close shot of a moving anchor needs frame `anchor` or a `follow` shot.
+
+| Kind | Frames | Inputs | The camera |
+|---|---|---|---|
+| `fixed` | `anchor`, `system` | `position`, optional `look_at` | In frame `system`, the camera stands still and does not turn. In frame `anchor`, it keeps its place and its rotation relative to the anchor. With `look_at`, it looks at that point. |
+| `follow` | `anchor` | `offset` | Moves and turns with the anchor, as the retail flyby cameras do. `offset` is in the axes of the anchor, for example `[0, 20, 80]` (above and behind). |
+| `track` | `anchor`, `system` | `position`, optional `look_at` | Stands at `position` and keeps `look_at` in the frame. Without `look_at`, it keeps the live anchor in the frame. In frame `anchor`, `position` moves with the anchor. |
+| `path` | `anchor`, `system` | `points`, optional `look_at` | Moves along 2 to 64 points during the shot. Each row has `point` and an optional `look_at`. A key looks at the `look_at` of its row, else at the `look_at` of the shot, else along the path. |
+
+In frame `anchor`, a `fixed` shot can look only at a point that moves with the anchor: three numbers or the anchor form. `{ "at": "anchor" }` in `look_at` of a `track` or a `path` shot is the live anchor. A `fixed` camera of frame `system` looks at the start pose of the anchor and does not turn, so the result warns with the rule `FixedLook`.
+
+`camera` is the name of the new CAMERA. The default is the first free name `Camera_<n>`, for example `Camera_02`. A `path` shot also adds the MOTION_PATH `<camera>_path`. A `track` or a `path` shot that looks at a point of the system adds the MARKER `<camera>_target` at that point. A name of another entity of the script gives `name_taken`.
+
+`start` and `length` round to the 1 ms grid. A shot that ends after the end of the script gives `invalid_value` with the detail `ShotEnd`. Give `extend_duration: true` to make the script longer in the same Undo step.
+
+The result selects the camera. `shot` gives the reference of the camera, the frame, the start and the end of the shot, and the references of the new events. The result also gives the warnings of the point forms, for example `MovingAnchor`. The resource `openlancer://catalog/thn-events` gives the inputs of each kind in each frame, and the two entities that the game binds in space.
+
+A refusal changes nothing, and its `field` names the argument, for example `points`:
+
+| Code | Detail | When |
+|---|---|---|
+| `invalid_argument` | `ShotInput` | The kind does not take the frame or an input, or a necessary input is missing. A path with fewer than 2 or more than 64 points, and a point of frame `anchor` that is not an offset from the anchor, also give it. |
+| `invalid_value` | `ShotEnd` | The shot ends after the end of the script, and the call has no `extend_duration: true`. |
+| `invalid_value` | `FieldValue` | A start below 0, a length below 1 ms, a look point at the camera, or two points of the path in a row at one place. |
+| `refused` | `NoMonitor` | The script has no MONITOR. Add one with `cutscene_add_entity`. |
+| `refused` | `NoMainObject` | The shot has frame `anchor` or looks at the live anchor, and no entity of the script has `main_object`. Add a MARKER with the field `userprops.main_object`. |
+| `refused` | `NoAnchorPose` | A point of frame `system` names the anchor, and the anchor has no pose. "Point forms and look-at rotations" gives the reasons. |
+| `not_found` | `PointRef` | A point names an item that the data does not have. |
+| `name_taken` | `NameTaken` | The camera, its path or its marker has the name of another entity. |
+
 #### Times, durations and flags
 
 `cutscene_move_events` rounds each new time and length to the 1 ms grid, as the Timeline does. A move that rounds to the old values gives `no_change` with a warning that tells it. When the lower cutscene has the event and the event has no length there, a length of 0 removes the key `props.duration`. Else the event keeps the length 0. A SET_CAMERA event has no length, as the Inspector shows. So a `length_delta` other than 0 on a SET_CAMERA event gives `invalid_value`, and the message names the event. A time below 0 and a negative length give `invalid_value` too.
@@ -1610,7 +1651,7 @@ The server gives these resources. An agent program can read them before its firs
 | `openlancer://catalog/base-templates` | The bases that `base_create` takes as a template: each base with a base file and rooms, except the intro bases. Each one has its kind, its start room and its rooms with their dealers, virtual rooms and places for ships for sale. It also has its terrain lines, its character count, its goods by category and the archetype of its dock object. Without a profile, the list is empty. |
 | `openlancer://catalog/volume-templates` | Good templates of `scene_create_volume`: 12 retail nebulae and asteroid fields. Each one has its reference, its kind, the shape of its zone and the extent of the zone in meters. It also has the size line of that extent and one sentence about its look. `exists` tells if the open profile has the item. Without a profile, `exists` is none. |
 | `openlancer://catalog/lists` | The data lists with their ids and labels. `list_values` takes the ids. `one_system`, `one_script`, `one_base` and `one_file` tell which lists need the argument `system`, `script`, `base` or `file`. |
-| `openlancer://catalog/thn-events` | The event types that `cutscene_add_event` adds, in the order of the Add event menu. Each one has the entity types of its first and its second target, if it needs the second target, and if it has a length. Also the entity types that `cutscene_add_entity` adds, and if each one takes a position. |
+| `openlancer://catalog/thn-events` | The event types that `cutscene_add_event` adds, in the order of the Add event menu. Each one has the entity types of its first and its second target, if it needs the second target, and if it has a length. Also the entity types that `cutscene_add_entity` adds, and if each one takes a position. Also the shot kinds of `cutscene_add_shot`, each with its frames and the inputs that it takes in each frame. Also the two entities that the game binds in space: the MONITOR that gives the view, and the entity with `main_object` that takes the pose of the anchor. |
 | `openlancer://guide/rules` | The rules of the editor and what they mean for an agent. It also gives the rules of the jump connections, the trade lanes and the bases, and the steps of a system with life. |
 | `openlancer://guide/refs` | The forms of the item references. |
 | `openlancer://guide/volumes` | The rules of the nebulae and the asteroid fields for an agent. The zone holds the place, the shape and the size, and the file holds the look. It gives the meaning of the size of each shape and how to find and cut holes. It also gives the shared files, the order of the sections, the mining loot and the nav map look. |

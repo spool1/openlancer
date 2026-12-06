@@ -265,6 +265,8 @@ In the editor, only the agent tool `rename_item` renames a ship or equipment tha
 
 An agent of the agent server edits a cutscene with the same commands. `cutscene_create` makes a script as **New cutscene** does. `cutscene_add_entity` and `cutscene_add_event` add entities and events, and the target of each event must fit its type. `cutscene_move_events`, `cutscene_set_duration` and `cutscene_set_flags` do the drags of the Timeline and the fields of the Inspector. `set_fields`, `rename_item`, `delete_items` and `duplicate_items` change the entities and the events too. Each agent edit is one entry of the history with "Agent: " before its label.
 
+`cutscene_add_shot` adds a camera shot to a space cutscene: a camera with the space lens, the events that move it, and a cut to it. The new camera, its path or marker and its events show as usual rows of the Hierarchy and the Timeline. Select a row to see and change it in the Inspector, as for each other entity and event.
+
 An event reference has the index of the event, so the agent gives the type and the time that it read as a guard. [MCP.md](MCP.md) tells about the tools.
 
 ## Keys
