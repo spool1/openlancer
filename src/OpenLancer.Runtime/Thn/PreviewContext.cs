@@ -173,7 +173,7 @@ public sealed record PreviewContext(PreviewContextKind Kind, string? Base, strin
                 };
             case PreviewContextKind.Space:
                 // The main object binds only to a main_object marker of the script.
-                var main = script == null || HasMainObject(script) ? Use : null;
+                var main = script == null || ThnTemplates.HasMainObject(script) ? Use : null;
                 return new PreviewPlan(null, [open], open, null, null, null, none)
                 {
                     ShipPackage = ShipPackage,
@@ -201,12 +201,6 @@ public sealed record PreviewContext(PreviewContextKind Kind, string? Base, strin
           "without a system." + (use is { Trigger.Length: > 0 }
               ? " Give the trigger a system key, or a condition that names a system or a base."
               : "");
-
-    /// <summary>An entity of the script has the user property <c>main_object</c>. The engine reads the user properties
-    /// without case (ThnScript.cs).</summary>
-    private static bool HasMainObject(ThnScriptModel script) =>
-        script.Entities.Any(e => e.Table["userprops"] is ThnTable props &&
-                                 props.Record.Any(f => f.Key.Equals("main_object", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>An entity of the script has a <c>$terrain_*</c> template. The engine compares the names without case
     /// (ThnScriptContext.cs:18).</summary>

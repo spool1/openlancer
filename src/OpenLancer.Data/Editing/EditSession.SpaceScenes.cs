@@ -57,6 +57,14 @@ public sealed partial class EditSession
     public bool PlaysInSpace(string path) => CutsceneReferences.PlaysInSpace(path);
 
     /// <summary>
+    /// The kind of a cutscene script as W gives it (see <see cref="ThnTemplates.KindOf"/>): space when an entity of
+    /// the script has the user property <c>main_object</c>, or when an <c>Act_CallThorn</c> line of W names the
+    /// script. A new CAMERA of a space script gets the space lens.
+    /// </summary>
+    /// <param name="path">The install path of the script.</param>
+    public ThnScriptKind CutsceneScriptKind(string path) => ThnTemplates.KindOf(Cutscene(path), PlaysInSpace(path));
+
+    /// <summary>
     /// The space lines of W (see <see cref="Thn.SpaceScenes"/>). The lines come from <see cref="CutsceneReferences"/>,
     /// the mission files from W (see <see cref="WorkingSections"/>) and the facts from W (see
     /// <see cref="SpaceFacts.From(EditSession)"/>). So an unsaved line, a new system, a new base and an unsaved object

@@ -127,4 +127,85 @@ public sealed class ThnTemplatesTests
         Assert.False(ThnTemplates.HasPlace("SCENE"));
         Assert.True(ThnTemplates.HasPlace("MOTION_PATH"));
     }
+
+    /// <summary>
+    /// The space template has the scene, the monitor, the marker of the anchor and a camera with the space lens, and a
+    /// cut to the camera at 0. The marker has the user property <c>main_object</c> as text, so the engine binds it. The
+    /// script uses no name that only Librelancer defines, the checks find no error, and it is space kind.
+    /// </summary>
+    [Fact]
+    public void TheSpaceScriptHasTheMonitorTheMarkerAndTheSpaceCamera()
+    {
+        var globals = ThnTemplates.NewSpaceScript(12);
+        var text = ThnWriter.Write(globals);
+        var model = ThnScriptModel.From(globals, ThnElementId.Counter());
+        var script = new ThnScript(Encoding.ASCII.GetBytes(text), include => throw new FileNotFoundException(include), Path);
+
+        Assert.Equal(12, model.Duration);
+        Assert.Equal(["Scene", "Monitor", "Mk_main_object", "Camera_01"],
+            model.Entities.Select(e => ThnScriptModel.NameOf(e.Table)));
+        Assert.Equal(["SCENE", "MONITOR", "MARKER", "CAMERA"],
+            model.Entities.Select(e => ((ThnSymbol)e.Table["type"]!).Name));
+        var cut = Assert.Single(model.Events);
+        Assert.Equal(ThnWriter.Value(ThnTemplates.NewEvent("SET_CAMERA", 0, "Monitor", "Camera_01")),
+            ThnWriter.Value(cut.Table));
+        var lens = (ThnTable)model.EntityNamed("Camera_01")!.Table["cameraprops"]!;
+        Assert.Equal([35, 1.333f, 3, 250000], new[] { "fovh", "hvaspect", "nearplane", "farplane" }
+            .Select(k => ((ThnNumber)lens[k]!).Value));
+        var marker = model.EntityNamed(ThnTemplates.NewMainObject)!.Table;
+        Assert.Equal(ThnPose.Vector(Vector3.Zero), ThnPose.PositionPath.ValueIn(ThnElementKind.Entity, marker));
+        Assert.Equal(new ThnText("main_object"), ((ThnTable)marker["userprops"]!)["main_object"]);
+        Assert.True(script.Entities[ThnTemplates.NewMainObject].MainObject);
+        Assert.Empty(ThnRetailNames.Find(globals));
+        Assert.Empty(ThnChecks.Errors(Path, globals, Evaluator));
+        Assert.Equal(text, ThnWriter.Write(Evaluate(text)));
+        Assert.Equal(ThnScriptKind.Space, ThnTemplates.KindOf(model, playsInSpace: false));
+        Assert.Equal(ThnWriter.Write(ThnTemplates.NewSpaceScript(ThnTemplates.NewScriptDuration)),
+            ThnWriter.Write(ThnTemplates.NewSpaceScript()));
+    }
+
+    /// <summary>A new CAMERA of a space script gets the lens of the camera of the space template. A new CAMERA of a room
+    /// script keeps the lens of the room template.</summary>
+    [Fact]
+    public void NewEntityGivesTheSpaceLensInASpaceScript()
+    {
+        var space = ThnScriptModel.From(ThnTemplates.NewSpaceScript(), ThnElementId.Counter());
+        var room = ThnScriptModel.From(ThnTemplates.NewScript(), ThnElementId.Counter());
+
+        var spaceCamera = ThnTemplates.NewEntity("CAMERA", "cam", null, null, null, ThnScriptKind.Space);
+        var roomCamera = ThnTemplates.NewEntity("CAMERA", "cam", null, null, null, ThnScriptKind.Room);
+
+        Assert.Equal(space.EntityNamed(ThnTemplates.NewCamera)!.Table["cameraprops"], spaceCamera["cameraprops"]);
+        Assert.Equal(room.EntityNamed(ThnTemplates.NewCamera)!.Table["cameraprops"], roomCamera["cameraprops"]);
+        Assert.NotEqual(spaceCamera["cameraprops"], roomCamera["cameraprops"]);
+        Assert.Equal(ThnTemplates.NewEntity("MARKER", "m", null, null, null),
+            ThnTemplates.NewEntity("MARKER", "m", null, null, null, ThnScriptKind.Space));
+    }
+
+    /// <summary>A script is space kind when an entity of each type has the user property <c>main_object</c> in any
+    /// letter case, or when a mission line plays it in space. Else it is room kind, also when no script is
+    /// read.</summary>
+    [Fact]
+    public void TheKindOfAScriptComesFromTheMainObjectAndTheLines()
+    {
+        static ThnScriptModel With(string type, string key)
+        {
+            var entity = ThnTemplates.NewEntity(type, "e", null, null, null);
+            entity = ThnTable.FromRecord([.. entity.Record,
+                new ThnField("userprops", ThnTable.FromRecord(new ThnField(key, new ThnText("x"))))]);
+            return ThnScriptModel.From(ThnTable.FromRecord(new ThnField(ThnScriptModel.DurationGlobal, new ThnNumber(1)),
+                new ThnField(ThnScriptModel.EntitiesGlobal, ThnTable.FromList(entity)),
+                new ThnField(ThnScriptModel.EventsGlobal, ThnTable.Empty)), ThnElementId.Counter());
+        }
+
+        var room = ThnScriptModel.From(ThnTemplates.NewScript(), ThnElementId.Counter());
+
+        Assert.Equal(ThnScriptKind.Room, ThnTemplates.KindOf(room, false));
+        Assert.Equal(ThnScriptKind.Space, ThnTemplates.KindOf(room, true));
+        Assert.Equal(ThnScriptKind.Room, ThnTemplates.KindOf(null, false));
+        Assert.Equal(ThnScriptKind.Space, ThnTemplates.KindOf(null, true));
+        Assert.Equal(ThnScriptKind.Space, ThnTemplates.KindOf(With("MARKER", "Main_Object"), false));
+        Assert.Equal(ThnScriptKind.Space, ThnTemplates.KindOf(With("CAMERA", "main_object"), false));
+        Assert.Equal(ThnScriptKind.Room, ThnTemplates.KindOf(With("MARKER", "category"), false));
+    }
 }
