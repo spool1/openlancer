@@ -109,8 +109,12 @@ public sealed class CutscenePlan : EditPlan
     /// <param name="message">Why the edit cannot run, in the strict form of Simplified Technical English.</param>
     /// <param name="detail">The detail code of the error of the refusal (see <see cref="EditError.Detail"/>), or null
     /// for <see cref="EditPlan.PlanRefused"/>.</param>
-    internal static CutscenePlan Refused(string label, string path, string message, string? detail = null) =>
-        new(label, path) { Refusals = [Diagnostic.Error(path, message) with { Rule = detail }] };
+    /// <param name="input">The input of the request that the refusal is about, or null. The refusal keeps it as its
+    /// <see cref="Diagnostic.Key"/>, so an agent tool can name its argument. An example is <c>points</c> of a shot (see
+    /// <see cref="CutsceneShots"/>).</param>
+    internal static CutscenePlan Refused(string label, string path, string message, string? detail = null,
+        string? input = null) =>
+        new(label, path) { Refusals = [Diagnostic.Error(path, message) with { Rule = detail, Key = input }] };
 
     /// <summary>The references of elements of the script, each one time, with the path of the plan. A plan changes one
     /// script, so each element is in it.</summary>

@@ -660,10 +660,10 @@ public static class CutsceneCommands
     internal static string NoCurvePoint(int index) => $"The curve of the event has no point {index + 1}.";
 
     /// <summary>The path of the targets of an event.</summary>
-    private static readonly ThnPath TargetsPath = new(ThnElementPaths.EventSlots[2]);
+    internal static readonly ThnPath TargetsPath = new(ThnElementPaths.EventSlots[2]);
 
     /// <summary>The path of the length of an event.</summary>
-    private static readonly ThnPath LengthPath = new("props.duration");
+    internal static readonly ThnPath LengthPath = new("props.duration");
 
     /// <summary>
     /// Why an entity of W with a name cannot be a target of an event of a role, with the detail code of the error, or
@@ -764,5 +764,5 @@ public static class CutsceneCommands
     /// <summary>The install path of a script in the form that the session stores, or the given path when the session
     /// cannot open the script. So a plan names a script in one form, whatever the letter case or the separators of the
     /// caller.</summary>
-    private static string ScriptPath(EditSession session, string path) => session.CutscenePath(path) ?? path;
+    internal static string ScriptPath(EditSession session, string path) => session.CutscenePath(path) ?? path;
 }

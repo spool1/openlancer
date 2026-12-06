@@ -323,12 +323,18 @@ public static class ThnTemplates
     public static ThnScriptKind KindOf(ThnScriptModel? script, bool playsInSpace) =>
         playsInSpace || script != null && HasMainObject(script) ? ThnScriptKind.Space : ThnScriptKind.Room;
 
-    /// <summary>True when an entity of the script has the user property <c>main_object</c>. In space, the game binds
-    /// such an entity to the anchor of the mission line, and the last one wins. The engine reads the user properties
-    /// without letter case, and it binds an entity of each type.</summary>
-    public static bool HasMainObject(ThnScriptModel script) =>
-        script.Entities.Any(e => e.Table["userprops"] is ThnTable props &&
-                                 props.Record.Any(f => f.Key.Equals(MainObjectKey, StringComparison.OrdinalIgnoreCase)));
+    /// <summary>True when an entity of the script has the user property <c>main_object</c> (see
+    /// <see cref="MainObjectOf"/>).</summary>
+    public static bool HasMainObject(ThnScriptModel script) => script.Entities.Any(IsMainObject);
+
+    /// <summary>The entity that the game binds to the anchor of the mission line in space, or null: the last entity
+    /// with the user property <c>main_object</c>. The engine reads the user properties without letter case, and it
+    /// binds an entity of each type.</summary>
+    public static ThnElement? MainObjectOf(ThnScriptModel script) => script.Entities.LastOrDefault(IsMainObject);
+
+    private static bool IsMainObject(ThnElement entity) =>
+        entity.Table["userprops"] is ThnTable props &&
+        props.Record.Any(f => f.Key.Equals(MainObjectKey, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The props of a new event of a type, or null for SET_CAMERA, which has none.</summary>
     private static ThnTable? Props(string type)

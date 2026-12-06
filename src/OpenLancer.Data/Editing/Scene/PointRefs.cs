@@ -126,10 +126,19 @@ public static class PointRefs
         return (ThnPose.LookAt(from, to, form.Up), warnings);
     }
 
+    /// <summary>True when a form names the anchor (see <see cref="Anchor"/>).</summary>
+    public static bool IsAnchor(PointForm? form) => form?.At is { } at && IsAnchor(at);
+
+    /// <summary>The name of a cutscene in the texts of the point forms and of the shots: the file name without
+    /// <c>.thn</c>.</summary>
+    internal static string CutsceneName(string script) => Path.GetFileNameWithoutExtension(script.Replace('\\', '/'));
+
+    private static bool IsAnchor(string at) => at.Trim().Equals(Anchor, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The pose of the item of a form, in the axes of the system.</summary>
     private static SpacePose Target(EditSession session, string at, string script, List<Problem> warnings)
     {
-        if (at.Equals(Anchor, StringComparison.OrdinalIgnoreCase))
+        if (IsAnchor(at))
             return AnchorPose(session, script, warnings);
         ItemReference reference;
         try
@@ -200,7 +209,7 @@ public static class PointRefs
     private static SpacePose AnchorPose(EditSession session, string script, List<Problem> warnings)
     {
         var uses = session.SpaceScenes.Of(script);
-        var name = Path.GetFileNameWithoutExtension(script.Replace('\\', '/'));
+        var name = CutsceneName(script);
         if (uses.Count == 0)
         {
             throw new EditException(new EditError(EditErrorKind.Refused, NoAnchorPose,
