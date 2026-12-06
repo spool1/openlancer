@@ -195,6 +195,9 @@ public sealed class SpaceScenes
     private static readonly string[] BaseConditions = ["Cnd_LocEnter", "Cnd_BaseEnter", "Cnd_LaunchComplete"];
     private static readonly string[] ObjectConditions = ["Cnd_DistShip", "Cnd_DistCircle", "Cnd_DistVec"];
 
+    /// <summary>The keys of the lines that spawn a main object (see <see cref="SpawnOf"/>).</summary>
+    private static readonly string[] SpawnKeys = ["Act_SpawnShip", "Act_SpawnFormation"];
+
     private readonly Func<string, IReadOnlyList<Section>?> sections;
     private readonly ThnReferences references;
     private readonly SpaceFacts facts;
@@ -391,12 +394,13 @@ public sealed class SpaceScenes
             foreach (var entry in lines)
             {
                 var key = entry.Name;
-                var named = entry.Count > 0 && string.Equals(entry[0].ToString(), main, StringComparison.OrdinalIgnoreCase);
-                if (player && Is(key, ["Act_SetInitialPlayerPos"]) && Pose(entry, 0, 3) is { } initial)
+                if (player && Is(key, "Act_SetInitialPlayerPos") && Pose(entry, 0, 3) is { } initial)
                     return new SpaceStart(initial, SpaceStartRule.PlayerPosition, name);
-                if (player && Is(key, ["Act_MovePlayer"]) && Pose(entry, 0, null) is { } moved)
+                if (player && Is(key, "Act_MovePlayer") && Pose(entry, 0, null) is { } moved)
                     return new SpaceStart(moved, SpaceStartRule.PlayerPosition, name);
-                if (named && Is(key, ["Act_RelocateShip"]) && Pose(entry, 1, 4) is { } relocated)
+                if (Is(key, "Act_RelocateShip") && entry.Count > 0 &&
+                    string.Equals(entry[0].ToString(), main, StringComparison.OrdinalIgnoreCase) &&
+                    Pose(entry, 1, 4) is { } relocated)
                     return new SpaceStart(relocated, SpaceStartRule.Relocate, name) { Exact = true };
                 if (!player && SpawnOf(file, entry, main) is { } spawn)
                 {
@@ -411,13 +415,10 @@ public sealed class SpaceScenes
         // A trigger outside the chain can spawn the main object, for example with its formation before the line runs.
         if (!player)
         {
-            foreach (var lines in file.Sections.Where(s => s.Name.Equals("Trigger", StringComparison.OrdinalIgnoreCase)))
+            foreach (var (lines, entry) in file.Spawns)
             {
-                foreach (var entry in lines)
-                {
-                    if (SpawnOf(file, entry, main) is { } spawn)
-                        return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? Value(lines, "nickname") ?? "");
-                }
+                if (SpawnOf(file, entry, main) is { } spawn)
+                    return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? Value(lines, "nickname") ?? "");
             }
         }
 
@@ -441,15 +442,15 @@ public sealed class SpaceScenes
     private static (SpacePose Pose, SpaceStartRule Rule, string? Source)? SpawnOf(MissionFile file, Entry entry,
         string main)
     {
-        if (entry.Count == 0 || entry[0].ToString() is not { } name)
+        if (entry.Count == 0 || !Is(entry.Name, SpawnKeys) || entry[0].ToString() is not { } name)
             return null;
 
         Section? section;
         int at;
         SpaceStartRule rule;
-        if (Is(entry.Name, ["Act_SpawnShip"]) && name.Equals(main, StringComparison.OrdinalIgnoreCase))
+        if (Is(entry.Name, "Act_SpawnShip") && name.Equals(main, StringComparison.OrdinalIgnoreCase))
             (section, at, rule) = (file.Objects.GetValueOrDefault(main), 2, SpaceStartRule.MissionObject);
-        else if (Is(entry.Name, ["Act_SpawnFormation"]) && file.FormationOf(main) is { } formation &&
+        else if (Is(entry.Name, "Act_SpawnFormation") && file.FormationOf(main) is { } formation &&
                  name.Equals(Value(formation, "nickname"), StringComparison.OrdinalIgnoreCase))
             (section, at, rule) = (formation, 1, SpaceStartRule.Formation);
         else
@@ -502,6 +503,8 @@ public sealed class SpaceScenes
     private static bool Is(string key, string[] names) =>
         names.Any(n => n.Equals(key, StringComparison.OrdinalIgnoreCase));
 
+    private static bool Is(string key, string name) => name.Equals(key, StringComparison.OrdinalIgnoreCase);
+
     private static Entry? First(Section section, string key) =>
         section.FirstOrDefault(e => e.Name.Equals(key, StringComparison.OrdinalIgnoreCase));
 
@@ -541,7 +544,10 @@ public sealed class SpaceScenes
                 var nickname = Value(section, "nickname");
                 switch (section.Name.ToLowerInvariant())
                 {
-                    case "trigger" when nickname != null:
+                    case "trigger":
+                        Spawns.AddRange(section.Where(e => Is(e.Name, SpawnKeys)).Select(e => (section, e)));
+                        if (nickname == null)
+                            break;
                         Triggers.TryAdd(nickname, section);
                         foreach (var entry in section.Where(e => e.Name.Equals("Act_ActTrig",
                                      StringComparison.OrdinalIgnoreCase) && e.Count > 0))
@@ -572,6 +578,10 @@ public sealed class SpaceScenes
         public string? Problem { get; init; }
 
         public Dictionary<string, Section> Triggers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The lines of the triggers that spawn a ship or a formation, with their trigger, in file order. A
+        /// trigger without a nickname counts too.</summary>
+        public List<(Section Trigger, Entry Line)> Spawns { get; } = [];
 
         public Dictionary<string, Section> Objects { get; } = new(StringComparer.OrdinalIgnoreCase);
 
