@@ -86,12 +86,16 @@ internal static class VoiceExportKit
     /// Checks the merged target build (section G.2). The voices file, the sounds file and the base scene file are new
     /// INI files of the mod. The bank and the WAV file are mod files. Each new <c>[Data]</c> line comes directly after
     /// the last line of its key. The merged <c>specific_npc.ini</c> keeps the characters of the game and adds the new
-    /// character with the id of its name. The target checks find no error.
+    /// character with the id of its name. The format checks, the target checks and the refused files rule of the export
+    /// find no error.
     /// </summary>
     public static void AssertBuild(TargetFiles build, Content content)
     {
         Assert.DoesNotContain(build.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.DoesNotContain(TargetChecks.Run(build), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(FormatChecks.Run(build), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(PackageRules.RefusedFiles(Assert.Single(build.Mods)),
+            d => d.Severity == DiagnosticSeverity.Error);
         foreach (var path in content.NewFiles)
         {
             var file = build.File(path);

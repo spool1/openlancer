@@ -10,6 +10,7 @@ using OpenLancer.Data.Export;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Publishing;
+using OpenLancer.Data.Validation;
 using OpenLancer.Runtime.Strings;
 using OpenLancer.Runtime.Thn;
 using OpenLancer.Tests;
@@ -39,11 +40,18 @@ public sealed class VoiceExportRetailTests(ITestOutputHelper output)
         RetailChecks.AssertBaseIsUnchanged(root);
     }
 
+    /// <summary>The export also compares the build with the files of the retail game. The voice content adds lines and
+    /// changes no line that HD Edition changed, so that check gives no warning.</summary>
     [Fact]
-    public void AVoiceASoundAndABaseSceneExportForHdEdition() =>
-        Check(GameDataPaths.RequireHde(), ExportTarget.HdEdition, "c9voicehde");
+    public void AVoiceASoundAndABaseSceneExportForHdEdition()
+    {
+        var build = Check(GameDataPaths.RequireHde(), ExportTarget.HdEdition, "c9voicehde");
 
-    private void Check(string root, ExportTarget target, string modId)
+        Assert.Empty(TargetChecks.HdEditionLines(build, GameBase.Standard(GameDataPaths.RequireBase())));
+    }
+
+    /// <returns>The target build without placeholders.</returns>
+    private TargetFiles Check(string root, ExportTarget target, string modId)
     {
         using var workspace = new RetailWorkspace(root, modId);
         var session = workspace.Open();
@@ -68,6 +76,7 @@ public sealed class VoiceExportRetailTests(ITestOutputHelper output)
         foreach (var problem in script.Problems)
             output.WriteLine($"FLMM package: {problem}");
         VoiceExportKit.AssertFlmm(script, placeholders, content);
+        return build;
     }
 
     private static TargetFiles Build(string root, Mod mod, bool keepPlaceholders) =>
