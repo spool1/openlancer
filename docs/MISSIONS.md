@@ -468,6 +468,15 @@ A delete of a trigger keeps each line that names it, and the line shows "Missing
 
 The field "Name text" of Send comm line is the name that the comm window shows. The value 0 means no name. The game uses the name and the voice of the line only when the line also has a head other than NO_HEAD. Without a head, the game plays the line with the voice of the sender and shows no name. `set_text` gives the field the text of the mod, as it does for the name of Send comm line with a face.
 
+The player talks with the voice of the save, `trent_voice` in a new game. A mod cannot add lines to that voice. For a new line of the player, use these steps:
+
+1. Make a voice of the mod, for example `mymod_player`, and add the line to it.
+2. Send the line with Send comm line from `Player`, with the voice of the mod and a head: `Act_SendComm = Player, <receiver>, <line>, -1, <mod voice>, 0, pi_pirate5_head, pl_trent_body`.
+
+`pi_pirate5_head` and `pl_trent_body` are the head and the body of the costume `trent`. The game uses the voice of the line only when the line has a head. Without the head, the game plays the line with the voice of the player, which does not have the line. The comm window shows no face for a line that the player sends, as in the retail story. So the head only makes the game use the voice.
+
+A row of `Player` in a conversation plays with the voice of the player. So such a row cannot play a new line. The resource `openlancer://guide/audio` of the agent server gives the same rule to an agent ([MCP.md](MCP.md)).
+
 Each comm line of a mission must be a line of the voice that plays it. Else the game plays nothing. It ends the line only when another comm line plays at that time, so the conversation can stop. The save gate stops such a line of the mod. It also stops a line of another script when the mod changes the voice that plays it, and the base game plays that line. A Send comm line with a voice and no head, and a speaker without a voice, give warnings. [MOD_FORMAT.md](MOD_FORMAT.md), section "Voices and comm lines", tells how the game finds the voice of a line.
 
 The save gate stops a save when a script has an error that the edit made, for example a trigger without a condition. A problem that the base game has too is a warning. The Console lists the problems after each edit.
