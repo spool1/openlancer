@@ -30,8 +30,9 @@ public sealed record AudioFacts(string? Format, int Channels, int SampleRate, do
 public sealed record AudioLevels(AudioFacts Facts, double PeakDb, double RmsDb, bool Clipped, int LeadingSilenceMs);
 
 /// <summary>
-/// Makes the audio of a new line from a file of the user. The import reads WAV (PCM or MP3 data), MP3, Ogg Vorbis and
-/// FLAC through the engine decoder. It mixes the channels to mono, changes the sample rate to 22,050 Hz, removes the
+/// Makes the audio of a new line from a file of the user. The import reads WAV files with PCM or float samples itself
+/// (see <see cref="WavInput"/>). It reads MP3 data in a WAV file, MP3, Ogg Vorbis and FLAC through the engine decoder. It
+/// mixes the channels to mono, changes the sample rate to 22,050 Hz, removes the
 /// silence at the start and the end, sets the level and writes a 16-bit PCM WAV file. Both retail games play such a
 /// file in a voice bank, so the import needs no encoder. It never uses the MP3 encoder of the engine, because the
 /// OpenLancer builds do not have it.
@@ -41,7 +42,7 @@ public sealed record AudioLevels(AudioFacts Facts, double PeakDb, double RmsDb, 
 /// all. The trim removes the part that is more than the <see cref="KeepMs"/> that it keeps.</para>
 /// <para>The engine decoder must be able to load, so a program calls <c>AppHandler.ConsoleInit</c> first.</para>
 /// </summary>
-public static class AudioImport
+public static partial class AudioImport
 {
     /// <summary>The sample rate of an imported line, in Hz.</summary>
     public const int SampleRate = 22050;
@@ -102,17 +103,17 @@ public static class AudioImport
     public static ImportedAudio? Import(AudioSource source, out EditError? refusal, bool trimSilence = true,
         bool normalize = true, double maxSeconds = DefaultMaxSeconds)
     {
-        var decoder = Open(source, out refusal);
-        if (decoder == null)
+        var input = Open(source, out refusal);
+        if (input == null)
             return null;
         Collected collected;
         int rate, channels;
-        using (decoder)
+        using (input)
         {
-            rate = decoder.Frequency;
-            channels = ChannelsOf(decoder.Format);
+            rate = input.Rate;
+            channels = input.Channels;
             var collector = new Collector(rate, trimSilence, maxSeconds);
-            Decode(decoder, collector);
+            input.Decode(collector);
             collected = collector.Finish();
         }
         if (collected.TooLong)
@@ -163,18 +164,10 @@ public static class AudioImport
     /// <param name="refusal">Why the decoder cannot read the file, or null.</param>
     public static AudioFacts? Describe(AudioSource source, out EditError? refusal)
     {
-        using var decoder = Open(source, out refusal);
-        if (decoder == null)
+        using var input = Open(source, out refusal);
+        if (input == null)
             return null;
-        var channels = ChannelsOf(decoder.Format);
-        var frameBytes = (decoder.Format is LdFormat.Mono16 or LdFormat.Stereo16 ? 2 : 1) * channels;
-        var buffer = new byte[64 * 1024];
-        long bytes = 0;
-        int read;
-        while ((read = decoder.Read(buffer, 0, buffer.Length)) > 0)
-            bytes += read;
-        return new AudioFacts(FormatOf(decoder), channels, decoder.Frequency,
-            bytes / frameBytes / (double)decoder.Frequency);
+        return new AudioFacts(input.Format, input.Channels, input.Rate, input.Frames() / (double)input.Rate);
     }
 
     /// <summary>
@@ -186,24 +179,27 @@ public static class AudioImport
     /// <param name="refusal">Why the decoder cannot read the file, or null.</param>
     public static AudioLevels? Measure(AudioSource source, out EditError? refusal)
     {
-        using var decoder = Open(source, out refusal);
-        if (decoder == null)
+        using var input = Open(source, out refusal);
+        if (input == null)
             return null;
-        var meter = new Meter(decoder.Frequency);
-        Decode(decoder, meter);
-        return meter.Finish(new AudioFacts(FormatOf(decoder), ChannelsOf(decoder.Format), decoder.Frequency,
-            meter.Count / (double)decoder.Frequency));
+        var meter = new Meter(input.Rate);
+        input.Decode(meter);
+        return meter.Finish(new AudioFacts(input.Format, input.Channels, input.Rate, meter.Count / (double)input.Rate));
     }
 
     /// <summary>
-    /// The decoder of an input file with 8-bit or 16-bit samples in 1 or 2 channels and a sample rate, or null with the
-    /// refusal of <see cref="Import"/>.
+    /// The samples of an input file with 1 or 2 channels and a sample rate, or null with the refusal of
+    /// <see cref="Import"/>. A WAV file with PCM or float samples goes to <see cref="WavInput"/>. Each other file goes to
+    /// the engine decoder.
     /// </summary>
-    private static AudioDecoder? Open(AudioSource source, out EditError? refusal)
+    private static Input? Open(AudioSource source, out EditError? refusal)
     {
         refusal = SizeProblem(source.Name, source.Size);
         if (refusal != null)
             return null;
+        var wav = WavInput.Read(source, out refusal);
+        if (wav != null || refusal != null)
+            return wav;
         AudioDecoder decoder;
         try
         {
@@ -219,23 +215,9 @@ public static class AudioImport
         else if (decoder.Frequency <= 0)
             refusal = UnreadableError(source.Name, "the file has no sample rate");
         if (refusal == null)
-            return decoder;
+            return new DecoderInput(decoder);
         decoder.Dispose();
         return null;
-    }
-
-    /// <summary>The channels of a sample format that <see cref="Open"/> takes.</summary>
-    private static int ChannelsOf(LdFormat format) => format is LdFormat.Mono8 or LdFormat.Mono16 ? 1 : 2;
-
-    /// <summary>The container and the codec of the file in one name, for example <c>wav</c> for PCM samples in a WAV
-    /// file, <c>wav_mp3</c> for MP3 data in a WAV file, <c>mp3</c>, <c>ogg_vorbis</c> or <c>flac</c>. Null when the
-    /// decoder does not give them.</summary>
-    private static string? FormatOf(AudioDecoder decoder)
-    {
-        if (!decoder.GetString(AudioProperty.Container, out var container) ||
-            !decoder.GetString(AudioProperty.Codec, out var codec))
-            return null;
-        return codec == "pcm" || codec == container ? container : $"{container}_{codec}";
     }
 
     /// <summary>The refusal of a file that is larger than <see cref="MaxInputBytes"/>, or null.</summary>
@@ -255,8 +237,14 @@ public static class AudioImport
     /// <param name="name">The name of the file.</param>
     /// <param name="reason">The reason, which starts with a lowercase letter and has no period at the end.</param>
     public static EditError UnreadableError(string name, string reason) =>
-        new(EditErrorKind.InvalidValue, Unreadable,
-            $"OpenLancer cannot read {name}: {reason}. Give a {OrList(Array.ConvertAll(Formats, format => format.Kind))} file.");
+        UnreadableError(name, reason, $"Give a {OrList(Array.ConvertAll(Formats, format => format.Kind))} file.");
+
+    /// <summary>The refusal of a file that OpenLancer cannot read, with the reason and the advice.</summary>
+    /// <param name="name">The name of the file.</param>
+    /// <param name="reason">The reason, which starts with a lowercase letter and has no period at the end.</param>
+    /// <param name="advice">What the user can do, in one or more sentences.</param>
+    private static EditError UnreadableError(string name, string reason, string advice) =>
+        new(EditErrorKind.InvalidValue, Unreadable, $"OpenLancer cannot read {name}: {reason}. {advice}");
 
     /// <summary>The texts as a list with "or" before the last one, for example "a, b or c".</summary>
     private static string OrList(IReadOnlyList<string> texts) =>
@@ -273,42 +261,114 @@ public static class AudioImport
         return char.ToLowerInvariant(reason[0]) + reason[1..];
     }
 
-    /// <summary>Reads all samples of the decoder into the sink, as mono values from -1 to 1, until the sink
-    /// stops.</summary>
-    private static void Decode(AudioDecoder decoder, SampleSink sink)
+    /// <summary>The samples of an input file: from the engine decoder (<see cref="DecoderInput"/>) or from
+    /// <see cref="WavInput"/>.</summary>
+    private abstract class Input : IDisposable
     {
-        var sixteen = decoder.Format is LdFormat.Mono16 or LdFormat.Stereo16;
-        var channels = ChannelsOf(decoder.Format);
-        var frameBytes = (sixteen ? 2 : 1) * channels;
-        var buffer = new byte[64 * 1024];
-        var runs = new int[channels];
-        var filled = 0;
-        while (!sink.Stop)
+        /// <summary>The sample rate in Hz.</summary>
+        public abstract int Rate { get; }
+
+        /// <summary>1 or 2.</summary>
+        public abstract int Channels { get; }
+
+        /// <summary>The container and the codec, see <see cref="AudioFacts.Format"/>.</summary>
+        public abstract string? Format { get; }
+
+        /// <summary>Reads the next frame: the value of each channel from -1 to 1, and true for a value at full scale.
+        /// Gives false at the end of the audio.</summary>
+        protected abstract bool NextFrame(Span<double> values, Span<bool> full);
+
+        /// <summary>Reads all samples into the sink, as mono values from -1 to 1, until the sink stops. Three samples
+        /// in a row at full scale in one channel mark the sink as clipped.</summary>
+        public void Decode(SampleSink sink)
         {
-            var read = decoder.Read(buffer, filled, buffer.Length - filled);
-            if (read <= 0)
-                break;
-            filled += read;
-            var frames = filled / frameBytes;
-            for (var f = 0; f < frames && !sink.Stop; f++)
+            Span<double> values = stackalloc double[Channels];
+            Span<bool> full = stackalloc bool[Channels];
+            Span<int> runs = stackalloc int[Channels];
+            while (!sink.Stop && NextFrame(values, full))
             {
                 double sum = 0;
-                for (var c = 0; c < channels; c++)
+                for (var c = 0; c < values.Length; c++)
                 {
-                    var at = f * frameBytes + c * (sixteen ? 2 : 1);
-                    int raw = sixteen ? BitConverter.ToInt16(buffer, at) : buffer[at] - 128;
-                    var full = sixteen ? raw is short.MaxValue or short.MinValue : raw is 127 or -128;
-                    runs[c] = full ? runs[c] + 1 : 0;
+                    runs[c] = full[c] ? runs[c] + 1 : 0;
                     if (runs[c] >= 3)
                         sink.Clipped = true;
-                    sum += sixteen ? raw / 32768.0 : raw / 128.0;
+                    sum += values[c];
                 }
-                sink.Add((float)(sum / channels));
+                sink.Add((float)(sum / values.Length));
             }
-            var rest = filled - frames * frameBytes;
-            Array.Copy(buffer, frames * frameBytes, buffer, 0, rest);
-            filled = rest;
         }
+
+        /// <summary>Reads all frames and gives their number.</summary>
+        public long Frames()
+        {
+            Span<double> values = stackalloc double[Channels];
+            Span<bool> full = stackalloc bool[Channels];
+            long count = 0;
+            while (NextFrame(values, full))
+                count++;
+            return count;
+        }
+
+        public virtual void Dispose()
+        {
+        }
+    }
+
+    /// <summary>The samples of the engine decoder, with 8-bit or 16-bit samples in 1 or 2 channels.</summary>
+    private sealed class DecoderInput(AudioDecoder decoder) : Input
+    {
+        private readonly bool sixteen = decoder.Format is LdFormat.Mono16 or LdFormat.Stereo16;
+        private readonly byte[] buffer = new byte[64 * 1024];
+        private int at;
+        private int filled;
+
+        public override int Rate => decoder.Frequency;
+
+        public override int Channels { get; } = decoder.Format is LdFormat.Mono8 or LdFormat.Mono16 ? 1 : 2;
+
+        /// <summary><c>wav</c> for PCM samples in a WAV file, <c>wav_mp3</c> for MP3 data in a WAV file, <c>mp3</c>,
+        /// <c>ogg_vorbis</c> or <c>flac</c>. Null when the decoder does not give them.</summary>
+        public override string? Format
+        {
+            get
+            {
+                if (!decoder.GetString(AudioProperty.Container, out var container) ||
+                    !decoder.GetString(AudioProperty.Codec, out var codec))
+                    return null;
+                return codec == "pcm" || codec == container ? container : $"{container}_{codec}";
+            }
+        }
+
+        protected override bool NextFrame(Span<double> values, Span<bool> full)
+        {
+            var sampleBytes = sixteen ? 2 : 1;
+            var frameBytes = sampleBytes * values.Length;
+            if (filled - at < frameBytes)
+            {
+                Array.Copy(buffer, at, buffer, 0, filled - at);
+                filled -= at;
+                at = 0;
+                while (filled < frameBytes)
+                {
+                    var read = decoder.Read(buffer, filled, buffer.Length - filled);
+                    if (read <= 0)
+                        return false;
+                    filled += read;
+                }
+            }
+            for (var c = 0; c < values.Length; c++)
+            {
+                var p = at + c * sampleBytes;
+                int raw = sixteen ? BitConverter.ToInt16(buffer, p) : buffer[p] - 128;
+                full[c] = sixteen ? raw is short.MaxValue or short.MinValue : raw is 127 or -128;
+                values[c] = sixteen ? raw / 32768.0 : raw / 128.0;
+            }
+            at += frameBytes;
+            return true;
+        }
+
+        public override void Dispose() => decoder.Dispose();
     }
 
     /// <summary>The gain that sets the RMS level to <see cref="TargetRmsDb"/>, with the peak at most
@@ -412,10 +472,10 @@ public static class AudioImport
         }
     }
 
-    /// <summary>Takes the mono samples of <see cref="Decode"/>.</summary>
+    /// <summary>Takes the mono samples of <see cref="Input.Decode"/>.</summary>
     private abstract class SampleSink
     {
-        /// <summary>True when a channel has a run of samples at full scale. <see cref="Decode"/> sets it.</summary>
+        /// <summary>True when a channel has a run of samples at full scale. <see cref="Input.Decode"/> sets it.</summary>
         public bool Clipped { get; set; }
 
         /// <summary>True when the sink needs no more samples. The decode then stops.</summary>

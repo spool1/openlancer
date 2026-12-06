@@ -28,27 +28,39 @@ public sealed class AudioImportTests
 
     /// <summary>
     /// A WAV file: each channel has the value of <paramref name="signal"/> at each time in seconds, from -1 to 1. The
-    /// samples are integers of <paramref name="bits"/> bits, or 32-bit floats when <paramref name="isFloat"/> is true.
+    /// samples are integers of <paramref name="bits"/> bits, or floats of 32 or 64 bits when <paramref name="isFloat"/>
+    /// is true. With <paramref name="extensible"/>, the format chunk has the extensible form, as audio programs write
+    /// it. <paramref name="tag"/> replaces the format tag of the short form.
     /// </summary>
     internal static byte[] Wav(int rate, int channels, double seconds, Func<double, double> signal, int bits = 16,
-        bool isFloat = false)
+        bool isFloat = false, bool extensible = false, ushort? tag = null)
     {
         var frames = (int)Math.Round(seconds * rate);
-        var size = (isFloat ? 4 : bits / 8);
+        var size = bits / 8;
         var dataSize = frames * channels * size;
+        var formatSize = extensible ? 40 : 16;
+        var format = (ushort)(isFloat ? 3 : 1);
         using var stream = new MemoryStream();
         var writer = new BinaryWriter(stream);
         writer.Write("RIFF"u8);
-        writer.Write(36 + dataSize);
+        writer.Write(20 + formatSize + dataSize);
         writer.Write("WAVE"u8);
         writer.Write("fmt "u8);
-        writer.Write(16);
-        writer.Write((ushort)(isFloat ? 3 : 1));
+        writer.Write(formatSize);
+        writer.Write(extensible ? (ushort)0xFFFE : tag ?? format);
         writer.Write((ushort)channels);
         writer.Write(rate);
         writer.Write(rate * channels * size);
         writer.Write((ushort)(channels * size));
-        writer.Write((ushort)(isFloat ? 32 : bits));
+        writer.Write((ushort)bits);
+        if (extensible)
+        {
+            writer.Write((ushort)22);
+            writer.Write((ushort)bits);
+            writer.Write(channels == 1 ? 4 : 3);
+            writer.Write(format);
+            writer.Write(new byte[] { 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71 });
+        }
         writer.Write("data"u8);
         writer.Write(dataSize);
         for (var i = 0; i < frames; i++)
@@ -56,12 +68,16 @@ public sealed class AudioImportTests
             var value = Math.Clamp(signal(i / (double)rate), -1, 1);
             for (var c = 0; c < channels; c++)
             {
-                if (isFloat)
+                if (isFloat && bits == 64)
+                    writer.Write(value);
+                else if (isFloat)
                     writer.Write((float)value);
                 else if (bits == 8)
                     writer.Write((byte)Math.Clamp(Math.Round(value * 128 + 128), 0, 255));
                 else if (bits == 16)
                     writer.Write((short)Math.Clamp(Math.Round(value * 32768), short.MinValue, short.MaxValue));
+                else if (bits == 32)
+                    writer.Write((int)Math.Clamp(Math.Round(value * 2147483648.0), int.MinValue, int.MaxValue));
                 else
                 {
                     var s = (int)Math.Clamp(Math.Round(value * 8388608), -8388608, 8388607);
@@ -298,18 +314,65 @@ public sealed class AudioImportTests
         return count;
     }
 
-    [Fact]
-    public void TwentyFourBitAndFloatInputIsRefusedWithTheReason()
+    /// <summary>The WAV forms that audio programs and speech services write: 24-bit and 32-bit samples, float samples
+    /// and the extensible form of the format chunk. The engine decoder does not read them, so the import reads them
+    /// itself. The bits, true for float samples, and true for the extensible form.</summary>
+    public static TheoryData<int, bool, bool> WavForms => new()
     {
-        var deep = Refused(Wav(22050, 1, 1, Sine(0.5), bits: 24));
-        var floats = Refused(Wav(22050, 1, 1, Sine(0.5), isFloat: true));
+        { 24, false, false },
+        { 24, false, true },
+        { 32, false, false },
+        { 32, true, false },
+        { 32, true, true },
+        { 64, true, false },
+        { 16, false, true },
+        { 8, false, true },
+    };
 
-        Assert.Equal((EditErrorKind.InvalidValue, AudioImport.Unreadable), (deep.Kind, deep.Detail));
+    [Theory]
+    [MemberData(nameof(WavForms))]
+    public void EachWavFormWithPcmOrFloatSamplesBecomesMono16BitPcmAt22050Hz(int bits, bool isFloat, bool extensible)
+    {
+        var bytes = Wav(44100, 2, 1, Sine(0.25), bits, isFloat, extensible);
+
+        var audio = Ok(bytes, normalize: false);
+        var facts = AudioImport.Describe(AudioSource.Of("line.wav", bytes), out var refusal);
+
+        Assert.Null(refusal);
+        Assert.Equal(new AudioFacts("wav", 2, 44100, 1), facts);
+        Assert.Equal((44100, 2, false), (audio.InputRate, audio.InputChannels, audio.Clipped));
+        var samples = Samples(audio);
+        Assert.Equal(22050, samples.Length);
+        Assert.InRange(Enumerable.Range(1, samples.Length - 1).Count(i => samples[i - 1] < 0 != samples[i] < 0),
+            878, 882);
+        Assert.InRange(audio.PeakDb, bits == 8 ? -12.4 : -12.2, -11.9);
+    }
+
+    [Fact]
+    public void ADeepOrFloatWavFileAtFullScaleIsMarkedAsClipped()
+    {
+        Assert.True(Ok(Wav(22050, 1, 1, Sine(1.5), bits: 24)).Clipped);
+        Assert.True(Ok(Wav(22050, 1, 1, Sine(1.5), bits: 32, isFloat: true)).Clipped);
+        Assert.False(Ok(Wav(22050, 1, 1, Sine(0.9), bits: 24)).Clipped);
+        Assert.False(Ok(Wav(22050, 1, 1, Sine(0.9), bits: 64, isFloat: true)).Clipped);
+    }
+
+    [Fact]
+    public void AWavFileThatOpenLancerDoesNotReadIsRefusedWithTheReasonAndTheAdvice()
+    {
+        var channels = Refused(Wav(22050, 6, 1, Sine(0.5)));
+        var bits = Refused(Wav(22050, 1, 1, Sine(0.5), bits: 24, isFloat: true));
+        var compressed = Refused(Wav(22050, 1, 1, Sine(0.5), tag: 2));
+
+        Assert.Equal((EditErrorKind.InvalidValue, AudioImport.Unreadable), (channels.Kind, channels.Detail));
+        Assert.Equal("OpenLancer cannot read line.wav: the file has 6 channels. Export it with 1 or 2 channels.",
+            channels.Message);
         Assert.Equal(
-            "OpenLancer cannot read line.wav: the file does not have 8-bit or 16-bit samples with 1 or 2 channels. Give a WAV, MP3, Ogg or FLAC file.",
-            deep.Message);
-        Assert.Equal(AudioImport.Unreadable, floats.Detail);
-        Assert.StartsWith("OpenLancer cannot read line.wav: unsupported format in WAVE file.", floats.Message);
+            "OpenLancer cannot read line.wav: the file has 24-bit float samples. Export it as 16-bit PCM WAV or as FLAC.",
+            bits.Message);
+        Assert.Equal(
+            "OpenLancer cannot read line.wav: the WAV file has compressed audio that OpenLancer does not read. Export it as 16-bit PCM WAV or as FLAC.",
+            compressed.Message);
     }
 
     [Fact]
@@ -350,15 +413,14 @@ public sealed class AudioImportTests
     {
         var notAudio = AudioImport.Describe(AudioSource.Of("notes.wav", Encoding.ASCII.GetBytes("This text is not audio.")),
             out var notAudioRefusal);
-        var deep = AudioImport.Describe(AudioSource.Of("line.wav", Wav(22050, 1, 1, Sine(0.5), bits: 24)),
-            out var deepRefusal);
+        var surround = AudioImport.Describe(AudioSource.Of("line.wav", Wav(22050, 6, 1, Sine(0.5))),
+            out var surroundRefusal);
 
         Assert.Null(notAudio);
         Assert.Equal((EditErrorKind.InvalidValue, AudioImport.Unreadable), (notAudioRefusal!.Kind, notAudioRefusal.Detail));
-        Assert.Null(deep);
-        Assert.Equal(
-            "OpenLancer cannot read line.wav: the file does not have 8-bit or 16-bit samples with 1 or 2 channels. Give a WAV, MP3, Ogg or FLAC file.",
-            deepRefusal!.Message);
+        Assert.Null(surround);
+        Assert.Equal("OpenLancer cannot read line.wav: the file has 6 channels. Export it with 1 or 2 channels.",
+            surroundRefusal!.Message);
     }
 
     /// <summary>The levels of a file are of the mix to mono: a sine with the peak 0.5 has a peak of -6 dB and an RMS level

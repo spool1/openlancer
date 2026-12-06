@@ -1213,7 +1213,7 @@ These are the default values of a new sound.
 
 ### The audio import
 
-The editor makes the audio of a line or a sound from a WAV, MP3, Ogg Vorbis or FLAC file of the user. The import does these steps:
+The editor makes the audio of a line or a sound from a WAV, MP3, Ogg Vorbis or FLAC file of the user. A WAV file can have integer samples of 8, 16, 24 or 32 bits, float samples of 32 or 64 bits, or MP3 data. Each file has 1 or 2 channels. The import does these steps:
 
 1. It mixes the audio to one channel and changes the sample rate to 22,050 Hz.
 2. If the option is on, it removes the silence below -50 dB at the start and the end. It keeps 50 ms of silence at each end.

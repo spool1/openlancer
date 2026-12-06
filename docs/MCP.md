@@ -230,7 +230,7 @@ Copy the audio files into the folder, or let the agent program make them there. 
 | `format` | The container and the codec, for example `wav`, `wav_mp3`, `mp3`, `ogg_vorbis` or `flac`. |
 | `readable`, `reason` | `readable` is true when OpenLancer can read the file. Else `reason` tells why, and the other facts are empty. A file that OpenLancer cannot read is a row, not an error. |
 
-OpenLancer reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. An edit tool can still refuse a readable file, for example a silent file.
+OpenLancer reads WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. A WAV file can have integer samples of 8, 16, 24 or 32 bits, float samples of 32 or 64 bits, or MP3 data. Each file has 1 or 2 channels. An edit tool can still refuse a readable file, for example a silent file.
 
 An edit tool imports at most 60 s of one file after the trim. One call imports at most 600 s of audio, also in all steps of `edit_batch`. **Agent > Agent settings > Advanced** changes both limits, and `studio_status` gives them in `limits`. The audit log keeps the SHA-256 and the size of each file that a call reads. So a replay finds a file that changed after the call (see "The audit log").
 
