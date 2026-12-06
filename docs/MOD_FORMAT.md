@@ -2397,6 +2397,7 @@ A package holds only the files of the mod and the merged files that the mod chan
 - A changed cutscene is Lua text. The export writes the number of each THN name that only Librelancer defines, for example `SUBTITLE`. A whole cutscene file of the mod goes into the package as it is.
 - When the mod changes the routes between the systems, a package of a retail target holds the three route tables of the game (see "Route tables").
 - The text of the mod goes into `EXE\ol_<mod id>.dll`. Its index follows the rule of the retail game: 1 plus the number of `DLL` lines in all `[Resources]` sections. A line counts also when its DLL does not exist. On HD Edition 0.7.1 the index is 8, and on the retail game it is 7. The new `DLL` line goes after the last `DLL` line of the last `[Resources]` section.
+- The voices file, the sounds file and the base scene files of the mod are new INI files. The voice banks and the WAV files of the sounds are whole files of the mod. The package holds them (see "Voices and sounds" and "Base scene files"). It also holds the merged `freelancer.ini` with their `[Data]` lines, and the merged `specific_npc.ini` with the new characters. The editor folder `audio/` is not in a package.
 - The package leaves out hidden and system files, names that start with `.`, `Thumbs.db`, `desktop.ini`, `*.oltmp`, `*.tmp` and names that end with `~`. The export gives a warning for each.
 
 The export refuses these files:
@@ -2446,7 +2447,7 @@ The content checks of the retail game also run on each export (see "Content chec
 
 ### Drop-in zip
 
-`<mod id>-<version>-<target>.zip` has the folders `DATA` and `EXE` at its top, with the letter case of the folders of the game, and the README. The player copies the files of the list to a backup folder, then extracts the zip into the game folder. A drop-in zip replaces whole files, so it does not combine with other mods that change the same files. When the mod changes the routes, the zip holds the three route tables (see "Route tables").
+`<mod id>-<version>-<target>.zip` has the folders `DATA` and `EXE` at its top, with the letter case of the folders of the game, and the README. The player copies the files of the list to a backup folder, then extracts the zip into the game folder. A drop-in zip replaces whole files, so it does not combine with other mods that change the same files. When the mod changes the routes, the zip holds the three route tables (see "Route tables"). Two mods with the same voice name write the same bank path (see "Voice banks"). So their packages conflict at that file, as drop-in zips and as FLMM packages.
 
 When the zip holds `EXE\freelancer.ini`, the README gives each line that the mod adds, with its place. A player can add these lines to their own file, and keep the options of their installer. Two OpenLancer mods with text do not work together as drop-in zips, because both use the same text index. When the export also makes the FLMM package, the README tells the player to use it for that. The FLMM package refuses some changes. Then the README does not name it.
 
@@ -2480,6 +2481,7 @@ OpenLancer ran one FLMM test, with a hand-made test package in FLMM 1.31 on vani
 - Two or more new bases go into the same `filereplace`. Its `source` holds each `[Base]` in the order of the merged file, with an empty line after each. Then come the two lines of the `dest`. With one operation for each base, the `source` of an earlier operation is no longer one block of lines after a later operation. The FLMM test did not show how FLMM removes a `filereplace`, and the test had one new base.
 - The `dest` of a `filereplace` must occur once as text in the whole file, and the nickname line must directly follow the header. Else the package holds the whole merged file, or it refuses the change when the file holds the text of the mod.
 - The base file and the room copies of a new base hold no text of the mod. So the package copies them as whole files (see "Bases").
+- The voices file, the sounds file and the base scene files of the mod hold no text of the mod. So the package copies them as whole files, with the voice banks and the WAV files of the sounds. The `[Data]` lines of the voices file and the sounds file are `sectionappend` operations after the last line of their key. Each new character of a base scene is an `append` to `specific_npc.ini`, and its name follows the text rules above.
 - Each refusal names the drop-in zip. The drop-in zip always carries the new content.
 - `oltool export --flmm-probe` writes each text with a `)` or with a backslash before the letter n into its macro. So the FLMM check can test these two rules. The probe keeps each other refusal. It is for the FLMM check only, and it writes only its package.
 
