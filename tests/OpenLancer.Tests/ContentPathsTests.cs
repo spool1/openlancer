@@ -87,6 +87,21 @@ public sealed class ContentPathsTests
         Assert.False(session.HasFile(@"DATA\MISSIONS\ACT\SCENES\HAND.INI"));
     }
 
+    /// <summary>The delete file command deletes only a base scene file in the base scene folder of the mod. Another
+    /// file that a modder puts there goes through its own commands.</summary>
+    [Fact]
+    public void TheDeleteFileCommandRefusesAFileOfTheBaseSceneFolderThatIsNoBaseScene()
+    {
+        using var ws = BaseSceneWorkspace.Create(scene: "[NPCShipArch]\nnickname = ol_build\n");
+        var session = ws.Session("act");
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            session.Execute(EditCommand.DeleteFile(BaseSceneWorkspace.ScenePath)));
+
+        Assert.Contains("is not [CharacterEncounter]", error.Message);
+        Assert.True(session.HasFile(BaseSceneWorkspace.ScenePath));
+    }
+
     /// <summary>A value relative to the data folder. The cutscene picker, the list of the cutscenes and the mission
     /// lines used the same rule before, so their values do not change.</summary>
     [Fact]

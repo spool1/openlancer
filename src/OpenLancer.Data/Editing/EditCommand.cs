@@ -174,7 +174,9 @@ public abstract class EditCommand
 
     /// <summary>
     /// Deletes a whole INI file that the active mod adds in its folder, <c>DATA\MODS\&lt;mod id&gt;</c> (see
-    /// <see cref="NewFile"/>), with its sections. A save deletes the file. An undo gives the file back.
+    /// <see cref="NewFile"/>), with its sections. It also deletes a base scene file that the active mod adds in its base
+    /// scene folder (see <see cref="ContentPaths.BaseSceneFolder"/>). A save deletes the file. An undo gives the file
+    /// back.
     /// </summary>
     /// <remarks>When it runs, the command throws an <see cref="ArgumentException"/> when W has no such file. It throws
     /// an <see cref="InvalidOperationException"/> for another file, for a file that the lower layer has too, and for a

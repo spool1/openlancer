@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using LibreLancer.Data.Ini;
+using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Games;
 using OpenLancer.Data.IO;
@@ -1061,8 +1062,8 @@ public sealed partial class EditSession : IDisposable
         /// </summary>
         /// <exception cref="ArgumentException">W has no such INI file.</exception>
         /// <exception cref="InvalidOperationException">The file is not a whole file of these folders of the active mod,
-        /// or the lower layer has the file too. The call also throws it when the session or the file is
-        /// read-only.</exception>
+        /// or the lower layer has the file too. The call also throws it for a file of the base scene folder that is not a
+        /// base scene file, and when the session or the file is read-only.</exception>
         public EditDocument DeleteFile(string path)
         {
             session.ThrowIfReadOnly();
@@ -1074,6 +1075,10 @@ public sealed partial class EditSession : IDisposable
                     "The editor deletes only an INI file that the active mod adds in its folder " +
                     $"{ContentPaths.OwnFolder(mod.Id)} or in {ContentPaths.BaseSceneFolder(mod.Id)}. {document.Path} is " +
                     "not such a file.");
+            if (ContentPaths.IsBaseSceneFolderFile(document.Path, mod.Id) && !session.Bases.IsBaseSceneFile(document.Path))
+                throw new InvalidOperationException(
+                    $"The editor deletes only a base scene file in {ContentPaths.BaseSceneFolder(mod.Id)}. The first " +
+                    $"section of {document.Path} is not [{BaseFiles.BaseSceneType}].");
             if (session.LowerLayerHas(document.Path))
                 throw new InvalidOperationException(
                     $"The game data or a lower mod has the file {document.Path} too. Without the file of the active mod, " +
