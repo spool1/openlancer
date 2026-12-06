@@ -101,16 +101,19 @@ public sealed class MissionReferences
     }
 
     /// <summary>
-    /// The texts of the values of some kinds in the mission files that pass a test, each one time without letter case,
-    /// in the order of the files. An example is each spelling of the path of one base scene file, for
-    /// <see cref="Rename"/> and <see cref="Missing"/>.
+    /// The texts of the values of some kinds in the mission files that pass a test, each one time, in the order of the
+    /// files. An example is each spelling of the path of one base scene file, for <see cref="Rename"/> and
+    /// <see cref="Missing"/>.
     /// </summary>
     /// <param name="matches">Gets the text of a value without the spaces at its ends, and gives true for a value that
     /// counts.</param>
-    internal IReadOnlyList<string> Names(IReadOnlyCollection<MissionValueKind> kinds, Func<string, bool> matches)
+    /// <param name="same">The compare of two texts that count as one, or null to compare them without letter
+    /// case.</param>
+    internal IReadOnlyList<string> Names(IReadOnlyCollection<MissionValueKind> kinds, Func<string, bool> matches,
+        StringComparer? same = null)
     {
         var result = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(same ?? StringComparer.OrdinalIgnoreCase);
         foreach (var document in Scripts())
         {
             foreach (var (section, row, value) in MissionLinks.Naming(MissionSchema.Retail, document.Working, kinds, matches))

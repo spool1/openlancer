@@ -14,8 +14,16 @@ namespace OpenLancer.Data.Missions;
 
 public static partial class BaseScenePlans
 {
-    /// <summary>What a mission line that names a base scene file that goes does in the game.</summary>
-    private const string GoneConsequence = "The game loads no base scene for this line, because the file is gone.";
+    /// <summary>What a mission line that names a base scene file that goes does in the game, by the key of the
+    /// line.</summary>
+    private static string GoneConsequence(string key)
+    {
+        if (MissionIndex.Is(key, "Cnd_RTCDone"))
+            return "The trigger never starts, because the base scene of this line never plays.";
+        return MissionIndex.Is(key, "Act_RemoveRTC")
+            ? "This line has no effect in the game, because the base scene file is gone."
+            : "The game loads no base scene for this line, because the file is gone.";
+    }
 
     /// <summary>
     /// Plans a new name of a base scene of the active mod, as one entry of the edit history: "Rename base scene
@@ -23,7 +31,8 @@ public static partial class BaseScenePlans
     /// </summary>
     /// <remarks>The entry moves the file to the new name in the same folder, with each section. Each mission line that
     /// names the file in any spelling of its path gets the new path: <c>Act_AddRTC</c>, <c>Act_RemoveRTC</c> and
-    /// <c>Cnd_RTCDone</c>. A line that the editor cannot change keeps the old path, and a warning tells it. The rename
+    /// <c>Cnd_RTCDone</c>. A line that the editor cannot change keeps the old path, and a warning tells it. A warning
+    /// also tells when the lines had more than one spelling, because the game can then match other lines. The rename
     /// needs a confirmation when it changes a mission line or has a warning. The <c>[NPC]</c> sections of the scene keep
     /// their nicknames.</remarks>
     /// <param name="path">The install path of the base scene file.</param>
@@ -53,6 +62,8 @@ public static partial class BaseScenePlans
         var warnings = new List<Diagnostic>();
         var missionSections = new List<SectionRef>();
         var references = session.Missions.References;
+        if (SpellingWarning(references, file, old, value) is { } spellingWarning)
+            warnings.Add(spellingWarning);
         foreach (var spelling in references.Names(MissionReferences.BaseSceneKinds, NamesFile(file)))
         {
             if (references.Rename(MissionReferences.BaseSceneKinds, spelling, value, warnings, missionSections) is
@@ -114,7 +125,7 @@ public static partial class BaseScenePlans
         var references = session.Missions.References;
         var missing = files.SelectMany(f => references.Missing(MissionReferences.BaseSceneKinds,
                 references.Names(MissionReferences.BaseSceneKinds, NamesFile(f))))
-            .Select(m => m with { Consequence = GoneConsequence })
+            .Select(m => m with { Consequence = GoneConsequence(m.Key) })
             .Distinct().ToList();
 
         plan.Deletes = deletes;
@@ -154,6 +165,25 @@ public static partial class BaseScenePlans
             return null;
         }
         return document.Path;
+    }
+
+    /// <summary>
+    /// The warning of a rename that gives one path to the mission lines that name a base scene file in more than one
+    /// spelling, or null. Only an <c>Act_RemoveRTC</c> or a <c>Cnd_RTCDone</c> line compares the path with the path of
+    /// an <c>Act_AddRTC</c> line. The game does not read <c>/</c> as <c>\</c> in that compare, and
+    /// <c>Act_RemoveRTC</c> also compares the letter case.
+    /// </summary>
+    private static Diagnostic? SpellingWarning(MissionReferences references, string file, string old, string value)
+    {
+        var spellings = references.Names(MissionReferences.BaseSceneKinds, NamesFile(file), StringComparer.Ordinal);
+        if (spellings.Count < 2 ||
+            references.Uses(MissionReferences.BaseSceneKinds, spellings).All(u => MissionIndex.Is(u.Key, "Act_AddRTC")))
+            return null;
+        return Diagnostic.Warning(file,
+            $"The mission lines name {old} with {Count(spellings.Count, "spelling")} of its path: " +
+            $"{string.Join(", ", spellings)}. The rename gives each line the path {value}. The game does not read '/' as " +
+            "'\\' when it compares the path of a line. Act_RemoveRTC also compares the letter case. So after the rename, " +
+            "a line can match a base scene that it did not match before.");
     }
 
     /// <summary>The test of a mission value that names a file in any spelling of its path: the path relative to the

@@ -236,15 +236,47 @@ public sealed class BaseScenePlansTests
         }), BaseScenePlans.ActorNotFound, "characters[0].actor");
     }
 
-    /// <summary>The plan keeps the retail length limits: 63 characters of the path of the cutscene, 31 characters of
-    /// an actor, and 127 characters of the path of an Act_AddRTC line.</summary>
+    /// <summary>The plan keeps the retail length limits: 63 characters of the path of the cutscene or of the room, and
+    /// 31 characters of the base or of an actor.</summary>
     [Fact]
     public void AValueAboveTheRetailLengthLimitRefusesThePlan()
     {
         using var ws = Workspace();
         var longName = new string('l', 50);
         ws.WriteBase($@"DATA\MISSIONS\OL\{longName}.thn", "duration = 1\nentities = {}\nevents = {}\n");
+        var longBase = "Ol01_09_Base".PadRight(32, 'b');
+        var longRoom = new string('r', 64);
+        ws.WriteBase(BaseWorkspace.UniversePath, BaseWorkspace.Universe + $"""
+
+            [Base]
+            nickname = {longBase}
+            system = Ol01
+            strid_name = 1009
+            file = Universe\Systems\Ol01\Bases\ol_long.ini
+            [Base]
+            nickname = Ol01_08_Base
+            system = Ol01
+            strid_name = 1008
+            file = Universe\Systems\Ol01\Bases\ol_room.ini
+            """);
+        ws.WriteBase(@"DATA\UNIVERSE\SYSTEMS\OL01\BASES\ol_room.ini", $"""
+            [BaseInfo]
+            nickname = Ol01_08_Base
+            start_room = {longRoom}
+            [Room]
+            nickname = {longRoom}
+            file = Universe\Systems\Ol01\Bases\Rooms\ol_shared_bar.ini
+            """);
         var session = ws.Session("act");
+
+        Assert.Equal($"The base {longBase} has 32 characters. The game reads at most 31, so the scene does not play as it " +
+                     "should.",
+            Refused(BaseScenePlans.Create(session, Meet() with { Base = longBase }), BaseScenePlans.NameTooLong, "base")
+                .Message);
+        Assert.Equal($"The room {longRoom} has 64 characters. The game reads at most 63, so the scene does not play as it " +
+                     "should.",
+            Refused(BaseScenePlans.Create(session, Meet() with { Base = "Ol01_08_Base", Room = longRoom }),
+                BaseScenePlans.NameTooLong, "room").Message);
 
         Assert.Equal($@"The path MISSIONS\OL\{longName}.thn has 66 characters. The game reads at most 63, so the scene never " +
                      "plays. Use a shorter name.",
@@ -255,8 +287,31 @@ public sealed class BaseScenePlansTests
                      "should.",
             Refused(BaseScenePlans.Create(session, Meet() with { Characters = [new(actor) { Npc = "ol_juni" }] }),
                 BaseScenePlans.NameTooLong, "characters[0].actor").Message);
-        Assert.Equal(127, BaseScenePlans.AddPathLength);
         Refused(BaseScenePlans.Create(session, Meet(new string('n', 49))), MissionErrors.NameInvalid, "name");
+    }
+
+    /// <summary>A mod with a long id gives a long path to the Act_AddRTC line: MISSIONS\&lt;id&gt;\SCENES\&lt;name&gt;.ini.
+    /// The plan refuses a new name or a rename that makes the path longer than 127 characters, and it accepts
+    /// 127.</summary>
+    [Fact]
+    public void ANameThatMakesTheAddPathTooLongRefusesTheCreateAndTheRename()
+    {
+        using var ws = Workspace();
+        var id = "m".PadRight(59, 'o');
+        ws.Mod(id, new());
+        ws.WriteProfile("lower", id);
+        var session = ws.Session(id);
+        var tooLong = new string('n', 48);
+
+        Assert.Equal(127, BaseScenePlans.AddPathLength);
+        Assert.Equal($@"The path MISSIONS\{id}\SCENES\{tooLong}.ini has 128 characters. The game reads at most 127, so the " +
+                     "scene never plays. Use a shorter name.",
+            Refused(BaseScenePlans.Create(session, Meet(tooLong)), BaseScenePlans.PathTooLong, "name").Message);
+        Assert.Equal(127, Run(session, BaseScenePlans.Create(session, Meet(new string('n', 47)))).Value!.Length);
+        Run(session, BaseScenePlans.Create(session, Meet("ol_s") with { Characters = [], Spots = [] }));
+
+        Refused(BaseScenePlans.Rename(session, $@"DATA\MISSIONS\{id}\SCENES\ol_s.ini", tooLong), BaseScenePlans.PathTooLong,
+            "new_name");
     }
 
     /// <summary>
@@ -287,6 +342,10 @@ public sealed class BaseScenePlansTests
         Assert.Equal([@"Act_AddRTC = MISSIONS\act\SCENES\ol_bar_talk2.ini", @"Act_RemoveRTC = MISSIONS\act\SCENES\ol_bar_talk2.ini"],
             Trigger(session).Where(l => l.Contains("RTC")));
         Assert.True(plan.NeedsConfirmation);
+        // The Act_RemoveRTC line did not match the Act_AddRTC line before the rename. After it, the two lines match.
+        Assert.StartsWith(@"The mission lines name ol_bar_meet with 2 spellings of its path: MISSIONS\act\SCENES\ol_bar_meet.ini, " +
+                          @"missions/ACT/scenes/ol_bar_meet.ini. The rename gives each line the path MISSIONS\act\SCENES\ol_bar_talk2.ini.",
+            Assert.Single(plan.Warnings).Message);
         Assert.Contains(plan.Changes, c => c.Id.Key == "tr_space");
         Assert.Equal(plan.Encounter, plan.SelectAfter);
         Assert.NotNull(session.Get(plan.Encounter!));
@@ -297,6 +356,28 @@ public sealed class BaseScenePlansTests
         Assert.Equal(sections, Sections(session, Scene));
         Assert.Null(Sections(session, renamed));
         Assert.Equal(trigger, Trigger(session));
+    }
+
+    /// <summary>A rename gives no spelling warning when the lines that compare the path have the spelling of the
+    /// Act_AddRTC line, or when only Act_AddRTC lines have other spellings. An Act_AddRTC line compares no
+    /// path.</summary>
+    [Fact]
+    public void ARenameWarnsOnlyWhenALineThatComparesThePathHasAnotherSpelling()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Run(session, BaseScenePlans.Create(session, Meet() with { AddTo = Space }));
+        Assert.Equal(EditStatus.Applied,
+            session.Missions.Apply(new AddAction(Space, LineSpec.Raw("Act_RemoveRTC", SceneValue))).Status);
+        Run(session, BaseScenePlans.Create(session, Meet("ol_adds") with { Characters = [], Spots = [], AddTo = Space }));
+        Assert.Equal(EditStatus.Applied,
+            session.Missions.Apply(new AddAction(Space, LineSpec.Raw("Act_AddRTC", "missions/act/scenes/OL_ADDS.ini"))).Status);
+
+        var same = BaseScenePlans.Rename(session, Scene, "ol_bar_one");
+        var adds = BaseScenePlans.Rename(session, @"DATA\MISSIONS\act\SCENES\ol_adds.ini", "ol_adds_two");
+
+        Assert.Equal((0, true), (same.Warnings.Count, same.NeedsConfirmation));
+        Assert.Equal((0, true), (adds.Warnings.Count, adds.NeedsConfirmation));
     }
 
     /// <summary>A rename refuses the old name in another letter case, a path that a file has, a base scene of the base
@@ -317,9 +398,9 @@ public sealed class BaseScenePlansTests
     }
 
     /// <summary>
-    /// A delete takes the file and the new character of the scene. A character of the base game stays. The mission line
-    /// that names the file shows "Missing" and stops the save, so the delete needs a confirmation. One undo gives back
-    /// the file, the character and a mission line without a problem.
+    /// A delete takes the file and the new character of the scene. A character of the base game stays. Each mission line
+    /// that names the file shows "Missing" with what the game does with its key, and stops the save. So the delete needs
+    /// a confirmation. One undo gives back the file, the character and the mission lines without a problem.
     /// </summary>
     [Fact]
     public void ADeleteTakesTheFileAndItsNewCharacterAndLeavesAMissingLine()
@@ -327,6 +408,10 @@ public sealed class BaseScenePlansTests
         using var ws = Workspace();
         var session = ws.Session("act");
         Run(session, BaseScenePlans.Create(session, Meet() with { AddTo = Space }));
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new AddTrigger(new ScriptRef(BaseSceneWorkspace.MissionPath))
+            { Nickname = "tr_after", Condition = LineSpec.Raw("Cnd_RTCDone", SceneValue) }).Status);
+        Assert.Equal(EditStatus.Applied,
+            session.Missions.Apply(new AddAction(Space, LineSpec.Raw("Act_RemoveRTC", SceneValue))).Status);
         var sections = Sections(session, Scene);
         var npcs = Npcs(session);
 
@@ -338,13 +423,16 @@ public sealed class BaseScenePlansTests
         Assert.Contains(Npcs(session), s => s.Contains("nickname = ol_juni"));
         Assert.Equal([(DeleteReason.Target, null), (DeleteReason.Cascade, "npc = ol_bar_meet_trent")],
             plan.Deletes.Select(d => (d.Why, d.Cause)));
-        var missing = Assert.Single(plan.MissionMissing);
-        Assert.Equal(("Act_AddRTC", true), (missing.Key, missing.BlocksSave));
-        Assert.Equal("The game loads no base scene for this line, because the file is gone.", missing.Consequence);
+        Assert.Equal(
+        [
+            ("Act_AddRTC", true, "The game loads no base scene for this line, because the file is gone."),
+            ("Act_RemoveRTC", true, "This line has no effect in the game, because the base scene file is gone."),
+            ("Cnd_RTCDone", true, "The trigger never starts, because the base scene of this line never plays."),
+        ], plan.MissionMissing.Select(m => (m.Key, m.BlocksSave, m.Consequence)).OrderBy(m => m.Key, StringComparer.Ordinal));
         Assert.True(plan.NeedsConfirmation);
         Assert.Null(plan.SelectAfter);
         Assert.Equal([Scene], plan.RemovedFiles);
-        Assert.Equal(["M22"], MissionProblems(session, SceneValue));
+        Assert.Equal(["M22", "M22", "M22"], MissionProblems(session, SceneValue));
         Assert.DoesNotContain(SceneValue, session.Lists.List("base_scene")!.Entries.Select(e => e.Value));
 
         session.Undo();
