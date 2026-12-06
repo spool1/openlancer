@@ -74,10 +74,11 @@ internal sealed class InspectorPanel : IDisposable
     private readonly VoicePage voicePage;
     private readonly CommLinePage commLinePage;
     private readonly SoundPage soundPage;
+    private readonly BaseScenePage baseScenePage;
 
-    /// <summary>The dialog of a rename or a delete of the comm line page and the sound page. The panel draws it in each
-    /// frame, so it stays open when the selection changes.</summary>
-    private readonly PlanDialog audioDialog = new();
+    /// <summary>The dialog of a rename or a delete of the comm line page, the sound page and the base scene page. The
+    /// panel draws it in each frame, so it stays open when the selection changes.</summary>
+    private readonly PlanDialog planDialog = new();
 
     public InspectorPanel(EditorWindow window)
     {
@@ -101,8 +102,9 @@ internal sealed class InspectorPanel : IDisposable
         missionPage = new MissionPage(window, grid);
         playStartPage = new PlayStartPage(window, grid);
         voicePage = new VoicePage(window, grid);
-        commLinePage = new CommLinePage(window, grid, audioDialog);
-        soundPage = new SoundPage(window, grid, audioDialog);
+        commLinePage = new CommLinePage(window, grid, planDialog);
+        soundPage = new SoundPage(window, grid, planDialog);
+        baseScenePage = new BaseScenePage(window, grid, planDialog);
     }
 
     /// <summary>True while a field edit or a drag of a curve point is open. The edit history waits for its end. A save
@@ -136,6 +138,7 @@ internal sealed class InspectorPanel : IDisposable
         voicePage.Reset();
         commLinePage.Reset();
         soundPage.Reset();
+        baseScenePage.Reset();
     }
 
     /// <summary>Frees the native editors of the pages.</summary>
@@ -153,8 +156,9 @@ internal sealed class InspectorPanel : IDisposable
         voicePage.EndLostEdits(frame);
         commLinePage.EndLostEdits(frame);
         soundPage.EndLostEdits(frame);
+        baseScenePage.EndLostEdits(frame);
         thnPage.Frame();
-        audioDialog.Draw();
+        planDialog.Draw();
         if (item == null)
         {
             PanelStates.Message(NothingSelected);
@@ -256,6 +260,10 @@ internal sealed class InspectorPanel : IDisposable
                     break;
                 case SectionRef section when window.Session is { } owner && SoundPage.Shows(owner.Edits, section):
                     soundPage.Draw(section);
+                    break;
+                // Each section of a base scene file has the base scene page. Only the [CharacterEncounter] shows all of it.
+                case SectionRef section when window.Session is { } owner && BaseScenePage.Shows(owner.Edits, section):
+                    baseScenePage.Draw(section);
                     break;
                 // A section of a nebula file or an asteroid field file has the plain rows of the nebula page.
                 case SectionRef section when window.Session is { } owner && FieldPage.ShowsSection(owner.Edits, section):
@@ -532,6 +540,9 @@ internal sealed class InspectorPanel : IDisposable
         StarSystem system => (nameof(StarSystem), starSystemPage.RawSections(system)),
         Ship ship => (nameof(Ship), shipPage.RawSections(ship)),
         Equipment equipment => (nameof(Equipment), equipmentPage.RawSections(equipment)),
+        // The page of a base scene shows each section of its file (section F.1 of the dialogue design).
+        SectionRef section when window.Session is { } owner &&
+                                BaseScenePage.RawSections(owner.Edits, section) is { } scene => (BaseScenePage.RawKey, scene),
         SectionRef section => ($"Section.{section.Id.Type}", [section]),
         BaseMarket market => ("BaseMarket", basePage.MarketSections(market)),
         _ => ("", []),

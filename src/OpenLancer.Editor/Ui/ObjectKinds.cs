@@ -126,6 +126,9 @@ internal static class ObjectKinds
     /// <summary>A comm line of a voice: one <c>[Sound]</c> of a voices file.</summary>
     public static readonly ObjectKind CommLine = new("Comm line", EditorIcons.Comment, EditorTheme.Text);
 
+    /// <summary>A base scene: a cutscene with characters in a room of a base, from a base scene file.</summary>
+    public static readonly ObjectKind BaseScene = new("Base scene", EditorIcons.Users, EditorTheme.Text);
+
     // A light glyph is at least this bright, so that a dark light stays visible.
     private const float MinLightBrightness = 0.5f;
 
@@ -241,6 +244,7 @@ internal static class ObjectKinds
         "base" or "baseinfo" or "mbase" or "mvendor" or "basefaction" => Base,
         "room" or "mroom" => Room,
         "gf_npc" => Character,
+        "characterencounter" => BaseScene,
         "gun" => Equip.Gun,
         "munition" => Equip.Munition,
         "minedropper" => Equip.MineDropper,
@@ -290,6 +294,7 @@ internal static class ObjectKinds
         "pilot" => Lists.Pilot,
         "voice" => Voice,
         "sound" => Lists.Sound,
+        "basescene" => BaseScene,
         "effect" => Equip.Effect,
         "explosion" => Lists.Explosion,
         "equipment" => AnyEquipment,

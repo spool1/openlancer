@@ -7,6 +7,7 @@ using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Editor.Inspector;
 using OpenLancer.Studio.Commands;
 using Xunit;
 
@@ -296,5 +297,36 @@ public sealed class BaseScenePageTests
         session.Undo();
 
         Assert.Single(Page(session).AddedBy);
+    }
+
+    /// <summary>The help texts, the tooltips, the lock reason and the texts of the steps of the page pass the STE
+    /// checks. The tooltip of the spots of the room names at most 20 spots and counts the others.</summary>
+    [Fact]
+    public void TheTextsOfThePagePassTheSteChecks()
+    {
+        using var ws = BaseSceneWorkspace.Create("""
+            [CharacterEncounter]
+            Location = Ol01_01_Base, Bar
+            """, new Dictionary<string, string> { [ModScript] = "[Mission]\n" });
+        var session = ws.Session("act");
+        var page = Page(session);
+        var locked = Page(session, EncounterOf(BaseSceneWorkspace.BaseScenePath));
+        HelpText[] helps =
+        [
+            BaseScenePage.SceneHelp, BaseScenePage.CompletenessHelp, BaseScenePage.CharactersHelp,
+            BaseScenePage.ReserveHelp, BaseScenePage.LinesHelp,
+        ];
+        var spots = Enumerable.Range(1, 22).Select(i => $"Zs/NPC/Bar/{i:00}/A/Stand").ToList();
+        string[] texts =
+        [
+            .. helps.SelectMany(h => new[] { h.WhatItIs, h.WhatItWrites }), BaseScenePage.NameTip,
+            BaseScenePage.LockedNameTip, BaseScenePage.AutoplayTip, BaseScenePage.RoomSpotsText(null),
+            BaseScenePage.RoomSpotsText([]), BaseScenePage.RoomSpotsText(BaseSceneWorkspace.BarSpots), locked.LockReason!,
+            .. page.Completeness.Steps.SelectMany(s => new[] { s.Reason, s.Detail ?? "" }),
+        ];
+
+        Assert.All(texts, t => Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}"));
+        Assert.EndsWith("Zs/NPC/Bar/20/A/Stand and 2 more.", BaseScenePage.RoomSpotsText(spots));
+        Assert.Equal(3, page.Completeness.Missing.Count());
     }
 }

@@ -488,6 +488,25 @@ The tool refuses a scene that the retail games cannot play. The base, the room, 
 
 The list of the base scenes holds a new scene before the save, so a later `Act_AddRTC` line can name it. A rename of the scene changes the mission lines that name it, and a delete makes them "Missing". [MOD_FORMAT.md](MOD_FORMAT.md), section "Base scene files", tells the file. [MCP.md](MCP.md), section "Base scenes", tells the tools.
 
+#### The base scene page
+
+Select the `[CharacterEncounter]` of a base scene file to open its page in the Inspector. For example, use "Go to" of a Console message, or ask the agent to show the scene. The page reads the edits before the save, so a new scene of the agent shows at once. The info icon of each section tells what it shows and what it writes. The page has these parts:
+
+1. The completeness panel, for example "3 of 4 steps complete". The steps are "Base and room", "Cutscene", "Characters with spots" and "Added by a trigger". Each missing step tells what is missing and why the game needs it. "Go to" opens the raw INI block, selects the section of the problem or opens a mission of the active mod in the Mission tab.
+2. The section "Base scene": the name, the file, the base and the room, "Plays when the player enters", the cutscene with "Open in Cutscene tab", and "Delete base scene". The button of the Base row and the Room row selects that part of the base.
+3. The section "Characters": one group of rows for each `[Char]`, with Actor, NPC, Costume, Spot and Fidget. The button of the Actor row selects the `[Char]`, and the button of the NPC row selects its `[NPC]` in `specific_npc.ini`. A character without a spot shows "Next free spot of the reserve".
+4. The section "Reserve spots": the spots of the `[Reserve]`, and the number of spots of the room. Hover "Spots of the room" to read their names. A mark shows a spot that the room does not have.
+5. The section "Mission lines": the `Act_AddRTC`, `Act_RemoveRTC` and `Cnd_RTCDone` lines that name the scene. A click opens the mission at the line in the Mission tab.
+6. The raw INI block with each section of the file.
+
+In 1.0, the page changes three things. Each change is one entry of the edit history, so Undo reverts it:
+
+- "Plays when the player enters" writes the `autoplay` line.
+- Name renames the file. Type the new name, then press Enter. A rename that changes mission lines shows the plan first. The selection follows the scene to its new file.
+- "Delete base scene" deletes the file and each new `[NPC]` that only this scene names. A delete that leaves mission lines with "Missing" shows the plan first. The delete clears the selection, as in Unity.
+
+The other rows are read-only. Change the base, the room, the cutscene, the characters and the spots in the raw INI block, or ask the agent. A scene of the base game or of a lower mod is read-only, and the note at the top tells why. Its missing steps are hidden while the base-game messages are hidden, because the base game misses them too. The other sections of the file, for example a `[Char]`, show their own rows and a link to the scene.
+
 ### The ship build file
 
 The `npc_ship_file` line of the `[Mission]` section names the file of the ship builds of a mission. A new ship build of the mission goes into this file. The field "Ship build file" in the Files section of the Mission page sets the line:
