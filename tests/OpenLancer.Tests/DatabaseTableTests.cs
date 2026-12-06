@@ -352,5 +352,14 @@ public sealed class DatabaseTableTests
         table.SetView("", null);
         Assert.True(table.Reveal(voice, null));
         Assert.Equal(2, table.RevealPosition);
+
+        // The reveal with the filter of the panel: a filter that hides a row of the table goes. A row that the table
+        // does not have keeps the filter.
+        Assert.Equal("", table.Reveal(line, voice, "pilot", null));
+        Assert.Equal(3, table.RevealPosition);
+        Assert.Equal("act_", table.Reveal(line, voice, "act_", null));
+        Assert.Equal(line, table.DrawnRows()[table.RevealPosition].Item);
+        Assert.Equal("pilot", table.Reveal(other, null, "pilot", null));
+        Assert.Equal(-1, table.RevealPosition);
     }
 }

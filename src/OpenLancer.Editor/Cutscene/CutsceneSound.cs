@@ -16,7 +16,7 @@ namespace OpenLancer.Editor.Cutscene;
 /// the engine (section 5.3 of the M8b design). A name that the data does not have gives one warning, and the engine
 /// never gets it. Else the engine writes a warning at each start (GameDataManager.cs:239-250). An entry whose file is
 /// <c>audio\null.wav</c> is silent without a warning, as in the engine (SoundManager.cs:193-197).
-/// A sound that the loaded game data does not have and W has plays the file of W, so the preview plays a new sound of
+/// A sound that W has and the loaded game data does not have plays the file of W. So the preview plays a new sound of
 /// the mod before the save (section F.1 of the dialogue design).
 /// </summary>
 /// <param name="entry">Null when the audio data has no entry with a name, true for a silent entry, else false.</param>

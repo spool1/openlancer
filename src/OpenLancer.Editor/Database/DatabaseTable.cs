@@ -225,6 +225,25 @@ internal sealed class DatabaseTable
         return revealed != null;
     }
 
+    /// <summary>
+    /// Reveals the row of an item with the filter of the view (see <see cref="Reveal"/>). When the filter hides the row
+    /// and the table has the row, the filter goes and the reveal runs again. A row that the table does not have keeps the
+    /// filter.
+    /// </summary>
+    /// <returns>The filter after the reveal: <paramref name="filter"/>, or an empty filter.</returns>
+    public string Reveal(object item, object? parent, string filter, ObjectKind? rowKind)
+    {
+        SetView(filter, rowKind);
+        if (Reveal(item, parent) || filter.Length == 0 || !Rows.Any(r => Equals(r.Item, parent ?? item)))
+        {
+            return filter;
+        }
+
+        SetView("", rowKind);
+        Reveal(item, parent);
+        return "";
+    }
+
     /// <summary>The position of the row that the next draw scrolls to in the drawn rows, or -1.</summary>
     internal int RevealPosition => revealed == null ? -1 : PositionOf(DrawnRows(), revealed);
 

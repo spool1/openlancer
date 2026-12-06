@@ -234,6 +234,11 @@ public sealed partial class AgentVoiceToolTests
         Assert.Equal(0.75, (double)change["audio"]!["seconds"]!, 2);
         Assert.Equal(applied["audio"]!["seconds"]!.GetValue<double>(),
             (double)Ok(host, "get_voice", """{ "voice": "act_vane" }""")["lines"]![0]!["seconds"]!, 2);
+        // The applied calls of sound_create and voice_set_line give the audio numbers of their previews.
+        var madeSound = Ok(host, "sound_create", """{ "nickname": "act_hello", "audio_file": "vane_01.wav" }""");
+        var changed = Ok(host, "voice_set_line", $$"""{ "line": "{{Line1}}", "audio_file": "vane_02.wav" }""");
+        Assert.Equal(sound["audio"]!.ToJsonString(), madeSound["audio"]!.ToJsonString());
+        Assert.Equal(change["audio"]!.ToJsonString(), changed["audio"]!.ToJsonString());
     }
 
     /// <summary>Each refusal of voice_add_line gives its code, its detail and its argument. Nothing changes.</summary>
@@ -449,13 +454,14 @@ public sealed partial class AgentVoiceToolTests
             { "tool": "voice_create", "arguments": { "nickname": "act_vane" } },
             { "tool": "voice_add_line", "arguments": { "voice": "act_vane", "audio_file": "vane_01.wav" } },
             { "tool": "voice_add_line", "arguments": { "voice": "act_vane", "audio_file": "vane_02.wav" } },
+            { "tool": "voice_set_line", "arguments": { "line": "comm:act_vane/act_vane_01", "volume_db": -10 } },
             { "tool": "sound_create", "arguments": { "nickname": "act_hello", "audio_file": "vane_02.wav" } }
             """;
 
         var failed = Refusal(host, "edit_batch", $$"""{ "steps": [{{steps}}, {{"""
             { "tool": "voice_add_line", "arguments": { "voice": "act_vane", "audio_file": "none.wav" } }
             """}}] }""");
-        Assert.Equal(("step_failed", "AudioMissing", "steps[4].arguments.audio_file"), failed);
+        Assert.Equal(("step_failed", "AudioMissing", "steps[5].arguments.audio_file"), failed);
         Assert.Null(session.Voices.Find("act_vane"));
         Assert.False(session.HasFile(VoicesFile));
         Assert.Null(session.AssetBytes(Bank));
@@ -469,6 +475,7 @@ public sealed partial class AgentVoiceToolTests
             result["steps"]!.AsArray().Take(3).Select(s => (string?)s!["adds"]![0]));
         Assert.Equal("Agent: Create voice act_vane", session.UndoLabel);
         Assert.Equal(2, session.Voices.Find("act_vane")!.Lines.Count);
+        Assert.Equal(-10, session.Voices.Find("act_vane")!.Line("act_vane_01")!.Attenuation);
         Assert.NotNull(session.Lists.List("sound")!.Find("act_hello"));
 
         Ok(host, "undo");

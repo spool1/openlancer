@@ -254,17 +254,8 @@ internal sealed class DatabasePanel(EditorWindow window)
 
     /// <summary>Opens the row of the parent of an item of the current table and scrolls to the row of the item. A
     /// filter that hides the row goes. A row that the table does not have keeps the filter.</summary>
-    private void RevealRow(SectionRef item, SectionRef? parent)
-    {
-        ApplyView();
-        var table = current!.Table;
-        if (!table.Reveal(item, parent) && filter.Length > 0 && table.Rows.Any(r => Equals(r.Item, parent ?? item)))
-        {
-            filter = "";
-            ApplyView();
-            table.Reveal(item, parent);
-        }
-    }
+    private void RevealRow(SectionRef item, SectionRef? parent) =>
+        filter = current!.Table.Reveal(item, parent, filter, current.RowKind);
 
     /// <summary>The systems category: the <c>[system]</c> sections of the edit view, with the counts of the loaded game
     /// data. A new system shows at once, with a dot and empty counts.</summary>
