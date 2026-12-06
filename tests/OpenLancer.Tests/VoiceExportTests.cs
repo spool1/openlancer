@@ -96,4 +96,30 @@ public sealed class VoiceExportTests
             VoiceExportKit.AssertFlmm(script, build, content);
         }
     }
+
+    /// <summary>The README of the drop-in zip and of the FLMM package names the voice bank of the mod. It also tells
+    /// that a mod with a voice of the same name writes the same file (shared rule 1 of the content plan). The audio of
+    /// the kit is recorded, so the README has no speech service line.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheReadmeOfEachRetailPackageNamesTheVoiceBankAndTheClash(bool hd)
+    {
+        var (ws, _, mod) = Make();
+        using (ws)
+        {
+            var texts = PublishTexts.Of(mod.Manifest);
+            var dropIn = DropInPackage.Plan(Build(ws, mod), texts, Target(hd), null, flmmPackage: false).Readme!;
+            var flmm = FlmmPackage.Plan(Build(ws, mod, keepPlaceholders: true), mod, texts, Target(hd), probe: false,
+                null).Readme!;
+
+            const string note = @"This mod adds voice banks to DATA\AUDIO: act_vane.utf. A mod with a voice of the " +
+                                "same name writes the same file. Do not use the two mods together.";
+            foreach (var readme in new[] { dropIn, flmm })
+            {
+                Assert.Contains("\r\n\r\n" + note + "\r\n", readme);
+                Assert.DoesNotContain("speech service", readme);
+            }
+        }
+    }
 }

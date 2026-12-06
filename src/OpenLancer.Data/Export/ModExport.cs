@@ -176,7 +176,10 @@ public sealed class PreparedExport
     {
         Request = request;
         OutputFolder = outputFolder;
-        Texts = new PublishTexts(request.Mod.Manifest, request.Publish);
+        Texts = new PublishTexts(request.Mod.Manifest, request.Publish)
+        {
+            SpeechServiceAudio = ChecklistInput.HasSpeechServiceAudio(request.Mod.Folder),
+        };
     }
 
     public ExportRequest Request { get; }

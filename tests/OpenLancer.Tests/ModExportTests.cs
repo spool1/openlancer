@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using OpenLancer.Data;
+using OpenLancer.Data.Audio;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Publishing;
 using Xunit;
@@ -176,6 +177,28 @@ public sealed class ModExportTests
         var flmm = prepared.Packages.Single(p => p.Form == PackageForm.Flmm);
         Assert.Contains(flmm.ScriptHeader!, Script(result.Packages.Single(p => p.Form == PackageForm.Flmm).Path!, "m"));
         Assert.All(prepared.Packages.Where(p => p.Form != PackageForm.Flmm), p => Assert.Null(p.ScriptHeader));
+    }
+
+    /// <summary>The README of each package says that a speech service made some of the audio when the saved lines file
+    /// of the mod has a line or a sound from a speech service (section G.3 of the dialogue design). Recorded audio
+    /// gives no such line.</summary>
+    [Fact]
+    public void TheReadmeOfEachPackageNamesAudioFromASpeechService()
+    {
+        using var game = new ExportGame();
+        var recorded = AudioLines.Empty.With(new AudioLineEntry("m_vane", "m_vane_01", null, LineSource.Recorded, null));
+        var spoken = recorded.With(new AudioSoundEntry("m_hello", null, new LineSource("local Kokoro, am_adam"), null));
+        var service = game.Mod("m", new() { [@"patches\" + GoodsPath] = Patch, [@"audio\lines.json"] = spoken.ToText() });
+        var plain = game.Mod("p", new() { [@"patches\" + GoodsPath] = Patch, [@"audio\lines.json"] = recorded.ToText() });
+
+        var withService = ModExport.Prepare(game.Request(service, ExportTarget.Vanilla, ExportTarget.OpenLancer));
+        var withoutService = ModExport.Prepare(game.Request(plain, ExportTarget.Vanilla, ExportTarget.OpenLancer));
+
+        const string line = "A speech service made some of the voice lines or sounds of this mod.";
+        Assert.Equal(3, withService.Packages.Count);
+        Assert.All(withService.Packages, p => Assert.Contains($"\r\n\r\n{line}\r\n\r\nRequirements:", p.Readme));
+        Assert.Equal(3, withoutService.Packages.Count);
+        Assert.All(withoutService.Packages, p => Assert.DoesNotContain(line, p.Readme));
     }
 
     /// <summary>

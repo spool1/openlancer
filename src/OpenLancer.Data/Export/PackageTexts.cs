@@ -46,6 +46,10 @@ public sealed record PublishTexts(ModManifest Manifest, PublishSettings Settings
     /// <summary>The texts of a mod without publish settings.</summary>
     public static PublishTexts Of(ModManifest manifest) => new(manifest, PublishSettings.Empty);
 
+    /// <summary>True when a voice line or a sound of the mod comes from a speech service (see
+    /// <see cref="ChecklistInput.HasSpeechServiceAudio"/>). The README of each package then says so.</summary>
+    public bool SpeechServiceAudio { get; init; }
+
     /// <summary>The authors for a text, for example "Ann, Bob", or empty.</summary>
     public string Authors => string.Join(", ", Settings.Authors.Where(a => a.Trim().Length > 0));
 
@@ -138,6 +142,11 @@ public static class PackageTexts
             lines.AddRange(texts.DescriptionText);
             lines.Add("");
         }
+        if (texts.SpeechServiceAudio)
+        {
+            lines.Add(SpeechServiceLine);
+            lines.Add("");
+        }
         lines.Add("Requirements:");
         lines.AddRange(Requirements(target, files).Concat(settings.Requirements.Select(Other)).Select(r => "- " + r));
         lines.Add("");
@@ -156,6 +165,7 @@ public static class PackageTexts
                 lines.Add("2. Delete the files of the list that the backup folder does not have.");
                 lines.Add("");
                 lines.Add("This zip replaces whole files. It does not combine with other mods that change the same files.");
+                lines.AddRange(BankLines(files));
                 if (files != null && entries.Any(e => VfsPath.Comparer.Equals(e, ModOverlay.FreelancerIniPath)))
                     lines.AddRange(FreelancerIniLines(target, files, flmmPackage));
                 break;
@@ -166,6 +176,7 @@ public static class PackageTexts
                 lines.Add("");
                 lines.Add("Remove:");
                 lines.Add("1. In the Freelancer Mod Manager, deactivate the mod. FLMM restores the files of the game.");
+                lines.AddRange(BankLines(files));
                 break;
             case PackageForm.ModFolder:
                 lines.Add("Install:");
@@ -377,6 +388,31 @@ public static class PackageTexts
 
     /// <summary>The lines with CR LF line ends and a final line end.</summary>
     private static string Text(IEnumerable<string> lines) => string.Join("\r\n", lines) + "\r\n";
+
+    /// <summary>The README line of a mod with audio from a speech service (the publish checklist item for
+    /// players).</summary>
+    private const string SpeechServiceLine = "A speech service made some of the voice lines or sounds of this mod.";
+
+    /// <summary>
+    /// The README lines about the voice banks of a target build, or no line when the build has no bank. The games read
+    /// the bank of a voice only from <c>DATA\AUDIO\&lt;voice&gt;.utf</c>. So two mods with the same voice name write
+    /// one file, and the repeated-voice check of a profile cannot find the clash between two packages.
+    /// </summary>
+    private static IEnumerable<string> BankLines(TargetFiles? files)
+    {
+        var banks = files?.Files
+            .Where(f => f.Kind == TargetFileKind.ModFile && ModAssetDocument.IsBankPath(f.Path))
+            .Select(f => f.Path[(f.Path.LastIndexOf('\\') + 1)..])
+            .ToList() ?? [];
+        if (banks.Count == 0)
+            return [];
+        return
+        [
+            "",
+            $@"This mod adds voice banks to DATA\AUDIO: {string.Join(", ", banks)}. A mod with a voice of the same " +
+            "name writes the same file. Do not use the two mods together.",
+        ];
+    }
 
     /// <summary>True when the mod changes the files of a new character or the loadouts of the start ship.</summary>
     private static bool ChangesStart(TargetFiles files)
