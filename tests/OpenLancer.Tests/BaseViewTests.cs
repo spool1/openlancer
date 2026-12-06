@@ -174,4 +174,41 @@ public sealed class BaseViewTests
         Assert.Equal((ValueOrigin.ActiveMod, "act", (string?)null), (added.Origin, added.OriginMod, added.File));
         Assert.Empty(added.Rooms);
     }
+    /// <summary>
+    /// The spots of a room are the entity names of the set script of its room file, in file order, each one time
+    /// without letter case. A room file without a set script gives no set script and no spots. A new room file of the
+    /// active mod counts before the save.
+    /// </summary>
+    [Fact]
+    public void TheSpotsOfARoomAreTheEntityNamesOfItsSetScript()
+    {
+        using var ws = BaseWorkspace.Create();
+        ws.WriteBase(@"DATA\SCRIPTS\BASES\ol_bar_set.thn", """
+            duration = 1
+            entities = {
+                { entity_name = "Zs/NPC/Bar/01/A/Stand", type = MARKER },
+                { entity_name = "Zs/NPC/Bar/02/A/Sit", type = MARKER },
+                { entity_name = "zs/npc/bar/01/a/stand", type = MARKER },
+                { entity_name = "Camera_0", type = CAMERA }
+            }
+            events = {}
+            """);
+        var session = ws.Session("act");
+        var copy = ContentPaths.NewRoomFile("act", BaseWorkspace.Station, "Deck");
+        session.Execute(EditCommand.NewFile(copy, ContentPathsTests.Sections("[Room_Info]\nscene = all, ambient, x.thn\n")));
+        session.Execute(EditCommand.SetLinesFromText(
+            BaseWorkspace.Section(session, BaseWorkspace.StationPath, "Room", "Deck"), "file", [ContentPaths.DataValue(copy)!]));
+
+        var view = session.Base(BaseWorkspace.Station)!;
+
+        var bar = view.Rooms.Single(r => r.Nickname == "Bar");
+        Assert.Equal(@"DATA\Scripts\Bases\ol_bar_set.thn", bar.SetScript, System.StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(["Zs/NPC/Bar/01/A/Stand", "Zs/NPC/Bar/02/A/Sit", "Camera_0"], RoomSpots.Of(session, bar.SetScript));
+        var deck = view.Rooms.Single(r => r.Nickname == "Deck");
+        Assert.Null(deck.SetScript);
+        Assert.Null(RoomSpots.Of(session, deck.SetScript));
+        var pirateDeck = session.Base(BaseWorkspace.Pirate)!.Rooms.Single(r => r.Nickname == "Deck");
+        Assert.Empty(RoomSpots.Of(session, pirateDeck.SetScript)!);
+        Assert.Null(RoomSpots.Of(session, @"DATA\SCRIPTS\BASES\no_such_set.thn"));
+    }
 }

@@ -514,10 +514,11 @@ public static partial class BasePlans
             .SelectMany(b => session.Bases.RoomsOf(b).Select(r => (Base: b, Room: r)))
             .ToList();
         var sameFile = rooms.Where(r => VfsPath.Comparer.Equals(r.Room.File, file));
-        var script = SetScript(session, file);
+        var script = RoomSpots.SetScriptValue(session, file);
         var sameScene = script == null
             ? []
-            : rooms.Where(r => !VfsPath.Comparer.Equals(r.Room.File, file) && Is(SetScript(session, r.Room.File), script));
+            : rooms.Where(r => !VfsPath.Comparer.Equals(r.Room.File, file) &&
+                               Is(RoomSpots.SetScriptValue(session, r.Room.File), script));
         return sameFile.Concat(sameScene)
             .Select(r => FixtureOf(session, r.Base, r.Room.Nickname, role))
             .FirstOrDefault(f => f != null);
@@ -535,12 +536,6 @@ public static partial class BasePlans
             .Select(e => (IReadOnlyList<ValueBase>)e.ToArray())
             .FirstOrDefault();
     }
-
-    /// <summary>The <c>set_script</c> of the <c>[Room_Info]</c> of a room file, or null.</summary>
-    private static string? SetScript(EditSession session, string roomFile) =>
-        session.WorkingSections(roomFile)?.FirstOrDefault(s => Is(s.Name, "Room_Info")) is { } info
-            ? BaseTemplate.Last(info, "set_script")
-            : null;
 
     /// <summary>The number of the characters of the crowd of a base in a room, without the characters that go.</summary>
     private static int CrowdOf(BaseView view, string room, HashSet<SectionRef> gone) =>

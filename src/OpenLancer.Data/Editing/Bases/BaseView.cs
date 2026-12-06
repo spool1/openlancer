@@ -53,8 +53,12 @@ public sealed record BaseDoor(string Name, string? Target, string? SetVirtualRoo
 /// <param name="ShipPlaces">The number of <c>[ForSaleShipPlacement]</c> sections: the most ships that the room
 /// shows for sale.</param>
 /// <param name="Doors">The doors of the room file, in file order.</param>
+/// <param name="SetScript">The install path of the set script of the room file (<c>[Room_Info] set_script</c>), or
+/// null when the room file names none. The names of its entities are the spots of the room, where a base scene puts its
+/// characters (see <see cref="RoomSpots"/>).</param>
 public sealed record BaseRoomView(SectionRef Section, string Nickname, string? File, bool Shared, bool Own,
-    IReadOnlyList<BaseDealer> Dealers, IReadOnlyList<string> VirtualRooms, int ShipPlaces, IReadOnlyList<BaseDoor> Doors);
+    IReadOnlyList<BaseDealer> Dealers, IReadOnlyList<string> VirtualRooms, int ShipPlaces, IReadOnlyList<BaseDoor> Doors,
+    string? SetScript);
 
 /// <summary>A child section of the bar data of a base, with its section of W.</summary>
 internal readonly record struct MBasePart(SectionRef Ref, Section Section);
@@ -411,7 +415,8 @@ public sealed class BaseView
                 sections.Count(s => Is(s.Name, "ForSaleShipPlacement")),
                 hotspots.Where(h => Is(Last(h, "behavior"), "ExitDoor"))
                     .Select(h => new BaseDoor(Last(h, "name") ?? "", Last(h, "room_switch"), Last(h, "set_virtual_room")))
-                    .ToList()));
+                    .ToList(),
+                roomFile == null ? null : RoomSpots.SetScriptOf(session, roomFile)));
         }
         return result;
     }
