@@ -82,6 +82,7 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
             ("list_cutscenes", "{}"),
             ("get_cutscene", $$"""{ "ref": {{Json(cutscene)}} }"""),
             ("get_space_context", $$"""{ "cutscene": {{Json(spaceCutscene)}} }"""),
+            ("find_references", $$"""{ "ref": {{Json(spaceCutscene)}} }"""),
             ("get_raw_ini", $$"""{ "ref": {{Json(station)}} }"""),
             ("check", $$"""{ "scope": "item", "ref": {{Json(station)}} }"""),
             ("check", "{}"),
@@ -407,7 +408,8 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
 
     /// <summary>Each page of <c>get_cutscene</c> with the default limit fits the size limit of a result (section 8.4 of
     /// the MCP1 design), for each retail cutscene. So the agent can read each script in pages, also the largest story
-    /// scripts. The test applies the limit of the queue (<see cref="ToolResult.Limited"/>), as a client sees it.</summary>
+    /// scripts. The test applies the limit of the queue (<see cref="ToolResult.Limited"/>), as a client sees it. It also
+    /// writes the most INI lines that name one script, with no gate.</summary>
     [Fact]
     public void EachPageOfEachRetailCutsceneFitsTheSizeLimit()
     {
@@ -427,6 +429,7 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
         while (cursor != null);
 
         var largest = (Bytes: 0, Call: "");
+        var mostUses = (Count: 0, Script: "");
         var (pages, paths) = (0, 0);
         foreach (var script in scripts)
         {
@@ -441,6 +444,8 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
                 Assert.False(result.Limited(host.Limits).IsError, $"{script}, cursor {cursor}: {result.Bytes} bytes");
                 if (result.Bytes > largest.Bytes)
                     largest = (result.Bytes, $"{script}, cursor {cursor}");
+                if ((int)result.Content["used_by_total"]! > mostUses.Count)
+                    mostUses = ((int)result.Content["used_by_total"]!, script);
                 cursor = (string?)result.Content["next_cursor"];
                 pages++;
             }
@@ -458,7 +463,7 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
         Assert.True(scripts.Count > 1000, $"{scripts.Count} scripts");
         Assert.True(paths > 0);
         output.WriteLine($"{scripts.Count} scripts, {pages} pages, {paths} path texts. The largest page: {largest.Bytes} " +
-                         $"bytes, {largest.Call}");
+                         $"bytes, {largest.Call}. The most lines that name a script: {mostUses.Count}, {mostUses.Script}");
     }
 
     /// <summary>The context of each space use of each retail cutscene fits the output schema and the size limit of a

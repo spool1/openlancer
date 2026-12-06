@@ -620,7 +620,7 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
             selected = entry.Path;
         }
 
-        var uses = workspace.References().UsedBy(entry.Path);
+        var uses = workspace.UsedBy(entry.Path);
         if (ImGui.BeginPopupContextItem("##row-menu"))
         {
             EditorTheme.PushMenuColors();
@@ -772,12 +772,11 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
     private void Sort()
     {
         var order = catalog!.All.Select((e, i) => (e, i)).ToDictionary(x => x.e, x => x.i);
-        var references = workspace.References();
         shown.Sort((a, b) =>
         {
             foreach (var (column, descending) in sortKeys)
             {
-                var result = Compare(a, b, column, references);
+                var result = Compare(a, b, column);
                 if (result != 0)
                 {
                     return descending ? -result : result;
@@ -788,14 +787,14 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         });
     }
 
-    private int Compare(CutsceneEntry a, CutsceneEntry b, int column, ThnReferences references) => column switch
+    private int Compare(CutsceneEntry a, CutsceneEntry b, int column) => column switch
     {
         0 => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
         1 => a.Folder.CompareTo(b.Folder),
         2 => Value(a, c => c.Duration).CompareTo(Value(b, c => c.Duration)),
         3 => Value(a, c => c.Entities).CompareTo(Value(b, c => c.Entities)),
         4 => Value(a, c => c.Events).CompareTo(Value(b, c => c.Events)),
-        5 => references.UsedBy(a.Path).Count.CompareTo(references.UsedBy(b.Path).Count),
+        5 => workspace.UsedBy(a.Path).Count.CompareTo(workspace.UsedBy(b.Path).Count),
         _ => string.Compare(CutsceneCatalog.StateText(Source(a.Path)), CutsceneCatalog.StateText(Source(b.Path)),
             StringComparison.Ordinal),
     };

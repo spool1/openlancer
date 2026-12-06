@@ -75,7 +75,7 @@ public sealed partial class EditSession
     {
         if (Cutscene(path) is not { } script || ThnTemplates.KindOf(script, PlaysInSpace(path)) != ThnScriptKind.Space)
             return [];
-        var uses = CutsceneReferences.UsedBy(path);
+        var uses = CutsceneUsedBy(path);
         return SpaceCutsceneChecks.Check(path, script, ThnSymbols, uses.Count == 0 || ThnReferences.OnlyInSpace(uses));
     }
 

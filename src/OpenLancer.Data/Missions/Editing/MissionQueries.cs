@@ -4,6 +4,7 @@ using System.Linq;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Data.Thn;
@@ -340,7 +341,9 @@ public sealed class MissionQueries
     /// <c>base:</c>, <c>voice:</c> or <c>list:</c>) gives the lines of each script that name it. A comm line
     /// (<c>comm:</c>) gives the lines that send the line with its voice or wait for it (see
     /// <see cref="MissionReferences.OfVoice"/>). A base scene (<c>list:base_scene/</c>) gives the lines that name its
-    /// file in any spelling of the path: <c>Act_AddRTC</c>, <c>Act_RemoveRTC</c> and <c>Cnd_RTCDone</c>.
+    /// file in any spelling of the path: <c>Act_AddRTC</c>, <c>Act_RemoveRTC</c> and <c>Cnd_RTCDone</c>. A cutscene
+    /// script (<c>thn:</c>) gives the lines that name its file in any spelling of the path: <c>Act_CallThorn</c>,
+    /// <c>Act_AddAmbient</c> and <c>Act_RemoveAmbient</c>.
     /// </summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/>: the reference names no item that a
     /// mission line can name. <see cref="EditErrorKind.NotFound"/>: the script does not exist.</exception>
@@ -379,6 +382,11 @@ public sealed class MissionQueries
                     ? World(MissionReferences.BaseSceneKinds,
                         editor.References.Names(MissionReferences.BaseSceneKinds, BaseScenePlans.NamesFile(file)))
                     : [];
+            // The value of a cutscene line is the path of the script. The engine finds the file in any letter case and
+            // with either slash, as the INI lines of the cutscenes count it (see ThnReferences.PathOf).
+            case ItemRefKind.Cutscene when parsed.Path is { } script && VfsPath.Normalize(script) is { } thn:
+                return World(MissionReferences.CutsceneKinds,
+                    editor.References.Names(MissionReferences.CutsceneKinds, BaseScenePlans.NamesFile(thn)));
             case ItemRefKind.Voice:
                 return World(MissionReferences.VoiceKinds, parsed.Name);
             case ItemRefKind.CommLine:
@@ -386,7 +394,7 @@ public sealed class MissionQueries
             default:
                 throw new EditException(new EditError(EditErrorKind.InvalidArgument, ItemRefs.BadReference,
                     $"{reference} names no item that a mission line can name. Use a trg:, sec:, label:, obj:, system:, " +
-                    "base:, voice:, comm: or list: reference."));
+                    "base:, voice:, comm:, list: or thn: reference."));
         }
     }
 

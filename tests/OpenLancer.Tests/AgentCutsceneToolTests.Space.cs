@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Thn;
+using OpenLancer.Studio.Agent;
 using Xunit;
 using static OpenLancer.Tests.AgentCalls;
 
@@ -16,12 +17,12 @@ namespace OpenLancer.Tests;
 /// </summary>
 public sealed partial class AgentCutsceneToolTests
 {
-    private const string BarFile = @"DATA\UNIVERSE\SYSTEMS\ZZ02\BASES\ROOMS\zz02_01_bar.ini";
+    internal const string BarFile = @"DATA\UNIVERSE\SYSTEMS\ZZ02\BASES\ROOMS\zz02_01_bar.ini";
 
     /// <summary>The install of <see cref="PointRefsTests"/> with a room Bar of Zz02_01_Base whose start script is d.thn,
     /// a fixture of the bar whose fidget is d.thn, a fidget of the generic scripts that is c.thn, and the room script
     /// e.thn.</summary>
-    private static (TestWorkspace Ws, EditSession Session, TestAgentHost Host) OpenPlays()
+    internal static (TestWorkspace Ws, EditSession Session, TestAgentHost Host) OpenPlays()
     {
         var ws = PointRefsTests.Install();
         ws.WriteBase(@"DATA\UNIVERSE\SYSTEMS\ZZ02\BASES\zz02_01_base.ini",
@@ -37,7 +38,7 @@ public sealed partial class AgentCutsceneToolTests
     }
 
     /// <summary>An unsaved edit that adds a line of d.thn with the anchor zz_escort to the trigger t2.</summary>
-    private static EditCommand AddLineOfD() => MissionTestData.Raw(EditCommand.SetLinesFromText(
+    internal static EditCommand AddLineOfD() => MissionTestData.Raw(EditCommand.SetLinesFromText(
         new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t2")), "Act_CallThorn",
         [@"missions\mx01\b.thn, zz_escort", @"missions\mx01\d.thn, zz_escort"]));
 
@@ -135,5 +136,46 @@ public sealed partial class AgentCutsceneToolTests
         var rows = Ok(host, "list_cutscenes", """{ "text": "missions\\mx01" }""")["rows"]!.AsArray();
         Assert.Equal([("a", true), ("b", true), ("c", true), ("d", true), ("e", false)],
             rows.Select(r => (((string)r!["path"]!)[folder.Length..^4], (bool)r["space"]!)));
+    }
+
+    /// <summary>
+    /// <c>used_by</c> gives each INI line of W that names the script, with its file, its section, its key and the
+    /// reference of its section. A mission line gives the <c>trg:</c> reference of its trigger. An unsaved line shows at
+    /// once, and its undo removes it. A script that no line names gives no row. <c>used_by</c> gives at most the default
+    /// number of rows of a list, and <c>used_by_total</c> gives the number of all lines.
+    /// </summary>
+    [Fact]
+    public void UsedByGivesTheLinesThatNameTheScriptWithTheUnsavedLines()
+    {
+        var (ws, session, host) = OpenPlays();
+        using var _ = ws;
+        string[] UsedBy(string path) =>
+        [
+            .. Ok(host, "get_cutscene", $$"""{ "ref": {{Json("thn:" + path)}}, "limit": 1 }""")["used_by"]!.AsArray()
+                .Select(r => string.Join("|", new[] { "file", "section", "key", "ref" }.Select(k => (string?)r![k]))),
+        ];
+        string[] lines =
+        [
+            @"DATA\MISSIONS\mbases.ini|MRoom|fixture|sec:DATA\MISSIONS\mbases.ini#MBase/zz02_01_base>MRoom/bar",
+            $@"{BarFile}|CharacterPlacement|start_script|sec:{BarFile}#CharacterPlacement",
+        ];
+
+        Assert.Equal(lines, UsedBy(PointRefsTests.ScriptD));
+
+        session.Execute(AddLineOfD());
+
+        // The lines come in the order of the INI files.
+        Assert.Equal([lines[0], $"{SpaceScenesTests.MissionPath}|Trigger|Act_CallThorn|trg:{SpaceScenesTests.MissionPath}#t2",
+            lines[1]], UsedBy(PointRefsTests.ScriptD));
+
+        session.Undo();
+
+        Assert.Equal(lines, UsedBy(PointRefsTests.ScriptD));
+        Assert.Empty(UsedBy(@"DATA\MISSIONS\MX01\e.thn"));
+
+        host.TestLimits = new AgentLimits { ListRows = 1 };
+        var first = Ok(host, "get_cutscene", $$"""{ "ref": {{Json("thn:" + PointRefsTests.ScriptD)}}, "limit": 1 }""");
+        Assert.Equal(@"DATA\MISSIONS\mbases.ini", (string?)Assert.Single(first["used_by"]!.AsArray())!["file"]);
+        Assert.Equal(2, (int)first["used_by_total"]!);
     }
 }

@@ -110,7 +110,7 @@
     },
     "find_references": {
       "title": "Find the references to an item",
-      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. A list:base_scene/ reference gives only the mission lines that add, remove or wait for the base scene. The lines come in pages. This tool changes nothing.",
+      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. A list:base_scene/ reference gives only the mission lines that add, remove or wait for the base scene. A thn: reference of a cutscene script gives the INI lines that name its file, also the unsaved lines. It also gives the files that name its file name as text. The lines come in pages. This tool changes nothing.",
       "fields": {
         "name": "A nickname. The tool finds the lines of each data list and of each mission script that name it."
       }
@@ -191,7 +191,7 @@
     },
     "get_cutscene": {
       "title": "Get a cutscene",
-      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. The result also tells where the game plays the script. A space cutscene also gives the problems of the space checks. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
+      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. The result also tells where the game plays the script and which INI lines name it. A space cutscene also gives the problems of the space checks. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
       "fields": {
         "ref": "The reference of the cutscene, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_scene.thn.",
         "cursor": "The next_cursor of the previous page. Without it, the page starts at the first entity.",
@@ -2871,7 +2871,7 @@
     "ComponentRow.name": "The plain name of the component.",
     "ComponentRow.problems": "The problems of the keys of the component.",
     "MentionsView.pending": "True while the editor builds the text index. Call the tool again in a few seconds.",
-    "MentionsView.files": "The files that name the nickname as text.",
+    "MentionsView.files": "The files that name the nickname or the file name as text.",
     "StoryMention.path": "The install path of the file.",
     "StoryMention.count": "How often the file names the nickname.",
     "PropGroupRow.ref": "The group: reference.",
@@ -2888,7 +2888,7 @@
     "AssetItemRow.not_placeable": "Why the Scene cannot place the asset, or none.",
     "ReferencesView.lines": "The lines of the INI files of this page that name the item.",
     "ReferencesView.mission_lines": "The lines of the mission scripts of this page that name the item.",
-    "ReferencesView.mentions": "The files that name the nickname as text, or none for an item without a nickname.",
+    "ReferencesView.mentions": "The files that name the nickname as text, or none for an item without a nickname. A cutscene script gives the files that name its file name.",
     "ReferencesView.total": "The number of lines of all pages. The pages give the lines of the INI files first.",
     "ReferenceRow.ref": "The reference of the section of the line.",
     "ReferenceRow.key": "The key of the line.",
@@ -2979,6 +2979,11 @@
     "CutsceneView.problems": "The errors of the script.",
     "CutsceneView.plays_in": "Where the game plays the script: each room, each fidget and each mission line in space. The unsaved INI lines count. Empty when no INI line names the script.",
     "CutsceneView.space_problems": "The problems of a space cutscene: no view in space, more than one MONITOR, or entities that the game does not make in space. Empty for a room cutscene.",
+    "CutsceneView.used_by": "The first INI lines that name the script, in the order of the INI files. Examples are a room line, a fidget line and a mission line. The unsaved lines count. Empty when no INI line names the script.",
+    "CutsceneView.used_by_total": "The number of INI lines that name the script. used_by gives the first lines, as many as the default limit of a list. find_references gives all lines in pages.",
+    "CutsceneUseRow.section": "The name of the section of the line, for example Room_Info or Trigger.",
+    "CutsceneUseRow.key": "The key of the line, for example set_script or Act_CallThorn.",
+    "CutsceneUseRow.ref": "The reference of the section of the line. A mission line gives the trg: reference of its trigger.",
     "PlayContextView.kind": "room, fidget or space.",
     "PlayContextView.base": "The nickname of the base of a room or of a fidget, else none.",
     "PlayContextView.room": "The nickname of the room, else none.",

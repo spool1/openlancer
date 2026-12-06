@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Strings;
@@ -86,5 +87,35 @@ public sealed class EditSessionThnTests
         session.Execute(EditCommand.SetText(StringKind.String, "extra", "Extra"));
         AssertSaved(session.Save());
         Assert.True(File.Exists(Path.Combine(ws.ModFolder("act"), "strings.json")));
+    }
+
+    /// <summary>
+    /// The reader of the lines that name a script reads W: the saved room and fidget lines, and an unsaved mission line
+    /// at once with the place of its line and of its value. The undo of the line removes it. A script that no line
+    /// names has no line.
+    /// </summary>
+    [Fact]
+    public void TheLinesThatNameAScriptHaveTheUnsavedLines()
+    {
+        var (ws, session, _) = AgentCutsceneToolTests.OpenPlays();
+        using var _ = ws;
+        string[] Lines() =>
+        [
+            .. session.CutsceneUsedBy(PointRefsTests.ScriptD)
+                .Select(r => $"{Path.GetFileName(r.File)}|{r.Section}|{r.Key}|{r.KeyLine}|{r.ValueIndex}"),
+        ];
+        string[] saved = ["mbases.ini|MRoom|fixture|0|2", "zz02_01_bar.ini|CharacterPlacement|start_script|0|0"];
+
+        Assert.Equal(saved, Lines());
+
+        session.Execute(AgentCutsceneToolTests.AddLineOfD());
+
+        // The lines come in the order of the INI files.
+        Assert.Equal([saved[0], "mx01.ini|Trigger|Act_CallThorn|1|0", saved[1]], Lines());
+
+        session.Undo();
+
+        Assert.Equal(saved, Lines());
+        Assert.Empty(session.CutsceneUsedBy(@"DATA\MISSIONS\MX01\e.thn"));
     }
 }

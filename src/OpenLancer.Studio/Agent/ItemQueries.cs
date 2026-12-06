@@ -141,7 +141,8 @@ internal sealed record ItemView(ItemViewKind Kind)
 /// <param name="Lines">The lines of the INI files of the page.</param>
 /// <param name="MissionLines">The lines of the mission scripts of the page.</param>
 /// <param name="Mentions">The text mentions of the nickname, or null for an item without a nickname. A comm line also
-/// gives null, because its name is a name in one voice, and a text can name a line of another voice.</param>
+/// gives null, because its name is a name in one voice, and a text can name a line of another voice. A cutscene script
+/// gives the text mentions of its file name.</param>
 /// <param name="Total">The number of lines of all pages.</param>
 /// <param name="NextCursor">The cursor of the next page, or null on the last page.</param>
 internal sealed record ReferencesView(IReadOnlyList<ReferenceRow> Lines, IReadOnlyList<MissionReferenceView> MissionLines,
@@ -175,6 +176,9 @@ internal static class ItemQueries
 
     /// <summary>The data list of the sounds of the sounds files.</summary>
     private const string SoundList = "sound";
+
+    /// <summary>The data list of the cutscene scripts.</summary>
+    private const string CutsceneList = "cutscene";
 
     public static ToolStep GetItem(ToolCall call)
     {
@@ -261,6 +265,9 @@ internal static class ItemQueries
         }
 
         var reference = ItemRefs.Parse(refText!);
+        // A cutscene script is a whole file, and the lines name it by the path of the file.
+        if (reference.Kind == ItemRefKind.Cutscene)
+            return ToolResult.Of(ScriptReferences(call, ItemRefs.ResolveCutscene(session, reference)));
         if (reference.Kind is ItemRefKind.Trigger or ItemRefKind.Label ||
             reference.Kind is ItemRefKind.Section or ItemRefKind.Line && session.Missions.IsMissionFile(reference.Path!))
         {
@@ -571,6 +578,24 @@ internal static class ItemQueries
         var page = call.Paged(all, r => r);
         return new ReferencesView(page.Rows.Select(r => r.Ini).OfType<ReferenceRow>().ToList(),
             page.Rows.Select(r => r.Mission).OfType<MissionReferenceView>().ToList(), mentions, page.Total, page.NextCursor);
+    }
+
+    /// <summary>
+    /// The lines that name a cutscene script, each one time: the INI lines of W outside the mission files (see
+    /// <see cref="EditSession.CutsceneUsedBy"/>), then the mission lines of W (see
+    /// <see cref="MissionQueries.FindReferences"/>). So an unsaved line counts at once. The mentions are the files that
+    /// name the file name of the script as text.
+    /// </summary>
+    private static ReferencesView ScriptReferences(ToolCall call, string path)
+    {
+        var session = call.Session;
+        var lines = session.CutsceneUsedBy(path).Where(r => !session.Missions.IsMissionFile(r.File))
+            .Select(r => CutsceneQueries.SectionOf(session, r) is { } section
+                ? new ReferenceRow(section, r.Key, r.KeyLine, r.ValueIndex, CutsceneList)
+                : null)
+            .OfType<ReferenceRow>().ToList();
+        return References(call, lines, session.Missions.Queries.FindReferences(CutsceneQueries.Ref(path)),
+            Mentions(session, System.IO.Path.GetFileName(path)));
     }
 
     /// <summary>The text mentions of a nickname. While the text index builds, the result says so and the tool does not

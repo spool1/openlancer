@@ -2829,7 +2829,7 @@
                         "count"
                       ]
                     },
-                    "description": "The files that name the nickname as text."
+                    "description": "The files that name the nickname or the file name as text."
                   }
                 },
                 "required": [
@@ -4859,7 +4859,7 @@
     {
       "name": "find_references",
       "title": "Find the references to an item",
-      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. A list:base_scene/ reference gives only the mission lines that add, remove or wait for the base scene. The lines come in pages. This tool changes nothing.",
+      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. A list:base_scene/ reference gives only the mission lines that add, remove or wait for the base scene. A thn: reference of a cutscene script gives the INI lines that name its file, also the unsaved lines. It also gives the files that name its file name as text. The lines come in pages. This tool changes nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4983,14 +4983,14 @@
                     "count"
                   ]
                 },
-                "description": "The files that name the nickname as text."
+                "description": "The files that name the nickname or the file name as text."
               }
             },
             "required": [
               "pending",
               "files"
             ],
-            "description": "The files that name the nickname as text, or none for an item without a nickname."
+            "description": "The files that name the nickname as text, or none for an item without a nickname. A cutscene script gives the files that name its file name."
           },
           "total": {
             "type": "integer",
@@ -8145,7 +8145,7 @@
     {
       "name": "get_cutscene",
       "title": "Get a cutscene",
-      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. The result also tells where the game plays the script. A space cutscene also gives the problems of the space checks. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
+      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. The result also tells where the game plays the script and which INI lines name it. A space cutscene also gives the problems of the space checks. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8452,6 +8452,41 @@
               "$ref": "#/properties/problems/items"
             },
             "description": "The problems of a space cutscene: no view in space, more than one MONITOR, or entities that the game does not make in space. Empty for a room cutscene."
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "The install path of the file."
+                },
+                "section": {
+                  "type": "string",
+                  "description": "The name of the section of the line, for example Room_Info or Trigger."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "The key of the line, for example set_script or Act_CallThorn."
+                },
+                "ref": {
+                  "type": "string",
+                  "description": "The reference of the section of the line. A mission line gives the trg: reference of its trigger."
+                }
+              },
+              "required": [
+                "file",
+                "section",
+                "key",
+                "ref"
+              ]
+            },
+            "description": "The first INI lines that name the script, in the order of the INI files. Examples are a room line, a fidget line and a mission line. The unsaved lines count. Empty when no INI line names the script."
+          },
+          "used_by_total": {
+            "type": "integer",
+            "description": "The number of INI lines that name the script. used_by gives the first lines, as many as the default limit of a list. find_references gives all lines in pages."
           },
           "rev": {
             "type": "string",

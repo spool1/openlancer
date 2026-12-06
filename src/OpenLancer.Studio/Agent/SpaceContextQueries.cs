@@ -238,7 +238,7 @@ internal static class SpaceContextQueries
     {
         var path = VfsPath.Normalize(use.Line.File) ?? use.Line.File;
         var index = use.Trigger.Length > 0 ? session.Missions.AnalysisOf(path)?.Index : null;
-        return new SpaceUseView(CutsceneQueries.TriggerRef(session, use.Line), use.System, use.SystemRule,
+        return new SpaceUseView(CutsceneQueries.SectionOf(session, use.Line), use.System, use.SystemRule,
             use.MainObject, use.Start is { } start ? PoseView.Of(start.Position, start.Orientation) : null, use.StartRule,
             use.StartExact, index != null ? Ends(session, index, use.Trigger) : null, use.Problem);
     }

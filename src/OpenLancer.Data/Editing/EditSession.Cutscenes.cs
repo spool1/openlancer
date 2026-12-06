@@ -294,6 +294,15 @@ public sealed partial class EditSession
     }
 
     /// <summary>
+    /// The INI lines of W that name a script, in scan order (see <see cref="CutsceneReferences"/>): the room lines, the
+    /// fidget lines, the mission lines and each other INI value that names the file. An unsaved line counts at once,
+    /// and its undo removes it. <c>find_references</c>, <c>get_cutscene</c>, the Inspector, the Cutscenes tab and the
+    /// cutscene picker read it, so they show the same lines. Empty when no line names the script.
+    /// </summary>
+    /// <param name="path">The install path of the script.</param>
+    public IReadOnlyList<ThnReference> CutsceneUsedBy(string path) => CutsceneReferences.UsedBy(path);
+
+    /// <summary>
     /// True when the game plays a script only in space, as W gives it (see <see cref="ThnReferences.OnlyInSpace(string)"/>).
     /// It reads <see cref="CutsceneReferences"/>, so an unsaved <c>Act_CallThorn</c> line counts at once, and the save
     /// gate gives the same result in one save and in two saves. <see cref="PlaysInSpace"/> is its sibling.
@@ -301,7 +310,7 @@ public sealed partial class EditSession
     /// <param name="except">An INI file whose lines do not count, or null. A base scene file names its cutscene, so the
     /// base scene checks leave out the lines of the base scene file itself.</param>
     internal bool PlaysOnlyInSpace(string path, string? except = null) =>
-        ThnReferences.OnlyInSpace(CutsceneReferences.UsedBy(path)
+        ThnReferences.OnlyInSpace(CutsceneUsedBy(path)
             .Where(r => except == null || !VfsPath.Comparer.Equals(r.File, except)));
 
     /// <summary>

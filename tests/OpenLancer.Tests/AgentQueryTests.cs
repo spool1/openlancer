@@ -226,6 +226,63 @@ public sealed class AgentQueryTests
         Assert.Equal(("invalid_argument", ItemRefs.BadReference), Code(Error(host, "find_references")));
     }
 
+    /// <summary>
+    /// <c>find_references</c> on a <c>thn:</c> script reference gives each line of W that names the script one time: the
+    /// room and fidget lines in <c>lines</c>, and the mission lines in <c>mission_lines</c>. An unsaved mission line
+    /// counts at once, and its undo removes it. The mentions are the files that name the file name as text. A script
+    /// that no line names gives no line. An entity reference keeps its refusal.
+    /// </summary>
+    [Fact]
+    public void FindReferencesOnAScriptGivesEachLineThatNamesItOneTime()
+    {
+        var (ws, session, host) = AgentCutsceneToolTests.OpenPlays();
+        using var _ = ws;
+        // The text index builds in a worker task. Wait for it, so the mentions are not pending.
+        session.StoryMentions("x");
+        JsonNode Find(string path) => Ok(host, "find_references", $$"""{ "ref": {{Json("thn:" + path)}} }""");
+        static string[] Lines(JsonNode result) =>
+        [
+            .. result["lines"]!.AsArray().Select(l =>
+                $"{(string?)l!["ref"]}|{(string?)l["key"]}|{(int)l["key_line"]!}|{(int)l["value"]!}|{(string?)l["list"]}"),
+        ];
+        static string[] MissionLines(JsonNode result) =>
+            [.. result["mission_lines"]!.AsArray().Select(l => $"{(string?)l!["line"]}|{(string?)l["key"]}|{(int)l["value"]!}")];
+        const string mission = SpaceScenesTests.MissionPath;
+        string[] rooms =
+        [
+            @"sec:DATA\MISSIONS\mbases.ini#MBase/zz02_01_base>MRoom/bar|fixture|0|2|cutscene",
+            $@"sec:{AgentCutsceneToolTests.BarFile}#CharacterPlacement|start_script|0|0|cutscene",
+        ];
+
+        var saved = Find(PointRefsTests.ScriptD);
+        session.Execute(AgentCutsceneToolTests.AddLineOfD());
+        var unsaved = Find(PointRefsTests.ScriptD);
+        session.Undo();
+        var undone = Find(PointRefsTests.ScriptD);
+
+        Assert.Equal(rooms, Lines(saved));
+        Assert.Empty(MissionLines(saved));
+        Assert.Equal(2, (int)saved["total"]!);
+        Assert.Equal(rooms, Lines(unsaved));
+        Assert.Equal([$"line:{mission}#Trigger/t2/3|Act_CallThorn|0"], MissionLines(unsaved));
+        Assert.Equal(3, (int)unsaved["total"]!);
+        Assert.Equal(rooms, Lines(undone));
+        Assert.Empty(MissionLines(undone));
+        Assert.False((bool)saved["mentions"]!["pending"]!);
+        Assert.Equal([@"DATA\MISSIONS\mbases.ini", AgentCutsceneToolTests.BarFile],
+            saved["mentions"]!["files"]!.AsArray().Select(f => (string?)f!["path"]), StringComparer.OrdinalIgnoreCase);
+
+        var c = Find(PointRefsTests.ScriptC);
+        Assert.Equal([@"sec:DATA\SCRIPTS\GenericScripts.ini#GenericScripts|script|0|0|cutscene"], Lines(c));
+        Assert.Equal([$"line:{mission}#Trigger/t3/2|Act_CallThorn|0"], MissionLines(c));
+
+        var none = Find(@"DATA\MISSIONS\MX01\e.thn");
+        Assert.Equal(0, (int)none["total"]!);
+        Assert.Equal(("invalid_argument", ItemRefs.BadReference),
+            Code(Error(host, "find_references", $$"""{ "ref": {{Json($"thn:{PointRefsTests.ScriptB}#entity/Cam")}} }""")));
+        Assert.Equal("not_found", Error(host, "find_references", """{ "ref": "thn:DATA\\MISSIONS\\MX01\\zz.thn" }""").Code);
+    }
+
     /// <summary>A base has its name in strid_name, as a system has. So list_values and get_item give the name of a base,
     /// and the text of list_values finds a base by its name (final finding of MCP1-2).</summary>
     [Fact]

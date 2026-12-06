@@ -196,7 +196,7 @@ These tools work in both hosts. They change nothing.
 | `get_universe`, `get_route`, `get_trade_lane` | The systems with their jump connections, the shortest routes from one system, and one trade lane with its rings. See "The universe tools". |
 | `list_bases`, `get_base` | The bases, and one base with its rooms, its characters, its market lines, its dock objects, its completeness and its problems. See "The base tools". |
 | `list_items`, `get_item` | The items of a system, and one item with its fields, their origins and their problems. A cutscene entity or event gives its fields by their THN paths. A nebula or an asteroid field gives its zone, its file and the parts of the file (see "The nebula and field tools"). An object row of `list_items` and a connection row of `get_system` give the `solar_radius` of the archetype. |
-| `find_references` | Each line and each file that names an item, also in the mission scripts. |
+| `find_references` | Each line and each file that names an item, also in the mission scripts. A `thn:` reference gives the lines that name a cutscene script. |
 | `list_values` | The values that a field can take, from one data list. With `base`, the rooms or the characters of one base. With `file`, the texture shapes of one nebula or asteroid field file. |
 | `search_assets`, `list_prop_groups` | The assets of the Assets panel, and the prop groups of the mods. |
 | `list_missions`, `get_mission`, `get_trigger`, `describe_mission_name` | The mission scripts, one script, one trigger, and the plain name of a condition or an action. |
@@ -1407,6 +1407,10 @@ Each such problem gives the reference of its element. It gives the reference of 
 | `room` | A room plays the script. `base` and `room` name the room, and `role` tells how it plays the script, for example `start` or `encounter`. |
 | `fidget` | A room NPC plays the `START_MOTION` events of the script. A fixture gives `base`, `room` and the stand marker in `spot`. A fidget without a room comes from `[Char] fidget` or from the generic scripts. |
 | `space` | A mission line plays the script in space. `system` is the system of the line, or none when no rule finds it. `trigger` is the `trg:` reference of its trigger, and `main_object` is its anchor. A line gives one context for each of its systems. |
+
+`get_cutscene` also gives `used_by`: each INI line that names the script, in the order of the INI files. Each line gives its `file`, its `section`, its `key` and the `ref` of its section. A mission line gives the `trg:` reference of its trigger. An unsaved line counts at once, and its undo removes it. A retail fidget has more than a hundred lines, so `used_by` gives only the first lines, as many as the default limit of a list. `used_by_total` gives the number of all lines, and `find_references` gives them all in pages.
+
+`find_references` with the `thn:` reference of a script gives each line that names the script one time. `lines` has the INI lines outside the mission scripts, for example a room line or a fidget line. Their `list` is `cutscene`. `mission_lines` has the `Act_CallThorn`, `Act_AddAmbient` and `Act_RemoveAmbient` lines, also the unsaved lines. A path in any letter case and with either slash names the script. `mentions` gives the files that name the file name of the script as text. A script that no line names gives no lines. The reference of an entity or an event of a script gives `invalid_argument`.
 
 A space cutscene is a script that a mission line plays in space, or a script with an entity that has the user property `main_object`. `space_problems` of `get_cutscene` gives the problems of such a script:
 

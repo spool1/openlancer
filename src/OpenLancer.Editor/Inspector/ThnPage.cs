@@ -217,7 +217,7 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
             grid.EndSection();
         }
 
-        var uses = workspace.References().UsedBy(path);
+        var uses = workspace.UsedBy(path);
         if (grid.BeginSection("Thn.UsedBy", EditorIcons.Link, $"Used by ({uses.Count})"))
         {
             if (uses.Count == 0)

@@ -933,6 +933,14 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         : chosen;
 
     /// <summary>
+    /// The INI lines of W that name a script (see <see cref="EditSession.CutsceneUsedBy"/>). An unsaved line shows at
+    /// once, and its undo removes it. The Inspector, the Cutscenes tab and the cutscene picker read it, so the label
+    /// "Used by" always shows the same lines. Empty without a session.
+    /// </summary>
+    public IReadOnlyList<ThnReference> UsedBy(string path) =>
+        window.Session?.Edits is { } edits ? edits.CutsceneUsedBy(path) : [];
+
+    /// <summary>
     /// The references of the INI files of the loaded game data. The scan runs once for each load of the data, because
     /// the INI files change only with a save, and a save loads the data again.
     /// </summary>

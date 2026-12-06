@@ -128,7 +128,23 @@ internal sealed record CutsceneView(string Ref, float Duration, string? ReadOnly
     /// <summary>The problems of the space checks of a space script (see
     /// <see cref="EditSession.SpaceScriptProblems"/>).</summary>
     public IReadOnlyList<Problem> SpaceProblems { get; init; } = [];
+
+    /// <summary>The first INI lines of W that name the script (see <see cref="EditSession.CutsceneUsedBy"/>). A retail
+    /// fidget has more than a hundred lines, and each page gives them. So the view gives the first rows only, and
+    /// <c>find_references</c> pages them all.</summary>
+    public IReadOnlyList<CutsceneUseRow> UsedBy { get; init; } = [];
+
+    /// <summary>The number of INI lines of W that name the script.</summary>
+    public int UsedByTotal { get; init; }
 }
+
+/// <summary>An INI line of W that names a cutscene script (see <see cref="EditSession.CutsceneUsedBy"/>).</summary>
+/// <param name="File">The install path of the INI file.</param>
+/// <param name="Section">The name of the section, as the file has it.</param>
+/// <param name="Key">The key of the line, as the file has it.</param>
+/// <param name="Ref">The canonical reference of the section. A mission line gives the <c>trg:</c> reference of its
+/// trigger.</param>
+internal sealed record CutsceneUseRow(string File, string Section, string Key, string Ref);
 
 /// <summary>The cutscene query tools of section 7.1 of the MCP1 design.</summary>
 internal static class CutsceneQueries
@@ -191,8 +207,21 @@ internal static class CutsceneQueries
             // A space problem is about the script itself, not about a change of the active mod in the game data. So it
             // has no note of the Problems section.
             SpaceProblems = session.SpaceScriptProblems(path).Select(d => Problem.From(d, Ref(path))).ToList(),
+            UsedBy = UsedBy(session, path, call.Limits.ListRows),
+            UsedByTotal = session.CutsceneUsedBy(path).Count,
         });
     }
+
+    /// <summary>The first INI lines of W that name a script (see <see cref="EditSession.CutsceneUsedBy"/>), each with
+    /// the reference of its section. An unsaved line counts at once.</summary>
+    /// <param name="rows">The most lines of the result.</param>
+    private static IReadOnlyList<CutsceneUseRow> UsedBy(EditSession session, string path, int rows) =>
+    [
+        .. session.CutsceneUsedBy(path).Take(rows).Select(r => SectionOf(session, r) is { } section
+                ? new CutsceneUseRow(r.File, r.Section, r.Key, section)
+                : null)
+            .OfType<CutsceneUseRow>(),
+    ];
 
     /// <summary>
     /// The contexts in which the game plays a script, from the INI lines of W (see
@@ -213,14 +242,15 @@ internal static class CutsceneQueries
         {
             contexts.AddRange(session.SpaceScenes.Of(path).Select(use => new PlayContextView(PlayContextKind.Space)
             {
-                System = use.System, Trigger = TriggerRef(session, use.Line), MainObject = use.MainObject,
+                System = use.System, Trigger = SectionOf(session, use.Line), MainObject = use.MainObject,
             }));
         }
         return contexts.Distinct().ToList();
     }
 
-    /// <summary>The reference of the trigger section of a mission line of W, or null when W does not have it.</summary>
-    internal static string? TriggerRef(EditSession session, ThnReference line) =>
+    /// <summary>The canonical reference of the section of an INI line of W that names a cutscene, or null when W does
+    /// not have it. The section of a mission line is its trigger, so it gives the <c>trg:</c> reference.</summary>
+    internal static string? SectionOf(EditSession session, ThnReference line) =>
         session.WorkingSections(line.File) is { } sections && line.SectionIndex < sections.Count
             ? ItemRefs.Canonical(session, new SectionRef(line.File, SectionIdentity.Of(sections, line.SectionIndex)))
             : null;

@@ -54,6 +54,11 @@ public sealed class MissionReferences
     /// <c>Act_RemoveRTC</c> and <c>Cnd_RTCDone</c>.</summary>
     public static readonly IReadOnlyList<MissionValueKind> BaseSceneKinds = [MissionValueKind.BaseScene];
 
+    /// <summary>The kinds of the mission values that name a cutscene script: the file of <c>Act_CallThorn</c>,
+    /// <c>Act_AddAmbient</c> and <c>Act_RemoveAmbient</c>.</summary>
+    public static readonly IReadOnlyList<MissionValueKind> CutsceneKinds =
+        [MissionValueKind.SpaceCutscene, MissionValueKind.AmbientScript];
+
     /// <summary>The values of the lines of the mission scripts that name a name of some kinds, without letter case. A
     /// name of the label rule counts only when the script has no ship, formation, solar, loot or label with the
     /// name.</summary>

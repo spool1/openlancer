@@ -459,7 +459,7 @@ internal sealed class CutscenePicker(EditorWindow window, CutsceneWorkspace work
     /// tab.</summary>
     private string RowTooltip(string path)
     {
-        var uses = workspace.References().UsedBy(path);
+        var uses = workspace.UsedBy(path);
         return uses.Count == 0
             ? $"{path}\n\n{CutsceneBrowser.NoReferenceText}"
             : $"{path}\n\nUsed by:\n{string.Join("\n", uses.Select(CutsceneBrowser.Describe))}";
