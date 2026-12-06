@@ -1049,7 +1049,7 @@ New cutscene with the kind Space writes this template:
 - The camera has the lens of the game in space: `fovh = 35`, `hvaspect = 1.333`, `nearplane = 3` and `farplane = 250000`. In space, the game uses only the position and the rotation of the camera.
 - The MARKER `Mk_main_object` at the origin with `userprops = { main_object = "main_object" }`. In each frame, the game gives the entity with the user property `main_object` the pose of the anchor. Each retail marker with the property has this value.
 
-The game makes no object of a script in space. It makes none of its COMPOUND, DEFORMABLE, LIGHT, PSYS or SOUND entities, and it shows the objects of the mission. OpenLancer does not make the COMPOUND entities either, but it still makes the DEFORMABLE, PSYS and SOUND entities. The editor treats a script as a space script when an entity has `main_object`, or when an `Act_CallThorn` line names it.
+The game makes no object of a script in space. It makes none of its COMPOUND, DEFORMABLE, LIGHT, PSYS or SOUND entities, and it shows the objects of the mission. OpenLancer does not make the COMPOUND entities either, but it still makes the DEFORMABLE, PSYS and SOUND entities. The editor treats a script as a space cutscene when an entity has `main_object`, or when an `Act_CallThorn` line names it.
 
 ### Values
 
