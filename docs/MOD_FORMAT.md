@@ -1039,6 +1039,18 @@ New cutscene in the editor writes `files/DATA/MODS/<mod id>/CUTSCENES/<name>.thn
 
 The merge reads the script as the mods before the patch leave it, and applies each THN patch in load order. Then it writes the result as canonical Lua text. `oltool thn` prints that text, and `oltool deploy` writes it into the deploy folder. The cutscene editor shows each cutscene, and it saves the edits of a lower cutscene as a THN patch (see [CUTSCENES.md](CUTSCENES.md)).
 
+### Space cutscenes
+
+A mission plays a space cutscene with the line `Act_CallThorn = <path>[, <anchor>]` of a trigger. The path is the INI value of the script, for example `MODS\my-mod\CUTSCENES\flyby.thn`. The retail games read at most 47 characters of it, so keep the mod id and the name short.
+
+New cutscene with the kind Space writes this template:
+
+- A SCENE, the MONITOR `Monitor` and the CAMERA `Camera_01`, with a cut to the camera at 0. The game binds the view to the MONITOR.
+- The camera has the lens of the game in space: `fovh = 35`, `hvaspect = 1.333`, `nearplane = 3` and `farplane = 250000`. In space, the game uses only the position and the rotation of the camera.
+- The MARKER `Mk_main_object` at the origin with `userprops = { main_object = "main_object" }`. In each frame, the game gives the entity with the user property `main_object` the pose of the anchor. Each retail marker with the property has this value.
+
+The game makes no object of a script in space. It makes none of its COMPOUND, DEFORMABLE, LIGHT, PSYS or SOUND entities, and it shows the objects of the mission. OpenLancer does not make the COMPOUND entities either, but it still makes the DEFORMABLE, PSYS and SOUND entities. The editor treats a script as a space script when an entity has `main_object`, or when an `Act_CallThorn` line names it.
+
 ### Values
 
 | Lua text | Value |

@@ -95,8 +95,9 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
     // The version of the session whose new cutscenes the catalog has.
     private int? unsavedVersion;
 
-    // The name in the popup of New cutscene.
+    // The name and the kind in the popup of New cutscene.
     private string newName = DefaultName;
+    private ThnScriptKind newKind = ThnScriptKind.Room;
 
     /// <summary>Forgets the list of the game data. Call it when the profile closes.</summary>
     public void Reset()
@@ -119,6 +120,7 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
                 window.Session != null))
         {
             newName = FreeName();
+            newKind = ThnScriptKind.Room;
             ImGui.OpenPopup(NewPopupId);
         }
 
@@ -249,8 +251,9 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         }
     }
 
-    /// <summary>The popup of New cutscene: the name, the install path, the note about the retail engine, and Create
-    /// and Cancel. Create is disabled with the refusal as its tooltip.</summary>
+    /// <summary>The popup of New cutscene: the name, the kind, the install path, the path length of a space cutscene,
+    /// the note about the retail engine, and Create and Cancel. Create is disabled with the refusal as its
+    /// tooltip.</summary>
     private void NewPopup()
     {
         if (!ImGui.BeginPopup(NewPopupId))
@@ -271,10 +274,15 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         // The buffer of the field also holds the zero at the end of the text.
         var enter = ImGui.InputText("Name", ref newName, ThnEdits.MaxNameLength + 1,
             ImGuiInputTextFlags.EnterReturnsTrue);
+        KindField(260 * scale);
         var path = session?.Edits.NewCutscenePath(newName);
         ImGui.TextDisabled(path ?? "No active mod");
         ImGui.SetItemTooltip("The install path of the new cutscene. A save writes it as a whole Lua text file into the " +
                              "files folder of the active mod.");
+        if (newKind == ThnScriptKind.Space && path != null)
+        {
+            SpacePathLength(session!, path, 360 * scale);
+        }
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + 360 * scale);
         ImGui.TextDisabled(NotCheckedInRetail);
         ImGui.PopTextWrapPos();
@@ -291,7 +299,8 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
             ImGui.CloseCurrentPopup();
         }
         else if (create && refusal == null &&
-                 window.Commands.Run(CutsceneCommands.Create(session!.Edits, newName)).Status == EditStatus.Applied)
+                 window.Commands.Run(CutsceneCommands.Create(session!.Edits, newName, newKind,
+                     ThnTemplates.NewScriptDuration)).Status == EditStatus.Applied)
         {
             ImGui.CloseCurrentPopup();
             selected = path;
@@ -302,6 +311,60 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
 
         ImGui.EndPopup();
     }
+
+    /// <summary>The Kind field of New cutscene: a typed choice of the template of the script.</summary>
+    private void KindField(float width)
+    {
+        ImGui.SetNextItemWidth(width);
+        if (ImGui.BeginCombo("Kind", KindName(newKind)))
+        {
+            foreach (var kind in Enum.GetValues<ThnScriptKind>())
+            {
+                if (ImGui.Selectable(KindName(kind), kind == newKind))
+                {
+                    newKind = kind;
+                }
+
+                ImGui.SetItemTooltip(KindTooltip(kind));
+            }
+
+            ImGui.EndCombo();
+        }
+        else
+        {
+            ImGui.SetItemTooltip(KindTooltip(newKind));
+        }
+    }
+
+    /// <summary>The name of a kind in the Kind field.</summary>
+    internal static string KindName(ThnScriptKind kind) => kind == ThnScriptKind.Space ? "Space" : "Room";
+
+    /// <summary>What the template of a kind gives, for the tooltip of the Kind field.</summary>
+    internal static string KindTooltip(ThnScriptKind kind) => kind == ThnScriptKind.Space
+        ? "A script that a mission line plays in space. It has a monitor, a camera with the lens of the game in space " +
+          "and the marker Mk_main_object, which follows the anchor of the line."
+        : "A script that a room or a base scene plays. It has a scene, a monitor and a camera with the lens of the " +
+          "retail base cameras.";
+
+    /// <summary>The length of the INI value of a new space cutscene with the limit of a mission line, and the warning
+    /// when no mission line can play it.</summary>
+    private static void SpacePathLength(EditorSession session, string path, float wrap)
+    {
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + wrap);
+        ImGui.TextDisabled(SpacePathText(CutsceneCommands.IniValueLength(path) ?? 0));
+        ImGui.SetItemTooltip("A mission line names a space cutscene with its INI value, the path below DATA. The " +
+                             $"retail games read at most {CutsceneCommands.SpacePathLimit} characters of that value.");
+        if (CutsceneCommands.SpacePathProblem(session.Edits, path) is { } problem)
+        {
+            ImGui.TextColored(EditorTheme.Warning, problem.Message);
+        }
+
+        ImGui.PopTextWrapPos();
+    }
+
+    /// <summary>The line of the path length of a new space cutscene.</summary>
+    internal static string SpacePathText(int length) =>
+        $"INI value: {length} of at most {CutsceneCommands.SpacePathLimit} characters";
 
     /// <summary>The default name of a new cutscene: <c>new_cutscene</c>, or <c>new_cutscene_2</c> and up when the name
     /// is in use.</summary>

@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
 using OpenLancer.Runtime.Thn;
@@ -130,24 +132,84 @@ public static class CutsceneCommands
             () => ThnEdits.Set(ev, ThnCurve.Path, ThnCurve.WithPoint(curve, index, point)), changed: [ev]);
     }
 
-    /// <summary>
-    /// Plans a new cutscene of the active mod: the script of <see cref="ThnTemplates.NewScript"/> at
-    /// <see cref="EditSession.NewCutscenePath"/> of the name. A save writes it as a whole file. See
-    /// <see cref="ThnEdits.NewCutscene"/>.
-    /// </summary>
-    /// <remarks>The reasons of <see cref="ThnEdits.NewCutsceneRefusal"/> refuse the plan. A path in use gives the
-    /// detail <see cref="MissionErrors.PathInUse"/>, and a name with other characters gives
-    /// <see cref="MissionErrors.NameInvalid"/>. A session without an active mod, a read-only session and a mod in the
-    /// OpenLancer repo give <see cref="MissionErrors.NotEditable"/>.</remarks>
+    /// <summary>Plans a new room cutscene of the active mod with the default duration, as New cutscene of the
+    /// Cutscenes tab does by default. See <see cref="Create(EditSession, string, ThnScriptKind, float)"/>.</summary>
     /// <param name="name">The name of the file without <c>.thn</c>.</param>
-    public static CutscenePlan Create(EditSession session, string name)
+    public static CutscenePlan Create(EditSession session, string name) =>
+        Create(session, name, ThnScriptKind.Room, ThnTemplates.NewScriptDuration);
+
+    /// <summary>
+    /// Plans a new cutscene of the active mod: the script of <see cref="ThnTemplates.NewScript"/> or
+    /// <see cref="ThnTemplates.NewSpaceScript"/> at <see cref="EditSession.NewCutscenePath"/> of the name. A save
+    /// writes it as a whole file. See <see cref="ThnEdits.NewCutscene"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>The reasons of <see cref="ThnEdits.NewCutsceneRefusal"/> refuse the plan. A path in use gives the detail
+    /// <see cref="MissionErrors.PathInUse"/>, and a name with other characters gives
+    /// <see cref="MissionErrors.NameInvalid"/>. A session without an active mod, a read-only session and a mod in the
+    /// OpenLancer repo give <see cref="MissionErrors.NotEditable"/>. A negative duration or a duration that is not
+    /// finite gives <see cref="MissionErrors.FieldValue"/>.</para>
+    /// <para>A space cutscene whose INI value is longer than a mission line holds gets the warning of
+    /// <see cref="SpacePathProblem"/>. The plan still runs.</para>
+    /// </remarks>
+    /// <param name="name">The name of the file without <c>.thn</c>.</param>
+    /// <param name="kind">The template of the script.</param>
+    /// <param name="duration">The length of the script in seconds.</param>
+    public static CutscenePlan Create(EditSession session, string name, ThnScriptKind kind, float duration)
     {
         var label = $"New cutscene {name}";
         if (session.NewCutscenePath(name) is not { } path)
             return CutscenePlan.Refused(label, "", ThnEdits.NoActiveMod, MissionErrors.NotEditable);
         if (ThnEdits.NewCutsceneProblem(session, path) is { } problem)
             return CutscenePlan.Refused(label, path, problem.Message, problem.Detail);
-        return CutscenePlan.Of(label, path, () => ThnEdits.NewCutscene(path, ThnTemplates.NewScript()));
+        if (!float.IsFinite(duration))
+            return CutscenePlan.Refused(label, path, ThnNumber.NotFiniteMessage, MissionErrors.FieldValue);
+        if (duration < 0)
+            return CutscenePlan.Refused(label, path, ThnEdits.NegativeDuration, MissionErrors.FieldValue);
+        var warning = kind == ThnScriptKind.Space && SpacePathProblem(session, path) is { } text
+            ? Diagnostic.Warning(path, text.Message) with { Rule = text.Detail }
+            : null;
+        return CutscenePlan.Of(label, path, () => ThnEdits.NewCutscene(path,
+                kind == ThnScriptKind.Space ? ThnTemplates.NewSpaceScript(duration) : ThnTemplates.NewScript(duration)),
+            warnings: warning == null ? null : [warning]);
+    }
+
+    /// <summary>The most characters of the path of an <c>Act_CallThorn</c> line that the retail games read.</summary>
+    public static int SpacePathLimit => MissionSchema.Retail.Buffers["cutscenePath"].Max;
+
+    /// <summary>The characters of the INI value of a script, for example <c>MODS\my_mod\CUTSCENES\flyby.thn</c> for
+    /// <c>DATA\MODS\my_mod\CUTSCENES\flyby.thn</c>. A mission line names the script with this value. Null for a path
+    /// outside the data folder.</summary>
+    /// <param name="path">The install path of the script.</param>
+    public static int? IniValueLength(string path) => ContentPaths.DataValue(path)?.Length;
+
+    /// <summary>The detail code of a space cutscene whose INI value is longer than a mission line holds.</summary>
+    public const string PathLength = "PathLength";
+
+    /// <summary>The detail code of a mod whose id leaves no room in a mission line for the name of a space
+    /// cutscene.</summary>
+    public const string ModIdLength = "ModIdLength";
+
+    /// <summary>
+    /// Why no mission line can play a new space cutscene of the active mod at a path, with the detail code, or null. A
+    /// mod id that leaves no room for a name of one character gives <see cref="ModIdLength"/>. A longer INI value
+    /// than <see cref="SpacePathLimit"/> gives <see cref="PathLength"/>.
+    /// </summary>
+    /// <param name="path">The install path of the new script, from <see cref="EditSession.NewCutscenePath"/>.</param>
+    public static (string Message, string Detail)? SpacePathProblem(EditSession session, string path)
+    {
+        var most = SpacePathLimit;
+        if (session.ActiveMod is { } mod && session.NewCutscenePath("x") is { } shortest &&
+            IniValueLength(shortest) > most)
+        {
+            return ($"The mod id '{mod.Id}' has {mod.Id.Length} characters. A mission line holds at most {most} " +
+                    "characters for the path, so no space cutscene of this mod can play. Give the mod a shorter id.",
+                ModIdLength);
+        }
+        return IniValueLength(path) is { } length && length > most
+            ? ($"The INI value of this cutscene has {length} characters. A mission line holds at most {most}. Use a " +
+               "shorter name.", PathLength)
+            : null;
     }
 
     /// <summary>
@@ -467,7 +529,8 @@ public static class CutsceneCommands
 
     /// <summary>
     /// Plans a new entity at the end of the entities: the entity of <see cref="ThnTemplates.NewEntity"/>, with the
-    /// records that the engine needs for its type. See <see cref="ThnEdits.AddEntity"/>.
+    /// records that the engine needs for its type. A CAMERA of a space script gets the space lens (see
+    /// <see cref="EditSession.CutsceneScriptKind"/>). See <see cref="ThnEdits.AddEntity"/>.
     /// </summary>
     /// <remarks>
     /// <para>A type that is not in <see cref="ThnTemplates.EntityTypes"/> refuses with the detail
@@ -504,8 +567,9 @@ public static class CutsceneCommands
         if (type == SceneType &&
             working.Entities.Any(e => ThnSchema.TypeOf(ThnElementKind.Entity, e.Table, session.ThnSymbols) == SceneType))
             return CutscenePlan.Refused(label, path, OneScene, MissionErrors.OneScene);
+        var kind = session.CutsceneScriptKind(path);
         return CutscenePlan.Of(label, path,
-            () => ThnEdits.AddEntity(path, ThnTemplates.NewEntity(type, name, template, position, rotation)),
+            () => ThnEdits.AddEntity(path, ThnTemplates.NewEntity(type, name, template, position, rotation, kind)),
             newEntities: 1);
     }
 

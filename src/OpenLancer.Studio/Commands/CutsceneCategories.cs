@@ -71,7 +71,8 @@ internal sealed class CutsceneCategories
     /// <summary>The detail of a script that no INI line names (decision D613).</summary>
     public const string UnusedDetail = "not used";
 
-    /// <summary>The detail of a story script that the game plays only in space.</summary>
+    /// <summary>The detail of a story script that the game plays only in space, and of a space script of a mod (see
+    /// <see cref="ThnTemplates.KindOf"/>).</summary>
     public const string SpaceDetail = "in space";
 
     /// <summary>The detail of the group of the first story mission (decision D605).</summary>
@@ -350,10 +351,16 @@ internal sealed class CutsceneCategories
                 _ => (Draft(category, "", "", 0), "", default),
             };
 
-            // Step 3: the first rule of the detail that applies.
+            // Step 3: the first rule of the detail that applies. A saved space script of a mod shows where the game
+            // plays it, also before a mission line names it.
             if (facts.Unsaved.Contains(path))
             {
                 detail = NewDetail;
+            }
+            else if (category == CutsceneCategory.Mods &&
+                     ThnTemplates.KindOf(facts.ModScript(path), references.PlaysInSpace(path)) == ThnScriptKind.Space)
+            {
+                detail = SpaceDetail;
             }
             else if (!used)
             {

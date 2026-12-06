@@ -54,9 +54,14 @@ A new cutscene shows in the list at once, with the state New here and a dot, als
 1. Click Mod, then click the mod that gets the cutscene. The mod must not be in the OpenLancer repo.
 2. In the toolbar of the Cutscenes tab, click **New cutscene**.
 3. Type a name. Use only letters, digits, `_` and `-`. The popup shows the install path, for example `DATA\MODS\my-mod\CUTSCENES\bar_shot.thn`.
-4. Click **Create**, or press Enter. When Create is off, its tooltip tells why.
+4. In **Kind**, pick **Room** for a room or a base scene, or **Space** for a mission line in space.
+5. Click **Create**, or press Enter. When Create is off, its tooltip tells why.
 
-The new script is 10 s long. It has a SCENE, a MONITOR and a CAMERA at the origin with the median lens of the retail cameras of the bases, and a cut to the camera at 0. It opens in the Cutscene tab in the context Script only, because no INI line names it yet. New cutscene is one entry of the edit history. An undo takes the cutscene back and closes it. A save writes the script as a whole Lua text file into the `files` folder of the mod. A save after the undo deletes that file.
+The new script is 10 s long. It has a SCENE, a MONITOR and a CAMERA at the origin, and a cut to the camera at 0. A Room script has the median lens of the retail cameras of the bases.
+
+A Space script has the lens of the game in space: a field of view of 35, near 3 and far 250,000. It also has the marker `Mk_main_object` at the origin. In space, the game moves that marker with the anchor of the mission line. A camera that you add to a space script gets the same lens. For Space, the popup shows the length of the INI value. A mission line holds at most 47 characters of it, so the popup shows a warning for a longer value. Use a shorter name, or give the mod a shorter id.
+
+In the Cutscenes tab, a saved space script of a mod shows "in space" in place of "not used". It opens in the Cutscene tab in the context Script only, because no INI line names it yet. New cutscene is one entry of the edit history. An undo takes the cutscene back and closes it. A save writes the script as a whole Lua text file into the `files` folder of the mod. A save after the undo deletes that file.
 
 To play the cutscene in a room, give a room line its INI value: copy it with **Copy INI value**, or pick the cutscene in the picker of the line (see "Data lists and pickers" in [MOD_FORMAT.md](MOD_FORMAT.md)). After the save and the reload of the game data, the context list of the Cutscene tab has the room.
 

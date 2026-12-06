@@ -987,7 +987,10 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         return categories.Get(data, current.Version,
             () => current.Edits.NewCutscenes.Where(p => !data.Items.VFS.FileExists(p)),
             unsaved => CutsceneCategories.Build(Scripts(),
-                CutsceneFacts.From(data.Items, References(), current.Name, ModName, unsaved)));
+                CutsceneFacts.From(data.Items, References(), current.Name, ModName, unsaved) with
+                {
+                    ModScript = current.Edits.Cutscene,
+                }));
     }
 
     /// <summary>

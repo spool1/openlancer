@@ -313,6 +313,42 @@ public sealed class CutsceneCategoriesTests
         Assert.Equal(2, categories.Count);
     }
 
+    /// <summary>
+    /// A saved script of a mod with the marker of the anchor shows "in space" in place of "not used". A script of a
+    /// mod that an <c>Act_CallThorn</c> line plays shows "in space" too. A new unsaved space script keeps "new", and a
+    /// saved room script that no line names keeps "not used".
+    /// </summary>
+    [Fact]
+    public void ASpaceScriptOfAModShowsInSpace()
+    {
+        using var ws = new TestWorkspace();
+        const string space = @"DATA\MODS\moda\CUTSCENES\zz_space.thn";
+        const string line = @"DATA\MODS\moda\CUTSCENES\zz_line.thn";
+        const string room = @"DATA\MODS\moda\CUTSCENES\zz_room.thn";
+        const string unsaved = @"DATA\MODS\moda\CUTSCENES\zz_new.thn";
+        ws.WriteBase(@"DATA\MISSIONS\MX01\mx01.ini", "[Trigger]\nAct_CallThorn = mods\\moda\\cutscenes\\zz_line.thn\n");
+        var scripts = new Dictionary<string, ThnTable>(StringComparer.OrdinalIgnoreCase)
+        {
+            [space] = ThnTemplates.NewSpaceScript(),
+            [line] = ThnTemplates.NewScript(),
+            [room] = ThnTemplates.NewScript(),
+            [unsaved] = ThnTemplates.NewSpaceScript(),
+        };
+        var facts = Facts(ws, unsaved: [unsaved]) with
+        {
+            ModScript = path => ThnScriptModel.From(scripts[path], ThnElementId.Counter()),
+        };
+
+        var categories = CutsceneCategories.Build([space, line, room], facts);
+
+        Assert.Equal(CutsceneCategories.SpaceDetail, categories.RowOf(space)!.Detail);
+        Assert.Equal(CutsceneCategories.SpaceDetail, categories.RowOf(line)!.Detail);
+        Assert.Equal(CutsceneCategories.UnusedDetail, categories.RowOf(room)!.Detail);
+        Assert.Equal(CutsceneCategories.NewDetail, categories.RowOf(unsaved)!.Detail);
+        Assert.Equal(CutsceneCategories.UnusedDetail,
+            CutsceneCategories.Build([space], Facts(ws)).RowOf(space)!.Detail);
+    }
+
     /// <summary>The categories of the filter test. Bases and rooms has three Liberty room scripts, and the base of one
     /// of them has a name that no row shows. Intro scenes and Main story have one script each.</summary>
     private static CutsceneCategories FilterCategories(TestWorkspace ws)

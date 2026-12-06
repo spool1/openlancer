@@ -49,6 +49,11 @@ internal sealed record CutsceneFacts(
     IReadOnlySet<string> Unsaved,
     Func<string, string> ModName)
 {
+    /// <summary>Gives the script of a saved script of a mod, or null when the editor cannot read it. The kind of the
+    /// script (see <see cref="ThnTemplates.KindOf"/>) gives the detail "in space" of its row. The default reads no
+    /// script.</summary>
+    public Func<string, ThnScriptModel?> ModScript { get; init; } = _ => null;
+
     /// <summary>The facts of the loaded game data.</summary>
     /// <param name="items">The loaded game data.</param>
     /// <param name="references">The references of the INI files of the same data.</param>

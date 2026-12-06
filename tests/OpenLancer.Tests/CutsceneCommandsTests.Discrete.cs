@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -5,6 +6,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
+using OpenLancer.Editor.Cutscene;
 using OpenLancer.Runtime.Thn;
 using OpenLancer.Studio.Commands;
 using Xunit;
@@ -47,6 +49,87 @@ public sealed partial class CutsceneCommandsTests
 
         Assert.Equal("New cutscene my_cut", plan.Label);
         Assert.Empty(plan.Changed);
+    }
+
+    /// <summary>New cutscene with the kind Space gives the space template with the duration, as one Undo step. An undo
+    /// takes the cutscene back. A space script gets no warning when a mission line can hold its path.</summary>
+    [Fact]
+    public void CreateWithTheKindSpaceGivesTheSpaceScriptInOneUndoStep()
+    {
+        var plan = AssertSameW(s => CutsceneCommands.Create(s, "my_cut", ThnScriptKind.Space, 12),
+            _ => ThnEdits.NewCutscene(NewPath, ThnTemplates.NewSpaceScript(12)),
+            state: s => s.Cutscene(NewPath) is { } w ? ThnWriter.Write(w.ToGlobals()) : "", path: NewPath);
+        Assert.Empty(plan.Warnings);
+
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        var result = FakeCommandHost.Runner(session).Run(CutsceneCommands.Create(session, "my_cut", ThnScriptKind.Space,
+            ThnTemplates.NewScriptDuration));
+
+        Assert.Equal(EditStatus.Applied, result.Status);
+        Assert.Equal(ThnScriptKind.Space, session.CutsceneScriptKind(NewPath));
+        Assert.Equal(("New cutscene my_cut", ThnScriptKind.Room), (session.UndoLabel,
+            session.CutsceneScriptKind(ScriptPath)));
+        session.Undo();
+        Assert.Null(session.Cutscene(NewPath));
+        Assert.False(session.CanUndo);
+    }
+
+    /// <summary>A negative duration and a duration that is not finite refuse New cutscene with the detail FieldValue.
+    /// Nothing changes.</summary>
+    [Fact]
+    public void CreateRefusesADurationThatTheDataCannotHold()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+
+        AssertRefused(session, CutsceneCommands.Create(session, "my_cut", ThnScriptKind.Room, -1),
+            ThnEdits.NegativeDuration, MissionErrors.FieldValue);
+        AssertRefused(session, CutsceneCommands.Create(session, "my_cut", ThnScriptKind.Space, float.NaN),
+            ThnNumber.NotFiniteMessage, MissionErrors.FieldValue);
+        Assert.False(session.CanUndo);
+    }
+
+    /// <summary>
+    /// A space script whose INI value is longer than a mission line holds gets the warning PathLength, and the plan
+    /// still runs. A room script with the same name gets no warning. A mod id that leaves no room for a name of one
+    /// character gives ModIdLength in place of PathLength. The popup of New cutscene shows the length with the same
+    /// limit, and a Kind field with a name and a tooltip for each kind.
+    /// </summary>
+    [Fact]
+    public void CreateWarnsWhenAMissionLineCannotHoldThePathOfASpaceScript()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        // MODS\act\CUTSCENES\ and .thn take 23 characters, so 24 characters of the name fit in 47.
+        var fits = new string('a', 24);
+        var tooLong = new string('a', 25);
+
+        Assert.Equal(47, CutsceneCommands.SpacePathLimit);
+        Assert.Equal("INI value: 48 of at most 47 characters", CutsceneBrowser.SpacePathText(48));
+        Assert.Equal(["Room", "Space"], Enum.GetValues<ThnScriptKind>().Select(CutsceneBrowser.KindName));
+        Assert.All(Enum.GetValues<ThnScriptKind>(), k => Assert.NotEmpty(CutsceneBrowser.KindTooltip(k)));
+        Assert.Equal(47, CutsceneCommands.IniValueLength(session.NewCutscenePath(fits)!));
+        Assert.Empty(CutsceneCommands.Create(session, fits, ThnScriptKind.Space, 10).Warnings);
+        Assert.Empty(CutsceneCommands.Create(session, tooLong, ThnScriptKind.Room, 10).Warnings);
+        var plan = CutsceneCommands.Create(session, tooLong, ThnScriptKind.Space, 10);
+        var warning = Assert.Single(plan.Warnings);
+        Assert.True(plan.CanRun);
+        Assert.Equal((CutsceneCommands.PathLength, "The INI value of this cutscene has 48 characters. A mission line " +
+            "holds at most 47. Use a shorter name."), (warning.Rule, warning.Message));
+
+        // MODS\ and \CUTSCENES\x.thn take 21 characters, so a mod id of 27 characters leaves no room.
+        var id = "m" + new string('o', 25) + "d";
+        using var longWs = new TestWorkspace();
+        longWs.WriteBase(EditSessionTests.GoodsPath, EditSessionTests.Goods);
+        longWs.Mod(id, new());
+        longWs.WriteProfile(id);
+        var longSession = longWs.Session(id);
+        var refused = Assert.Single(CutsceneCommands.Create(longSession, "x", ThnScriptKind.Space, 10).Warnings);
+        Assert.Equal((CutsceneCommands.ModIdLength, $"The mod id '{id}' has 27 characters. A mission line holds at " +
+            "most 47 characters for the path, so no space cutscene of this mod can play. Give the mod a shorter id."),
+            (refused.Rule, refused.Message));
+        Assert.Empty(CutsceneCommands.Create(longSession, "x", ThnScriptKind.Room, 10).Warnings);
     }
 
     /// <summary>
@@ -428,6 +511,30 @@ public sealed partial class CutsceneCommandsTests
 
         AssertSameW(s => CutsceneCommands.AddEntity(s, ScriptPath, "DEFORMABLE", "my_char", "my_costume", null, null),
             _ => ThnEdits.AddEntity(ScriptPath, ThnTemplates.NewEntity("DEFORMABLE", "my_char", "my_costume", null, null)));
+    }
+
+    /// <summary>A new CAMERA of a space script gets the space lens of the template. The marker of the anchor makes a
+    /// new script space kind, and an <c>Act_CallThorn</c> line makes the script of the base space kind.</summary>
+    [Fact]
+    public void AddEntityGivesTheSpaceLensToACameraOfASpaceScript()
+    {
+        AssertSameW(s => CutsceneCommands.AddEntity(s, NewPath, "CAMERA", "my_cam", null, null, null),
+            _ => ThnEdits.AddEntity(NewPath, ThnTemplates.NewEntity("CAMERA", "my_cam", null, null, null,
+                ThnScriptKind.Space)),
+            setup: s => FakeCommandHost.Runner(s).Run(CutsceneCommands.Create(s, "my_cut", ThnScriptKind.Space, 10)),
+            state: s => ThnWriter.Write(s.Cutscene(NewPath)!.ToGlobals()), path: NewPath);
+
+        using var ws = Workspace(new()
+        {
+            [@"files\DATA\MISSIONS\MX01\mx01.ini"] = "[Trigger]\nnickname = t1\nAct_CallThorn = scripts\\x.thn\n",
+        });
+        var session = ws.Session("act");
+        Assert.Equal(ThnScriptKind.Space, session.CutsceneScriptKind(ScriptPath));
+        var result = FakeCommandHost.Runner(session)
+            .Run(CutsceneCommands.AddEntity(session, ScriptPath, "CAMERA", "my_cam", null, null, null));
+        Assert.Equal(EditStatus.Applied, result.Status);
+        Assert.Equal(ThnTemplates.NewEntity("CAMERA", "my_cam", null, null, null, ThnScriptKind.Space),
+            W(session).Entities.Single(e => ThnScriptModel.NameOf(e.Table) == "my_cam").Table);
     }
 
     /// <summary>

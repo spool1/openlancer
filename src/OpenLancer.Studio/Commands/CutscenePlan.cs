@@ -74,9 +74,11 @@ public sealed class CutscenePlan : EditPlan
     /// <param name="needsConfirmation">True when the editor asks before it runs the command (see
     /// <see cref="EditPlan.NeedsConfirmation"/>).</param>
     /// <param name="uses">The uses of an old name that a rename does not change, or null.</param>
+    /// <param name="warnings">The warnings of the plan, or null (see <see cref="EditPlan.Warnings"/>).</param>
     internal static CutscenePlan Of(string label, string path, Func<EditCommand> make,
         IReadOnlyList<ThnRef>? changed = null, IReadOnlyList<ThnRef>? deleted = null, int newEntities = 0,
-        int newEvents = 0, bool needsConfirmation = false, IReadOnlyList<ThnNameUse>? uses = null)
+        int newEvents = 0, bool needsConfirmation = false, IReadOnlyList<ThnNameUse>? uses = null,
+        IReadOnlyList<Diagnostic>? warnings = null)
     {
         EditCommand command;
         try
@@ -97,6 +99,7 @@ public sealed class CutscenePlan : EditPlan
             NewEvents = newEvents,
             NeedsConfirmation = needsConfirmation,
             Uses = uses ?? [],
+            Warnings = warnings ?? [],
         };
     }
 
