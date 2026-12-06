@@ -78,6 +78,54 @@ public static class ThnPose
             Snap(m.M31), Snap(m.M32), Snap(m.M33), 0, 0, 0, 0, 1);
     }
 
+    /// <summary>
+    /// The rotation matrix of an entity at <paramref name="from"/> that looks at <paramref name="to"/>, with the THN
+    /// camera convention: the camera looks along its negative Z axis, and its Y axis is up (the view of ThnCamera.cs:84
+    /// and the projection of <see cref="Matrix4x4.CreatePerspectiveFieldOfView"/>). The rows are the X, Y and Z axes of
+    /// the entity in the axes of the scene. Each value snaps to 0, 1 or -1 as in <see cref="Rotation"/>.
+    /// </summary>
+    /// <param name="up">The direction of the top of the view. It must not be parallel to the view.</param>
+    /// <exception cref="ArgumentException"><see cref="LookAtProblem"/> gives a problem.</exception>
+    public static Matrix4x4 LookAt(Vector3 from, Vector3 to, Vector3 up)
+    {
+        if (LookAtProblem(from, to, up) is { } problem)
+            throw new ArgumentException(problem);
+        var z = Vector3.Normalize(from - to);
+        var x = Vector3.Normalize(Vector3.Cross(up, z));
+        var y = Vector3.Cross(z, x);
+        return new Matrix4x4(Snap(x.X), Snap(x.Y), Snap(x.Z), 0, Snap(y.X), Snap(y.Y), Snap(y.Z), 0,
+            Snap(z.X), Snap(z.Y), Snap(z.Z), 0, 0, 0, 0, 1);
+    }
+
+    /// <summary>Why <see cref="LookAt"/> gives no rotation, or null: the two points are the same, or the up vector is
+    /// parallel to the view or has no length.</summary>
+    public static string? LookAtProblem(Vector3 from, Vector3 to, Vector3 up)
+    {
+        var back = from - to;
+        if (!(back.Length() >= MinLookDistance))
+            return SamePointProblem;
+        // The side vector has the length of up times the sine of the angle between up and the view.
+        var side = Vector3.Cross(up, Vector3.Normalize(back));
+        return up.LengthSquared() > 0 && side.Length() >= MinUpSine * up.Length() ? null : ParallelUpProblem;
+    }
+
+    /// <summary>Why <see cref="LookAt"/> has no direction.</summary>
+    public const string SamePointProblem =
+        "The point to look at is at the position of the entity, so the rotation has no direction. Give another point.";
+
+    /// <summary>Why <see cref="LookAt"/> has no up direction.</summary>
+    public const string ParallelUpProblem =
+        "The up vector is parallel to the view, or it has no length. Give an up vector that is not parallel to the " +
+        "view, for example [0, 0, 1] for a view straight down.";
+
+    /// <summary>The shortest distance in meters between the position and the point that <see cref="LookAt"/> looks
+    /// at.</summary>
+    private const float MinLookDistance = 1e-3f;
+
+    /// <summary>The smallest sine of the angle between the up vector and the view of <see cref="LookAt"/>, about 0.06
+    /// degrees.</summary>
+    private const float MinUpSine = 1e-3f;
+
     /// <summary>The distance below which a value of <see cref="Rotation"/> becomes 0, 1 or -1. The float error of a sine
     /// or a cosine is far smaller, and a real value of a rotation is far from these values at this distance.</summary>
     private const float SnapDistance = 1e-6f;
