@@ -252,6 +252,30 @@ public sealed class BaseSceneChecksTests
         }
     }
 
+    /// <summary>
+    /// The active mod replaces specific_npc.ini without the character of a base scene of the base game. The problem of
+    /// that character reads the file of the mod, so the problems of the base scene give an error, not a warning of the
+    /// base game. The other problem of the file stays a warning of the base game.
+    /// </summary>
+    [Fact]
+    public void AChangedFileThatAProblemReadsMakesItAnErrorOfTheMod()
+    {
+        using var ws = BaseSceneWorkspace.Create(scene: null);
+        var copy = System.IO.Path.Combine(ws.ModFolder("act"), "files", BaseSceneWorkspace.SpecificNpcPath);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(copy)!);
+        System.IO.File.WriteAllText(copy, "[NPC]\nnickname = ol_trent\nbase_appr = ol_costume\nindividual_name = 2\n");
+        var session = ws.Session("act");
+
+        var problems = BaseSceneChecks.ProblemsOf(session, BaseSceneWorkspace.BaseScenePath);
+
+        Assert.Equal(2, problems.Count);
+        Assert.Equal((DiagnosticSeverity.Warning, MessageOrigin.BaseGame, "spot"),
+            (problems[0].Severity, problems[0].Origin, problems[0].Key));
+        Assert.Equal((DiagnosticSeverity.Error, "npc"), (problems[1].Severity, problems[1].Key));
+        Assert.StartsWith($"The character ol_juni of the base scene {BaseSceneWorkspace.BaseScenePath} is not in " +
+                          "specific_npc.ini.", problems[1].Message, System.StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>A room whose set script the session cannot read has no known spots, so the spot check does not
     /// run.</summary>
     [Fact]
