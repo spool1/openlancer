@@ -220,11 +220,11 @@ public sealed class McpServerTests
             "openlancer://schema/objlist-directives", "openlancer://catalog/prefabs", "openlancer://catalog/base-templates",
             "openlancer://catalog/volume-templates", "openlancer://catalog/lists", "openlancer://catalog/thn-events",
             "openlancer://guide/rules", "openlancer://guide/refs", "openlancer://guide/volumes",
-            "openlancer://guide/workflows",
+            "openlancer://guide/audio", "openlancer://guide/workflows",
         ], resources.Select(r => r.Uri));
         Assert.Equal(["application/json", "application/json", "application/json", "application/json", "application/json",
             "application/json", "application/json", "application/json", "text/plain", "text/plain", "text/plain",
-            "text/plain"],
+            "text/plain", "text/plain"],
             resources.Select(r => r.MimeType));
         // Without a profile, the 12 template volumes of the retail rule data do not tell if the profile has them.
         var templates = JsonNode.Parse(Assert.IsType<TextResourceContents>(Assert.Single(volumes.Contents)).Text)!["templates"]!
@@ -463,7 +463,7 @@ public sealed class McpServerTests
             new Dictionary<string, object?> { ["script"] = script }, cancellationToken: Token);
 
         Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
-            "patrol_and_wreck", "nebula_with_holes"],
+            "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
             prompts.Select(p => p.Name));
         var prompt = prompts[0].ProtocolPrompt;
         Assert.Equal(("two_trigger_mission", AgentTexts.Prompts["two_trigger_mission"].Title), (prompt.Name, prompt.Title));
@@ -539,7 +539,7 @@ public sealed class McpServerTests
                 new Dictionary<string, object?> { ["name"] = "my_intro" }, cancellationToken: Token);
 
             Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
-                "patrol_and_wreck", "nebula_with_holes"],
+                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
             prompts.Select(p => p.Name));
             var argument = Assert.Single(prompts[1].ProtocolPrompt.Arguments!);
             Assert.Equal(("name", true), (argument.Name, argument.Required));
@@ -561,7 +561,7 @@ public sealed class McpServerTests
             await using var connection = new Connection(host);
             var client = await connection.Client();
             Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
-                "patrol_and_wreck", "nebula_with_holes"],
+                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
         }
     }
@@ -747,6 +747,162 @@ public sealed class McpServerTests
             client.GetPromptAsync("nebula_with_holes", cancellationToken: Token).AsTask());
     }
 
+    /// <summary>
+    /// The resource openlancer://guide/audio (section E.6 of the dialogue design) gives the rules of the audio files, the
+    /// import, the voices, the lines of the player, the speech services and the steps of a base scene. It needs no
+    /// profile, so its read does not wait for the session thread.
+    /// </summary>
+    [Fact]
+    public async Task TheGuideOfTheAudioGivesTheRulesOfTheVoicesAndTheStepsOfABaseScene()
+    {
+        await using var connection = new Connection(new TestAgentHost(null));
+        var client = await connection.Client();
+
+        var resources = await client.ListResourcesAsync(cancellationToken: Token);
+        var result = await client.ReadResourceAsync("openlancer://guide/audio", cancellationToken: Token);
+
+        var resource = resources.Single(r => r.Uri == "openlancer://guide/audio");
+        Assert.Equal(("audio", AgentTexts.Resources["openlancer://guide/audio"].Title), (resource.Name, resource.Title));
+        var contents = Assert.IsType<TextResourceContents>(Assert.Single(result.Contents));
+        Assert.Equal("text/plain", contents.MimeType);
+        var text = contents.Text;
+        Assert.Equal(string.Join("\n", AgentTexts.Resources["openlancer://guide/audio"].Text), text);
+        string[] rules =
+        [
+            // The formats, the import folder and its path rules.
+            "The tools read WAV, MP3, Ogg Vorbis and FLAC files of at most 50 MB. OpenLancer 1.0 does not read Opus files.",
+            "studio_status gives the absolute path of the folder in import_folder.",
+            "The default folder is import\\audio next to the profile file.",
+            "It has no drive, no root, no ':', no '..' part and no device name",
+            "The path goes through no junction and no symbolic link.",
+            "AudioPathNotAllowed",
+            "A replay stops at a call whose file changed after the call.",
+            // The conversion and the limits.
+            "changes the sample rate to 22,050 Hz. The game gets a PCM WAV file with 16-bit samples.",
+            "removes the silence below -50 dB at the start and at the end, and keeps 50 ms of it.",
+            "normalize sets the RMS level to -11.1 dB, the median level of the retail lines.",
+            "One file gives at most limits.line_seconds of audio after the trim.",
+            "imports at most limits.audio_seconds",
+            // The files of a voice, the names, the base-game rule and no subtitles.
+            "DATA\\MODS\\<mod id>\\AUDIO\\voices.ini",
+            "DATA\\AUDIO\\<voice>.utf",
+            "DATA\\MODS\\<mod id>\\AUDIO\\sounds.ini",
+            "audio/lines.json",
+            "A voice name has a letter, then letters, digits and '_', at most 31 characters.",
+            "A line name or a sound name has letters, digits, '_' and '-', at most 63 characters.",
+            "A mod cannot add lines to its bank. Make a voice of the mod for new lines.",
+            "The games show no subtitles.",
+            // The speech service notes.
+            "The agent server does not make audio.",
+            "Give source speech_service",
+            "Never imitate the voice of a real person without written consent.",
+            "must allow the use and the shipping of the audio",
+            "Ask the user to listen to each line.",
+            // The rule for the lines of the player, with why the head is necessary and why no face shows.
+            "Act_SendComm = Player, <receiver>, <line>, -1, <mod voice>, 0, pi_pirate5_head, pl_trent_body.",
+            "The game uses the voice value only when the line also names a head of the body parts, other than NO_HEAD.",
+            "Without a head, the line plays with the voice of the player.",
+            "are the head and the body of the costume trent.",
+            "The comm window shows no face for a line that the player sends",
+        ];
+        Assert.All(rules, rule => Assert.Contains(rule, text));
+        // The steps of a base scene are a numbered list in order, with the length limits of the retail games.
+        var steps = text[text.IndexOf("The steps of a base scene with a voice line:", StringComparison.Ordinal)..];
+        string[] order =
+        [
+            "1. Call sound_create", "2. Call cutscene_create", "3. Call cutscene_add_entity with the type DEFORMABLE",
+            "4. Call cutscene_add_entity with the type SOUND", "5. Call cutscene_add_event with the type START_SOUND",
+            "6. Call get_base", "7. The base has at most 31 characters, and the room at most 63 characters.",
+            "8. Call base_scene_create", "9. Give add_to", "10. The tool writes", "11. Call get_item",
+            "12. The retail games cut a value",
+        ];
+        Assert.Equal(order.Select(s => steps.IndexOf(s, StringComparison.Ordinal)).Order(),
+            order.Select(s => steps.IndexOf(s, StringComparison.Ordinal)));
+        Assert.DoesNotContain(-1, order.Select(s => steps.IndexOf(s, StringComparison.Ordinal)));
+        Assert.Contains("has at most 63 characters. So the mod id and the name have at most 43 characters.", steps);
+        Assert.Contains("The actor has at most 31 characters.", steps);
+        Assert.Contains("with at most 127 characters.", steps);
+        // The guide of the rules sends the agent to the guide of the audio.
+        Assert.Contains("openlancer://guide/audio", AgentResources.Find("openlancer://guide/rules")!.Read(new TestAgentHost(null)));
+        Assert.Equal(0, connection.Thread.Queue.Waiting);
+    }
+
+    /// <summary>
+    /// The prompt voiced_conversation (section E.6 of the dialogue design) gives the steps of a voiced conversation with
+    /// its three arguments. mission_play and save are optional tools. So the editor host and the host without a window
+    /// list it, also without save, and the host without mission_play lists it too.
+    /// </summary>
+    [Fact]
+    public async Task ThePromptOfAVoicedConversationGivesItsStepsInBothHosts()
+    {
+        using var ws = SceneWorkspace.Create();
+        using var other = SceneWorkspace.Create();
+        const string script = @"msn:DATA\MISSIONS\my_mission.ini";
+        const string trigger = @"trg:DATA\MISSIONS\my_mission.ini#my_trigger";
+        var values = new Dictionary<string, object?> { ["script"] = script, ["system"] = "Li01", ["trigger"] = trigger };
+        var hosts = new AgentHost[]
+        {
+            new OpenLancer.Editor.Agent.EditorAgentHost(new FakeAgentEditor()),
+            HeadlessHost.Open(ws.ProfilePath, "act", new HeadlessOptions { WritesRecovery = false }),
+            HeadlessHost.Open(other.ProfilePath, "act", new HeadlessOptions { WritesRecovery = false, NoSave = true }),
+            new TestAgentHost(null) { TestTools = [.. AgentTools.All.Where(t => t.Name is not ("mission_play" or "save"))] },
+        };
+        var texts = new List<string>();
+        // Each connection closes its host at its end.
+        foreach (var host in hosts)
+        {
+            await using var connection = new Connection(host);
+            var client = await connection.Client();
+
+            var prompts = await client.ListPromptsAsync(cancellationToken: Token);
+            var result = await client.GetPromptAsync("voiced_conversation", values, cancellationToken: Token);
+
+            var prompt = Assert.Single(prompts, p => p.Name == "voiced_conversation").ProtocolPrompt;
+            Assert.Equal(AgentTexts.Prompts["voiced_conversation"].Title, prompt.Title);
+            Assert.Equal([("script", true), ("system", true), ("trigger", true)],
+                prompt.Arguments!.Select(a => (a.Name, a.Required)));
+            Assert.Equal(AgentTexts.Prompts["voiced_conversation"].Description, result.Description);
+            texts.Add(Assert.IsType<TextContentBlock>(Assert.Single(result.Messages).Content).Text);
+            await Assert.ThrowsAsync<McpProtocolException>(() => client.GetPromptAsync("voiced_conversation",
+                new Dictionary<string, object?> { ["script"] = script, ["system"] = "Li01" },
+                cancellationToken: Token).AsTask());
+        }
+
+        Assert.Single(texts.Distinct());
+        var text = texts[0];
+        Assert.StartsWith($"Make a voiced conversation in the mission script {script}.", text);
+        Assert.Contains("The resource openlancer://guide/audio gives the rules", text);
+        string[] steps =
+        [
+            "1. Call studio_status.", "2. Call list_audio_files.", "3. Call list_voices with the origin mod.",
+            "4. Call voice_create for each new speaker", "Call voice_create for the player too",
+            "5. Call voice_add_line with the voice mymod_vane, the first file as audio_file, its transcript and preview true.",
+            "6. Call edit_batch with the label \"Add the comm lines\". Give one voice_add_line step for each other file.",
+            "9. Call edit_batch with the label \"Add the voiced conversation\"",
+            "- mission_add_item with the kind npc", "- set_text with the reference", "- mission_add_item with the kind ship",
+            $"- mission_add_action with the trigger {trigger} and the action Act_SpawnShip",
+            "- mission_add_item with the kind conversation",
+            $"- mission_add_action with the trigger {trigger} and the action Act_StartDialog",
+            $"- mission_add_trigger with the nickname my_answer and started_by {trigger}. Give the condition Cnd_CommComplete",
+            "- mission_add_trigger with the nickname my_after_answer and started_by my_answer.",
+            "For a speaker without a ship, use Act_EtherComm",
+            $"10. Call mission_dry_run with the script {script}", $"11. Call check with the scope mission and the ref {script}.",
+            $"12. Call mission_play with the script {script} and the start {trigger}.",
+            "13. Tell the user what you added. Do not call save until the user asks for it.",
+        ];
+        var places = steps.Select(s => text.IndexOf(s, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, places);
+        Assert.Equal(places.Order(), places);
+        Assert.Contains("Give the action Act_SendComm with the sender Player, the receiver my_vane, the line of the player " +
+            "and the delay -1.", text);
+        Assert.Contains("the voice mymod_player, the name 0, the head pi_pirate5_head and the body pl_trent_body.", text);
+        Assert.Contains("the nickname my_vane. Give the fields npc my_vane_npc, system Li01, position and label.", text);
+        Assert.Contains("If mission_play gives not_available or refused", text);
+        Assert.DoesNotContain("{script}", text);
+        Assert.DoesNotContain("{system}", text);
+        Assert.DoesNotContain("{trigger}", text);
+    }
+
     /// <summary>A host lists a prompt only when it has each tool that the steps need (#70). A host without
     /// base_set_market does not list build_outpost, and a get of it is a protocol error. A host without save,
     /// render_scene and trade_lane_create lists it, because the steps tell what to do without them.</summary>
@@ -766,7 +922,7 @@ public sealed class McpServerTests
         {
             var client = await connection.Client();
             Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system",
-                "patrol_and_wreck", "nebula_with_holes"],
+                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
             await Assert.ThrowsAsync<McpProtocolException>(() => client.GetPromptAsync("build_outpost",
                 new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token).AsTask());
@@ -775,7 +931,7 @@ public sealed class McpServerTests
         {
             var client = await connection.Client();
             Assert.Equal(["two_trigger_mission", "short_cutscene", "build_outpost",
-                "patrol_and_wreck", "nebula_with_holes"],
+                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
             var result = await client.GetPromptAsync("build_outpost",
                 new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token);
@@ -802,7 +958,7 @@ public sealed class McpServerTests
         var workflows = System.Text.RegularExpressions.Regex.Matches(text, @"^Workflow (\w+): ",
             System.Text.RegularExpressions.RegexOptions.Multiline).Select(m => m.Groups[1].Value);
         Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
-            "patrol_and_wreck", "nebula_with_holes"],
+            "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
             workflows);
         foreach (var prompt in AgentPrompts.All)
         {
@@ -812,6 +968,11 @@ public sealed class McpServerTests
         }
         Assert.Contains("Argument {system}: " + AgentTexts.Prompts["build_outpost"].Arguments[0].Help, text);
         Assert.Contains("\nOptional tools: save, render_scene, trade_lane_create, system_create.\n", text);
+        // The row of the voiced conversation (section E.6 of the dialogue design) gives its three arguments and its two
+        // optional tools.
+        Assert.Contains("\nWorkflow voiced_conversation: Make a voiced conversation.\n", text);
+        Assert.Contains("Argument {trigger}: " + AgentTexts.Prompts["voiced_conversation"].Arguments[2].Help, text);
+        Assert.Contains("\nOptional tools: mission_play, save.\n", text);
         // The prompt of the mission has no optional tool, so its workflow has no such line.
         var mission = text[text.IndexOf("Workflow two_trigger_mission:", StringComparison.Ordinal)..
             text.IndexOf("Workflow short_cutscene:", StringComparison.Ordinal)];

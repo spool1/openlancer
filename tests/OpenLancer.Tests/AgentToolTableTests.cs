@@ -270,22 +270,33 @@ public sealed class AgentToolTableTests
             "scene_cut_hole"], nebula.Tools);
         Assert.Equal(["render_scene", "save"], nebula.OptionalTools);
         Assert.Equal(["system"], nebula.Arguments.Select(a => a.Name));
-        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula], AgentPrompts.All);
-        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula], AgentPrompts.For(AgentTools.All));
-        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula], AgentPrompts.For(AgentTools.All.Where(t =>
-            !HeadlessHost.SaveTools.Contains(t.Name) && t.Name is not ("render_cutscene" or "render_scene"))));
-        Assert.Equal([mission, system, outpost, wreck, nebula],
+        // The voiced conversation of the dialogue design (section E.6): the audio files, the voices and their lines,
+        // the speaker, the conversation, the line of the player and the checks. The mission play and the save are
+        // optional, so the host without a window lists it.
+        var voiced = Assert.Single(AgentPrompts.All, p => p.Name == "voiced_conversation");
+        Assert.Equal(["studio_status", "list_values", "get_mission", "mission_dry_run", "list_audio_files", "list_voices",
+            "get_voice", "check", "set_text", "mission_add_trigger", "mission_add_action", "mission_add_item", "voice_create",
+            "voice_add_line", "edit_batch"], voiced.Tools);
+        Assert.Equal(["mission_play", "save"], voiced.OptionalTools);
+        Assert.Equal(["script", "system", "trigger"], voiced.Arguments.Select(a => a.Name));
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced], AgentPrompts.All);
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced], AgentPrompts.For(AgentTools.All));
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced], AgentPrompts.For(AgentTools.All.Where(t =>
+            !HeadlessHost.SaveTools.Contains(t.Name) && t.Name is not ("render_cutscene" or "render_scene" or "mission_play"))));
+        Assert.Equal([mission, system, outpost, wreck, nebula, voiced],
             AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("cutscene_"))));
-        Assert.Equal([mission, cutscene, outpost, wreck, nebula],
+        Assert.Equal([mission, cutscene, outpost, wreck, nebula, voiced],
             AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("trade_lane_"))));
-        Assert.Equal([mission, cutscene, outpost, wreck, nebula],
+        Assert.Equal([mission, cutscene, outpost, wreck, nebula, voiced],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "system_create")));
-        Assert.Equal([mission, cutscene, system, wreck, nebula],
+        Assert.Equal([mission, cutscene, system, wreck, nebula, voiced],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "base_set_market")));
-        Assert.Equal([mission, cutscene, system, outpost, nebula],
+        Assert.Equal([mission, cutscene, system, outpost, nebula, voiced],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "scene_place_wreck")));
-        Assert.Equal([mission, cutscene, system, outpost, wreck],
+        Assert.Equal([mission, cutscene, system, outpost, wreck, voiced],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "scene_cut_hole")));
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula],
+            AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("voice_"))));
         Assert.Empty(AgentPrompts.For(AgentTools.ReadOnly));
         Assert.Contains(@"msn:DATA\MISSIONS\my_mission.ini 1", mission.Text(new Dictionary<string, string>
         {
