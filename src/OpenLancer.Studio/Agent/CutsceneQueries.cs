@@ -136,6 +136,10 @@ internal sealed record CutsceneView(string Ref, float Duration, string? ReadOnly
 
     /// <summary>The number of INI lines of W that name the script.</summary>
     public int UsedByTotal { get; init; }
+
+    /// <summary>The completeness of a space script, or null for a room script (see
+    /// <see cref="CutsceneCompleteness"/>).</summary>
+    public CompletenessStepsView? Steps { get; init; }
 }
 
 /// <summary>An INI line of W that names a cutscene script (see <see cref="EditSession.CutsceneUsedBy"/>).</summary>
@@ -209,6 +213,7 @@ internal static class CutsceneQueries
             SpaceProblems = session.SpaceScriptProblems(path).Select(d => Problem.From(d, Ref(path))).ToList(),
             UsedBy = UsedBy(session, path, call.Limits.ListRows),
             UsedByTotal = session.CutsceneUsedBy(path).Count,
+            Steps = CutsceneCompleteness.Of(session, path) is { } report ? AgentRows.StepsOf(session, report) : null,
         });
     }
 

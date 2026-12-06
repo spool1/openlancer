@@ -1798,7 +1798,7 @@
             "properties": {
               "done": {
                 "type": "integer",
-                "description": "The steps that count as done: the done steps and the steps that the base game also misses."
+                "description": "The steps that count as done: the done steps, the steps that the base game also misses, and the missing optional steps."
               },
               "total": {
                 "type": "integer",
@@ -1811,7 +1811,7 @@
                   "properties": {
                     "name": {
                       "type": "string",
-                      "description": "The name of the step, for example Market."
+                      "description": "The name of the step, for example Market. The name of an optional step ends with (optional)."
                     },
                     "state": {
                       "enum": [
@@ -1830,7 +1830,7 @@
                         "string",
                         "null"
                       ],
-                      "description": "What is missing: the message of the first problem of the step, or none."
+                      "description": "What is missing, for example the message of the first problem of the step, or none."
                     },
                     "go_to": {
                       "type": [
@@ -1842,6 +1842,13 @@
                     "is_error": {
                       "type": "boolean",
                       "description": "True when the missing step is an error of the checks."
+                    },
+                    "fix": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The tool that makes the missing step, or none. For the mission steps of a cutscene, mission_place_prefab places the prefab spaceCutscene."
                     }
                   },
                   "required": [
@@ -8145,7 +8152,7 @@
     {
       "name": "get_cutscene",
       "title": "Get a cutscene",
-      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. The result also tells where the game plays the script and which INI lines name it. A space cutscene also gives the problems of the space checks. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
+      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. The result also tells where the game plays the script and which INI lines name it. A space cutscene also gives the problems of the space checks and its completeness steps, each with the tool that makes a missing step. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8487,6 +8494,84 @@
           "used_by_total": {
             "type": "integer",
             "description": "The number of INI lines that name the script. used_by gives the first lines, as many as the default limit of a list. find_references gives all lines in pages."
+          },
+          "steps": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "done": {
+                "type": "integer",
+                "description": "The steps that count as done: the done steps, the steps that the base game also misses, and the missing optional steps."
+              },
+              "total": {
+                "type": "integer",
+                "description": "The number of steps."
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "The name of the step, for example Market. The name of an optional step ends with (optional)."
+                    },
+                    "state": {
+                      "enum": [
+                        "done",
+                        "missing",
+                        "hidden"
+                      ],
+                      "description": "done, missing, or hidden for a step that the base game also misses."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Why the step is necessary."
+                    },
+                    "detail": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "What is missing, for example the message of the first problem of the step, or none."
+                    },
+                    "go_to": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The reference of the item of the step, or none."
+                    },
+                    "is_error": {
+                      "type": "boolean",
+                      "description": "True when the missing step is an error of the checks."
+                    },
+                    "fix": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The tool that makes the missing step, or none. For the mission steps of a cutscene, mission_place_prefab places the prefab spaceCutscene."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "state",
+                    "reason",
+                    "is_error"
+                  ]
+                },
+                "description": "The steps of the completeness panel."
+              }
+            },
+            "required": [
+              "done",
+              "total",
+              "steps"
+            ],
+            "description": "The completeness steps of a space cutscene. They check the view, the main_object marker, the mission line, the end of the camera and the comm lines. The unsaved data counts. None for a room cutscene."
           },
           "rev": {
             "type": "string",

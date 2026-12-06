@@ -81,6 +81,7 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
             ("mission_start_plan", $$"""{ "script": {{Json(script)}}, "start": {{Json(trigger)}} }"""),
             ("list_cutscenes", "{}"),
             ("get_cutscene", $$"""{ "ref": {{Json(cutscene)}} }"""),
+            ("get_cutscene", $$"""{ "ref": {{Json(spaceCutscene)}} }"""),
             ("get_space_context", $$"""{ "cutscene": {{Json(spaceCutscene)}} }"""),
             ("find_references", $$"""{ "ref": {{Json(spaceCutscene)}} }"""),
             ("get_raw_ini", $$"""{ "ref": {{Json(station)}} }"""),
@@ -408,8 +409,10 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
 
     /// <summary>Each page of <c>get_cutscene</c> with the default limit fits the size limit of a result (section 8.4 of
     /// the MCP1 design), for each retail cutscene. So the agent can read each script in pages, also the largest story
-    /// scripts. The test applies the limit of the queue (<see cref="ToolResult.Limited"/>), as a client sees it. It also
-    /// writes the most INI lines that name one script, with no gate.</summary>
+    /// scripts. The test applies the limit of the queue (<see cref="ToolResult.Limited"/>), as a client sees it. Each
+    /// space script gives the completeness steps, and each room script gives none. The 60 scripts of the retail mission
+    /// lines are space scripts, and some scripts are space scripts by their marker only. The test also writes the most
+    /// INI lines that name one script, with no gate.</summary>
     [Fact]
     public void EachPageOfEachRetailCutsceneFitsTheSizeLimit()
     {
@@ -430,7 +433,7 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
 
         var largest = (Bytes: 0, Call: "");
         var mostUses = (Count: 0, Script: "");
-        var (pages, paths) = (0, 0);
+        var (pages, paths, spaceScripts, lineScripts) = (0, 0, 0, 0);
         foreach (var script in scripts)
         {
             cursor = null;
@@ -446,6 +449,13 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
                     largest = (result.Bytes, $"{script}, cursor {cursor}");
                 if ((int)result.Content["used_by_total"]! > mostUses.Count)
                     mostUses = ((int)result.Content["used_by_total"]!, script);
+                if (cursor == null)
+                {
+                    var space = host.Session!.CutsceneScriptKind(script["thn:".Length..]) == ThnScriptKind.Space;
+                    Assert.True(space == result.Content["steps"] is JsonObject, $"{script}: space is {space}");
+                    spaceScripts += space ? 1 : 0;
+                    lineScripts += host.Session.PlaysInSpace(script["thn:".Length..]) ? 1 : 0;
+                }
                 cursor = (string?)result.Content["next_cursor"];
                 pages++;
             }
@@ -462,8 +472,10 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
         }
         Assert.True(scripts.Count > 1000, $"{scripts.Count} scripts");
         Assert.True(paths > 0);
-        output.WriteLine($"{scripts.Count} scripts, {pages} pages, {paths} path texts. The largest page: {largest.Bytes} " +
-                         $"bytes, {largest.Call}. The most lines that name a script: {mostUses.Count}, {mostUses.Script}");
+        Assert.True(spaceScripts >= 60, $"{spaceScripts} space scripts");
+        output.WriteLine($"{scripts.Count} scripts, {pages} pages, {paths} path texts, {spaceScripts} space scripts with " +
+                         $"steps, {lineScripts} of them with a mission line. The largest page: {largest.Bytes} bytes, {largest.Call}. The most lines that name a " +
+                         $"script: {mostUses.Count}, {mostUses.Script}");
     }
 
     /// <summary>The context of each space use of each retail cutscene fits the output schema and the size limit of a

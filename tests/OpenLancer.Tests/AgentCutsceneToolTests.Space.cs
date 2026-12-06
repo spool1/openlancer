@@ -178,4 +178,56 @@ public sealed partial class AgentCutsceneToolTests
         Assert.Equal(@"DATA\MISSIONS\mbases.ini", (string?)Assert.Single(first["used_by"]!.AsArray())!["file"]);
         Assert.Equal(2, (int)first["used_by_total"]!);
     }
+
+    /// <summary>
+    /// <c>get_cutscene</c> gives the completeness steps of a space script with <c>used_by</c> and <c>plays_in</c> on the
+    /// headless host (item 12 of section H.1 of the space cutscene design). Each step gives the tool of its fix and the
+    /// reference of its place: the trigger of a mission step, the element or the script of a script step. The optional
+    /// comm lines count as done. A room script gives no steps.
+    /// </summary>
+    [Fact]
+    public void GetCutsceneGivesTheStepsTheLinesAndTheContextsOfASpaceScript()
+    {
+        using var ws = AgentSpaceContextTests.Install();
+        ws.WriteBase(@"DATA\MISSIONS\MX01\g.thn", """
+            duration = 10
+            entities = {
+                { entity_name = "Mk", type = MARKER, userprops = { main_object = "main_object" } },
+                { entity_name = "Cam", type = CAMERA },
+                { entity_name = "Monitor", type = MONITOR },
+                { entity_name = "Monitor_2", type = MONITOR }
+            }
+            events = {
+            }
+            """);
+        ws.WriteBase(@"DATA\MISSIONS\MX01\e.thn", ThnSessions.Script);
+        var session = ws.Session("act");
+        var host = new TestAgentHost(session);
+        JsonNode View(string path) => Ok(host, "get_cutscene", $$"""{ "ref": {{Json("thn:" + path)}}, "limit": 1 }""");
+        string Rows(string path) => string.Join("\n", View(path)["steps"]!["steps"]!.AsArray().Select(r =>
+            string.Join("|", new[] { "name", "state", "fix", "go_to" }.Select(k => (string?)r![k] ?? "-"))));
+        var trigger = $"trg:{SpaceScenesTests.MissionPath}#";
+
+        var a = View(PointRefsTests.ScriptA);
+        Assert.Equal((6, 6), ((int)a["steps"]!["done"]!, (int)a["steps"]!["total"]!));
+        Assert.Equal(string.Join("\n", "A MONITOR and a camera|done|-|-", "A cut at 0 s|done|-|-",
+            "A main_object marker|done|-|-", "A trigger plays it|done|-|-", "The camera comes back|done|-|-",
+            $"Comm lines (optional)|missing|mission_add_action|{trigger}t1"), Rows(PointRefsTests.ScriptA));
+        Assert.Equal(trigger + "t1", (string?)Assert.Single(a["used_by"]!.AsArray())!["ref"]);
+        Assert.Equal(trigger + "t1", (string?)Assert.Single(a["plays_in"]!.AsArray())!["trigger"]);
+
+        var c = View(PointRefsTests.ScriptC)["steps"]!;
+        Assert.Equal((5, 6), ((int)c["done"]!, (int)c["total"]!));
+        Assert.Contains($"The camera comes back|missing|mission_add_trigger|{trigger}t3", Rows(PointRefsTests.ScriptC));
+        Assert.Contains("A trigger plays it|missing|mission_place_prefab|-", Rows(PointRefsTests.ScriptD));
+
+        const string g = @"DATA\MISSIONS\MX01\g.thn";
+        var monitor = session.Cutscene(g)!.EntityNamed("Monitor_2")!.Id;
+        var cut = View(g)["steps"]!["steps"]![1]!;
+        Assert.Equal(("missing", "cutscene_add_event", true, ItemRefs.Of(session, new ThnRef(g, ThnElementKind.Entity, monitor))),
+            ((string?)cut["state"], (string?)cut["fix"], (bool)cut["is_error"]!, (string?)cut["go_to"]));
+        Assert.Equal("The script has no SET_CAMERA at 0 s.", (string?)cut["detail"]);
+
+        Assert.Null(View(@"DATA\MISSIONS\MX01\e.thn")["steps"]);
+    }
 }

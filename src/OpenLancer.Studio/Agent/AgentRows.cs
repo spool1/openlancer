@@ -9,10 +9,27 @@ using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Editing.Scene;
+using OpenLancer.Data.Thn;
 using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Studio.Agent;
+
+/// <summary>A step of a completeness report (tools <c>get_base</c> and <c>get_cutscene</c>).</summary>
+/// <param name="Name">The name of the step. The name of an optional step ends with "(optional)".</param>
+/// <param name="Detail">What is missing, for example the message of the first problem of the step, or null.</param>
+/// <param name="GoTo">The reference of the item of the step, or null.</param>
+internal sealed record CompletenessStepRow(string Name, CompletenessState State, string Reason, string? Detail,
+    string? GoTo, bool IsError)
+{
+    /// <summary>The agent tool that makes a missing step, or null (see <see cref="CompletenessStep.Fix"/>).</summary>
+    public string? Fix { get; init; }
+}
+
+/// <summary>A completeness report: the steps and the count of the steps that count as done (tools <c>get_base</c> and
+/// <c>get_cutscene</c>).</summary>
+internal sealed record CompletenessStepsView(int Done, int Total, IReadOnlyList<CompletenessStepRow> Steps);
 
 /// <summary>Where a section or an entry comes from, for a row of a result.</summary>
 /// <param name="Layer">The layer of the edit view that gives the item: the base data, a lower mod or the active
@@ -100,6 +117,20 @@ internal static class AgentRows
             ? ItemRefs.Canonical(session, session.OpenedDocument(target.Path) is { } document ? target with { Path = document.Path } : target)
             : diagnostic.Cutscene is { } place ? CutsceneQueries.RefOf(session, place)
             : null) with { Note = NoteOf(session, diagnostic) };
+
+    /// <summary>
+    /// The view of a completeness report. The item of a step is a section, which gives its canonical reference, or a
+    /// place in a cutscene (see <see cref="CutsceneQueries.RefOf"/>). A step of a cutscene gives the agent tool of its
+    /// fix.
+    /// </summary>
+    public static CompletenessStepsView StepsOf(EditSession session, CompletenessReport report) =>
+        new(report.Done, report.Total, report.Steps.Select(step => new CompletenessStepRow(step.Name, step.State,
+            step.Reason, step.Detail, step.GoTo switch
+            {
+                SectionRef section => ItemRefs.Canonical(session, section),
+                ThnLocation place => CutsceneQueries.RefOf(session, place),
+                _ => null,
+            }, step.IsError) { Fix = step.Fix }).ToList());
 
     /// <summary>A problem that a call corrected, as a fixed problem of a result (see <see cref="ProblemOf"/>). It has no
     /// note, because the note tells how to correct a problem that stays.</summary>

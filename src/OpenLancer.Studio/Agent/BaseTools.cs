@@ -6,7 +6,6 @@ using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
-using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
@@ -105,15 +104,6 @@ internal sealed record BaseDockRow(string Ref, bool DocksWith, bool HasBaseLine)
 /// <param name="Archetype">The solar archetype that the room scenes show for the template of the key.</param>
 internal sealed record BaseTerrainRow(string Key, string Archetype);
 
-/// <summary>A step of the completeness of a base (tool <c>get_base</c>).</summary>
-/// <param name="Detail">What is missing: the message of the first problem of the step, or null.</param>
-/// <param name="GoTo">The reference of the item of the step, or null.</param>
-internal sealed record BaseStepRow(string Name, CompletenessState State, string Reason, string? Detail, string? GoTo,
-    bool IsError);
-
-/// <summary>The completeness of a base (tool <c>get_base</c>).</summary>
-internal sealed record BaseCompletenessView(int Done, int Total, IReadOnlyList<BaseStepRow> Steps);
-
 /// <summary>A base with its parts, its completeness and its problems (tool <c>get_base</c>).</summary>
 internal sealed record BaseDetailView(string Ref, string Nickname, string Name)
 {
@@ -149,7 +139,7 @@ internal sealed record BaseDetailView(string Ref, string Nickname, string Name)
 
     public required ItemOrigin Origin { get; init; }
 
-    public required BaseCompletenessView Completeness { get; init; }
+    public required CompletenessStepsView Completeness { get; init; }
 
     public IReadOnlyList<Problem> Problems { get; init; } = [];
 }
@@ -451,8 +441,7 @@ internal static class BaseTools
             NamedObject = view.NamedObject is { } named ? Ref(named) : null,
             Terrain = view.Terrain.Select(t => new BaseTerrainRow(t.Key, t.Value)).ToList(),
             Origin = AgentRows.OriginOf(session, view.Entry, session.Get(view.Entry)!, "nickname"),
-            Completeness = new BaseCompletenessView(report.Done, report.Total,
-                report.Steps.Select(s => Step(session, s)).ToList()),
+            Completeness = AgentRows.StepsOf(session, report),
             Problems = BaseChecks.Problems(session, view.Nickname).Select(p => AgentRows.ProblemOf(session, p)).ToList(),
         });
     }
@@ -566,10 +555,6 @@ internal static class BaseTools
     }
 
     /// <summary>A step of the completeness report as a row.</summary>
-    private static BaseStepRow Step(EditSession session, CompletenessStep step) =>
-        new(step.Name, step.State, step.Reason, step.Detail,
-            step.GoTo is SectionRef section ? ItemRefs.Canonical(session, section) : null, step.IsError);
-
     /// <summary>A row of <c>goods</c> of <c>base_set_market</c>. A value that the row does not give keeps the value of
     /// the line of the base. Without a line, it gets the value of a new line of the good (see
     /// <see cref="MarketPlans.DefaultValues"/>). So a row without <c>transaction</c> keeps the type of the line.</summary>

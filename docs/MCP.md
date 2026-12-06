@@ -1420,6 +1420,19 @@ A space cutscene is a script that a mission line plays in space, or a script wit
 
 The save does not check these problems yet. A room cutscene gives an empty list.
 
+`steps` of `get_cutscene` gives the completeness of a space cutscene, as the panel at the top of its Inspector page shows it. A room cutscene gives none. `done` counts the steps that are done, and `total` counts all steps. Each step gives its `name`, its `state`, its `reason`, and for a missing step its `detail`, its `go_to` and its `fix`. `go_to` is the reference of the place: the element or the script for a step of the script, and the `trg:` reference of the trigger for a mission step. `fix` names the tool that makes the missing step. The steps read the unsaved data, so an unsaved line or trigger counts at once.
+
+| Step | Done when | `fix` of a missing step |
+|---|---|---|
+| A MONITOR and a camera | The script has a MONITOR and a CAMERA. `is_error` is true. | `cutscene_add_entity` without a MONITOR, else `cutscene_add_shot`. |
+| A cut at 0 s | A SET_CAMERA starts at 0 s, or the game adds that cut. `is_error` is true. | `cutscene_add_event` when the script has a camera, else `cutscene_add_shot`. |
+| A main_object marker | An entity has the user property `main_object`. | `cutscene_add_entity` |
+| A trigger plays it | An `Act_CallThorn` line names the script. | `mission_place_prefab` with the prefab `spaceCutscene`. |
+| The camera comes back | Each `Act_CallThorn` line has a later `Act_RevertCam` line, as the mission check of the end of the camera reads it. | `mission_place_prefab` with the prefab `spaceCutscene` without a line, else `mission_add_trigger`. |
+| Comm lines (optional) | A comm line plays after the cutscene line in its trigger, or in a trigger that its trigger starts. | `mission_add_action` |
+
+A missing optional step counts in `done`. The two view steps are the error of the space checks above.
+
 `list_cutscenes` gives `space`: true for a space cutscene. With `system`, it gives only the scripts that a mission line plays in that system, also an unsaved line. Give the system by its nickname or its `system:` reference. A system that the data does not have gives `not_found`.
 
 In the editor, the Console entry of a cutscene edit links to its element, and follow mode opens the script in the Cutscene tab. "What you see in the editor" tells more.
