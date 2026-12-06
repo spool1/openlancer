@@ -92,6 +92,26 @@ internal static class BaseSceneChecks
         .SelectMany(p => new Run(session, p).Check())
         .Select(f => f.Problem).Where(p => p.Severity == DiagnosticSeverity.Error).ToList();
 
+    /// <summary>
+    /// The actors that a cutscene binds, without letter case: the <c>userprops.Actor</c> value of each DEFORMABLE
+    /// entity in W. The OpenLancer engine binds the object of a <c>[Char]</c> through that value. The name of the entity
+    /// does not count. Null when the session cannot read the cutscene.
+    /// </summary>
+    /// <param name="thn">The install path of the cutscene.</param>
+    internal static HashSet<string>? ActorsOf(EditSession session, string thn)
+    {
+        if (session.Cutscene(thn) is not { } model)
+            return null;
+        var actors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entity in model.Entities)
+        {
+            if (ThnSchema.TypeOf(ThnElementKind.Entity, entity.Table, session.ThnSymbols) == "DEFORMABLE" &&
+                ThnTemplateRules.UserProp(entity.Table, "Actor") is ThnText { Value.Length: > 0 } actor)
+                actors.Add(actor.Value);
+        }
+        return actors;
+    }
+
     private static IReadOnlyList<Diagnostic> Problems(EditSession session, string path, IReadOnlyList<string> changed)
     {
         var run = new Run(session, path);
@@ -172,7 +192,7 @@ internal static class BaseSceneChecks
                 }
             }
 
-            var npcs = SpecificNpcs();
+            var npcs = SpecificNpcs(session);
             var waiting = new List<Character>();
             for (var i = 0; i < sections.Count; i++)
             {
@@ -267,15 +287,10 @@ internal static class BaseSceneChecks
                                 "cutscene.", [(target, key)], [thn], key);
                     continue;
                 }
-                if (session.Cutscene(thn) is not { } model)
+                if (ActorsOf(session, thn) is not { } bound)
                     continue;
                 scripts.Add((script, thn));
-                foreach (var entity in model.Entities)
-                {
-                    if (ThnSchema.TypeOf(ThnElementKind.Entity, entity.Table, session.ThnSymbols) == "DEFORMABLE" &&
-                        ThnTemplateRules.UserProp(entity.Table, "Actor") is ThnText { Value.Length: > 0 } actor)
-                        actors.Add(actor.Value);
-                }
+                actors.UnionWith(bound);
             }
             return scripts.Count > 0 ? (actors, scripts) : null;
         }
@@ -334,22 +349,6 @@ internal static class BaseSceneChecks
                                     "role.",
         };
 
-        /// <summary>The nicknames of the <c>[NPC]</c> sections of <c>specific_npc.ini</c> in W, without letter
-        /// case.</summary>
-        private HashSet<string> SpecificNpcs()
-        {
-            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (session.Bases.SpecificNpcPath is { } npcFile && session.WorkingSections(npcFile) is { } sections)
-            {
-                foreach (var section in sections.Where(s => Is(s.Name, "NPC")))
-                {
-                    if (Last(section, "nickname") is { } nickname)
-                        result.Add(nickname);
-                }
-            }
-            return result;
-        }
-
         private string[] NpcFiles() => session.Bases.SpecificNpcPath is { } npcFile ? [npcFile] : [];
 
         private void TooLong(SectionRef target, string key, string what, int length, int most, string part,
@@ -364,6 +363,22 @@ internal static class BaseSceneChecks
             findings.Add(new Finding(
                 new Diagnostic(severity, target.Path, message) { Target = target, Key = key, EntryIndex = entry },
                 keys.Distinct().ToList(), files.OfType<string>().Distinct(VfsPath.Comparer).ToList()));
+    }
+
+    /// <summary>The nicknames of the <c>[NPC]</c> sections of <c>specific_npc.ini</c> in W, without letter
+    /// case.</summary>
+    internal static HashSet<string> SpecificNpcs(EditSession session)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (session.Bases.SpecificNpcPath is { } npcFile && session.WorkingSections(npcFile) is { } sections)
+        {
+            foreach (var section in sections.Where(s => Is(s.Name, "NPC")))
+            {
+                if (Last(section, "nickname") is { } nickname)
+                    result.Add(nickname);
+            }
+        }
+        return result;
     }
 
     /// <summary>The spot lines of each <c>[Reserve]</c> of a base scene file.</summary>

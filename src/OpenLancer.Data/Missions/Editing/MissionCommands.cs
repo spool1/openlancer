@@ -183,7 +183,16 @@ internal static class MissionLinks
     /// <param name="names">The names without the spaces at their ends, in a set without letter case (see
     /// <see cref="NameSet"/>).</param>
     public static List<(int Section, int Row, int Value)> Naming(MissionSchema schema, IReadOnlyList<Section> sections,
-        IReadOnlyCollection<MissionValueKind> kinds, IReadOnlySet<string> names)
+        IReadOnlyCollection<MissionValueKind> kinds, IReadOnlySet<string> names) =>
+        Naming(schema, sections, kinds, names.Contains);
+
+    /// <summary>The values of the lines of sections of some kinds whose text passes a test, as
+    /// <see cref="Naming(MissionSchema, IReadOnlyList{Section}, IReadOnlyCollection{MissionValueKind}, string)"/> finds
+    /// them for one name. An example is each value that names one file in any spelling of its path.</summary>
+    /// <param name="matches">Gets the text of a value without the spaces at its ends, and gives true for a value that
+    /// counts.</param>
+    public static List<(int Section, int Row, int Value)> Naming(MissionSchema schema, IReadOnlyList<Section> sections,
+        IReadOnlyCollection<MissionValueKind> kinds, Func<string, bool> matches)
     {
         var result = new List<(int, int, int)>();
         if (kinds.Count == 0)
@@ -210,7 +219,7 @@ internal static class MissionLinks
                     var end = Math.Min(valueSpec.End, entry.Count);
                     for (var v = valueSpec.Index; v < end; v++)
                     {
-                        if (names.Contains(MissionIndex.Text(entry[v])))
+                        if (matches(MissionIndex.Text(entry[v])))
                             result.Add((s, r, v));
                     }
                 }

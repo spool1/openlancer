@@ -50,6 +50,10 @@ public sealed class MissionReferences
     /// tracks of <c>Act_PlayMusic</c>.</summary>
     public static readonly IReadOnlyList<MissionValueKind> SoundKinds = [MissionValueKind.Sound];
 
+    /// <summary>The kinds of the mission values that name a base scene file: the file of <c>Act_AddRTC</c>,
+    /// <c>Act_RemoveRTC</c> and <c>Cnd_RTCDone</c>.</summary>
+    public static readonly IReadOnlyList<MissionValueKind> BaseSceneKinds = [MissionValueKind.BaseScene];
+
     /// <summary>The values of the lines of the mission scripts that name a name of some kinds, without letter case. A
     /// name of the label rule counts only when the script has no ship, formation, solar, loot or label with the
     /// name.</summary>
@@ -91,6 +95,29 @@ public sealed class MissionReferences
                 }
                 result.Add(new MissionNameUse(document.Path, new SectionRef(document.Path, document.IdentityAt(section)), row,
                     value, document.Working[section][row].Name, name));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The texts of the values of some kinds in the mission files that pass a test, each one time without letter case,
+    /// in the order of the files. An example is each spelling of the path of one base scene file, for
+    /// <see cref="Rename"/> and <see cref="Missing"/>.
+    /// </summary>
+    /// <param name="matches">Gets the text of a value without the spaces at its ends, and gives true for a value that
+    /// counts.</param>
+    internal IReadOnlyList<string> Names(IReadOnlyCollection<MissionValueKind> kinds, Func<string, bool> matches)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var document in Scripts())
+        {
+            foreach (var (section, row, value) in MissionLinks.Naming(MissionSchema.Retail, document.Working, kinds, matches))
+            {
+                var name = MissionIndex.Text(document.Working[section][row][value]);
+                if (seen.Add(name))
+                    result.Add(name);
             }
         }
         return result;
