@@ -201,7 +201,7 @@ A reload loads all INI data and the texts of the mods again. Some data loads onl
 | Fonts, the key map, the cursors, effect shapes and character animations | Old. Stop and Play. |
 | The interface code, its stylesheet and its resources | Old. Stop and Play. |
 
-The editor writes only INI patches, cutscene (`.thn`) files, voice banks, WAV files and `strings.json`. So each save of the editor needs only a reload.
+The editor writes only INI patches, cutscene (`.thn`) files, voice banks, WAV files, `strings.json` and the editor data file `audio/lines.json`. The game does not read `audio/lines.json`. So each save of the editor needs only a reload.
 
 A reload keeps what a save keeps: the position, the cargo, the reputation, the story and the active mission triggers. Ships that a mission made come again from the triggers, so they can differ from the ships before the reload. A trade lane or a jump does not continue after a reload.
 
@@ -249,17 +249,17 @@ OpenLancer Play ends a comm line of a mission as the retail games do:
 - A line that is in its voice but has no audio plays nothing. It ends after about 3 s of game time.
 - A line that is not in its voice plays nothing, and the game log gets a warning. OpenLancer Play ends the line at once. The retail games end such a line at once only when another comm line plays at that time. Else they never end it, and a trigger that waits for the line never starts. So the save gate stops such a line of the mod (see "Voices and comm lines" in [MOD_FORMAT.md](MOD_FORMAT.md)).
 
-A Send comm line with a voice and a head of the body parts other than `NO_HEAD` plays with its own voice, as in the retail games. So a line from `Player` with a voice of the mod and a head plays the voice of the mod. Another line plays with the voice of its speaker.
+Some Send comm lines play with their own voice, as in the retail games. Such a line has a voice and a head of the body parts other than `NO_HEAD`. So a line from `Player` with a voice of the mod and a head plays the voice of the mod. A Send comm line without a voice or without a head plays with the voice of its speaker.
 
 OpenLancer Play finds the voice of the player, of a mission ship and of a mission solar. For another speaker, for example an object of a system, it uses the voice `trent_voice`. Such a line ends when its audio ends, or at once without audio. A line of the player without its own voice plays with `trent_voice`. OpenLancer Play does not read the `[Pilot] voice` of `NewCharacter.ini`.
 
 A save during Play reloads the voices and their banks. The next comm line then plays its new audio (see "What needs Stop and Play").
 
-Known difference: the comm window of OpenLancer Play does not show the name text and the head of Send comm line and Send comm line with a face. It also ignores the delay of Send comm line. A line to the player from a mission ship shows the face of that ship. The retail games show the name and the head of the line.
+Known difference: the comm window of OpenLancer Play does not show the name text and the head of a line. This applies to Send comm line and to Send comm line with a face. It also ignores the delay of Send comm line. A line to the player from a mission ship shows the face of that ship. The retail games show the name and the head of the line.
 
 ### Base scenes
 
-A base scene shows its characters in the room. OpenLancer Play places them as the retail games do:
+A base scene shows its characters in the room. OpenLancer Play places them with these rules of the retail games:
 
 - A spot of `[Reserve]` counts only when the room has it.
 - A character without its own spot takes the next free spot of `[Reserve]`. A `[Char]` spot that the room does not have counts as no spot.
@@ -268,6 +268,8 @@ A base scene shows its characters in the room. OpenLancer Play places them as th
 A character stands at its spot until the cutscene of the scene starts. An autoplay scene starts its cutscene when the player enters the room. During the cutscene, the retail games and OpenLancer Play move each character with its `DEFORMABLE` entity, and the camera of the cutscene shows the view. So put the entity of each character at its spot, and put a camera of the cutscene in front of it. The agent tool `get_base` gives the place of each spot and a camera place in front of it. A new entity and a new camera stand at the origin of the room.
 
 Known difference: OpenLancer Play does not show a character with no free spot, no known NPC or no `actor`. The game log gets a warning for each such character. It also gets a warning for a `[Char]` spot that the room does not have. The retail games show a character with no spot, and they need a known NPC for each character.
+
+Known problem: F5 often shows another character of the room at the spot of a `[Char]`, or no character at all. The cause is not known yet. Check a base scene in the retail games before you publish it.
 
 The save gate checks each base scene file of the mod: the room, the cutscenes, the characters, the spots and the reserve. Some problems give only a warning, for example a character without a free spot. The other problems stop the save (see "The save gate" in [MOD_FORMAT.md](MOD_FORMAT.md)).
 

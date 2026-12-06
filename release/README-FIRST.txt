@@ -179,6 +179,16 @@ WHAT WORKS IN THIS VERSION
   prompts build_outpost, patrol_and_wreck and nebula_with_holes give an
   agent the steps of an outpost, of a patrol with a wreck and of a nebula
   with holes.
+- The agent also makes voices, comm lines and sounds from your audio
+  files. Put WAV, MP3, Ogg or FLAC files in the audio import folder,
+  importudio next to the profile file. The tools voice_create,
+  voice_add_line, voice_set_line and sound_create import them. The tools
+  list_audio_files, list_voices and get_voice show them. The tool
+  base_scene_create makes a base scene. The prompt voiced_conversation
+  gives an agent the steps of a voiced conversation.
+- The Database has a Voices category. The Inspector shows a page for each
+  voice, comm line, sound and base scene. The voice page has
+  "Import audio...", and each comm line has a Play button.
 - The Hierarchy shows the bases of a system in a Bases group, with their
   rooms, characters and market. The base page in the Inspector shows the
   completeness of a base, its rooms, its characters, its market and the
@@ -232,7 +242,8 @@ WHAT DOES NOT WORK YET
   and the reputations of a saved game.
 - You can make a new cutscene, but nobody checked yet that the retail
   games play it.
-- There is no dialogue editor yet.
+- The editor has no hand tools to write dialogue. The agent tools make
+  voices, comm lines and base scenes.
 
 
 WHERE OPENLANCER KEEPS FILES
