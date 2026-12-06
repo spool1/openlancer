@@ -21,18 +21,25 @@ namespace OpenLancer.Data.Editing.Bases;
 /// never plays.</item>
 /// <item>A script of <c>[CharacterEncounter]</c> names a cutscene that no layer has, or a cutscene that only an
 /// <c>Act_CallThorn</c> line plays. A base scene needs a room cutscene.</item>
-/// <item>A <c>[Char]</c> has no character of <c>specific_npc.ini</c>. The game finds the character that <c>npc</c>
-/// names, else the character with the name of <c>actor</c>. Without one, the game shows no character.</item>
+/// <item>The <c>npc</c> line of a <c>[Char]</c> names no character of <c>specific_npc.ini</c>, and the actor is not the
+/// name of such a character either. The game finds the character that <c>npc</c> names, else the character with the
+/// name of <c>actor</c>. Without one, the game shows no character. A <c>[Char]</c> without an <c>npc</c> line can name a
+/// character of the room by its role, for example the bartender of a retail bar, so it gets no error.</item>
 /// <item>A value is longer than the retail games read: a script or the room at most 63 characters, the base or an
 /// actor at most 31 characters. The retail games cut the value.</item>
 /// <item>A spot of <c>[Reserve]</c> or <c>[Char]</c> is not a spot of the room (see <see cref="RoomSpots"/>). The game
 /// drops a spot of the reserve. It reads a spot of a character as no spot.</item>
-/// <item>The reserve has fewer spots than the characters without their own spot. A character without a free spot
-/// does not show in OpenLancer Play.</item>
 /// </list>
-/// <para>The checks give a warning for a <c>[Char]</c> whose actor no cutscene of the scene binds: no DEFORMABLE entity
-/// has the actor in <c>userprops.Actor</c>. The character stands at its spot and does not act. A <c>[Char]</c>
-/// without an actor gets a warning too, because OpenLancer Play does not show it.</para>
+/// <para>The checks give a warning for each of these problems:</para>
+/// <list type="bullet">
+/// <item>The actor of a <c>[Char]</c> is not bound by a cutscene of the scene: no DEFORMABLE entity has the actor in
+/// <c>userprops.Actor</c>. The character stands at its spot and does not act.</item>
+/// <item>A <c>[Char]</c> of a character of <c>specific_npc.ini</c> has no actor. OpenLancer Play does not show
+/// it.</item>
+/// <item>The reserve has fewer spots than the characters without their own spot. OpenLancer Play does not put a
+/// character without a free spot in the room. Many retail base scenes have a character without a spot, so this is not
+/// an error.</item>
+/// </list>
 /// <para>The rule of the base game: a problem that the base game has too is a warning with the origin base game. That
 /// is true when each line that the problem reads comes from the base game (see <see cref="EditSession.IsBaseGameKey"/>),
 /// and the active mod changes no other file that the problem reads.</para>
@@ -190,10 +197,10 @@ internal static class BaseSceneChecks
                 var first = waiting[free];
                 Add(first.Section,
                     $"The base scene {file} has {Count(waiting.Count, "character")} without a spot and only " +
-                    $"{Count(free, "spot")} in its reserve. OpenLancer Play does not show a character without a free " +
-                    "spot. Add a spot for each character.",
+                    $"{Count(free, "spot")} in its reserve. OpenLancer Play does not put a character without a free " +
+                    "spot in the room. Add a spot for each character.",
                     [.. waiting.Select(c => (c.Section, "spot")), .. ReserveKeys(refs, sections)],
-                    [.. roomFiles, .. NpcFiles()], "spot");
+                    [.. roomFiles, .. NpcFiles()], "spot", severity: DiagnosticSeverity.Warning);
             }
             return findings;
         }
@@ -278,18 +285,12 @@ internal static class BaseSceneChecks
             (HashSet<string> Actors, List<(string Value, string Path)> Scripts)? actors)
         {
             var known = c.Npc != null && npcs.Contains(c.Npc) || c.Actor != null && npcs.Contains(c.Actor);
-            if (!known)
+            // A [Char] without an npc line can name a character of the room by its role, for example the bartender of a
+            // retail bar. So only an npc line that names no character is an error.
+            if (!known && c.Npc != null)
             {
-                var message = c.Npc != null
-                    ? $"The character {c.Npc} of the base scene {file} is not in specific_npc.ini. The game does not show " +
-                      "the character."
-                    : c.Actor != null
-                        ? $"The character {c.Actor} of the base scene {file} has no npc line, and specific_npc.ini has no " +
-                          $"NPC with the name {c.Actor}. The game does not show the character."
-                        : $"A character of the base scene {file} has no npc line and no actor. The game does not show the " +
-                          "character.";
-                Add(c.Section, message, [(c.Section, "npc"), (c.Section, "actor")], NpcFiles(),
-                    c.Npc != null ? "npc" : "actor");
+                Add(c.Section, $"The character {c.Npc} of the base scene {file} is not in specific_npc.ini. The game does " +
+                               "not show the character.", [(c.Section, "npc"), (c.Section, "actor")], NpcFiles(), "npc");
             }
             if (c.Actor == null)
             {

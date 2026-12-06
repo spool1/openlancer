@@ -75,8 +75,9 @@ public sealed class BaseSceneChecksTests
                      "room cutscene.", space.Message);
     }
 
-    /// <summary>The game finds the character that <c>npc</c> names, else the character with the name of the actor. A
-    /// character without either gets the error.</summary>
+    /// <summary>The game finds the character that <c>npc</c> names, else the character with the name of the actor. An
+    /// npc line that names no character gets the error. A character without an npc line can name a character of the
+    /// room by its role, as retail does for a bartender, so it gets no error.</summary>
     [Fact]
     public void ACharacterThatIsNotInSpecificNpcIniStopsTheSave()
     {
@@ -85,10 +86,7 @@ public sealed class BaseSceneChecksTests
                      "the character.", npc.Message);
         Assert.Equal(("npc", "Char"), (npc.Key, npc.Target!.Id.Type));
 
-        var actor = Single(BaseSceneWorkspace.Scene.Replace("npc = ol_trent\n", ""));
-        Assert.Equal($"The character trent of the base scene {Path} has no npc line, and specific_npc.ini has no NPC with " +
-                     "the name trent. The game does not show the character.", actor.Message);
-        Assert.Equal("actor", actor.Key);
+        Assert.Empty(Check(BaseSceneWorkspace.Scene.Replace("npc = ol_trent\n", "")));
 
         // An actor with the name of a character of specific_npc.ini gives the character. The cutscene has no entity
         // with that actor, so only that warning remains.
@@ -156,11 +154,15 @@ public sealed class BaseSceneChecksTests
                      $"{string.Join(", ", BaseSceneWorkspace.BarSpots)}.", problems[0].Message);
         Assert.Equal(("spot", "Char"), (problems[0].Key, problems[0].Target!.Id.Type));
         Assert.Equal($"The base scene {Path} has 2 characters without a spot and only 1 spot in its reserve. OpenLancer Play " +
-                     "does not show a character without a free spot. Add a spot for each character.", problems[1].Message);
+                     "does not put a character without a free spot in the room. Add a spot for each character.",
+            problems[1].Message);
+        Assert.Equal(DiagnosticSeverity.Warning, problems[1].Severity);
     }
 
+    /// <summary>Many retail base scenes have a character without a spot. OpenLancer Play does not put such a character in
+    /// the room, so the check gives a warning.</summary>
     [Fact]
-    public void TooFewSpotsInTheReserveStopTheSave()
+    public void TooFewSpotsInTheReserveGiveAWarning()
     {
         using var ws = BaseSceneWorkspace.Create(BaseSceneWorkspace.Scene.Replace("[Reserve]\nspot = Zs/NPC/Bar/02/A/Stand\n", ""));
         var session = ws.Session("act");
@@ -168,8 +170,9 @@ public sealed class BaseSceneChecksTests
         var problem = Assert.Single(BaseSceneChecks.SaveProblems(session));
 
         Assert.Equal($"The base scene {Path} has 1 character without a spot and only 0 spots in its reserve. OpenLancer Play " +
-                     "does not show a character without a free spot. Add a spot for each character.", problem.Message);
-        Assert.Equal((DiagnosticSeverity.Error, "spot", "Char"), (problem.Severity, problem.Key, problem.Target!.Id.Type));
+                     "does not put a character without a free spot in the room. Add a spot for each character.",
+            problem.Message);
+        Assert.Equal((DiagnosticSeverity.Warning, "spot", "Char"), (problem.Severity, problem.Key, problem.Target!.Id.Type));
         Assert.Equal("ol_trent", BaseTemplate.Last(session.WorkingSection(problem.Target)!, "npc"));
     }
 
