@@ -81,8 +81,8 @@ internal sealed class BaseScenePage(EditorWindow window, PropertyGrid grid, Plan
 
     /// <summary>The tooltip of the row "Plays when the player enters".</summary>
     internal const string AutoplayTip =
-        "When this is on, the scene plays when the player enters the room. When it is off, the scene does not start " +
-        "when the player enters.";
+        "When this is on, the file has the autoplay line, and the scene plays when the player enters the room. When it " +
+        "is off, the file has no autoplay line, and the scene does not start when the player enters.";
 
     private readonly SchemaPage sectionPage = new(window, grid);
     private readonly PageFieldEdit<string> nameEdit = new();

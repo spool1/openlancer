@@ -501,7 +501,7 @@ Select the `[CharacterEncounter]` of a base scene file to open its page in the I
 
 In 1.0, the page changes three things. Each change is one entry of the edit history, so Undo reverts it:
 
-- "Plays when the player enters" writes the `autoplay` line.
+- "Plays when the player enters" adds the line `autoplay = true` or removes the `autoplay` line. The retail games play the scene when the line is there and do not read its value. So a line `autoplay = false` also shows "Plays when the player enters" as on.
 - Name renames the file. Type the new name, then press Enter. A rename that changes mission lines shows the plan first. The selection follows the scene to its new file.
 - "Delete base scene" deletes the file and each new `[NPC]` that only this scene names. A delete that leaves mission lines with "Missing" shows the plan first. The delete clears the selection, as in Unity.
 

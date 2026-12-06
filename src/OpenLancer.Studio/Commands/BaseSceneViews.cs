@@ -31,7 +31,9 @@ internal sealed record BaseSceneCharacterView(SectionRef Section, string? Actor,
 /// <param name="Base">The base of the <c>Location</c> line, or null.</param>
 /// <param name="Room">The room of the <c>Location</c> line, or null.</param>
 /// <param name="Cutscene">The install path of the cutscene of the <c>action</c> line, or null.</param>
-/// <param name="Autoplay">True when the scene plays when the player enters the room.</param>
+/// <param name="Autoplay">True when the scene plays when the player enters the room: the
+/// <c>[CharacterEncounter]</c> has an <c>autoplay</c> line. The retail games read only the key, so a line with the
+/// value false plays the scene too.</param>
 /// <param name="Reserve">The spots of the <c>[Reserve]</c> sections, in file order.</param>
 /// <param name="RoomSpots">The spots of the room (see <see cref="Data.Editing.Bases.RoomSpots"/>), or null when the
 /// game has no such base and room, or the room has no set script.</param>
@@ -75,7 +77,7 @@ internal static partial class BaseSceneViews
         }
         return new BaseSceneView(document.Path, value, encounter, baseName, room,
             Last(sections[0], "action") is { } action ? ThnReferences.PathOf(action) : null,
-            string.Equals(Last(sections[0], "autoplay"), "true", StringComparison.OrdinalIgnoreCase),
+            sections[0].Any(e => Is(e.Name, "autoplay")),
             sections.Where(s => Is(s.Name, "Reserve"))
                 .SelectMany(s => s.Where(e => Is(e.Name, "spot")).Select(e => Value(e, 0)).OfType<string>()).ToList(),
             roomFile == null ? null : RoomSpots.Of(session, RoomSpots.SetScriptOf(session, roomFile.File)),

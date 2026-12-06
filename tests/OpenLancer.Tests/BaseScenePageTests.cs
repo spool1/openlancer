@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
@@ -224,10 +225,12 @@ public sealed class BaseScenePageTests
         Assert.Null(BaseSceneViews.Page(session, mission));
     }
 
-    /// <summary>The row "Plays when the player enters" writes the autoplay line through the plan of set_fields. Each
-    /// change is one entry of the history with a plain label. Undo puts the line back.</summary>
+    /// <summary>The row "Plays when the player enters" changes the autoplay line through the plan of set_fields. The
+    /// retail games play the scene when the line is there and do not read its value. So off removes the line, and on
+    /// writes it with the value true. Each change is one entry of the history with a plain label, and undo puts each
+    /// state back.</summary>
     [Fact]
-    public void TheAutoplayRowWritesTheLineAndUndoPutsItBack()
+    public void TheAutoplayRowRemovesOrAddsTheLineAndUndoPutsItBack()
     {
         using var ws = BaseSceneWorkspace.Create();
         var session = ws.Session("act");
@@ -236,19 +239,43 @@ public sealed class BaseScenePageTests
 
         Assert.Equal("Do not play ol_bar_talk when the player enters", session.UndoLabel);
         Assert.False(Page(session).Scene.Autoplay);
-        Assert.Equal("False", session.Get(Encounter)!.Lines("autoplay").Single().Values[0].ToString());
+        Assert.Empty(session.Get(Encounter)!.Lines("autoplay"));
 
         Run(session, BaseSceneCommands.SetAutoplay(session, Encounter, true));
         Assert.Equal("Play ol_bar_talk when the player enters", session.UndoLabel);
         Assert.True(Page(session).Scene.Autoplay);
+        Assert.Equal("true", session.Get(Encounter)!.Lines("autoplay").Single().Values[0].ToString(),
+            StringComparer.OrdinalIgnoreCase);
 
         session.Undo();
 
         Assert.False(Page(session).Scene.Autoplay);
+        Assert.Empty(session.Get(Encounter)!.Lines("autoplay"));
 
         session.Undo();
 
         Assert.True(Page(session).Scene.Autoplay);
+        Assert.Single(session.Get(Encounter)!.Lines("autoplay"));
+    }
+
+    /// <summary>A line <c>autoplay = false</c>, for example from set_fields, still plays the scene in the retail games.
+    /// So the row shows on, and off removes the line.</summary>
+    [Fact]
+    public void AnAutoplayLineWithTheValueFalseShowsOn()
+    {
+        using var ws = BaseSceneWorkspace.Create();
+        var session = ws.Session("act");
+
+        Run(session, FieldCommands.SetFields(session, Encounter,
+            [new KeyValuePair<string, JsonNode?>("autoplay", false)]));
+
+        Assert.Single(session.Get(Encounter)!.Lines("autoplay"));
+        Assert.True(Page(session).Scene.Autoplay);
+
+        Run(session, BaseSceneCommands.SetAutoplay(session, Encounter, false));
+
+        Assert.False(Page(session).Scene.Autoplay);
+        Assert.Empty(session.Get(Encounter)!.Lines("autoplay"));
     }
 
     /// <summary>The rename of the page moves the file through the plan. The page of the old place goes, and the page of

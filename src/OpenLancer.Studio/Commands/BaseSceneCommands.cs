@@ -15,7 +15,8 @@ namespace OpenLancer.Studio.Commands;
 internal static class BaseSceneCommands
 {
     /// <summary>Plans the row "Plays when the player enters": the <c>autoplay</c> line of the
-    /// <c>[CharacterEncounter]</c>, through the plan of <c>set_fields</c>.</summary>
+    /// <c>[CharacterEncounter]</c>, through the plan of <c>set_fields</c>. On writes <c>autoplay = true</c>. Off removes
+    /// the line, because the retail games play the scene when the key is there and do not read its value.</summary>
     /// <param name="encounter">The <c>[CharacterEncounter]</c> of a base scene file.</param>
     internal static EditPlan SetAutoplay(EditSession session, SectionRef encounter, bool autoplay)
     {
@@ -24,7 +25,7 @@ internal static class BaseSceneCommands
         try
         {
             return FieldCommands.SetFields(session, encounter,
-                [new KeyValuePair<string, JsonNode?>("autoplay", JsonValue.Create(autoplay))], label);
+                [new KeyValuePair<string, JsonNode?>("autoplay", autoplay ? JsonValue.Create(true) : null)], label);
         }
         catch (EditException e)
         {

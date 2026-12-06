@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -290,7 +291,8 @@ public sealed class AgentBaseSceneToolTests
     }
 
     /// <summary>set_fields changes autoplay through the reference of the scene, and set_text gives the character of the
-    /// scene its name. Each call is one Undo step.</summary>
+    /// scene its name. Each call is one Undo step. The retail games read only the key of autoplay, so a false value
+    /// keeps the scene on, and null removes the line.</summary>
     [Fact]
     public void SetFieldsChangesTheSceneAndSetTextNamesItsCharacter()
     {
@@ -299,11 +301,14 @@ public sealed class AgentBaseSceneToolTests
         Ok(host, "base_scene_create", Request());
 
         Ok(host, "set_fields", $$"""{ "ref": {{Json(SceneRef)}}, "fields": { "autoplay": false } }""");
+        Assert.Contains("autoplay = False", Sections(session, Scene)![0]);
+        Assert.True((bool)Ok(host, "get_item", $$"""{ "ref": {{Json(SceneRef)}} }""")["base_scene"]!["autoplay"]!);
+        Ok(host, "set_fields", $$"""{ "ref": {{Json(SceneRef)}}, "fields": { "autoplay": null } }""");
         var trent = (string)Ok(host, "get_item", $$"""{ "ref": {{Json(SceneRef)}} }""")["base_scene"]!["characters"]![1]!["ref"]!;
         Ok(host, "set_fields", $$"""{ "ref": {{Json(trent)}}, "fields": { "spot": "Zs/NPC/Bar/03/A/Sit" } }""");
         Ok(host, "set_text", """{ "ref": "sec:DATA\\MISSIONS\\specific_npc.ini#NPC/ol_bar_meet_trent", "field": "individual_name", "text": "Mira" }""");
 
-        Assert.Contains("autoplay = False", Sections(session, Scene)![0]);
+        Assert.DoesNotContain("autoplay", Sections(session, Scene)![0], StringComparison.OrdinalIgnoreCase);
         Assert.Contains("spot = Zs/NPC/Bar/03/A/Sit", Sections(session, Scene)![3]);
         var item = Ok(host, "get_item", $$"""{ "ref": {{Json(SceneRef)}} }""");
         Assert.False((bool)item["base_scene"]!["autoplay"]!);
@@ -445,13 +450,13 @@ public sealed class AgentBaseSceneToolTests
                 new JsonObject
                 {
                     ["tool"] = "set_fields",
-                    ["arguments"] = new JsonObject { ["ref"] = SceneRef, ["fields"] = new JsonObject { ["autoplay"] = false } },
+                    ["arguments"] = new JsonObject { ["ref"] = SceneRef, ["fields"] = new JsonObject { ["autoplay"] = null } },
                 }),
         }.ToJsonString());
 
         Assert.Equal("applied", (string?)result["status"]);
         Assert.Equal(SceneRef, Texts(result["steps"]![0]!["adds"])[0]);
-        Assert.Contains("autoplay = False", Sections(session, Scene)![0]);
+        Assert.DoesNotContain("autoplay", Sections(session, Scene)![0], StringComparison.OrdinalIgnoreCase);
         Assert.Contains(@"Act_AddRTC = MISSIONS\act\SCENES\ol_bar_meet.ini", TriggerLines(session));
         Ok(host, "undo");
         Assert.Null(Sections(session, Scene));
