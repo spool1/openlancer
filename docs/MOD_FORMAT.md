@@ -493,7 +493,7 @@ A file in `files/` adds a new file, or replaces the file at the same install pat
 
 The editor edits two kinds of whole files of the active mod:
 
-- A file under `DATA/MISSIONS`, for example a test script, a replaced slot script or a file of ship builds.
+- A file under `DATA/MISSIONS`, for example a test script, a replaced slot script or a file of ship builds. A new base scene file goes into `DATA/MISSIONS/<mod id>/SCENES/` (see "Base scene files").
 - An INI file below `DATA/MODS/<mod id>/` of the active mod, for example the file of a new star system (see "New systems"). Put such a file in `files/` of the mod. The agent tools `system_create` and `delete_items` make and delete the file of a new system. This version has no menu item for it.
 
 A line of another file names such a file by its path. For example, the `file` line of a new `[system]` or a new `[Base]` in `universe.ini` names a file in the mod folder (see "universe.ini"). A `[Data]` line of `freelancer.ini` names a new data file (see "freelancer.ini").
@@ -529,6 +529,18 @@ A base scene file plays a cutscene with characters in a room of a base. An `Act_
 A spot is the name of a MARKER or a CAMERA entity of the set script of the room file (`[Room_Info] set_script`). The first part of the name before a `/` must be `zs` or `zg`, in any letter case, for example `Zg/NPC/mFloor2/01/A/Stand`. The game makes no spot from another entity or name. The editor knows the keys of a base scene file and of the `[NPC]` sections of `specific_npc.ini`. So the Inspector rows and the raw INI block use these keys, and the checks check them. `set_text` gives a character of `specific_npc.ini` its name in `individual_name`. The list of the base scenes and the `Act_AddRTC` lines take a new base scene file of the active mod before the save. "The save gate" tells the checks of a base scene file.
 
 The editor changes only a base scene file of the active mod. It does not patch a base scene file of the game or of a lower mod. The sections of such a file have no `nickname` line for a patch section to find.
+
+A new base scene of the editor goes into `DATA/MISSIONS/<mod id>/SCENES/<name>.ini`. The name has letters, digits, `_` and `-`, and at most 48 characters. The editor writes `[CharacterEncounter]`, a `[Reserve]` with the spots, and one `[Char]` for each character. The base, the room and the spots take the letter case of the game data. A new character with a costume gets an `[NPC]` at the end of `specific_npc.ini`. The `[NPC]` has the nickname `<name>_<actor>`, the costume in `base_appr` and `individual_name = 1`. The editor can also add the `Act_AddRTC` line to a trigger, with `repeatable` when you ask for it. All of these changes are one Undo entry.
+
+The editor refuses a new base scene that the retail games cannot play:
+
+- The game data has no such base, room, spot, cutscene, costume or `[NPC]`.
+- The cutscene plays only in space.
+- No DEFORMABLE entity of the cutscene has the `actor` in `userprops.Actor`. The name of the entity does not count. Two characters cannot have one `actor`.
+- The reserve has fewer spots than the characters without their own spot.
+- A value is longer than the retail games read: 127 characters of the `Act_AddRTC` path, 63 characters of the cutscene path or the room, and 31 characters of the base or an `actor`.
+
+A rename moves the file in its folder. Each mission line that names the file gets the new path: `Act_AddRTC`, `Act_RemoveRTC` and `Cnd_RTCDone`, in any letter case and with either slash. The `[NPC]` sections keep their nicknames. A delete removes the file and each new `[NPC]` of the scene that no other base scene names. A mission line that names a deleted file shows "Missing", as a reference to a deleted object does in Unity. The save stops at that line. The editor renames and deletes only a base scene that the active mod adds in its `SCENES` folder.
 
 ### Editor files of missions
 
