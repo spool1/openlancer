@@ -57,6 +57,36 @@ public sealed class ContentPathsTests
             Assert.True(EditDocument.EditsWholeFile(path, "act"), path);
     }
 
+    /// <summary>
+    /// A new base scene file goes below DATA\MISSIONS, in the base scene folder of the mod, because the list of the base
+    /// scenes holds only the files below DATA\MISSIONS. The new file command makes a file there only for a base scene,
+    /// and only in the base scene folder of the active mod. A mission script goes through the mission commands.
+    /// </summary>
+    [Fact]
+    public void ANewBaseSceneFileHasItsPlaceInTheBaseSceneFolderOfTheMod()
+    {
+        Assert.Equal(@"DATA\MISSIONS\act\SCENES", ContentPaths.BaseSceneFolder("act"));
+        Assert.Equal(@"DATA\MISSIONS\act\SCENES\ol_talk.ini", ContentPaths.NewBaseSceneFile("act", "ol_talk"));
+        Assert.True(ContentPaths.IsBaseSceneFolderFile(@"data/missions/ACT/scenes/x.ini", "act"));
+        Assert.False(ContentPaths.IsBaseSceneFolderFile(@"DATA\MISSIONS\act\x.ini", "act"));
+        Assert.False(ContentPaths.IsBaseSceneFolderFile(@"DATA\MISSIONS\other\SCENES\x.ini", "act"));
+
+        using var ws = BaseSceneWorkspace.Create(scene: null);
+        var session = ws.Session("act");
+        SectionEntries Encounter() => new("CharacterEncounter",
+            [new EntryView("Location", [new StringValue("Ol01_01_Base"), new StringValue("Bar")])]);
+
+        Assert.Throws<ArgumentException>(() =>
+            EditCommand.NewFile(@"DATA\MISSIONS\act\SCENES\script.ini", [new SectionEntries("Mission", [])]));
+        Assert.Throws<ArgumentException>(() =>
+            session.Execute(EditCommand.NewFile(@"DATA\MISSIONS\act\other.ini", [Encounter()])));
+
+        session.Execute(EditCommand.NewFile(@"DATA\MISSIONS\act\SCENES\hand.ini", [Encounter()]));
+        Assert.True(session.Bases.IsBaseSceneFile(@"DATA\MISSIONS\act\SCENES\hand.ini"));
+        session.Execute(EditCommand.DeleteFile(@"DATA\MISSIONS\act\SCENES\hand.ini"));
+        Assert.False(session.HasFile(@"DATA\MISSIONS\ACT\SCENES\HAND.INI"));
+    }
+
     /// <summary>A value relative to the data folder. The cutscene picker, the list of the cutscenes and the mission
     /// lines used the same rule before, so their values do not change.</summary>
     [Fact]

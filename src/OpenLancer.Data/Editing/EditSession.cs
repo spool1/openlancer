@@ -1027,11 +1027,12 @@ public sealed partial class EditSession : IDisposable
         }
 
         /// <summary>
-        /// The document of a new INI file in the folder of the active mod, to give it its sections (see
-        /// <see cref="EditCommand.NewFile"/>). The session makes the document of the new whole file (decision D680).
+        /// The document of a new INI file in the folder of the active mod or in its base scene folder, to give it its
+        /// sections (see <see cref="EditCommand.NewFile"/> and <see cref="ContentPaths.BaseSceneFolder"/>). The session
+        /// makes the document of the new whole file (decision D680).
         /// </summary>
-        /// <exception cref="ArgumentException">The path is not the path of an INI file in the folder of the active
-        /// mod.</exception>
+        /// <exception cref="ArgumentException">The path is not the path of an INI file in the folder of the active mod
+        /// or in its base scene folder.</exception>
         /// <exception cref="InvalidOperationException">The session is read-only or has no active mod. The call also
         /// throws it when the path has a file in W or in the lower layer. It also throws it when the active mod is in
         /// the OpenLancer repo.</exception>
@@ -1042,9 +1043,10 @@ public sealed partial class EditSession : IDisposable
             var normal = InstallPaths.TryParse(path) ?? throw new ArgumentException(InstallPaths.Problem(path), nameof(path));
             if (!normal.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException($"{normal} is not an INI file. A new file of the mod is an INI file.", nameof(path));
-            if (!ContentPaths.IsOwnFile(normal, mod.Id))
+            if (!IsNewFilePlace(normal, mod))
                 throw new ArgumentException(
-                    $"A new INI file goes into the folder {ContentPaths.OwnFolder(mod.Id)} of the active mod.", nameof(path));
+                    $"A new INI file goes into the folder {ContentPaths.OwnFolder(mod.Id)} of the active mod. A new base " +
+                    $"scene file goes into {ContentPaths.BaseSceneFolder(mod.Id)}.", nameof(path));
             if (ContentPaths.Taken(session, normal))
                 throw new InvalidOperationException(
                     $"The game data, a mod or an unsaved edit has a file at {normal}. Use another path.");
@@ -1054,12 +1056,12 @@ public sealed partial class EditSession : IDisposable
         }
 
         /// <summary>
-        /// The document of a whole INI file that the active mod adds in its folder, to delete it (see
-        /// <see cref="EditCommand.DeleteFile"/>).
+        /// The document of a whole INI file that the active mod adds in its folder or in its base scene folder, to
+        /// delete it (see <see cref="EditCommand.DeleteFile"/>).
         /// </summary>
         /// <exception cref="ArgumentException">W has no such INI file.</exception>
-        /// <exception cref="InvalidOperationException">The file is not a whole file of the folder of the active mod, or
-        /// the lower layer has the file too. The call also throws it when the session or the file is
+        /// <exception cref="InvalidOperationException">The file is not a whole file of these folders of the active mod,
+        /// or the lower layer has the file too. The call also throws it when the session or the file is
         /// read-only.</exception>
         public EditDocument DeleteFile(string path)
         {
@@ -1067,10 +1069,11 @@ public sealed partial class EditSession : IDisposable
             var mod = session.ActiveMod ?? throw new InvalidOperationException(NoActiveModForFile);
             if (!session.TryDocument(path, out var document) || !document!.State.Exists)
                 throw new ArgumentException($"The edit view has no INI file {path}.", nameof(path));
-            if (!document.IsWholeFile || !ContentPaths.IsOwnFile(document.Path, mod.Id))
+            if (!document.IsWholeFile || !IsNewFilePlace(document.Path, mod))
                 throw new InvalidOperationException(
                     "The editor deletes only an INI file that the active mod adds in its folder " +
-                    $"{ContentPaths.OwnFolder(mod.Id)}. {document.Path} is not such a file.");
+                    $"{ContentPaths.OwnFolder(mod.Id)} or in {ContentPaths.BaseSceneFolder(mod.Id)}. {document.Path} is " +
+                    "not such a file.");
             if (session.LowerLayerHas(document.Path))
                 throw new InvalidOperationException(
                     $"The game data or a lower mod has the file {document.Path} too. Without the file of the active mod, " +
@@ -1187,6 +1190,12 @@ public sealed partial class EditSession : IDisposable
             if (MissionDepth == 0 && change.Origin != EditOrigin.Recovery && session.IsGuardedMissionFile(path))
                 throw new InvalidOperationException(MissionGuardMessage(path));
         }
+
+        /// <summary>True for an install path where a command can make or delete a whole INI file of a mod: the folder
+        /// of the mod, or its base scene folder below <c>DATA\MISSIONS</c>, where the list of the base scenes finds the
+        /// file.</summary>
+        private static bool IsNewFilePlace(string path, Mod mod) =>
+            ContentPaths.IsOwnFile(path, mod.Id) || ContentPaths.IsBaseSceneFolderFile(path, mod.Id);
 
         private EditDocument Editable(EditDocument document)
         {

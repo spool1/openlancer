@@ -8,8 +8,9 @@ namespace OpenLancer.Data.Editing;
 
 /// <summary>
 /// The places of the new files of a mod, and the values of the lines that name them. Each new INI file of
-/// a mod goes below the folder of the mod, <c>DATA\MODS\&lt;mod id&gt;</c>. Two mods have two ids, so their new files
-/// cannot collide. The editor edits each INI file of that folder of the active mod (see
+/// a mod goes below the folder of the mod, <c>DATA\MODS\&lt;mod id&gt;</c>. A new base scene file is the one exception:
+/// it goes below <c>DATA\MISSIONS\&lt;mod id&gt;\SCENES</c> (see <see cref="BaseSceneFolder"/>). Two mods have two
+/// ids, so their new files cannot collide. The editor edits each INI file of these folders of the active mod (see
 /// <see cref="EditDocument.EditsWholeFile"/>).
 /// </summary>
 /// <remarks>
@@ -31,9 +32,25 @@ public static class ContentPaths
     /// <summary>True when an install path names a file below the folder of a mod (see <see cref="OwnFolder"/>), in
     /// any letter case.</summary>
     /// <param name="path">An install path in any form.</param>
-    internal static bool IsOwnFile(string path, string modId)
+    internal static bool IsOwnFile(string path, string modId) => IsBelow(path, OwnFolder(modId));
+
+    /// <summary>The folder of the new base scene files of a mod, as an install path:
+    /// <c>DATA\MISSIONS\&lt;mod id&gt;\SCENES</c>. The list of the base scenes holds only the files below
+    /// <c>DATA\MISSIONS</c>, so a base scene file cannot go into the folder of the mod.</summary>
+    internal static string BaseSceneFolder(string modId) => $@"{DataFolder}\MISSIONS\{modId}\SCENES";
+
+    /// <summary>The file of a new base scene of a mod: <c>&lt;name&gt;.ini</c> in <see cref="BaseSceneFolder"/>.</summary>
+    internal static string NewBaseSceneFile(string modId, string name) => $@"{BaseSceneFolder(modId)}\{name}.ini";
+
+    /// <summary>True when an install path names a file below the base scene folder of a mod (see
+    /// <see cref="BaseSceneFolder"/>), in any letter case.</summary>
+    /// <param name="path">An install path in any form.</param>
+    internal static bool IsBaseSceneFolderFile(string path, string modId) => IsBelow(path, BaseSceneFolder(modId));
+
+    /// <summary>True when an install path names a file below a folder, in any letter case.</summary>
+    private static bool IsBelow(string path, string folder)
     {
-        var prefix = OwnFolder(modId) + '\\';
+        var prefix = folder + '\\';
         return VfsPath.Normalize(path) is { } normal && normal.Length > prefix.Length &&
                normal.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }

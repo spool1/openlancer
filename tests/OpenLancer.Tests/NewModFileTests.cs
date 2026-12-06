@@ -331,7 +331,8 @@ public sealed class NewModFileTests
         session.Undo();
         Assert.Throws<ArgumentException>(() => session.Execute(EditCommand.DeleteFile(NewPath)));
         // A file of the game data, and a whole mission file, which the mission commands delete.
-        var only = $"The editor deletes only an INI file that the active mod adds in its folder DATA\\MODS\\act.";
+        var only = "The editor deletes only an INI file that the active mod adds in its folder DATA\\MODS\\act or in " +
+                   "DATA\\MISSIONS\\act\\SCENES.";
         Assert.StartsWith(only, Assert.Throws<InvalidOperationException>(() =>
             session.Execute(EditCommand.DeleteFile(ListWorkspace.Li01Path))).Message);
         Assert.StartsWith(only, Assert.Throws<InvalidOperationException>(() =>

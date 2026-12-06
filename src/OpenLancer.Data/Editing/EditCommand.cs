@@ -139,12 +139,15 @@ public abstract class EditCommand
 
     /// <summary>
     /// Makes a new INI file of the active mod in the folder of the mod, <c>DATA\MODS\&lt;mod id&gt;</c>, with the
-    /// sections in their order (see <see cref="ContentPaths"/>). The editor edits the file as a whole file, and a save
+    /// sections in their order (see <see cref="ContentPaths"/>). A new base scene file goes into the base scene folder
+    /// of the mod (see <see cref="ContentPaths.BaseSceneFolder"/>). The editor edits the file as a whole file, and a save
     /// writes it into the <c>files</c> folder of the mod. An undo takes the file back, and a save after the undo deletes
     /// its file.
     /// </summary>
-    /// <remarks>When it runs, the command throws an <see cref="ArgumentException"/> for a path outside the folder of
-    /// the active mod. It also throws it for a file that is not an INI file. It throws an
+    /// <remarks>The command throws an <see cref="ArgumentException"/> at once for a file below <c>DATA\MISSIONS</c>
+    /// whose first section is not <c>[CharacterEncounter]</c>. A mission script goes through the mission commands,
+    /// which guard the scripts (decision D660). When it runs, the command throws an <see cref="ArgumentException"/> for
+    /// a path outside these folders of the active mod. It also throws it for a file that is not an INI file. It throws an
     /// <see cref="InvalidOperationException"/> when the session is read-only, or when W or the lower layer has a file
     /// at the path (see <see cref="ContentPaths.Taken"/>). It also throws it when the active mod is in the OpenLancer
     /// repo (decision D70).</remarks>
@@ -154,6 +157,11 @@ public abstract class EditCommand
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(sections);
+        if (SectionKeys.IsMissionFile(path) &&
+            sections.FirstOrDefault()?.Type.Equals(Bases.BaseFiles.BaseSceneType, StringComparison.OrdinalIgnoreCase) != true)
+            throw new ArgumentException(
+                $"A new file below DATA\\MISSIONS is a base scene file, so its first section is [{Bases.BaseFiles.BaseSceneType}].",
+                nameof(sections));
         foreach (var section in sections)
         {
             if (!PatchFormatter.TryFormatHeader(section.Type, out _, out var error))
