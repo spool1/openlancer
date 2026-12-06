@@ -14,7 +14,10 @@ namespace OpenLancer.Data.Thn;
 /// <param name="Key">The key, as the file has it.</param>
 /// <param name="Value">The value, as the file has it, for example <c>missions\\m01a\\m01a_fp7_01.thn</c>.</param>
 /// <param name="SectionIndex">The place of the section in the file, from 0.</param>
-public sealed record ThnReference(string File, string Section, string Key, string Value, int SectionIndex);
+/// <param name="KeyLine">The place of the line among the lines of the key in the section, from 0.</param>
+/// <param name="ValueIndex">The place of the value in the line, from 0.</param>
+public sealed record ThnReference(string File, string Section, string Key, string Value, int SectionIndex,
+    int KeyLine = 0, int ValueIndex = 0);
 
 /// <summary>How a room plays a cutscene script.</summary>
 public enum ThnRoomRole
@@ -373,21 +376,24 @@ public sealed class ThnReferences
             {
                 var section = sections[index];
                 string? segment = null;
-                foreach (var entry in section)
+                for (var line = 0; line < section.Count; line++)
                 {
+                    var entry = section[line];
                     if (section.Name.Equals("GenericScripts", StringComparison.OrdinalIgnoreCase) &&
                         entry.Name.Equals("set_segment", StringComparison.OrdinalIgnoreCase))
                         segment = Text(entry, 0);
                     // One record for each line, also when the value is not a script.
                     if (section.Name.Equals("Trigger", StringComparison.OrdinalIgnoreCase) && Same(entry.Name, RtcKey) &&
                         Text(entry, 0) is { } rtc)
-                        RtcLines.Add(new ThnReference(file, section.Name, entry.Name, rtc, index));
-                    foreach (var value in entry)
+                        RtcLines.Add(new ThnReference(file, section.Name, entry.Name, rtc, index,
+                            KeyLine(section, line)));
+                    for (var at = 0; at < entry.Count; at++)
                     {
-                        var text = value.ToString();
+                        var text = entry[at].ToString();
                         if (text == null || !IsScript(text))
                             continue;
-                        Add(new ThnReference(file, section.Name, entry.Name, text, index), section, entry, segment, mbase);
+                        Add(new ThnReference(file, section.Name, entry.Name, text, index, KeyLine(section, line), at),
+                            section, entry, segment, mbase);
                     }
                 }
 
@@ -466,7 +472,7 @@ public sealed class ThnReferences
                     Uses.Add((path, ThnRoomRole.Fixture,
                         new ThnRoomUse(mbase, room, ThnRoomRole.Fixture, file, Text(entry, 1))));
                     if (Text(entry, 1) is { } spot)
-                        FixtureSpots.Add((mbase, room, new ThnReference(file, name, key, spot, reference.SectionIndex)));
+                        FixtureSpots.Add((mbase, room, reference with { Value = spot, ValueIndex = 1 }));
                 }
             }
             else if (name.Equals("Char", StringComparison.OrdinalIgnoreCase) &&
@@ -479,6 +485,19 @@ public sealed class ThnReferences
 
         /// <summary>The first value of the first line of a key in a section, or null.</summary>
         private static string? Value(Section section, string key) => Text(First(section, key), 0);
+
+        /// <summary>The place of a line among the lines of its key in a section, from 0. The scan calls it only for a
+        /// line that it keeps, so it counts the earlier lines then.</summary>
+        private static int KeyLine(Section section, int line)
+        {
+            var count = 0;
+            for (var i = 0; i < line; i++)
+            {
+                if (Same(section[i].Name, section[line].Name))
+                    count++;
+            }
+            return count;
+        }
 
         /// <summary>The first line of a key in a section, or null. The engine reads the keys without case, and the
         /// retail RTC files write <c>Location</c>.</summary>

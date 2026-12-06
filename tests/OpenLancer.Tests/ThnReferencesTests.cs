@@ -108,6 +108,8 @@ public sealed class ThnReferencesTests
 
         Assert.Equal([(@"DATA\UNIVERSE\bar.ini", "Camera", "name", "Camera_0"), (@"DATA\MISSIONS\mbases.ini", "MRoom", "fixture", "camera_0")],
             uses.Select(u => (u.File, u.Section, u.Key, u.Value)));
+        // A fixture spot is the second value of its line.
+        Assert.Equal([(0, 0), (0, 1)], uses.Select(u => (u.KeyLine, u.ValueIndex)));
         Assert.Single(references.EntityNameUses(@"DATA\Scripts\ambi.thn", "x/shipcentre/01"));
         Assert.Empty(references.EntityNameUses(@"DATA\Scripts\enter.thn", "Camera_0"));
         Assert.Equal([@"DATA\Scripts\ambi.thn", @"DATA\Scripts\enter.thn", @"DATA\Scripts\fidget.thn"],
@@ -141,6 +143,26 @@ public sealed class ThnReferencesTests
         var references = ThnReferences.Scan(FileSystem.FromPath(ws.Base));
 
         Assert.Equal([1, 2], references.UsedBy(@"DATA\x.thn").Select(r => r.SectionIndex));
+    }
+
+    /// <summary>A reference has the place of its line among the lines of its key, and the place of its value in the
+    /// line, so that find_references can name the value.</summary>
+    [Fact]
+    public void AReferenceHasThePlaceOfItsLineAndOfItsValue()
+    {
+        using var ws = new TestWorkspace();
+        ws.WriteBase(@"DATA\MISSIONS\m.ini",
+            "[Mission]\nnickname = m\n[Trigger]\nnickname = a\nAct_CallThorn = y.thn\nAct_ChangeState = SUCCEED\n" +
+            "Act_CallThorn = x.thn, zz_escort\n");
+        ws.WriteBase(@"DATA\MISSIONS\mbases.ini",
+            "[MBase]\nnickname = b\n[MRoom]\nnickname = bar\nfixture = npc0, spot0, f0.thn, bartender\n" +
+            "fixture = npc1, spot1, x.thn, bartender\n");
+
+        var references = ThnReferences.Scan(FileSystem.FromPath(ws.Base));
+
+        Assert.Equal([("Act_CallThorn", 1, 0), ("fixture", 1, 2)],
+            references.UsedBy(@"DATA\x.thn").Select(r => (r.Key, r.KeyLine, r.ValueIndex)));
+        Assert.Equal((0, 0), references.UsedBy(@"DATA\y.thn").Select(r => (r.KeyLine, r.ValueIndex)).Single());
     }
 
     /// <summary>A room file that no base file names gives no room, and a file that the parser cannot read is a
