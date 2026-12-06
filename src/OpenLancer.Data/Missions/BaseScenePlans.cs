@@ -295,9 +295,8 @@ public static partial class BaseScenePlans
         }
         if (spec.AddTo is { } target)
         {
-            string[] values = spec.Repeatable ? [value, "repeatable"] : [value];
             plan.MissionPart = new MissionPlanCommand($"Add base scene {name} to {target.Name}", session.Missions,
-                [new AddAction(target, LineSpec.Raw("Act_AddRTC", values))]);
+                [AddLine(target, value, spec.Repeatable)]);
             commands.Add(plan.MissionPart);
         }
 
@@ -312,6 +311,13 @@ public static partial class BaseScenePlans
         plan.Command = EditCommand.Group(plan.Label, commands, session.Snapshot());
         return plan;
     }
+
+    /// <summary>The mission command that adds a base scene to a trigger: an <c>Act_AddRTC</c> line at the end of the
+    /// trigger, with <c>repeatable</c> when asked. The scene then stays until an <c>Act_RemoveRTC</c> line.</summary>
+    /// <param name="value">The path of the base scene file relative to the data folder (see
+    /// <see cref="BaseScenePlan.Value"/>).</param>
+    public static MissionCommand AddLine(TriggerRef trigger, string value, bool repeatable) =>
+        new AddAction(trigger, LineSpec.Raw("Act_AddRTC", repeatable ? [value, "repeatable"] : [value]));
 
     /// <summary>Why a text cannot be the name of a base scene, or null.</summary>
     internal static string? NameProblem(string name)

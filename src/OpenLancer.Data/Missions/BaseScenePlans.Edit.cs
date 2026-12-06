@@ -151,17 +151,19 @@ public static partial class BaseScenePlans
             plan.Refuse(shown, $"The edit view has no base scene file {shown}.", MissionErrors.ItemNotFound);
             return null;
         }
+        // A refusal names the [CharacterEncounter], so a caller can tell which scene of a request refused.
+        var encounter = new SectionRef(document.Path, document.IdentityAt(0));
         if (!document.IsWholeFile || !ContentPaths.IsBaseSceneFolderFile(document.Path, active.Id) ||
             session.LowerLayerHas(document.Path))
         {
             plan.Refuse(document.Path, $"The editor can {verb} only a base scene that the active mod adds in " +
                                        $"{ContentPaths.BaseSceneFolder(active.Id)}. {document.Path} is not such a file.",
-                NotOwnFile);
+                NotOwnFile, target: encounter);
             return null;
         }
         if (document.ReadOnlyReason is { } locked)
         {
-            plan.Refuse(document.Path, $"{SceneSections.FileName(document.Path)}: {locked}");
+            plan.Refuse(document.Path, $"{SceneSections.FileName(document.Path)}: {locked}", target: encounter);
             return null;
         }
         return document.Path;
@@ -188,7 +190,7 @@ public static partial class BaseScenePlans
 
     /// <summary>The test of a mission value that names a file in any spelling of its path: the path relative to the
     /// data folder, in any letter case and with either slash.</summary>
-    private static Func<string, bool> NamesFile(string file) =>
+    internal static Func<string, bool> NamesFile(string file) =>
         text => ThnReferences.PathOf(text) is { } named && VfsPath.Comparer.Equals(named, file);
 
     /// <summary>

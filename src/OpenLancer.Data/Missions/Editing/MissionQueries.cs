@@ -6,6 +6,7 @@ using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Data.Missions.Run;
+using OpenLancer.Data.Thn;
 
 namespace OpenLancer.Data.Missions.Editing;
 
@@ -338,7 +339,8 @@ public sealed class MissionQueries
     /// script. A ship build gives the lines of each script. A name of the game data (<c>obj:</c>, <c>system:</c>,
     /// <c>base:</c>, <c>voice:</c> or <c>list:</c>) gives the lines of each script that name it. A comm line
     /// (<c>comm:</c>) gives the lines that send the line with its voice or wait for it (see
-    /// <see cref="MissionReferences.OfVoice"/>).
+    /// <see cref="MissionReferences.OfVoice"/>). A base scene (<c>list:base_scene/</c>) gives the lines that name its
+    /// file in any spelling of the path: <c>Act_AddRTC</c>, <c>Act_RemoveRTC</c> and <c>Cnd_RTCDone</c>.
     /// </summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/>: the reference names no item that a
     /// mission line can name. <see cref="EditErrorKind.NotFound"/>: the script does not exist.</exception>
@@ -369,6 +371,14 @@ public sealed class MissionQueries
             // The mission checks do not check sound names, so the sounds are not in the world lists.
             case ItemRefKind.ListEntry when string.Equals(parsed.Scope, SoundList, StringComparison.OrdinalIgnoreCase):
                 return World(MissionReferences.SoundKinds, parsed.Name);
+            // The value of a base scene is the path of its file. The game finds the file in any letter case and with
+            // either slash, so each such spelling counts.
+            case ItemRefKind.ListEntry when string.Equals(parsed.Scope, ItemRefs.BaseSceneList,
+                StringComparison.OrdinalIgnoreCase):
+                return ThnReferences.PathOf(parsed.Name) is { } file
+                    ? World(MissionReferences.BaseSceneKinds,
+                        editor.References.Names(MissionReferences.BaseSceneKinds, BaseScenePlans.NamesFile(file)))
+                    : [];
             case ItemRefKind.Voice:
                 return World(MissionReferences.VoiceKinds, parsed.Name);
             case ItemRefKind.CommLine:
@@ -522,9 +532,12 @@ public sealed class MissionQueries
     }
 
     private IReadOnlyList<MissionReferenceView> World(IReadOnlyCollection<MissionValueKind> kinds, string name,
-        Func<MissionDocument, MissionLine, bool>? filter = null) =>
+        Func<MissionDocument, MissionLine, bool>? filter = null) => World(kinds, [name], filter);
+
+    private IReadOnlyList<MissionReferenceView> World(IReadOnlyCollection<MissionValueKind> kinds,
+        IEnumerable<string> names, Func<MissionDocument, MissionLine, bool>? filter = null) =>
     [
-        .. editor.References.Uses(kinds, name, filter).Select(u =>
+        .. editor.References.Uses(kinds, names, filter).Select(u =>
             new MissionReferenceView(new RowRef(new ItemRef(u.Section.Path, u.Section.Id), u.Row).Reference, u.Key, u.Value)),
     ];
 

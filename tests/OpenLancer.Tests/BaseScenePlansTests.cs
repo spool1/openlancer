@@ -393,8 +393,44 @@ public sealed class BaseScenePlansTests
         Refused(BaseScenePlans.Rename(session, Scene, "OL_BAR_MEET"), MissionErrors.NameInvalid, "new_name");
         Refused(BaseScenePlans.Rename(session, Scene, "ol bar"), MissionErrors.NameInvalid, "new_name");
         Refused(BaseScenePlans.Rename(session, Scene, "ol_other"), MissionErrors.PathInUse, "new_name");
-        Refused(BaseScenePlans.Rename(session, BaseSceneWorkspace.BaseScenePath, "ol_new"), BaseScenePlans.NotOwnFile, null);
+        var other = Refused(BaseScenePlans.Rename(session, BaseSceneWorkspace.BaseScenePath, "ol_new"),
+            BaseScenePlans.NotOwnFile, null);
         Refused(BaseScenePlans.Rename(session, BaseSceneWorkspace.MissionPath, "ol_new"), MissionErrors.ItemNotFound, null);
+
+        Assert.Equal(new SectionRef(BaseSceneWorkspace.BaseScenePath, new SectionIdentity("CharacterEncounter", null)),
+            other.Target);
+    }
+
+    /// <summary>
+    /// A list:base_scene/ reference names the [CharacterEncounter] of its file, also of a new file before the save. The
+    /// mission lines of the reference are the lines that name the file in any letter case and with either slash. The
+    /// sec: reference of another section of the file names no base scene. The Act_AddRTC command of the plans writes
+    /// repeatable only when asked.
+    /// </summary>
+    [Fact]
+    public void ABaseSceneReferenceNamesTheEncounterAndFindsTheLinesOfEachSpelling()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        Run(session, BaseScenePlans.Create(session, Meet() with { AddTo = Space }));
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(
+            BaseScenePlans.AddLine(Space, "missions/act/scenes/OL_BAR_MEET.ini", repeatable: false)).Status);
+        var reference = ItemRefs.OfBaseScene(SceneValue);
+        var encounter = new SectionRef(Scene, new SectionIdentity("CharacterEncounter", null));
+
+        var lines = session.Missions.Queries.FindReferences(reference);
+
+        Assert.Equal(@"list:base_scene/MISSIONS\act\SCENES\ol_bar_meet.ini", reference);
+        Assert.Equal(encounter, ItemRefs.ResolveSection(session, ItemRefs.Parse(reference)));
+        Assert.Equal(Scene, ItemRefs.BaseSceneFileOf(session, ItemRefs.Parse(reference)));
+        Assert.Equal(Scene, ItemRefs.BaseSceneFileOf(session, ItemRefs.Parse(ItemRefs.Of(encounter))));
+        Assert.Null(ItemRefs.BaseSceneFileOf(session,
+            ItemRefs.Parse(ItemRefs.Of(new SectionRef(Scene, new SectionIdentity("Char", null))))));
+        Assert.Null(ItemRefs.BaseSceneFileOf(session, ItemRefs.Parse("list:costume/ol_costume")));
+        Assert.Equal(["Act_AddRTC", "Act_AddRTC"], lines.Select(l => l.Key));
+        Assert.Equal(@"Act_AddRTC = missions/act/scenes/OL_BAR_MEET.ini", Trigger(session)[^1]);
+        Assert.Throws<EditException>(() =>
+            ItemRefs.ResolveSection(session, ItemRefs.Parse(@"list:base_scene/MISSIONS\act\SCENES\ol_none.ini")));
     }
 
     /// <summary>

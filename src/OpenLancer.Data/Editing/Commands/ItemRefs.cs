@@ -216,6 +216,39 @@ public static class ItemRefs
     public static string OfSound(string nickname) =>
         Format(new ItemReference(ItemRefKind.ListEntry, nickname) { Scope = "sound" });
 
+    /// <summary>The data list of the base scenes. A base scene is a whole file, so an entry of the list names a file
+    /// and no section.</summary>
+    public const string BaseSceneList = "base_scene";
+
+    /// <summary>The <c>list:base_scene/</c> form of a base scene: its path relative to the data folder, as the list of
+    /// the base scenes and the <c>Act_AddRTC</c> lines have it.</summary>
+    public static string OfBaseScene(string value) =>
+        Format(new ItemReference(ItemRefKind.ListEntry, value) { Scope = BaseSceneList });
+
+    /// <summary>The install path of the base scene file that a reference names, or null: a <c>list:base_scene/</c>
+    /// reference, or a reference of the <c>[CharacterEncounter]</c> of a base scene file.</summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.NotFound"/>: the list of the base scenes has no entry
+    /// of a <c>list:base_scene/</c> reference.</exception>
+    public static string? BaseSceneFileOf(EditSession session, ItemReference reference)
+    {
+        if (reference.Kind is not (ItemRefKind.ListEntry or ItemRefKind.Section))
+            return null;
+        if (reference.Kind == ItemRefKind.ListEntry && !IsBaseSceneList(reference.Scope))
+            return null;
+        var section = ResolveSection(session, reference);
+        return section.Equals(BaseSceneEncounter(session, section.Path)) ? section.Path : null;
+    }
+
+    /// <summary>True for the id of the data list of the base scenes, without letter case.</summary>
+    private static bool IsBaseSceneList(string? list) => string.Equals(list, BaseSceneList, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The <c>[CharacterEncounter]</c> of a base scene file of W: its first section. Null for another
+    /// file.</summary>
+    internal static SectionRef? BaseSceneEncounter(EditSession session, string? path) =>
+        path != null && session.Bases.IsBaseSceneFile(path) && session.OpenDocument(path) is { State.Exists: true } document
+            ? new SectionRef(document.Path, document.IdentityAt(0))
+            : null;
+
     /// <summary>The section part of a reference, for example <c>MBase/ol_base&gt;MRoom/bar~1</c>.</summary>
     public static string SectionText(SectionIdentity id)
     {
@@ -289,7 +322,8 @@ public static class ItemRefs
     /// The section of W that a reference names: a reference of the kinds <c>system:</c>, <c>obj:</c>, <c>zone:</c>,
     /// <c>light:</c>, <c>nebula:</c>, <c>field:</c>, <c>base:</c>, <c>list:</c>, <c>sec:</c>, <c>trg:</c>,
     /// <c>voice:</c> or <c>comm:</c>, or the section of a <c>line:</c>. A trigger with a repeated nickname is the first
-    /// one. A voice and a comm line resolve as the game finds them (see <see cref="Audio.VoiceIndex"/>).
+    /// one. A voice and a comm line resolve as the game finds them (see <see cref="Audio.VoiceIndex"/>). A
+    /// <c>list:base_scene/</c> reference names the <c>[CharacterEncounter]</c> of its base scene file.
     /// </summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.NotFound"/> with the closest names of the same kind, or
     /// <see cref="EditErrorKind.InvalidArgument"/> for a kind that names no section.</exception>
@@ -336,8 +370,14 @@ public static class ItemRefs
                 {
                     Target = text,
                 });
-                return list.Find(reference.Name)?.Section ?? throw Missing(text, "entry of " + reference.Scope,
-                    reference.Name, list.Entries.Select(e => e.Value));
+                var entry = list.Find(reference.Name);
+                if (entry?.Section is { } kept)
+                    return kept;
+                // A base scene is a whole file, so its entry names no section. The reference names the
+                // [CharacterEncounter] of the file.
+                if (IsBaseSceneList(reference.Scope) && BaseSceneEncounter(session, entry?.Detail) is { } encounter)
+                    return encounter;
+                throw Missing(text, "entry of " + reference.Scope, reference.Name, list.Entries.Select(e => e.Value));
             }
             case ItemRefKind.Voice:
                 return Voice(session, text, reference.Name).Section;
