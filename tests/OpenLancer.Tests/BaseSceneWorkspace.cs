@@ -51,11 +51,15 @@ internal static class BaseSceneWorkspace
         actor = trent
         """;
 
-    public static TestWorkspace Create(string? scene = Scene)
+    /// <param name="modFiles">More files of the active mod by their install path, or null.</param>
+    public static TestWorkspace Create(string? scene = Scene, Dictionary<string, string>? modFiles = null)
     {
-        var ws = BaseWorkspace.Create(scene == null
-            ? null
-            : new Dictionary<string, string> { [$@"files\{ScenePath}"] = scene });
+        var files = new Dictionary<string, string>();
+        if (scene != null)
+            files[$@"files\{ScenePath}"] = scene;
+        foreach (var (path, text) in modFiles ?? [])
+            files[$@"files\{path}"] = text;
+        var ws = BaseWorkspace.Create(files.Count == 0 ? null : files);
         ws.WriteBase(@"DATA\SCRIPTS\BASES\ol_bar_set.thn", """
             duration = 1
             entities = {

@@ -42,7 +42,7 @@ internal sealed record BaseSceneView(string File, string Value, SectionRef Encou
 
 /// <summary>The read side of the base scenes for the agent tools and the editor: the facts of one base scene file of
 /// W.</summary>
-internal static class BaseSceneViews
+internal static partial class BaseSceneViews
 {
     /// <summary>The facts of a base scene file of W, or null for another file.</summary>
     /// <param name="path">The install path of the file.</param>

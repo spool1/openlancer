@@ -137,11 +137,25 @@ public static partial class BaseScenePlans
     }
 
     /// <summary>
+    /// Why the active mod cannot rename or delete a base scene file, or null when it can. It is the refusal that
+    /// <see cref="Rename"/> and <see cref="Delete"/> give before they read the new name. The base scene page shows it
+    /// at its locked rows.
+    /// </summary>
+    /// <param name="path">The install path of the base scene file.</param>
+    internal static string? LockReason(EditSession session, string path)
+    {
+        var plan = new BaseScenePlan("Change");
+        if (ActiveModOf(session, plan) is { } active)
+            OwnScene(session, plan, active, path, "rename or delete");
+        return plan.Refusals.FirstOrDefault()?.Message;
+    }
+
+    /// <summary>
     /// The install path of a base scene file that the active mod adds in its base scene folder, in the letter case that
     /// the session stores, or null after a refusal of the plan. The file must be a whole file of W that the lower layer
     /// does not have, and the editor must be able to change it.
     /// </summary>
-    /// <param name="verb">The action in a message: <c>rename</c> or <c>delete</c>.</param>
+    /// <param name="verb">The action in a message, for example <c>rename</c> or <c>delete</c>.</param>
     private static string? OwnScene(EditSession session, BaseScenePlan plan, Mod active, string path, string verb)
     {
         var shown = path.Trim();
