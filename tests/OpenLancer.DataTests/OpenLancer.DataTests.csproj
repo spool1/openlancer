@@ -36,6 +36,8 @@
     <Compile Include="..\OpenLancer.Tests\FlmmFileReplace.cs" Link="FlmmFileReplace.cs" />
     <!-- The retail tests of the scene volumes compare each built volume with the compare of the unit tests. -->
     <Compile Include="..\OpenLancer.Tests\VolumeAssert.cs" Link="VolumeAssert.cs" />
+    <!-- The retail export tests of the voices make and check the voice content with the code of the unit tests. -->
+    <Compile Include="..\OpenLancer.Tests\VoiceExportKit.cs" Link="VoiceExportKit.cs" />
   </ItemGroup>
 
   <ItemGroup>

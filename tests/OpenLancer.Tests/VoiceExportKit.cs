@@ -164,12 +164,19 @@ internal static class VoiceExportKit
     /// <summary>
     /// Checks the FLMM script (section G.3). The package copies each new file with the bytes of the build, because no
     /// new file holds mod text. It adds each new <c>[Data]</c> line after the last line of its key, and it adds the
-    /// new <c>[NPC]</c> with the text macro of its name. The script has no refusal.
+    /// new <c>[NPC]</c> with the text macro of its name. The script has no refusal. When <c>specific_npc.ini</c> of
+    /// the game is binary, the script warns that FLMM converts it to text.
     /// </summary>
     /// <param name="build">The target build that keeps the text placeholders.</param>
     public static void AssertFlmm(FlmmScript script, TargetFiles build, Content content)
     {
         Assert.DoesNotContain(script.Problems, p => p.Severity == DiagnosticSeverity.Error);
+        if (build.File(content.NpcFile)!.BaseDocument!.IsBinary)
+        {
+            Assert.Contains(script.Problems, p => p.Severity == DiagnosticSeverity.Warning &&
+                                                  p.Message.StartsWith($"{content.NpcFile} is a binary INI file.",
+                                                      StringComparison.OrdinalIgnoreCase));
+        }
         foreach (var path in content.NewFiles)
         {
             var (_, bytes) = Assert.Single(script.Files, f => VfsPath.Comparer.Equals(f.Path, path));
