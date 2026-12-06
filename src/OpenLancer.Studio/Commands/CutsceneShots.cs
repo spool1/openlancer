@@ -122,7 +122,7 @@ public sealed record ShotSpec(ShotKind Kind, double Start, double Length)
     {
         var frame = FrameOrDefault;
         if (Inputs(Kind, frame) is not { } inputs)
-            return ($"Shot kind {Name(Kind)} takes only frame anchor. Frame {Name(frame)} is not one of them.", FrameInput);
+            return ($"Shot kind {Name(Kind)} takes only frame anchor. It cannot use frame {Name(frame)}.", FrameInput);
         var given = new (string Input, bool Given)[]
         {
             (PositionInput, Position != null), (LookAtInput, LookAt != null), (OffsetInput, Offset != null),
@@ -130,8 +130,8 @@ public sealed record ShotSpec(ShotKind Kind, double Start, double Length)
         };
         if (given.FirstOrDefault(g => g.Given && !inputs.Contains(g.Input)).Input is { } other)
         {
-            return ($"Shot kind {Name(Kind)} with frame {Name(frame)} takes {string.Join(" and ", inputs)}. {other} is " +
-                    "not one of them.", other);
+            return ($"Shot kind {Name(Kind)} with frame {Name(frame)} takes {string.Join(" and ", inputs)}. It cannot " +
+                    $"use {other}.", other);
         }
         if (!given.Single(g => g.Input == inputs[0]).Given)
             return ($"Shot kind {Name(Kind)} with frame {Name(frame)} needs {inputs[0]}.", inputs[0]);
@@ -156,13 +156,16 @@ public sealed record ShotSpec(ShotKind Kind, double Start, double Length)
 /// of its own needs the second attach.</item>
 /// <item>follow: POSITION, ORIENTATION and ENTITY_RELATIVE at the offset, as the retail flyby cameras do.</item>
 /// <item>track: POSITION and ENTITY_RELATIVE, and an attach with LOOK_AT to the live anchor or to a MARKER
-/// <c>&lt;camera&gt;_target</c> at a point of the system.</item>
+/// <c>&lt;camera&gt;_target</c> at a point of the system. In the anchor frame, the look at the anchor has
+/// ENTITY_RELATIVE, so its offset is in the axes of the anchor.</item>
 /// <item>path: a MOTION_PATH <c>&lt;camera&gt;_path</c> (<see cref="PathType"/>, OPEN) with the keys in the axes of
 /// the anchor, attached with POSITION, ORIENTATION and ENTITY_RELATIVE. The system frame has no such attach.</item>
 /// </list>
 /// <para>In the system frame, a fixed camera stands at its position with the rotation of its look point. A look at the
-/// anchor then looks at the start pose of the anchor, so the plan warns with <see cref="FixedLook"/>. A track camera
-/// looks at the live anchor. A point of the system frame at the anchor is the start pose of the anchor (see
+/// anchor then looks at the start pose of the anchor, so the plan warns with <see cref="FixedLook"/>. A track or a path
+/// camera looks at the live anchor. The offset of that look is in the axes of the system, as for each point form, so
+/// the attach has no ENTITY_RELATIVE. With <see cref="PointAxes.Local"/>, the offset is in the axes of the anchor, and
+/// the attach has ENTITY_RELATIVE. A point of the system frame at the anchor is the start pose of the anchor (see
 /// <see cref="PointRefs"/>), with the warnings and the refusals of the point forms.</para>
 /// <para>The cut goes from the last MONITOR to the camera at the start, because the game uses the last MONITOR. A
 /// SET_CAMERA at that time gets the camera, and the plan adds no second cut, because the order of two events at one time
@@ -393,8 +396,8 @@ public static class CutsceneShots
                 if (spec.LookAt.At != null && !PointRefs.IsAnchor(spec.LookAt))
                 {
                     throw Error(EditErrorKind.InvalidArgument, ShotInput,
-                        $"A fixed shot in frame anchor looks at a point that moves with the anchor. Use track to keep " +
-                        $"{spec.LookAt.At.Trim()} in the frame.", ShotSpec.LookAtInput);
+                        "In frame anchor, a fixed shot can look only at a point that moves with the anchor. Use track " +
+                        $"to keep {spec.LookAt.At.Trim()} in the frame.", ShotSpec.LookAtInput);
                 }
                 var look = Finite(spec.LookAt.Offset, ShotSpec.LookAtInput);
                 AddCamera(Scene(offset), Aim(Scene(offset), Scene(look), ShotSpec.LookAtInput));
@@ -494,7 +497,8 @@ public static class CutsceneShots
             : Resolve(form, ShotSpec.PointsInput);
 
         /// <summary>The look of a track or a path shot: the live anchor at an offset, or a MARKER
-        /// <c>&lt;camera&gt;_target</c> at a point of the system.</summary>
+        /// <c>&lt;camera&gt;_target</c> at a point of the system. The offset from the anchor is in the axes of the anchor
+        /// in the anchor frame and with <see cref="PointAxes.Local"/>, else in the axes of the system.</summary>
         private LiveLook Look()
         {
             if (spec.LookAt == null)
@@ -502,7 +506,10 @@ public static class CutsceneShots
             if (IsAnchorOffset(spec.LookAt))
             {
                 var offset = Finite(spec.LookAt.Offset, ShotSpec.LookAtInput);
-                return new LiveLook(mainObject!, offset, LookAt | Relative, Scene(offset));
+                // Without ENTITY_RELATIVE, the game adds the offset to the anchor in the axes of the scene.
+                return frame == ShotFrame.Anchor || spec.LookAt.Axes == PointAxes.Local
+                    ? new LiveLook(mainObject!, offset, LookAt | Relative, Scene(offset))
+                    : new LiveLook(mainObject!, offset, LookAt, anchor.Position + offset);
             }
             var point = Resolve(spec.LookAt, ShotSpec.LookAtInput);
             var marker = camera + "_target";

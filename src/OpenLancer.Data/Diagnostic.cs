@@ -21,7 +21,8 @@ public sealed record Diagnostic(DiagnosticSeverity Severity, string Source, stri
     public SectionRef? Target { get; init; }
 
     /// <summary>The key of the lines of <see cref="Target"/> that the problem is about, or null when the problem is not
-    /// about one key. Compare it without letter case.</summary>
+    /// about one key. Compare it without letter case. A refusal of a plan without a <see cref="Target"/> keeps here the
+    /// input of the request that the refusal is about, for example <c>points</c> of a cutscene shot.</summary>
     public string? Key { get; init; }
 
     /// <summary>The place in a cutscene that the problem is about, or null.</summary>

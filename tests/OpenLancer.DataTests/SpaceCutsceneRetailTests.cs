@@ -73,6 +73,7 @@ public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
         Assert.Equal(47, markers.Count);
         Assert.Equal(forms[0].Key, ThnTemplates.MainObjectValue);
     }
+
     /// <summary>
     /// A follow shot on the retail flyby in a test mod attaches its camera to the main_object entity with the bits of
     /// each retail attach to that entity in the script. The headless player then binds the main_object entity to a

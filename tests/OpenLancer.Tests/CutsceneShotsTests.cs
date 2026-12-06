@@ -35,6 +35,9 @@ public sealed class CutsceneShotsTests : IDisposable
     /// <summary>A script without an entity with the user property main_object.</summary>
     private const string ScriptG = @"DATA\MISSIONS\MX01\g.thn";
 
+    /// <summary>A script with a cut at 5 s to the free name Camera_01_target.</summary>
+    private const string ScriptH = @"DATA\MISSIONS\MX01\h.thn";
+
     private const string TurnedMarker =
         "spatialprops = { pos = { 1000, 0, 0 }, orient = { { 0, 0, -1 }, { 0, 1, 0 }, { 1, 0, 0 } } }";
 
@@ -77,6 +80,16 @@ public sealed class CutsceneShotsTests : IDisposable
                 { entity_name = "Monitor", type = MONITOR }
             }
             events = {}
+            """);
+        ws.WriteBase(ScriptH, $$"""
+            duration = 10
+            entities = {
+                { entity_name = "Monitor", type = MONITOR },
+                { entity_name = "Mk_main_object", type = MARKER, userprops = { main_object = "main_object" }, spatialprops = { pos = { 0, 0, 0 } } }
+            }
+            events = {
+                { 5, SET_CAMERA, { "Monitor", "Camera_01_target" } }
+            }
             """);
         session = ws.Session("act");
     }
@@ -151,8 +164,9 @@ public sealed class CutsceneShotsTests : IDisposable
         {
             Position = position, LookAt = new PointForm("obj:zz02_ring_1", Vector3.Zero),
         });
-        AssertRefused(refused, CutsceneShots.ShotInput, "A fixed shot in frame anchor looks at a point that moves with " +
-                                                       "the anchor. Use track to keep obj:zz02_ring_1 in the frame.", "look_at");
+        AssertRefused(refused, CutsceneShots.ShotInput, "In frame anchor, a fixed shot can look only at a point that " +
+                                                       "moves with the anchor. Use track to keep obj:zz02_ring_1 in the " +
+                                                       "frame.", "look_at");
     }
 
     /// <summary>A fixed shot of the system frame stands at its point with the rotation of its look point, with no attach.
@@ -218,6 +232,35 @@ public sealed class CutsceneShotsTests : IDisposable
         Assert.Equal((2f, Vector3.Zero, "LOOK_AT"), Attach(marker.Events[1]));
     }
 
+    /// <summary>The offset of a live look at the anchor is in the axes of the system in the system frame, so its attach
+    /// has no ENTITY_RELATIVE. With axes local and in the anchor frame, the offset is in the axes of the anchor, and the
+    /// attach has ENTITY_RELATIVE. The camera starts with the rotation toward the same point.</summary>
+    [Fact]
+    public void TheOffsetOfALookAtTheAnchorUsesTheAxesOfItsPointForm()
+    {
+        var position = new Vector3(1000, 500, 0);
+        var offset = new Vector3(0, 0, 100);
+        var spec = new ShotSpec(ShotKind.Track, 1, 2) { Position = PointForm.Fixed(position) };
+        var system = Added(Run(spec with { LookAt = new PointForm(PointRefs.Anchor, offset) }, ScriptE));
+        var local = Added(Run(spec with
+        {
+            Start = 3, LookAt = new PointForm(PointRefs.Anchor, offset, PointAxes.Local),
+        }, ScriptE));
+        var anchorFrame = Added(Run(new ShotSpec(ShotKind.Track, 5, 2)
+        {
+            Frame = ShotFrame.Anchor, Position = PointForm.Fixed(new Vector3(0, 10, 50)),
+            LookAt = new PointForm(PointRefs.Anchor, offset),
+        }, ScriptE));
+
+        Assert.Equal((2f, offset, "LOOK_AT"), Attach(system.Events[1]));
+        ThnPoseTests.AssertNear(Vector3.Normalize(new Vector3(1000, 0, 100) - position),
+            Forward(ThnPose.StartPose(system.Entities[0]).Rotation));
+        Assert.Equal((2f, offset, "LOOK_AT ENTITY_RELATIVE"), Attach(local.Events[1]));
+        ThnPoseTests.AssertNear(Vector3.Normalize(new Vector3(1100, 0, 0) - position),
+            Forward(ThnPose.StartPose(local.Entities[0]).Rotation));
+        Assert.Equal((2f, offset, "LOOK_AT ENTITY_RELATIVE"), Attach(anchorFrame.Events[2]));
+    }
+
     /// <summary>A path shot of the anchor frame adds a MOTION_PATH with the keys in the axes of the anchor, attached to
     /// the main_object entity, a path animation for the length, and the camera at the first key. Each key looks along
     /// the path.</summary>
@@ -278,6 +321,66 @@ public sealed class CutsceneShotsTests : IDisposable
         Assert.Equal((4f, Vector3.Zero, "LOOK_AT"), Attach(events[2]));
     }
 
+    /// <summary>A key that looks straight up or down along the path keeps the top of the view toward the Z axis of the
+    /// system.</summary>
+    [Fact]
+    public void AVerticalPathKeyKeepsTheTopOfTheViewTowardZ()
+    {
+        var (entities, _) = Added(Run(new ShotSpec(ShotKind.Path, 1, 4)
+        {
+            Points = [new ShotKey(PointForm.Fixed(Vector3.Zero)), new ShotKey(PointForm.Fixed(new Vector3(0, 100, 0)))],
+        }));
+
+        var path = ThnMotionPath.Parse(((ThnText)ThnMotionPath.DataOf(entities[1])!).Value, ThnScripts.Evaluator);
+        foreach (var key in path.Keys)
+        {
+            ThnPoseTests.AssertNear(Vector3.UnitY, Forward(key.Orientation!.Value));
+            ThnPoseTests.AssertNear(Vector3.UnitZ, Vector3.Transform(Vector3.UnitY, key.Orientation!.Value));
+        }
+    }
+
+    /// <summary>A path takes at most 64 points, and two points in a row at one place refuse. A look point at the place
+    /// of the camera refuses and names the input, and a key of a path also names its point.</summary>
+    [Fact]
+    public void PointsAndLookPointsThatGiveNoDirectionRefuse()
+    {
+        var keys = Enumerable.Range(0, ShotSpec.MaxPoints + 1)
+            .Select(i => new ShotKey(PointForm.Fixed(new Vector3(10 * i, 0, 0)))).ToArray();
+        var path = new ShotSpec(ShotKind.Path, 1, 1) { Points = keys[..ShotSpec.MaxPoints] };
+        var at = new Vector3(1, 2, 3);
+        var noDirection = ThnPose.LookAtProblem(at, at, Vector3.UnitY);
+
+        Assert.True(Plan(path).CanRun);
+        AssertRefused(Plan(path with { Points = keys }), CutsceneShots.ShotInput,
+            "A path shot takes 2 to 64 points. The shot has 65.", "points");
+        AssertRefused(Plan(path with { Points = [keys[0], keys[1], keys[1]] }), MissionErrors.FieldValue,
+            "Point 3 of the path is at the place of point 2. Give each point a new place.", "points");
+        AssertRefused(Plan(new ShotSpec(ShotKind.Fixed, 1, 1)
+        {
+            Position = PointForm.Fixed(at), LookAt = PointForm.Fixed(at),
+        }), MissionErrors.FieldValue, noDirection!, "look_at");
+        AssertRefused(Plan(path with { Points = [keys[0], new ShotKey(PointForm.Fixed(at), PointForm.Fixed(at))] }),
+            MissionErrors.FieldValue, $"Point 2 of the path: {noDirection}", "points");
+    }
+
+    /// <summary>A shot that gives the script a new error of the cutscene checks refuses, so a shot cannot make the game
+    /// crash. Here the look marker of a track shot takes the name of the camera of an earlier cut.</summary>
+    [Fact]
+    public void AShotThatGivesTheScriptANewErrorRefuses()
+    {
+        var plan = Plan(new ShotSpec(ShotKind.Track, 1, 1)
+        {
+            Position = PointForm.Fixed(new Vector3(0, 0, 500)), LookAt = PointForm.Fixed(new Vector3(100, 0, 0)),
+        }, ScriptH);
+
+        Assert.False(plan.CanRun);
+        var refusal = Assert.Single(plan.Refusals);
+        Assert.Equal((MissionErrors.FieldValue, null), (refusal.Rule, refusal.Key));
+        Assert.StartsWith(EditSession.CutsceneCrash, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("SET_CAMERA needs a CAMERA there.", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(session.CutsceneErrors(ScriptH));
+    }
+
     /// <summary>A shot at the time of a SET_CAMERA changes the camera of that cut and adds no second cut.</summary>
     [Fact]
     public void AShotAtTheTimeOfACutChangesThatCut()
@@ -322,12 +425,12 @@ public sealed class CutsceneShotsTests : IDisposable
     {
         var position = PointForm.Fixed(new Vector3(0, 0, 500));
         AssertRefused(Plan(new ShotSpec(ShotKind.Follow, 1, 1) { Frame = ShotFrame.System, Offset = Vector3.One }),
-            CutsceneShots.ShotInput, "Shot kind follow takes only frame anchor. Frame system is not one of them.", "frame");
+            CutsceneShots.ShotInput, "Shot kind follow takes only frame anchor. It cannot use frame system.", "frame");
         AssertRefused(Plan(new ShotSpec(ShotKind.Fixed, 1, 1) { Position = position, Offset = Vector3.One }),
             CutsceneShots.ShotInput,
-            "Shot kind fixed with frame system takes position and look_at. offset is not one of them.", "offset");
+            "Shot kind fixed with frame system takes position and look_at. It cannot use offset.", "offset");
         AssertRefused(Plan(new ShotSpec(ShotKind.Follow, 1, 1) { Position = position, Offset = Vector3.One }),
-            CutsceneShots.ShotInput, "Shot kind follow with frame anchor takes offset. position is not one of them.",
+            CutsceneShots.ShotInput, "Shot kind follow with frame anchor takes offset. It cannot use position.",
             "position");
         AssertRefused(Plan(new ShotSpec(ShotKind.Track, 1, 1)), CutsceneShots.ShotInput,
             "Shot kind track with frame system needs position.", "position");
