@@ -62,6 +62,10 @@ SUPPORT = ("OpenLancer supports the English versions of the games below on 64-bi
            "support game installs in other languages or Linux yet.")
 ENGLISH_COPY = "installed English copy"
 GAME_TEXTS = "src/OpenLancer.Data/Games/GameTexts.cs"
+README_FIRST = "release/README-FIRST.txt"
+# The control characters that a help text must not hold: each one below U+0020 other than tab, LF and CR, and DEL. A
+# script that writes "\a" as an escape puts the BEL character in the text, and a viewer shows a box or nothing.
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 def read(path):
@@ -285,6 +289,12 @@ def prose(text):
     return CODE_SPAN.sub("", FENCE.sub("", text))
 
 
+def control_problems(text):
+    """The control characters of a text, as "line <number>: U+<code>"."""
+    return [f"line {number}: U+{ord(found.group()):04X}" for number, line in enumerate(text.split("\n"), 1)
+            for found in CONTROL.finditer(line)]
+
+
 def developer_problems(text):
     """The lines of a Markdown text that name start.bat or a bench option of the editor outside a section for
     developers. A section is for developers when its heading, or the heading of a section that holds it, contains the
@@ -366,6 +376,13 @@ class HelpPageTests(unittest.TestCase):
             text = read(path)
             self.assertEqual([], [line for line in text.split("\n") if WORD in line.lower()], path)
         self.assertIn("README table Supported games", read(GAME_TEXTS))
+
+    def test_the_help_pages_and_readme_first_have_no_control_characters(self):
+        for path in (README,) + PAGES + OTHER_PAGES + (README_FIRST,):
+            self.assertEqual([], control_problems(read(path)), path)
+
+    def test_a_control_character_in_a_help_text_is_a_problem(self):
+        self.assertEqual(["line 2: U+0007"], control_problems("Put the files in\nimport\x07udio.\tA tab\r\nis not one."))
 
     def test_the_link_steps_name_both_titles_of_the_card(self):
         """The first-run card shows "Game found, with warnings" when the game check gives a warning, for example for

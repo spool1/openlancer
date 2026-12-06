@@ -181,7 +181,7 @@ WHAT WORKS IN THIS VERSION
   with holes.
 - The agent also makes voices, comm lines and sounds from your audio
   files. Put WAV, MP3, Ogg or FLAC files in the audio import folder,
-  importudio next to the profile file. The tools voice_create,
+  import\audio next to the profile file. The tools voice_create,
   voice_add_line, voice_set_line and sound_create import them. The tools
   list_audio_files, list_voices and get_voice show them. The tool
   base_scene_create makes a base scene. The prompt voiced_conversation
