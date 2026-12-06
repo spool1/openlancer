@@ -10044,7 +10044,7 @@
           "fields": {
             "type": "object",
             "minProperties": 1,
-            "description": "The new values by INI key. A text, a number or true or false is one line with one value. An array of values is one line, for example [1, 2, 3]. An array of arrays gives one line for each array. null or [] removes the key. A text cannot hold \u0027,\u0027. A mission item takes the field forms of mission_add_item. A cutscene item takes the THN paths and the value forms of get_cutscene, for example \u0022props.duration\u0022: 2. For props.animation of a START_MOTION event on a character, get the clip names from list_values with the list animation. For a cutscene item, only null removes a key, and [] turns off the named bits of a bits key. A Lua text of a cutscene item can hold \u0027,\u0027."
+            "description": "The new values by INI key. A text, a number or true or false is one line with one value. An array of values is one line, for example [1, 2, 3]. An array of arrays gives one line for each array. null or [] removes the key. A text cannot hold \u0027,\u0027. A mission item takes the field forms of mission_add_item. A cutscene item takes the THN paths and the value forms of get_cutscene, for example \u0022props.duration\u0022: 2. Its spatialprops.pos or props.spatialprops.pos also takes the point form of cutscene_add_entity. Its spatialprops.orient or props.spatialprops.q_orient also takes the look-at form, and the rotation looks from the position of the item. For props.animation of a START_MOTION event on a character, get the clip names from list_values with the list animation. For a cutscene item, only null removes a key, and [] turns off the named bits of a bits key. A Lua text of a cutscene item can hold \u0027,\u0027."
           },
           "expect_type": {
             "type": "string",
@@ -60296,7 +60296,7 @@
     {
       "name": "cutscene_add_entity",
       "title": "Add an entity to a cutscene",
-      "description": "Adds an entity to a cutscene script, with the records that the game needs for its type. The tool makes one Undo step. The result gives the reference of the new entity. Get the scripts from list_cutscenes.",
+      "description": "Adds an entity to a cutscene script, with the records that the game needs for its type. The tool makes one Undo step. The result gives the reference of the new entity and the warnings of the point forms. Get the scripts from list_cutscenes.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -60325,22 +60325,115 @@
             "description": "The template of the entity. A DEFORMABLE takes a costume: list_values gives them in the list costume. A SOUND takes a sound, and a PSYS takes an effect. A COMPOUND takes the nickname of an item of its category, for example a solar archetype for Solar or a ship for Spaceship. Give the category in the field userprops.category."
           },
           "position": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "The position in meters: X, Y and Z. The default is 0, 0, 0. A MONITOR and a SCENE take no position."
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "offset": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "axes": {
+                    "type": "string",
+                    "enum": [
+                      "system",
+                      "local"
+                    ]
+                  }
+                },
+                "required": [
+                  "at"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "The position in meters: X, Y and Z, or a point form. A point form is an object with at, and an optional offset and axes. at is obj:\u003Cnickname\u003E, sec:\u003Cmission\u003E#MsnShip/\u003Cnickname\u003E, thn:\u003Cscript\u003E#entity/\u003Cname\u003E of this cutscene, or anchor. MsnSolar and MsnFormation also work in place of MsnShip. offset is in meters, in the axes of the system, or in the axes of the item with axes local. The tool writes the numbers and keeps no link. The default is 0, 0, 0. A MONITOR and a SCENE take no position."
           },
           "orientation": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "The rotation in degrees: X, Y and Z, as the Inspector shows it. The default is 0, 0, 0. A MONITOR and a SCENE take no rotation."
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "look_at": {
+                    "oneOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "offset": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "axes": {
+                            "type": "string",
+                            "enum": [
+                              "system",
+                              "local"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "up": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                },
+                "required": [
+                  "look_at"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "The rotation in degrees: X, Y and Z, as the Inspector shows it. Or a look-at form: an object with look_at, a point form, and an optional up, for example [0, 1, 0]. The entity then looks from its position at the point, along its negative Z axis. The default is 0, 0, 0. A MONITOR and a SCENE take no rotation."
           },
           "fields": {
             "type": "object",

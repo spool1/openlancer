@@ -447,7 +447,7 @@ A value never holds a comma. A value that a list check refuses still applies, as
 
 The key line, a key of linked lines, the `file` of a system, and the `goto`, `prev_ring` and `next_ring` lines of an object are locked. `get_item` marks them. The `goto` line links the two ends of a jump connection, and `prev_ring` and `next_ring` link the rings of a trade lane. So these lines give `refused` with the detail `FieldNotWritable`. Use `trade_lane_insert_ring`, `trade_lane_repair` or `delete_items` to change the links of a lane. Use `rename_item` for the nickname. Use `scene_set_encounters` for the `encounter`, `faction` and `faction_weight` lines of a zone. The name keys of a voice, a comm line and a sound of the active mod are locked too. So is the `file` of such a sound (see "Rename, change and delete voices, comm lines and sounds").
 
-A mission item takes the field forms of `mission_add_item` in place of these forms, and it runs in strict mode. See "The generic tools on mission items". A cutscene item takes THN paths and the value forms of "The generic tools on cutscene items".
+A mission item takes the field forms of `mission_add_item` in place of these forms, and it runs in strict mode. See "The generic tools on mission items". A cutscene item takes THN paths and the value forms of "The generic tools on cutscene items". Its position also takes a point form, and its rotation a look-at form (see "Point forms and look-at rotations").
 
 #### Preview, confirmation and revision
 
@@ -1247,7 +1247,7 @@ The cutscene tools change the cutscene scripts of the active mod with the comman
 | Tool | What it does |
 |---|---|
 | `cutscene_create` | Makes a new cutscene script, as **New cutscene** does. The script has a scene, the monitor `Monitor`, the camera `Camera_01` and a cut to the camera at 0. `name` is the file name without `.thn`. `kind` is `room` (the default) or `space`. `duration` is the length in seconds, and the default is 10. The result gives `path_length`. |
-| `cutscene_add_entity` | Adds an entity to a script, with the records that the game needs for its type. `type` is the entity type, `name` the name of the entity, and `template` its template. `position` is in meters, and `orientation` is three angles in degrees, as the Inspector shows them. `fields` gives more values. |
+| `cutscene_add_entity` | Adds an entity to a script, with the records that the game needs for its type. `type` is the entity type, `name` the name of the entity, and `template` its template. `position` is in meters or a point form. `orientation` is three angles in degrees, as the Inspector shows them, or a look-at form. `fields` gives more values. |
 | `cutscene_add_event` | Adds an event to a script, as **Add event** of a Timeline row does. `type` is the event type, `time` the time in seconds, and `targets` the names of the target entities. `length` is the length in seconds. `fields` gives more values. |
 | `cutscene_move_events` | Moves events of one cutscene in time and changes their length, as a drag on the Timeline does. `time_delta` and `length_delta` give the seconds to add. An event without a length has the length 0. |
 | `cutscene_set_duration` | Sets the length of a script in seconds, as the duration field of the Inspector does. |
@@ -1284,6 +1284,34 @@ A name of another entity of the script gives `name_taken`, also in other letter 
 The new event gets the usual values of its type, as **Add event** gives them. The time rounds to the 1 ms grid. `length` sets `props.duration` on the 1 ms grid. A SET_CAMERA event has no length, so `length` gives `invalid_value` there. Without `length`, the event has the length of its type, mostly 1 s.
 
 `fields` of both tools takes the THN paths and the value forms of `set_fields`, with the same rules (see "The generic tools on cutscene items"). The tool sets them after it adds the item, in the same Undo step. An error names its field, for example `fields.props.duration`, and nothing changes. The result gives only the add of the new item.
+
+#### Point forms and look-at rotations
+
+A position of `cutscene_add_entity` and of `set_fields` is three numbers in meters, or a point form. A point form is an object that names an item of the unsaved data. The tool writes the numbers of the point and keeps no link, so a later move of the item does not move the entity.
+
+| Form | The point |
+|---|---|
+| `{ "at": "obj:my_station" }` | The position of a system object. An object of a new system file counts at once. |
+| `{ "at": "sec:<mission>#MsnShip/my_escort" }` | The start pose of a mission ship. `MsnSolar` and `MsnFormation` also work in place of `MsnShip`. |
+| `{ "at": "thn:<script>#entity/Mk_main_object" }` | The start pose of an entity of the same cutscene. |
+| `{ "at": "anchor" }` | The start pose of the anchor of the mission line that plays the cutscene, in the axes of the system. |
+
+`offset` adds meters to the point, for example `"offset": [0, 300, -2000]`. The offset is in the axes of the system. With `"axes": "local"`, the offset turns with the rotation of the item.
+
+The start pose of a mission object and of the anchor comes from the rules of the Space row of the Cutscene tab (see [CUTSCENES.md](CUTSCENES.md)). The trigger of the mission line of the cutscene counts. For example, an `Act_RelocateShip` line in that trigger gives the place of the ship.
+
+The result warns about a point that can be at the wrong place when the cutscene plays:
+
+- `MovingShip`: the point names a mission ship or a formation. The ship moves in the game, and only the anchor moves with the cutscene.
+- `MovingAnchor`: the point names the anchor, and the anchor can move before the line plays. The pose of the anchor is exact only when an `Act_RelocateShip` line or a spawn at a position puts it there. That line must be in the trigger of the mission line or in a trigger that activates it. A system object does not move, so it gives no warning.
+
+An item that the data does not have gives `not_found` with the detail `PointRef`. Another kind of reference, and an entity of another cutscene, give `invalid_argument`. `anchor` gives `refused` with the detail `NoAnchorPose` when no mission line plays the cutscene, or when no rule finds the start pose of the anchor. A mission object without a start pose gives `refused` with the detail `NoStartPose`.
+
+A rotation also takes a look-at form: `{ "look_at": <point form>, "up": [0, 1, 0] }`. The entity looks from its position at the point, along its negative Z axis, as the camera of the game does. `up` is the direction of the top of the view, and the default is `[0, 1, 0]`. An `up` that is parallel to the view gives `invalid_value`, and so does a point at the position of the entity. These rotations take the look-at form:
+
+- `orientation` of `cutscene_add_entity`. The rotation looks from `position`, or from the origin without `position`.
+- `spatialprops.orient` of an entity in `set_fields`. The rotation looks from `spatialprops.pos` of the entity. A new `spatialprops.pos` in the same call applies first.
+- `props.spatialprops.q_orient` of an event in `set_fields`. The rotation looks from `props.spatialprops.pos` of the event. An event without that position gives `invalid_value`.
 
 #### Times, durations and flags
 
@@ -1364,6 +1392,8 @@ The value forms of the THN keys:
 | Curve | `clsid`, and one row for each point: `time`, `value`, `in` and `out`. | `"props.param_curve": { "clsid": "FreeFormPCurve", "points": [ { "time": 0, "value": 0, "in": 0, "out": 0 } ] }` |
 | Turn | `degrees`, and an optional `axis`: an axis name or three numbers. | `"props.spatialprops.axisrot": { "degrees": 90, "axis": "Y_AXIS" }` |
 | Other key | Lua text in a JSON text, as the engine reads it. A key that the THN schema does not know has this form too. The text holds one value: a number, a text, a THN name, or a table of them. An operator, a call, a second value and another name give `invalid_value`, and the editor does not run the text. A text that the Lua 3.2 compiler cannot read to its end, a line that starts with `$` and tables in more than 32 levels also give `invalid_value`. The engine reads `pathprops.path_data` of an entity of each type as a path. It also reads the key from a `pathprops` table with list items, for example `{ 1; path_data = "..." }`. So each new path text of a CAMERA, a MARKER or another entity needs the rule of the Motion path row. This rule applies to the key `pathprops.path_data` and to a whole `pathprops` table, with or without list items. Another path text gives `invalid_value`. | `"props.custom": "{ 1, 2 }"` |
+
+A position, `spatialprops.pos` or `props.spatialprops.pos`, also takes a point form. A rotation, `spatialprops.orient` or `props.spatialprops.q_orient`, also takes a look-at form. See "Point forms and look-at rotations".
 
 Only `null` removes the key. A key of a record goes with its own path. A record as a value gives `invalid_argument`. A value of the wrong form gives `invalid_value`, and the message gives the form. A stored value that does not fit its form shows as Lua text, and the same text keeps the value.
 

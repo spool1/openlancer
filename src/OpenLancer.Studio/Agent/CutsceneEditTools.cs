@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
@@ -82,16 +83,24 @@ internal static class CutsceneEditTools
 
     /// <summary>
     /// Adds an entity at the end of the entities of a script, with the records that the engine needs for its type (see
-    /// <see cref="CutsceneCommands.AddEntity"/>). The orientation is in Euler degrees, as the Inspector shows a
-    /// rotation. The fields then go through the rules of <c>set_fields</c> in the same Undo step.
+    /// <see cref="CutsceneCommands.AddEntity"/>). The position is a point form, and the orientation is Euler degrees, as
+    /// the Inspector shows a rotation, or a look-at rotation from the position (see <see cref="PointRefs"/>). The
+    /// fields then go through the rules of <c>set_fields</c> in the same Undo step. The result adds the warnings of the
+    /// point forms.
     /// </summary>
     public static ToolStep AddEntity(ToolCall call) => EditTools.Apply(call, scope =>
     {
         var session = scope.Session;
         var path = Script(call, "cutscene");
-        var position = call.Args.Point("position");
-        var degrees = call.Args.Point("orientation");
-        var rotation = degrees is { } angles ? ThnPose.Rotation(angles) : (Matrix4x4?)null;
+        var warnings = new List<Problem>();
+        var position = call.Args.Place("position") is { } place
+            ? EditTools.At("position", () => Take(PointRefs.Resolve(session, place, path), warnings))
+            : (Vector3?)null;
+        // A new entity without a position is at the origin, so a look-at rotation turns from there.
+        var rotation = call.Args.Rotation("orientation") is { } turn
+            ? EditTools.At("orientation",
+                () => Take(PointRefs.Rotation(session, turn, position ?? Vector3.Zero, path), warnings))
+            : (Matrix4x4?)null;
         var type = call.Args.Text("type")!;
         var plan = CutsceneCommands.AddEntity(session, path, type, call.Args.Text("name")!.Trim(),
             call.Args.Text("template"), position, rotation);
@@ -105,7 +114,23 @@ internal static class CutsceneEditTools
             _ => "cutscene",
         });
         AddFields(scope, call, plan);
+        ReportPointWarnings(scope, warnings);
     });
+
+    /// <summary>The value of a resolve of a point form or a rotation form. Its warnings go into a list.</summary>
+    internal static T Take<T>((T Value, IReadOnlyList<Problem> Warnings) resolved, List<Problem> warnings)
+    {
+        warnings.AddRange(resolved.Warnings);
+        return resolved.Value;
+    }
+
+    /// <summary>Adds the warnings of the point forms of a call to its result, each text one time. Two points can name
+    /// one ship.</summary>
+    internal static void ReportPointWarnings(EditScope scope, IReadOnlyList<Problem> warnings)
+    {
+        if (warnings.Count > 0)
+            scope.Report(new EditResult(EditStatus.Applied) { Warnings = warnings.DistinctBy(w => (w.Rule, w.Message)).ToList() });
+    }
 
     /// <summary>
     /// Adds an event at the end of the events of a script, with the usual props of its type (see

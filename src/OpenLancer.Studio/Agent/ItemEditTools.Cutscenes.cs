@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
@@ -123,7 +125,8 @@ internal static partial class ItemEditTools
     /// the JSON form of <see cref="ThnJson"/>, and <c>null</c> removes the key. The time and the length of an event move
     /// it as the time and length fields do (see <see cref="ThnFieldCommand"/>), so they round to the 1 ms grid. A
     /// target goes through <see cref="CutsceneCommands.SetTarget"/>, which checks that the entity fits the role of the
-    /// target.
+    /// target. A position also takes a point form, and a rotation a look-at form (see <see cref="PoseValue"/>). The
+    /// result adds the warnings of these forms.
     /// </summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for a path that is not a path of
     /// the element, or a record. <see cref="EditErrorKind.Refused"/> for the name, the type and the flags of an entity,
@@ -143,12 +146,22 @@ internal static partial class ItemEditTools
                 : $"event {working.Events.FindIndex(e => e.Id == element.Id)}";
             scope.Batch.Label ??= $"Set {fields.Count} fields of {name}";
         }
-        foreach (var (key, value) in fields)
-            EditTools.At($"fields.{key}", () => SetCutsceneField(scope, element, key, value));
+        var warnings = new List<Problem>();
+        // A look-at rotation turns from the position of the element, so a new position of the call applies first.
+        foreach (var (key, value) in fields.OrderBy(f => IsPositionKey(f.Key) ? 0 : 1))
+            EditTools.At($"fields.{key}", () => SetCutsceneField(scope, element, key, value, warnings));
+        CutsceneEditTools.ReportPointWarnings(scope, warnings);
     }
 
+    /// <summary>True for the path of the start position of an entity or of the target position of an event.</summary>
+    private static bool IsPositionKey(string key) =>
+        key.Equals(ThnPose.PositionPath.Text, StringComparison.OrdinalIgnoreCase) ||
+        key.Equals(ThnPose.EventPositionPath.Text, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Sets or removes one value of a cutscene element (see <see cref="SetCutsceneFields"/>).</summary>
-    private static void SetCutsceneField(EditScope scope, ThnRef element, string key, JsonNode? value)
+    /// <param name="warnings">Gets the warnings of a point form or a look-at form.</param>
+    private static void SetCutsceneField(EditScope scope, ThnRef element, string key, JsonNode? value,
+        List<Problem> warnings)
     {
         var session = scope.Session;
         var symbols = session.ThnSymbols;
@@ -198,12 +211,56 @@ internal static partial class ItemEditTools
         }
         if (row?.Kind == ThnKeyKind.Record || row == null && stored is ThnTable { IsRecord: true, Record.IsEmpty: false })
             throw FieldError(EditErrorKind.InvalidArgument, ItemRefs.BadReference, AgentTexts.Error("cutscene_field_record", ("path", key)));
+        if (PoseValue(session, element, table, path, value, warnings) is { } pose)
+        {
+            Run(scope, CutsceneCommands.SetValue(session, element, path, pose));
+            return;
+        }
         var input = ThnJson.Read(row, path.Text, value, stored, symbols, session.ThnEvaluator);
         if (input.Error != null)
             throw FieldError(EditErrorKind.InvalidValue, MissionErrors.FieldValue, input.Error);
         Run(scope, input.Bits is { } bits
             ? CutsceneCommands.SetFlagBits(session, element, row!, bits)
             : CutsceneCommands.SetValue(session, element, path, input.Value!));
+    }
+
+    /// <summary>
+    /// The value of a point form or a look-at form of a pose key (see <see cref="PointRefs"/>), or null for another
+    /// key or for a value that is not an object. The start position of an entity and the target position of an event
+    /// take a point form. The start rotation of an entity and the target rotation of an event take a look-at form. The
+    /// rotation looks from the position of the element.
+    /// </summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidValue"/> for an object that is not the form,
+    /// and for a look-at rotation of an event without a target position. The errors of
+    /// <see cref="PointRefs.Resolve"/>.</exception>
+    private static ThnValue? PoseValue(EditSession session, ThnRef element, ThnTable table, ThnPath path,
+        JsonNode value, List<Problem> warnings)
+    {
+        if (value is not JsonObject)
+            return null;
+        var entity = element.Kind == ThnElementKind.Entity;
+        if (Is(path, entity ? ThnPose.PositionPath : ThnPose.EventPositionPath))
+        {
+            var place = PlaceParam.Form(value) ?? throw FieldError(EditErrorKind.InvalidValue, MissionErrors.FieldValue,
+                AgentTexts.Error("cutscene_field_form", ("path", path.Text), ("form", PlaceParam.FormText)));
+            return ThnPose.Vector(CutsceneEditTools.Take(PointRefs.Resolve(session, place, element.Path), warnings));
+        }
+        if (!Is(path, entity ? ThnPose.OrientPath : ThnPose.EventRotationPath))
+            return null;
+        var turn = RotationParam.Form(value) is { LookAt: not null } lookAt
+            ? lookAt
+            : throw FieldError(EditErrorKind.InvalidValue, MissionErrors.FieldValue,
+                AgentTexts.Error("cutscene_field_form", ("path", path.Text), ("form", RotationParam.LookAtText)));
+        var from = entity
+            ? ThnPose.StartPose(table).Position
+            : ThnPose.Vector(ThnPose.EventPositionPath.EngineValueIn(element.Kind, table)) ?? throw FieldError(
+                EditErrorKind.InvalidValue, MissionErrors.FieldValue, AgentTexts.Error("cutscene_look_at_position"));
+        var rotation = CutsceneEditTools.Take(PointRefs.Rotation(session, turn, from, element.Path), warnings);
+        return entity
+            ? ThnPose.Orient(rotation)
+            : ThnPose.QOrient(Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(rotation)));
+
+        static bool Is(ThnPath a, ThnPath b) => a.Text.Equals(b.Text, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The targets of an event: each name that differs from the target at its place, without letter case,

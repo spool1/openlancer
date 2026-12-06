@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Scene;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -266,6 +267,127 @@ internal sealed class PointParam(string name, bool required, float? bound = null
         value is JsonArray { Count: 3 } array && array.All(n =>
             n?.GetValueKind() == JsonValueKind.Number && n.AsValue().TryGetValue(out double number) &&
             float.IsFinite((float)number) && Math.Abs(number) <= (bound ?? float.MaxValue));
+}
+
+/// <summary>
+/// A point form (see <see cref="PointRefs"/>): three numbers, X, Y and Z in meters, or an object with <c>at</c> and an
+/// optional <c>offset</c> and <c>axes</c>. The tool resolves the object with <see cref="PointRefs.Resolve"/>.
+/// <c>set_fields</c> reads the same forms with <see cref="Form"/>.
+/// </summary>
+internal sealed class PlaceParam(string name, bool required) : ToolParam(name, required)
+{
+    private const string AtKey = "at";
+    private const string OffsetKey = "offset";
+    private const string AxesKey = "axes";
+
+    /// <summary>The words of <c>axes</c>, in the order of <see cref="PointAxes"/>.</summary>
+    private static readonly string[] AxesWords = ["system", "local"];
+
+    private static readonly PointParam Numbers = new("point", true);
+
+    public override JsonObject Schema(string tool) => new()
+    {
+        ["oneOf"] = new JsonArray(Numbers.Schema(tool), new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                [AtKey] = new JsonObject { ["type"] = "string", ["minLength"] = 1 },
+                [OffsetKey] = Numbers.Schema(tool),
+                [AxesKey] = new JsonObject
+                {
+                    ["type"] = "string",
+                    ["enum"] = new JsonArray(AxesWords.Select(w => (JsonNode)w).ToArray()),
+                },
+            },
+            ["required"] = new JsonArray(AtKey),
+            ["additionalProperties"] = false,
+        }),
+    };
+
+    public override string Expected => FormText;
+
+    /// <summary>What a point form must be, for an error.</summary>
+    public const string FormText =
+        "three numbers, or an object with at and an optional offset of three numbers and axes system or local";
+
+    public override bool Fits(JsonNode value) => Form(value) != null;
+
+    /// <summary>The point form of a JSON value, or null when the value is not a point form.</summary>
+    public static PointForm? Form(JsonNode? value)
+    {
+        if (value is JsonArray && Numbers.Fits(value))
+            return PointForm.Fixed(Vector(value));
+        if (value is not JsonObject form || form.Any(p => p.Key is not (AtKey or OffsetKey or AxesKey)) ||
+            form[AtKey] is not JsonValue at || at.GetValueKind() != JsonValueKind.String ||
+            at.GetValue<string>().Trim() is not { Length: > 0 } item)
+            return null;
+        var offset = form[OffsetKey];
+        if (offset != null && !Numbers.Fits(offset))
+            return null;
+        var axes = form[AxesKey];
+        var axesIndex = axes is JsonValue word && word.GetValueKind() == JsonValueKind.String
+            ? Array.IndexOf(AxesWords, word.GetValue<string>())
+            : -1;
+        if (axes != null && axesIndex < 0)
+            return null;
+        return new PointForm(item, offset != null ? Vector(offset) : Vector3.Zero,
+            axes != null ? (PointAxes)axesIndex : PointAxes.System);
+    }
+
+    /// <summary>The vector of a list of three numbers that fits <see cref="PointParam"/>.</summary>
+    internal static Vector3 Vector(JsonNode value) =>
+        new(value[0]!.GetValue<float>(), value[1]!.GetValue<float>(), value[2]!.GetValue<float>());
+}
+
+/// <summary>
+/// A rotation form (see <see cref="RotationForm"/>): three angles in degrees, as the Inspector shows a rotation, or an
+/// object with <c>look_at</c>, a point form, and an optional <c>up</c> of three numbers. <c>set_fields</c> reads the
+/// same forms with <see cref="Form"/>.
+/// </summary>
+internal sealed class RotationParam(string name, bool required) : ToolParam(name, required)
+{
+    private const string LookAtKey = "look_at";
+    private const string UpKey = "up";
+
+    private static readonly PointParam Numbers = new("angles", true);
+
+    private static readonly PlaceParam Point = new("look_at", true);
+
+    public override JsonObject Schema(string tool) => new()
+    {
+        ["oneOf"] = new JsonArray(Numbers.Schema(tool), new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject { [LookAtKey] = Point.Schema(tool), [UpKey] = Numbers.Schema(tool) },
+            ["required"] = new JsonArray(LookAtKey),
+            ["additionalProperties"] = false,
+        }),
+    };
+
+    public override string Expected => FormText;
+
+    /// <summary>What a rotation form must be, for an error.</summary>
+    public const string FormText = "three angles in degrees, or " + LookAtText;
+
+    /// <summary>What a look-at form must be, for an error.</summary>
+    public const string LookAtText = "an object with look_at, a point form, and an optional up of three numbers";
+
+    public override bool Fits(JsonNode value) => Form(value) != null;
+
+    /// <summary>The rotation form of a JSON value, or null when the value is not a rotation form.</summary>
+    public static RotationForm? Form(JsonNode? value)
+    {
+        if (value is JsonArray && Numbers.Fits(value))
+            return new RotationForm { Degrees = PlaceParam.Vector(value) };
+        if (value is not JsonObject form || form.Any(p => p.Key is not (LookAtKey or UpKey)) ||
+            PlaceParam.Form(form[LookAtKey]) is not { } point)
+            return null;
+        var up = form[UpKey];
+        if (up != null && !Numbers.Fits(up))
+            return null;
+        return new RotationForm { LookAt = point, Up = up != null ? PlaceParam.Vector(up) : Vector3.UnitY };
+    }
 }
 
 /// <summary>A list of points, for example the points of a route: each point is three numbers, X, Y and Z in meters, that
@@ -642,6 +764,12 @@ internal sealed class ToolArgs(IReadOnlyList<ToolParam> parameters, IReadOnlyDic
     public Vector3? Point(string name) => values.TryGetValue(name, out var value)
         ? new Vector3(value[0]!.GetValue<float>(), value[1]!.GetValue<float>(), value[2]!.GetValue<float>())
         : null;
+
+    /// <summary>The point form of a <see cref="PlaceParam"/>, or null.</summary>
+    public PointForm? Place(string name) => values.TryGetValue(name, out var value) ? PlaceParam.Form(value) : null;
+
+    /// <summary>The rotation form of a <see cref="RotationParam"/>, or null.</summary>
+    public RotationForm? Rotation(string name) => values.TryGetValue(name, out var value) ? RotationParam.Form(value) : null;
 
     /// <summary>The JSON value of an argument, or null when the call does not give it.</summary>
     public JsonNode? Node(string name) => values.GetValueOrDefault(name);
