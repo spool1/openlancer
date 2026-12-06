@@ -257,6 +257,8 @@ A save during Play reloads the voices and their banks. The next comm line then p
 
 Known difference: the comm window of OpenLancer Play does not show the name text and the head of Send comm line and Send comm line with a face. It also ignores the delay of Send comm line. A line to the player from a mission ship shows the face of that ship. The retail games show the name and the head of the line.
 
+OpenLancer Play shows the face of a mission ship only when the ship is in space before the trigger of the line runs. A trigger can spawn the ship and start its conversation in the same run. Then OpenLancer Play shows no face, because the ship comes into space after the trigger. The voice plays, and the lines end as usual. To see the face in OpenLancer Play, start the conversation in a later trigger, for example with a short timer.
+
 ### Base scenes
 
 A base scene shows its characters in the room. OpenLancer Play places them as the retail games do:
@@ -264,6 +266,8 @@ A base scene shows its characters in the room. OpenLancer Play places them as th
 - A spot of `[Reserve]` counts only when the room has it.
 - A character without its own spot takes the next free spot of `[Reserve]`. A `[Char]` spot that the room does not have counts as no spot.
 - A character uses the NPC that its `npc` names. When `npc` does not name a known NPC, the character uses the NPC with the name of its `actor`.
+
+A character stands at its spot until the cutscene of the scene starts. An autoplay scene starts its cutscene when the player enters the room. The cutscene then shows each character at the place of its `DEFORMABLE` entity, and the camera of the cutscene shows the view. So put the entity of each character at its spot, and put the camera of the cutscene near it. A new entity and a new camera stand at the origin of the room.
 
 Known difference: OpenLancer Play does not show a character with no free spot, no known NPC or no `actor`. The game log gets a warning for each such character. It also gets a warning for a `[Char]` spot that the room does not have. The retail games show a character with no spot, and they need a known NPC for each character.
 
