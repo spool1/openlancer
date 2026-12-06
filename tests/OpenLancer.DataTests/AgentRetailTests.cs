@@ -53,6 +53,7 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
         var script = (string)Ok("list_missions")["scripts"]!.AsArray().First(s => s!["slot"] != null)!["ref"]!;
         var trigger = (string)Ok("get_mission", $$"""{ "script": {{Json(script)}} }""")["summary"]!["start_triggers"]![0]!;
         var cutscene = (string)Ok("list_cutscenes", """{ "limit": 1 }""")["rows"]![0]!["ref"]!;
+        var spaceCutscene = (string)Ok("list_cutscenes", """{ "system": "Li01", "limit": 1 }""")["rows"]![0]!["ref"]!;
         var baseRef = (string)Ok("list_bases", """{ "kind": "station", "limit": 1 }""")["rows"]![0]!["ref"]!;
         return
         [
@@ -80,6 +81,7 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
             ("mission_start_plan", $$"""{ "script": {{Json(script)}}, "start": {{Json(trigger)}} }"""),
             ("list_cutscenes", "{}"),
             ("get_cutscene", $$"""{ "ref": {{Json(cutscene)}} }"""),
+            ("get_space_context", $$"""{ "cutscene": {{Json(spaceCutscene)}} }"""),
             ("get_raw_ini", $$"""{ "ref": {{Json(station)}} }"""),
             ("check", $$"""{ "scope": "item", "ref": {{Json(station)}} }"""),
             ("check", "{}"),
@@ -457,6 +459,54 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
         Assert.True(paths > 0);
         output.WriteLine($"{scripts.Count} scripts, {pages} pages, {paths} path texts. The largest page: {largest.Bytes} " +
                          $"bytes, {largest.Call}");
+    }
+
+    /// <summary>The context of each space use of each retail cutscene fits the output schema and the size limit of a
+    /// result (section E.4 of the space cutscene design). The test writes the largest result, the number of uses with an
+    /// end and the number of anchors that the data does not have, with no gate.</summary>
+    [Fact]
+    public void TheSpaceContextOfEachUseOfEachRetailCutsceneFitsTheSizeLimit()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c10context");
+        using var host = HeadlessHost.OpenReadOnly(workspace.ProfilePath, workspace.ModId);
+        var session = host.Session!;
+        var scripts = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var arguments = new JsonObject { ["text"] = "missions", ["limit"] = 200 };
+            if (cursor != null)
+                arguments["cursor"] = cursor;
+            var page = Ok(host, "list_cutscenes", arguments);
+            scripts.AddRange(page["rows"]!.AsArray().Select(r => (string)r!["path"]!).Where(session.PlaysInSpace));
+            cursor = (string?)page["next_cursor"];
+        }
+        while (cursor != null);
+
+        var schema = AgentTools.Find("get_space_context")!.OutputSchema;
+        var largest = (Bytes: 0, Call: "");
+        var (uses, ends, unknown) = (0, 0, 0);
+        foreach (var script in scripts)
+        {
+            for (var use = 0; use < session.SpaceScenes.Of(script).Count; use++)
+            {
+                var call = $"{script}, use {use}";
+                // The arguments go through JSON text, as the arguments of a client do.
+                var result = AgentTools.Run(host, "get_space_context", JsonNode.Parse(
+                    $$"""{ "cutscene": {{JsonSerializer.Serialize("thn:" + script)}}, "use": {{use}} }""")!.AsObject()).Result!;
+                Assert.False(result.IsError, $"{call}: {result.Text}");
+                Assert.False(result.Limited(host.Limits).IsError, $"{call}: {result.Bytes} bytes");
+                Assert.Empty(OpenLancer.Tests.SchemaCheck.Problems(schema, result.Content));
+                if (result.Bytes > largest.Bytes)
+                    largest = (result.Bytes, call);
+                uses++;
+                ends += result.Content["uses"]![use]!["ends"] != null ? 1 : 0;
+                unknown += result.Content["anchor"]!["kind"] == null ? 1 : 0;
+            }
+        }
+        Assert.Equal(60, scripts.Count);
+        output.WriteLine($"{scripts.Count} scripts, {uses} uses, {ends} with an end, {unknown} anchors without a kind. " +
+                         $"The largest result: {largest.Bytes} bytes, {largest.Call}");
     }
 
     /// <summary>The time of one agent mission edit (section 13.4 of the MCP1 design and section 11.4 of the M6b
