@@ -246,7 +246,11 @@ internal static class ViewTools
         {
             var section = OpenItem(session, text);
             Views(call, "open_view").OpenItem(section);
-            return ToolResult.Of(new OpenedView(ViewKind.Item, ItemRefs.Canonical(session, section)));
+            // A base scene keeps the reference of its file, because the [CharacterEncounter] is only its first section.
+            return ToolResult.Of(new OpenedView(ViewKind.Item, ItemRefs.BaseSceneFileOf(session, ItemRefs.Parse(text)) is
+                { } scene
+                ? BaseSceneTools.RefOf(session, scene)
+                : ItemRefs.Canonical(session, section)));
         }
         ViewKind kind;
         string target;
@@ -415,7 +419,7 @@ internal static class ViewTools
     }
 
     /// <summary>The section of the item of <c>open_view</c>: a section of a voices file, which holds a voice or a comm
-    /// line, or a <c>[Sound]</c> of a sounds file.</summary>
+    /// line, a <c>[Sound]</c> of a sounds file, or the <c>[CharacterEncounter]</c> of a base scene file.</summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for another item, or the error of a
     /// reference that does not resolve.</exception>
     private static SectionRef OpenItem(EditSession session, string text)
@@ -423,7 +427,8 @@ internal static class ViewTools
         var reference = ItemRefs.Parse(text);
         if (reference.Kind is ItemRefKind.Voice or ItemRefKind.CommLine or ItemRefKind.ListEntry or ItemRefKind.Section &&
             ItemRefs.ResolveSection(session, reference) is var section &&
-            (session.IsVoicesFile(section.Path) || ItemAudio.IsSound(session, section)))
+            (session.IsVoicesFile(section.Path) || ItemAudio.IsSound(session, section) ||
+             ItemRefs.BaseSceneFileOf(session, reference) != null))
             return section;
         throw ToolInput.Bad("item", AgentTexts.Error("open_view_item", ("ref", text)));
     }

@@ -106,6 +106,7 @@ internal enum ItemViewKind
     PropGroup,
     Asset,
     Volume,
+    BaseScene,
 }
 
 /// <summary>The result of <c>get_item</c>: the kind of the item and the view of that kind. Exactly one view is not
@@ -131,6 +132,8 @@ internal sealed record ItemView(ItemViewKind Kind)
     public AssetItemRow? Asset { get; init; }
 
     public VolumeView? Volume { get; init; }
+
+    public BaseSceneItemView? BaseScene { get; init; }
 }
 
 /// <summary>The result of <c>find_references</c>: one page of the lines that name an item. The page counts the lines
@@ -206,6 +209,10 @@ internal static class ItemQueries
                 return ToolResult.Of(new ItemView(ItemViewKind.Asset) { Asset = Asset(session, reference) });
         }
 
+        // A base scene is a whole file. Its list:base_scene/ reference gives the view of the scene, and the sec: reference
+        // of its [CharacterEncounter] gives the fields of that section.
+        if (reference.Kind == ItemRefKind.ListEntry && ItemRefs.BaseSceneFileOf(session, reference) is { } scene)
+            return ToolResult.Of(new ItemView(ItemViewKind.BaseScene) { BaseScene = BaseSceneTools.View(call, scene) });
         var section = ItemRefs.ResolveSection(session, reference);
         if (session.Missions.IsMissionFile(section.Path))
         {
@@ -261,6 +268,12 @@ internal static class ItemQueries
                 ? ItemRefs.Of(new SectionRef(reference.Path!, reference.Section!))
                 : refText!;
             return ToolResult.Of(References(call, [], session.Missions.Queries.FindReferences(script), null));
+        }
+        // A mission line names a base scene by the path of its file, and no INI line names it.
+        if (ItemRefs.BaseSceneFileOf(session, reference) is { } scene)
+        {
+            return ToolResult.Of(References(call, [],
+                session.Missions.Queries.FindReferences(BaseSceneTools.RefOf(session, scene)), null));
         }
         var section = ItemRefs.ResolveSection(session, reference);
         var key = NameOf(session, section) ?? throw Bad(refText!, AgentTexts.Error("ref_no_key"));
@@ -382,11 +395,13 @@ internal static class ItemQueries
 
     /// <summary>The reference of the item that a value names. A value of the list of the voices names the voice as the
     /// game finds it, so it gives the <c>voice:</c> reference. The entry of such a value can be an <c>extend</c> section
-    /// of a later file. Another value gives the reference of the section of its entry, or null for an enum
-    /// value.</summary>
+    /// of a later file. A value of the list of the base scenes names a whole file, so it gives its
+    /// <c>list:base_scene/</c> reference. Another value gives the reference of the section of its entry, or null for an
+    /// enum value.</summary>
     private static string? ValueRef(EditSession session, ListView view, ListEntry entry) =>
         view.Id == VoiceList && session.Voices.Find(entry.Value) is { } voice ? ItemRefs.OfVoice(voice.Nickname)
         : entry.Section is { } section ? ItemRefs.Canonical(session, section)
+        : view.Id == ItemRefs.BaseSceneList ? ItemRefs.OfBaseScene(entry.Value)
         : null;
 
     public static ToolStep SearchAssets(ToolCall call)

@@ -81,7 +81,7 @@
     },
     "get_base": {
       "title": "Get a base",
-      "description": "Gives one base: its universe entry, its base file and its rooms with their dealers and doors. It also gives its bar characters, its market lines and the objects that dock with it. It also gives the completeness and the problems of the base checks. This tool changes nothing.",
+      "description": "Gives one base: its universe entry, its base file and its rooms with their dealers, doors and spots. It also gives its bar characters, its market lines and the objects that dock with it. It also gives the completeness and the problems of the base checks. This tool changes nothing.",
       "fields": {
         "base": "The base: its nickname or its base: reference, for example my_base_01."
       }
@@ -102,7 +102,7 @@
     },
     "get_item": {
       "title": "Get an item",
-      "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. A nebula: or field: reference gives its zone, its file, and the sections, holes, asteroids and loot of the file. It also gives what OpenLancer Play draws. A comm: or list:sound/ reference also gives the audio with its length, its levels, its transcript and its source. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
+      "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. A nebula: or field: reference gives its zone, its file, and the sections, holes, asteroids and loot of the file. It also gives what OpenLancer Play draws. A comm: or list:sound/ reference also gives the audio with its length, its levels, its transcript and its source. A list:base_scene/ reference gives the base, the room, the cutscene, the characters, the spots and the mission lines of the base scene. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
       "fields": {
         "include_raw": "Also give the INI text of the section. A nebula or an asteroid field also gives the INI text of its file.",
         "include_used_by": "Also give the lines that name the item and the files that name it as text. A nebula or an asteroid field ignores it, because no line names the item. Get the zone of the item for the lines that name the zone."
@@ -110,7 +110,7 @@
     },
     "find_references": {
       "title": "Find the references to an item",
-      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. The lines come in pages. This tool changes nothing.",
+      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. A list:base_scene/ reference gives only the mission lines that add, remove or wait for the base scene. The lines come in pages. This tool changes nothing.",
       "fields": {
         "name": "A nickname. The tool finds the lines of each data list and of each mission script that name it."
       }
@@ -252,7 +252,7 @@
       "title": "Set the fields of an item",
       "description": "Sets fields of one item: a section by its INI keys, or a cutscene entity or event by its THN paths. The tool makes one Undo step. Use get_item or get_cutscene to see the keys and the values first. The goto line of a jump gate or a jump hole is locked. To change the pair, delete one end with delete_items, and its pair goes too. Then make a new pair with connection_create. The prev_ring and next_ring lines of a trade lane ring are locked too. Use trade_lane_insert_ring, trade_lane_repair or delete_items to change the links of a lane. The file line of a [Base] is locked, as the file line of a [system] is, because a change moves all rooms of the base. The nickname of a voice or a sound of the active mod and the msg of a comm line of such a voice are locked. The file of such a sound is locked too while it names the WAV file of its name. Use rename_item, which moves the audio with the name. A comm line of a voice of the base game or of a lower mod refuses. A value that a list check refuses applies, and the result gives the new problem. A mission item runs in strict mode, so an edit that adds an error to its script refuses. Two or more nebulae or asteroid fields can use one file. A change of such a file changes each of them, so the tool asks for confirm: true.",
       "fields": {
-        "ref": "The reference of the item, for example obj:my_station_1 or list:ship/my_ship. A base takes its base: reference for the lines of its [Base], and the sec: references of its parts. A mission item takes its sec: reference, for example of a ship or an NPC. A trigger refuses. Use the mission tools for its lines. A voice, a comm line or a sound of the active mod takes its voice:, comm: or list:sound/ reference. A cutscene entity or event takes its thn: reference, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#event/0.",
+        "ref": "The reference of the item, for example obj:my_station_1 or list:ship/my_ship. A base takes its base: reference for the lines of its [Base], and the sec: references of its parts. A mission item takes its sec: reference, for example of a ship or an NPC. A trigger refuses. Use the mission tools for its lines. A voice, a comm line or a sound of the active mod takes its voice:, comm: or list:sound/ reference. A base scene takes its list:base_scene/ reference for the lines of its [CharacterEncounter], for example autoplay, and the sec: references of its other sections. A cutscene entity or event takes its thn: reference, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#event/0.",
         "fields": "The new values by INI key. A text, a number or true or false is one line with one value. An array of values is one line, for example [1, 2, 3]. An array of arrays gives one line for each array. null or [] removes the key. A text cannot hold ','. A mission item takes the field forms of mission_add_item. A cutscene item takes the THN paths and the value forms of get_cutscene, for example \"props.duration\": 2. For props.animation of a START_MOTION event on a character, get the clip names from list_values with the list animation. For a cutscene item, only null removes a key, and [] turns off the named bits of a bits key. A Lua text of a cutscene item can hold ','.",
         "expect_type": "With an event reference: the type that the event must have, for example START_SOUND. Another type refuses with RowChanged.",
         "expect_time": "With an event reference: the time in seconds that the event must have. Another time refuses with RowChanged.",
@@ -270,17 +270,17 @@
     },
     "rename_item": {
       "title": "Rename an item",
-      "description": "Gives an item a new nickname and changes each line that names it. A rename of a ship or equipment also changes the templates of the cutscene COMPOUNDs that name it. A cutscene entity gets a new name, and the events of its script that name it change too. A voice, a comm line or a sound moves its bank, its leaf or its WAV file with the name. The tool makes one Undo step. When the rename warns, cannot change a line that names the item, or other files name it, the tool asks for confirm: true.",
+      "description": "Gives an item a new nickname and changes each line that names it. A rename of a ship or equipment also changes the templates of the cutscene COMPOUNDs that name it. A cutscene entity gets a new name, and the events of its script that name it change too. A voice, a comm line or a sound moves its bank, its leaf or its WAV file with the name. A base scene moves its file, and the mission lines that name the file change. The tool makes one Undo step. When the rename warns, cannot change a line that names the item, or other files name it, the tool asks for confirm: true.",
       "fields": {
-        "ref": "The reference of the item, for example obj:my_station_1. A data item must be an item that the active mod adds. A system takes its system: reference, and it must be a system that the active mod adds. A base takes its base: reference, and it must be a base that the active mod adds. Its base file and its room copies move to the places of the new nickname. A trigger takes its trg: reference, and another mission item its sec: reference. A cutscene entity takes its thn: reference, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#entity/Camera_01. A voice, a comm line or a sound takes its voice:, comm: or list:sound/ reference, and it must be an item of the active mod.",
+        "ref": "The reference of the item, for example obj:my_station_1. A data item must be an item that the active mod adds. A system takes its system: reference, and it must be a system that the active mod adds. A base takes its base: reference, and it must be a base that the active mod adds. Its base file and its room copies move to the places of the new nickname. A trigger takes its trg: reference, and another mission item its sec: reference. A cutscene entity takes its thn: reference, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#entity/Camera_01. A voice, a comm line or a sound takes its voice:, comm: or list:sound/ reference, and it must be an item of the active mod. A base scene takes its list:base_scene/ reference, and the active mod must add it in its SCENES folder.",
         "new_name": "The new nickname, or the new name of a cutscene entity or a comm line. A refusal tells why a name is not valid."
       }
     },
     "delete_items": {
       "title": "Delete items",
-      "description": "Deletes items with their children. Other lines that name them show 'Missing'. A cutscene entity goes with the events that name it. A jump gate or a jump hole goes with its pair, its gate lock lines and the traffic zones that connection_create made for it. A trade lane ring goes, and its neighbors link to each other. When a lane keeps one ring or none, the whole lane goes with its lane zone, and the tool asks for confirm: true. A system that the active mod adds goes with its file, its bases and the partners of its jump objects. It always asks for confirm: true. A base that the active mod adds goes with its files, its bar data, its market and its news. It always asks for confirm: true too. The dock objects of the base stay without their dock lines. A nebula or an asteroid field goes, and its zone stays with its nav map look. A voice goes with its comm lines, its bank and their transcripts. A comm line goes with its audio, and a sound goes with its WAV file. When mission lines name such an item, or an object of a system talks with a voice that goes, the tool asks for confirm: true. A note names a file of the active mod that no item uses after the delete. The tool makes one Undo step. When the delete changes more than its targets, the tool asks for confirm: true. Of the parts of a pair, only an end in another file makes it ask. A jump traffic zone with another name that stays at an end makes it ask too.",
+      "description": "Deletes items with their children. Other lines that name them show 'Missing'. A cutscene entity goes with the events that name it. A jump gate or a jump hole goes with its pair, its gate lock lines and the traffic zones that connection_create made for it. A trade lane ring goes, and its neighbors link to each other. When a lane keeps one ring or none, the whole lane goes with its lane zone, and the tool asks for confirm: true. A system that the active mod adds goes with its file, its bases and the partners of its jump objects. It always asks for confirm: true. A base that the active mod adds goes with its files, its bar data, its market and its news. It always asks for confirm: true too. The dock objects of the base stay without their dock lines. A nebula or an asteroid field goes, and its zone stays with its nav map look. A voice goes with its comm lines, its bank and their transcripts. A comm line goes with its audio, and a sound goes with its WAV file. A base scene goes with its file and with each [NPC] of the active mod that only it shows. When mission lines name such an item, or an object of a system talks with a voice that goes, the tool asks for confirm: true. A note names a file of the active mod that no item uses after the delete. The tool makes one Undo step. When the delete changes more than its targets, the tool asks for confirm: true. Of the parts of a pair, only an end in another file makes it ask. A jump traffic zone with another name that stays at an end makes it ask too.",
       "fields": {
-        "refs": "The references of the items, for example obj:my_station_1. The tool deletes objects, zones, lights, nebulae and asteroid fields of a system. It also deletes a system that the active mod adds: its system: reference. It also deletes a base that the active mod adds: its base: reference. A character of such a base goes by its sec: reference, with its fixture and crowd lines. It also deletes triggers, prefab instances and other mission items: trg:, inst: and sec: references. It also deletes cutscene entities and events: thn: references with #entity/ or #event/. It also deletes voices, comm lines and sounds of the active mod: voice:, comm: and list:sound/ references. studio_status gives the most items of one call.",
+        "refs": "The references of the items, for example obj:my_station_1. The tool deletes objects, zones, lights, nebulae and asteroid fields of a system. It also deletes a system that the active mod adds: its system: reference. It also deletes a base that the active mod adds: its base: reference. A character of such a base goes by its sec: reference, with its fixture and crowd lines. It also deletes triggers, prefab instances and other mission items: trg:, inst: and sec: references. It also deletes cutscene entities and events: thn: references with #entity/ or #event/. It also deletes voices, comm lines and sounds of the active mod: voice:, comm: and list:sound/ references. It also deletes base scenes of the active mod: list:base_scene/ references. studio_status gives the most items of one call.",
         "expect_events": "Guards for the cutscene events of refs. Each row names one event of refs with the type and the time that you read.",
         "expect_events.ref": "The reference of an event of refs, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#event/2.",
         "expect_events.expect_type": "The type that the event must have, for example START_SOUND. Another type refuses with RowChanged.",
@@ -291,7 +291,7 @@
       "title": "Copy items",
       "description": "Copies items of a system with their children, mission items and cutscene events. Each copy of an item of a system and each mission copy gets the next free nickname. A copy of a nebula or an asteroid field uses the file of the original, and the result warns about it. With volume_files copy, each such copy gets its own file. The copies of cutscene events start at the end of the events. The tool makes one Undo step. The result gives the references of the copies.",
       "fields": {
-        "refs": "The references of the items to copy, for example obj:my_station_1. The tool copies objects, zones, lights, nebulae and asteroid fields of a system. A copy of a nebula: or field: reference also copies its zone, and the copy names the copy of the zone. A copy of a zone also copies each nebula and asteroid field of the zone. A jump gate, a jump hole, an airlock gate and a trade lane ring refuse, because a copy has no partner. Use connection_create for a pair, and trade_lane_create or trade_lane_insert_ring for a lane. A base refuses. Use base_create with the base as the template. A voice, a comm line and a sound refuse, because a copy needs new audio. It also copies triggers and other mission items: trg: and sec: references. It also copies cutscene events: thn: references with #event/. studio_status gives the most items of one call.",
+        "refs": "The references of the items to copy, for example obj:my_station_1. The tool copies objects, zones, lights, nebulae and asteroid fields of a system. A copy of a nebula: or field: reference also copies its zone, and the copy names the copy of the zone. A copy of a zone also copies each nebula and asteroid field of the zone. A jump gate, a jump hole, an airlock gate and a trade lane ring refuse, because a copy has no partner. Use connection_create for a pair, and trade_lane_create or trade_lane_insert_ring for a lane. A base refuses. Use base_create with the base as the template. A voice, a comm line and a sound refuse, because a copy needs new audio. A base scene refuses. Use base_scene_create. It also copies triggers and other mission items: trg: and sec: references. It also copies cutscene events: thn: references with #event/. studio_status gives the most items of one call.",
         "offset": "Move each copy and each copy of a child by this offset in meters: X, Y and Z. A copy of a nebula or an asteroid field moves with the copy of its zone. A copy without a position, a mission copy and a copy of a cutscene event do not move, and the result warns about them. Without it, each copy is at the place of its item.",
         "time_offset": "The seconds from the time of each cutscene event to the time of its copy. 0 refuses, because a copy at the time of its event has the key of the event. Without it, the copies start at the end of the events.",
         "expect_events": "Guards for the cutscene events of refs. Each row names one event of refs with the type and the time that you read.",
@@ -950,6 +950,26 @@
         "volume_db": "The new level of the line in dB, from -30 to 0. Without it, the level stays."
       }
     },
+    "base_scene_create": {
+      "title": "Make a base scene",
+      "description": "Makes a base scene of the active mod: a character scene that plays in a room of a base. The tool writes the scene file. It adds an [NPC] to specific_npc.ini for each character with a costume. With add_to, it also adds an Act_AddRTC line to the trigger. The tool makes one Undo step. The adds of the result start with the list:base_scene/ reference of the scene. A line of add_to also gives an inverse.",
+      "fields": {
+        "name": "The file name of the scene without .ini: letters, digits, '_' and '-', at most 48 characters. The tool writes the file DATA\\MISSIONS\\<mod id>\\SCENES\\<name>.ini. Start it with the mod id, for example mymod_bar_talk.",
+        "base": "The base of the scene: its nickname or its base: reference.",
+        "room": "A room of the base, for example Bar. get_base gives the rooms.",
+        "cutscene": "The room cutscene that the scene plays: its thn: reference. Its path relative to DATA has at most 63 characters. A cutscene that a mission plays in space refuses.",
+        "characters": "One row for each character of the scene. Give costume or npc in each row, not both.",
+        "characters.actor": "The userprops.Actor value of a DEFORMABLE entity of the cutscene, at most 31 characters. The cutscene moves the character through that entity. Add the entity with cutscene_add_entity and fields {\"userprops.Actor\": \"<actor>\"}.",
+        "characters.costume": "The costume of a new character. The tool adds an [NPC] with the nickname <name>_<actor> to specific_npc.ini. Get the values from list_values with the list costume. set_text can give the character a name later.",
+        "characters.npc": "The nickname of an [NPC] of specific_npc.ini that the scene shows.",
+        "characters.spot": "The spot of the room where the character stands. get_base gives the spots of each room. A character without a spot takes the next spot of spots.",
+        "characters.fidget": "The cutscene that the character plays while it waits: its thn: reference.",
+        "spots": "The reserve spots of the room, in order. Give one spot for each character without its own spot. get_base gives the spots of each room.",
+        "autoplay": "True plays the scene when the player enters the room. The default is true.",
+        "add_to": "The trigger that gets the Act_AddRTC line of the scene: its trg: reference. Without it, add the line later with mission_add_action.",
+        "repeatable": "With add_to: the scene stays until an Act_RemoveRTC line removes it. Without it, the scene plays once."
+      }
+    },
     "mission_start_plan": {
       "title": "Plan a play of a mission",
       "description": "Gives the plan of a play of one mission script from a start, as the Play start page of the editor shows it. The plan gives the kind of the start, the story state, the start place and the setup triggers. A plan that cannot start gives the status refused and the reason. This tool changes nothing.",
@@ -1114,17 +1134,17 @@
     },
     "open_view": {
       "title": "Open a view of the editor",
-      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line or a sound in the Inspector, and a voice or a comm line in the Database. Give one of the four. To show another item, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line, a sound or a base scene in the Inspector. A voice or a comm line also shows in the Database. Give one of the four. To show another item, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "fields": {
         "system": "The system to open in the Scene: its nickname or its system: reference.",
         "mission": "The mission script to open in the Mission tab, for example msn:DATA\\MISSIONS\\M01A\\m01a.ini.",
         "cutscene": "The cutscene to open in the Cutscene tab, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_scene.thn.",
-        "item": "The voice, the comm line or the sound to show: its voice:, comm: or list:sound/ reference, for example comm:my_pilot/my_line_01. The editor selects it and shows the Inspector with its page. A voice or a comm line also shows in the category Voices of the Database."
+        "item": "The voice, the comm line, the sound or the base scene to show: its voice:, comm:, list:sound/ or list:base_scene/ reference, for example comm:my_pilot/my_line_01. The editor selects it and shows the Inspector with its page. A voice or a comm line also shows in the category Voices of the Database."
       }
     },
     "select_items": {
       "title": "Select an item in the editor",
-      "description": "Selects an item in the editor, as a click of the user does. The Inspector then shows its fields. It also takes a voice: reference, a comm: reference and a list:sound/ reference. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Selects an item in the editor, as a click of the user does. The Inspector then shows its fields. It also takes a voice: reference, a comm: reference, a list:sound/ reference and a list:base_scene/ reference. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "fields": {
         "refs": "The reference of the item, for example obj:my_station_1 or trg:DATA\\MISSIONS\\M01A\\m01a.ini#my_trigger. The editor selects one item at a time.",
         "frame": "Open the view of the item, show its tab and move the view to the item. The view is the camera of the Scene, the graph of the Mission tab or the free camera of the Cutscene tab. With false, the open views, the tabs and the cameras stay. An item of a system or a mission that is not open then shows only in the Inspector."
@@ -1823,7 +1843,7 @@
     "capture_no_game": "No OpenLancer game runs. Start one with play or mission_play.",
     "capture_not_png": "The image of the game is not a PNG image that the editor can read. {reason}",
     "open_view_one": "Give exactly one of the arguments system, mission, cutscene and item.",
-    "open_view_item": "open_view cannot show {ref} as an item. Give a voice:, comm: or list:sound/ reference. To show another item, use select_items.",
+    "open_view_item": "open_view cannot show {ref} as an item. Give a voice:, comm:, list:sound/ or list:base_scene/ reference. To show another item, use select_items.",
     "select_one": "The editor selects one item at a time. Give one reference in refs.",
     "select_kind": "The editor cannot select {ref}. Give the reference of a section, a trigger, a line, a mission script, a cutscene or a cutscene element.",
     "render_no_system": "The Scene shows no system. Open a system with open_view, then try again.",
@@ -1963,6 +1983,8 @@
     "base_ref": "The argument '{name}' takes a nickname or a base: reference, not {ref}.",
     "base_copy": "duplicate_items does not copy the base {ref}. Use base_create with the base as the template.",
     "voice_copy": "A copy of a voice needs new audio. Use voice_create and voice_add_line.",
+    "base_scene_copy": "A copy of the base scene {ref} would play in the same room with the same characters. Use base_scene_create to make a new base scene.",
+    "limit_base_scene": "One call can give at most {max} rows in characters and at most {max} spots in spots.",
     "parent_object": "The parent {ref} is not an object. Give the reference of an object, for example obj:my_station_1.",
     "parent_other_system": "The parent {ref} is not in the system {system}. Give an object of the same system.",
     "asset_ref": "The argument 'asset' takes an asset: reference from search_assets, not {ref}.",
@@ -2205,6 +2227,7 @@
         "voice:<nickname> is the [Voice] that defines a voice, for example voice:my_mod_vane. The game keeps the first voice of a name.",
         "comm:<voice>/<line> is the [Sound] of a comm line of a voice, for example comm:my_mod_vane/my_mod_vane_01. The line can be in an extend section of the voice.",
         "list:sound/<nickname> is a [Sound] of a sounds file, for example a sound that a room cutscene plays.",
+        "list:base_scene/<path> is a base scene file, with its path relative to DATA, for example list:base_scene/MISSIONS\\my_mod\\SCENES\\my_bar_talk.ini. It names the [CharacterEncounter] of the file.",
         "",
         "The section part of sec: and line: is <type>/<key>, or <type> for a section without a key.",
         "When two sections have the same identity, ~<n> follows, from 0. The form leaves out ~0.",
@@ -2620,6 +2643,7 @@
     "ItemView.prop_group": "The view of a prop group.",
     "ItemView.asset": "The view of an asset of the Assets panel.",
     "ItemView.volume": "The view of a nebula or an asteroid field.",
+    "ItemView.base_scene": "The view of a base scene.",
     "SectionItemView.ref": "The canonical reference of the section.",
     "SectionItemView.type": "The section type, for example Object or Loadout.",
     "SectionItemView.fields": "The fields of the section, one for each key.",
@@ -3211,6 +3235,25 @@
     "VoiceEditResult.audio": "The numbers of the audio import, or none when the call takes no audio file. Use them to judge the take.",
     "VoiceEditResult.new_files": "The install paths of the files that the call makes. Examples are the voices file and the sounds file of the mod, a bank and the WAV file of a sound.",
     "VoiceEditResult.changed_files": "The install paths of the files that the call changes as a whole: a bank, or EXE\\freelancer.ini for a new [Data] line.",
+    "BaseSceneItemView.ref": "The list:base_scene/ reference of the scene. rename_item, delete_items and set_fields take it.",
+    "BaseSceneItemView.encounter": "The sec: reference of the [CharacterEncounter] of the file.",
+    "BaseSceneItemView.base": "The base of the scene, or none.",
+    "BaseSceneItemView.room": "The room of the scene, or none.",
+    "BaseSceneItemView.cutscene": "The thn: reference of the room cutscene that the scene plays, or none.",
+    "BaseSceneItemView.autoplay": "True when the scene plays when the player enters the room.",
+    "BaseSceneItemView.spots": "The reserve spots, in order. A character without its own spot takes the next one.",
+    "BaseSceneItemView.room_spots": "The spots of the room, or none when the game has no such room.",
+    "BaseSceneItemView.characters": "The characters of the scene, in file order.",
+    "BaseSceneItemView.mission_lines": "The mission lines that add, remove or wait for the scene.",
+    "BaseSceneItemView.problems": "The problems of the base scene checks.",
+    "BaseSceneCharacterRow.ref": "The sec: reference of the [Char].",
+    "BaseSceneCharacterRow.actor": "The userprops.Actor value of the entity of the cutscene that moves the character, or none.",
+    "BaseSceneCharacterRow.npc": "The value of the npc line, or none.",
+    "BaseSceneCharacterRow.npc_ref": "The sec: reference of the [NPC] of specific_npc.ini that the scene shows, or none.",
+    "BaseSceneCharacterRow.costume": "The costume of that [NPC], or none.",
+    "BaseSceneCharacterRow.name": "The name of that [NPC], or an empty text. set_text with the field individual_name changes it.",
+    "BaseSceneCharacterRow.spot": "The spot of the character, or none when it takes a spot of the reserve.",
+    "BaseSceneCharacterRow.fidget": "The thn: reference of the cutscene that the character plays while it waits, or none.",
     "ImportedAudioView.seconds": "The length of the audio after the import, in seconds.",
     "ImportedAudioView.peak_db": "The highest sample after the import, in dB of full scale.",
     "ImportedAudioView.rms_db": "The RMS level of all samples after the import, in dB of full scale. The level step sets a line to -11.1, or lower when the peak limit of -1 dB stops it.",
@@ -3350,6 +3393,7 @@
     "BaseRoomRow.ship_places": "The most ships that the room shows for sale.",
     "BaseRoomRow.doors": "The doors of the room file, in file order.",
     "BaseRoomRow.scripts": "The install paths of the cutscene scripts that the game plays in the room.",
+    "BaseRoomRow.spots": "The spots of the room where a base scene can put a character, in the order of the set script of the room. base_scene_create takes them.",
     "BaseDoorRow.name": "The name of the hotspot of the door, for example IDS_HOTSPOT_BAR.",
     "BaseDoorRow.to": "The room that the door opens, or none for a door without a room_switch line.",
     "BaseDoorRow.set_virtual_room": "The virtual room that the door sets, or none.",

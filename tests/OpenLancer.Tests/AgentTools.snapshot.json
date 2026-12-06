@@ -1312,7 +1312,7 @@
     {
       "name": "get_base",
       "title": "Get a base",
-      "description": "Gives one base: its universe entry, its base file and its rooms with their dealers and doors. It also gives its bar characters, its market lines and the objects that dock with it. It also gives the completeness and the problems of the base checks. This tool changes nothing.",
+      "description": "Gives one base: its universe entry, its base file and its rooms with their dealers, doors and spots. It also gives its bar characters, its market lines and the objects that dock with it. It also gives the completeness and the problems of the base checks. This tool changes nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1465,6 +1465,13 @@
                     "type": "string"
                   },
                   "description": "The install paths of the cutscene scripts that the game plays in the room."
+                },
+                "spots": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The spots of the room where a base scene can put a character, in the order of the set script of the room. base_scene_create takes them."
                 }
               },
               "required": [
@@ -1476,7 +1483,8 @@
                 "virtual_rooms",
                 "ship_places",
                 "doors",
-                "scripts"
+                "scripts",
+                "spots"
               ]
             },
             "description": "The rooms of the base file, in file order."
@@ -2389,7 +2397,7 @@
     {
       "name": "get_item",
       "title": "Get an item",
-      "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. A nebula: or field: reference gives its zone, its file, and the sections, holes, asteroids and loot of the file. It also gives what OpenLancer Play draws. A comm: or list:sound/ reference also gives the audio with its length, its levels, its transcript and its source. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
+      "description": "Gives one item by its reference: its fields with their values, origins and problems. A reference of a mission, a cutscene element, a prop group or an asset gives the view of that item. A nebula: or field: reference gives its zone, its file, and the sections, holes, asteroids and loot of the file. It also gives what OpenLancer Play draws. A comm: or list:sound/ reference also gives the audio with its length, its levels, its transcript and its source. A list:base_scene/ reference gives the base, the room, the cutscene, the characters, the spots and the mission lines of the base scene. This tool changes nothing. Get the references from list_items, find_references or another list tool first.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2429,7 +2437,8 @@
               "cutscene_element",
               "prop_group",
               "asset",
-              "volume"
+              "volume",
+              "base_scene"
             ],
             "description": "The kind of the item. The view of that kind is the one view that the result has."
           },
@@ -4525,6 +4534,181 @@
             ],
             "description": "The view of a nebula or an asteroid field."
           },
+          "base_scene": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "ref": {
+                "type": "string",
+                "description": "The list:base_scene/ reference of the scene. rename_item, delete_items and set_fields take it."
+              },
+              "file": {
+                "type": "string",
+                "description": "The install path of the file."
+              },
+              "encounter": {
+                "type": "string",
+                "description": "The sec: reference of the [CharacterEncounter] of the file."
+              },
+              "origin": {
+                "type": "object",
+                "properties": {
+                  "layer": {
+                    "enum": [
+                      "base",
+                      "lower_mod",
+                      "active_mod"
+                    ],
+                    "description": "The layer that gives the item: base for the base data, lower_mod for a lower mod, active_mod for the active mod."
+                  },
+                  "mod": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The id of the mod of the layer lower_mod or active_mod, else none."
+                  },
+                  "unsaved": {
+                    "type": "boolean",
+                    "description": "True when the item has an edit that the session did not save."
+                  }
+                },
+                "required": [
+                  "layer",
+                  "unsaved"
+                ],
+                "description": "The layer of the edit view that gives the item, and if the item has an edit that is not saved."
+              },
+              "base": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The base of the scene, or none."
+              },
+              "room": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The room of the scene, or none."
+              },
+              "cutscene": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The thn: reference of the room cutscene that the scene plays, or none."
+              },
+              "autoplay": {
+                "type": "boolean",
+                "description": "True when the scene plays when the player enters the room."
+              },
+              "spots": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The reserve spots, in order. A character without its own spot takes the next one."
+              },
+              "room_spots": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The spots of the room, or none when the game has no such room."
+              },
+              "characters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "ref": {
+                      "type": "string",
+                      "description": "The sec: reference of the [Char]."
+                    },
+                    "actor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The userprops.Actor value of the entity of the cutscene that moves the character, or none."
+                    },
+                    "npc": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The value of the npc line, or none."
+                    },
+                    "npc_ref": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The sec: reference of the [NPC] of specific_npc.ini that the scene shows, or none."
+                    },
+                    "costume": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The costume of that [NPC], or none."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The name of that [NPC], or an empty text. set_text with the field individual_name changes it."
+                    },
+                    "spot": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The spot of the character, or none when it takes a spot of the reserve."
+                    },
+                    "fidget": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The thn: reference of the cutscene that the character plays while it waits, or none."
+                    }
+                  },
+                  "required": [
+                    "ref",
+                    "name"
+                  ]
+                },
+                "description": "The characters of the scene, in file order."
+              },
+              "mission_lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/properties/section/properties/mission_used_by/items"
+                },
+                "description": "The mission lines that add, remove or wait for the scene."
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/properties/section/properties/fields/items/properties/problems/items"
+                },
+                "description": "The problems of the base scene checks."
+              }
+            },
+            "required": [
+              "ref",
+              "file",
+              "encounter",
+              "origin"
+            ],
+            "description": "The view of a base scene."
+          },
           "rev": {
             "type": "string",
             "description": "The revision of the edit view that the tool read, as text. A save does not change it."
@@ -4634,7 +4818,7 @@
     {
       "name": "find_references",
       "title": "Find the references to an item",
-      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. The lines come in pages. This tool changes nothing.",
+      "description": "Finds each line that names an item, also in the mission scripts, and each file that names it as text. Give a reference or a name. A comm: reference gives only the mission lines that send the line with its voice or wait for it, and no files. A list:base_scene/ reference gives only the mission lines that add, remove or wait for the base scene. The lines come in pages. This tool changes nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9814,7 +9998,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The reference of the item, for example obj:my_station_1 or list:ship/my_ship. A base takes its base: reference for the lines of its [Base], and the sec: references of its parts. A mission item takes its sec: reference, for example of a ship or an NPC. A trigger refuses. Use the mission tools for its lines. A voice, a comm line or a sound of the active mod takes its voice:, comm: or list:sound/ reference. A cutscene entity or event takes its thn: reference, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#event/0."
+            "description": "The reference of the item, for example obj:my_station_1 or list:ship/my_ship. A base takes its base: reference for the lines of its [Base], and the sec: references of its parts. A mission item takes its sec: reference, for example of a ship or an NPC. A trigger refuses. Use the mission tools for its lines. A voice, a comm line or a sound of the active mod takes its voice:, comm: or list:sound/ reference. A base scene takes its list:base_scene/ reference for the lines of its [CharacterEncounter], for example autoplay, and the sec: references of its other sections. A cutscene entity or event takes its thn: reference, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#event/0."
           },
           "fields": {
             "type": "object",
@@ -10987,7 +11171,7 @@
     {
       "name": "rename_item",
       "title": "Rename an item",
-      "description": "Gives an item a new nickname and changes each line that names it. A rename of a ship or equipment also changes the templates of the cutscene COMPOUNDs that name it. A cutscene entity gets a new name, and the events of its script that name it change too. A voice, a comm line or a sound moves its bank, its leaf or its WAV file with the name. The tool makes one Undo step. When the rename warns, cannot change a line that names the item, or other files name it, the tool asks for confirm: true.",
+      "description": "Gives an item a new nickname and changes each line that names it. A rename of a ship or equipment also changes the templates of the cutscene COMPOUNDs that name it. A cutscene entity gets a new name, and the events of its script that name it change too. A voice, a comm line or a sound moves its bank, its leaf or its WAV file with the name. A base scene moves its file, and the mission lines that name the file change. The tool makes one Undo step. When the rename warns, cannot change a line that names the item, or other files name it, the tool asks for confirm: true.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10995,7 +11179,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The reference of the item, for example obj:my_station_1. A data item must be an item that the active mod adds. A system takes its system: reference, and it must be a system that the active mod adds. A base takes its base: reference, and it must be a base that the active mod adds. Its base file and its room copies move to the places of the new nickname. A trigger takes its trg: reference, and another mission item its sec: reference. A cutscene entity takes its thn: reference, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#entity/Camera_01. A voice, a comm line or a sound takes its voice:, comm: or list:sound/ reference, and it must be an item of the active mod."
+            "description": "The reference of the item, for example obj:my_station_1. A data item must be an item that the active mod adds. A system takes its system: reference, and it must be a system that the active mod adds. A base takes its base: reference, and it must be a base that the active mod adds. Its base file and its room copies move to the places of the new nickname. A trigger takes its trg: reference, and another mission item its sec: reference. A cutscene entity takes its thn: reference, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_intro.thn#entity/Camera_01. A voice, a comm line or a sound takes its voice:, comm: or list:sound/ reference, and it must be an item of the active mod. A base scene takes its list:base_scene/ reference, and the active mod must add it in its SCENES folder."
           },
           "new_name": {
             "type": "string",
@@ -11572,7 +11756,7 @@
     {
       "name": "delete_items",
       "title": "Delete items",
-      "description": "Deletes items with their children. Other lines that name them show \u0027Missing\u0027. A cutscene entity goes with the events that name it. A jump gate or a jump hole goes with its pair, its gate lock lines and the traffic zones that connection_create made for it. A trade lane ring goes, and its neighbors link to each other. When a lane keeps one ring or none, the whole lane goes with its lane zone, and the tool asks for confirm: true. A system that the active mod adds goes with its file, its bases and the partners of its jump objects. It always asks for confirm: true. A base that the active mod adds goes with its files, its bar data, its market and its news. It always asks for confirm: true too. The dock objects of the base stay without their dock lines. A nebula or an asteroid field goes, and its zone stays with its nav map look. A voice goes with its comm lines, its bank and their transcripts. A comm line goes with its audio, and a sound goes with its WAV file. When mission lines name such an item, or an object of a system talks with a voice that goes, the tool asks for confirm: true. A note names a file of the active mod that no item uses after the delete. The tool makes one Undo step. When the delete changes more than its targets, the tool asks for confirm: true. Of the parts of a pair, only an end in another file makes it ask. A jump traffic zone with another name that stays at an end makes it ask too.",
+      "description": "Deletes items with their children. Other lines that name them show \u0027Missing\u0027. A cutscene entity goes with the events that name it. A jump gate or a jump hole goes with its pair, its gate lock lines and the traffic zones that connection_create made for it. A trade lane ring goes, and its neighbors link to each other. When a lane keeps one ring or none, the whole lane goes with its lane zone, and the tool asks for confirm: true. A system that the active mod adds goes with its file, its bases and the partners of its jump objects. It always asks for confirm: true. A base that the active mod adds goes with its files, its bar data, its market and its news. It always asks for confirm: true too. The dock objects of the base stay without their dock lines. A nebula or an asteroid field goes, and its zone stays with its nav map look. A voice goes with its comm lines, its bank and their transcripts. A comm line goes with its audio, and a sound goes with its WAV file. A base scene goes with its file and with each [NPC] of the active mod that only it shows. When mission lines name such an item, or an object of a system talks with a voice that goes, the tool asks for confirm: true. A note names a file of the active mod that no item uses after the delete. The tool makes one Undo step. When the delete changes more than its targets, the tool asks for confirm: true. Of the parts of a pair, only an end in another file makes it ask. A jump traffic zone with another name that stays at an end makes it ask too.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11584,7 +11768,7 @@
               "maxLength": 1024
             },
             "minItems": 1,
-            "description": "The references of the items, for example obj:my_station_1. The tool deletes objects, zones, lights, nebulae and asteroid fields of a system. It also deletes a system that the active mod adds: its system: reference. It also deletes a base that the active mod adds: its base: reference. A character of such a base goes by its sec: reference, with its fixture and crowd lines. It also deletes triggers, prefab instances and other mission items: trg:, inst: and sec: references. It also deletes cutscene entities and events: thn: references with #entity/ or #event/. It also deletes voices, comm lines and sounds of the active mod: voice:, comm: and list:sound/ references. studio_status gives the most items of one call."
+            "description": "The references of the items, for example obj:my_station_1. The tool deletes objects, zones, lights, nebulae and asteroid fields of a system. It also deletes a system that the active mod adds: its system: reference. It also deletes a base that the active mod adds: its base: reference. A character of such a base goes by its sec: reference, with its fixture and crowd lines. It also deletes triggers, prefab instances and other mission items: trg:, inst: and sec: references. It also deletes cutscene entities and events: thn: references with #entity/ or #event/. It also deletes voices, comm lines and sounds of the active mod: voice:, comm: and list:sound/ references. It also deletes base scenes of the active mod: list:base_scene/ references. studio_status gives the most items of one call."
           },
           "expect_events": {
             "type": "array",
@@ -12196,7 +12380,7 @@
               "maxLength": 1024
             },
             "minItems": 1,
-            "description": "The references of the items to copy, for example obj:my_station_1. The tool copies objects, zones, lights, nebulae and asteroid fields of a system. A copy of a nebula: or field: reference also copies its zone, and the copy names the copy of the zone. A copy of a zone also copies each nebula and asteroid field of the zone. A jump gate, a jump hole, an airlock gate and a trade lane ring refuse, because a copy has no partner. Use connection_create for a pair, and trade_lane_create or trade_lane_insert_ring for a lane. A base refuses. Use base_create with the base as the template. A voice, a comm line and a sound refuse, because a copy needs new audio. It also copies triggers and other mission items: trg: and sec: references. It also copies cutscene events: thn: references with #event/. studio_status gives the most items of one call."
+            "description": "The references of the items to copy, for example obj:my_station_1. The tool copies objects, zones, lights, nebulae and asteroid fields of a system. A copy of a nebula: or field: reference also copies its zone, and the copy names the copy of the zone. A copy of a zone also copies each nebula and asteroid field of the zone. A jump gate, a jump hole, an airlock gate and a trade lane ring refuse, because a copy has no partner. Use connection_create for a pair, and trade_lane_create or trade_lane_insert_ring for a lane. A base refuses. Use base_create with the base as the template. A voice, a comm line and a sound refuse, because a copy needs new audio. A base scene refuses. Use base_scene_create. It also copies triggers and other mission items: trg: and sec: references. It also copies cutscene events: thn: references with #event/. studio_status gives the most items of one call."
           },
           "offset": {
             "type": "array",
@@ -57799,6 +57983,671 @@
       }
     },
     {
+      "name": "base_scene_create",
+      "title": "Make a base scene",
+      "description": "Makes a base scene of the active mod: a character scene that plays in a room of a base. The tool writes the scene file. It adds an [NPC] to specific_npc.ini for each character with a costume. With add_to, it also adds an Act_AddRTC line to the trigger. The tool makes one Undo step. The adds of the result start with the list:base_scene/ reference of the scene. A line of add_to also gives an inverse.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^[A-Za-z0-9_-]{1,48}$",
+            "description": "The file name of the scene without .ini: letters, digits, \u0027_\u0027 and \u0027-\u0027, at most 48 characters. The tool writes the file DATA\\MISSIONS\\\u003Cmod id\u003E\\SCENES\\\u003Cname\u003E.ini. Start it with the mod id, for example mymod_bar_talk."
+          },
+          "base": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The base of the scene: its nickname or its base: reference."
+          },
+          "room": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "A room of the base, for example Bar. get_base gives the rooms."
+          },
+          "cutscene": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The room cutscene that the scene plays: its thn: reference. Its path relative to DATA has at most 63 characters. A cutscene that a mission plays in space refuses."
+          },
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 31,
+                  "description": "The userprops.Actor value of a DEFORMABLE entity of the cutscene, at most 31 characters. The cutscene moves the character through that entity. Add the entity with cutscene_add_entity and fields {\u0022userprops.Actor\u0022: \u0022\u003Cactor\u003E\u0022}."
+                },
+                "costume": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The costume of a new character. The tool adds an [NPC] with the nickname \u003Cname\u003E_\u003Cactor\u003E to specific_npc.ini. Get the values from list_values with the list costume. set_text can give the character a name later."
+                },
+                "npc": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The nickname of an [NPC] of specific_npc.ini that the scene shows."
+                },
+                "spot": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The spot of the room where the character stands. get_base gives the spots of each room. A character without a spot takes the next spot of spots."
+                },
+                "fidget": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The cutscene that the character plays while it waits: its thn: reference."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "actor"
+              ]
+            },
+            "minItems": 1,
+            "description": "One row for each character of the scene. Give costume or npc in each row, not both."
+          },
+          "spots": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024
+            },
+            "minItems": 1,
+            "description": "The reserve spots of the room, in order. Give one spot for each character without its own spot. get_base gives the spots of each room."
+          },
+          "autoplay": {
+            "type": "boolean",
+            "default": true,
+            "description": "True plays the scene when the player enters the room. The default is true."
+          },
+          "add_to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The trigger that gets the Act_AddRTC line of the scene: its trg: reference. Without it, add the line later with mission_add_action."
+          },
+          "repeatable": {
+            "type": "boolean",
+            "default": false,
+            "description": "With add_to: the scene stays until an Act_RemoveRTC line removes it. Without it, the scene plays once."
+          },
+          "preview": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show what the edit does, and change nothing. The revision stays the same."
+          },
+          "if_revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Refuse the edit when the edit view changed after this revision. Give the rev of a result that you read."
+          },
+          "with_patch": {
+            "type": "boolean",
+            "default": false,
+            "description": "With preview: also give the patch text of each INI file and each cutscene that the edit changes."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "base",
+          "room",
+          "cutscene"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "inverse": {
+            "type": "object",
+            "description": "The mission command that reverts the mission commands of the call. Give it to mission_edit after later edits. It refuses when a later edit changed one of its sections."
+          },
+          "row_moves": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "trigger": {
+                  "type": "string",
+                  "description": "The trg: reference of the trigger of the line."
+                },
+                "from": {
+                  "type": "integer",
+                  "description": "The index of the line in the trigger before the call, from 0."
+                },
+                "to": {
+                  "type": "integer",
+                  "description": "The index of the line in the trigger after the call, from 0."
+                }
+              },
+              "required": [
+                "trigger",
+                "from",
+                "to"
+              ]
+            },
+            "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "no_change",
+              "previewed",
+              "refused"
+            ],
+            "description": "applied: the data changed in one Undo step. no_change: nothing changed. previewed: a preview that changed nothing."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "not_found",
+                    "read_only",
+                    "invalid_argument",
+                    "invalid_value",
+                    "refused",
+                    "new_errors",
+                    "needs_confirmation",
+                    "name_taken",
+                    "stale_revision",
+                    "busy",
+                    "save_blocked",
+                    "changed_on_disk",
+                    "guard_conflict",
+                    "paused",
+                    "limit",
+                    "not_available",
+                    "not_agent_entry",
+                    "step_failed"
+                  ],
+                  "description": "The kind of the error. Each kind has a fixed meaning, for example not_found or invalid_argument."
+                },
+                "detail": {
+                  "type": "string",
+                  "description": "The detail code of the error, for example ReferenceNotFound or BadArgument."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "What is wrong and how to correct it."
+                },
+                "index": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The index of the step of a batch that failed, or none."
+                },
+                "target": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The reference or the text that the error is about, or none."
+                },
+                "field": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The argument or the field that the error is about, or none."
+                },
+                "step_code": {
+                  "enum": [
+                    "not_found",
+                    "read_only",
+                    "invalid_argument",
+                    "invalid_value",
+                    "refused",
+                    "new_errors",
+                    "needs_confirmation",
+                    "name_taken",
+                    "stale_revision",
+                    "busy",
+                    "save_blocked",
+                    "changed_on_disk",
+                    "guard_conflict",
+                    "paused",
+                    "limit",
+                    "not_available",
+                    "not_agent_entry",
+                    "step_failed",
+                    null
+                  ],
+                  "description": "For the error step_failed: the code of the error of the step, for example not_found. Else none."
+                }
+              },
+              "required": [
+                "code",
+                "detail",
+                "message"
+              ]
+            },
+            "description": "The errors of a refusal. A tool error gives them as the error of the call."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label of the edit, for example Delete my_station_1."
+          },
+          "undo_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label of the Undo step, for example Agent: Delete my_station_1, or none without a step."
+          },
+          "rev": {
+            "type": "string",
+            "description": "The revision of the edit view after the call, as text. A preview and a call without a change keep it."
+          },
+          "versions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The versions of the mission scripts that the edit changed, by install path."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The install paths of the files that the edit changed."
+          },
+          "adds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The references of the new items."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The references of the items that the edit changed and kept."
+          },
+          "deletes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The reference of the removed item."
+                },
+                "why": {
+                  "enum": [
+                    "target",
+                    "cascade"
+                  ],
+                  "description": "target for an item of the request, cascade for an item that goes with a target."
+                },
+                "cause": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a cascade: the line that names the target. Else none."
+                }
+              },
+              "required": [
+                "ref",
+                "why"
+              ]
+            },
+            "description": "The items that the edit removed."
+          },
+          "renames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The reference before the rename."
+                },
+                "to": {
+                  "type": "string",
+                  "description": "The reference after the rename."
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            },
+            "description": "The items that got a new name, with the old and the new reference."
+          },
+          "fixes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The reference of the section of the lines."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "The key of the first line."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "What the fix does."
+                }
+              },
+              "required": [
+                "ref",
+                "key",
+                "text"
+              ]
+            },
+            "description": "The lines that the edit changed because they name an item that the edit removed."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The reference of the section of the line."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "The key of the line."
+                },
+                "consequence": {
+                  "type": "string",
+                  "description": "What the game does with the line."
+                },
+                "blocks_save": {
+                  "type": "boolean",
+                  "description": "True when the line stops the save until a fix."
+                }
+              },
+              "required": [
+                "ref",
+                "key",
+                "consequence",
+                "blocks_save"
+              ]
+            },
+            "description": "The lines that show \u0027Missing\u0027 after the edit."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "warning",
+                    "error"
+                  ],
+                  "description": "error or warning. An error of the active mod stops a save."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The message of the check. The user reads the same message."
+                },
+                "ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The reference of the item or the line of the problem, or none."
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the rule of the check, for example M05, or none."
+                },
+                "origin": {
+                  "enum": [
+                    "base_game",
+                    "mod",
+                    "some_mod",
+                    "openlancer",
+                    "unknown",
+                    "pending"
+                  ],
+                  "description": "Who causes the problem: base_game, mod, some_mod, openlancer or unknown. A base_game problem does not stop a save."
+                },
+                "mod_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The mod that causes the problem when the origin is mod, else none."
+                },
+                "fixes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The ids of the fixes that the editor has for the problem."
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What causes the problem and how to correct it, or none. An error of a cutscene that the active mod does not change has the note of the Problems section of the Cutscene page. A fixed problem of a result has no note."
+                }
+              },
+              "required": [
+                "severity",
+                "message"
+              ]
+            },
+            "description": "The warnings of the edit. A preview also tells why the edit needs confirm: true."
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/warnings/items"
+            },
+            "description": "The parts of the edit that the editor refused while the other parts applied."
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nickname": {
+                  "type": "string",
+                  "description": "The nickname that the file names as text."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "The install path of the file."
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often the file names the nickname."
+                }
+              },
+              "required": [
+                "nickname",
+                "path",
+                "count"
+              ]
+            },
+            "description": "The files that name a renamed or removed item as text. The edit does not change them."
+          },
+          "new_problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/warnings/items"
+            },
+            "description": "The problems of the checks that the edit adds. The edit applied."
+          },
+          "fixed_problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/warnings/items"
+            },
+            "description": "The problems of the checks that the edit removes."
+          },
+          "needs_confirmation": {
+            "type": "boolean",
+            "description": "True when the edit changes more than its targets. The real call then needs confirm: true."
+          },
+          "select": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item that the editor selects after the edit, or none."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notes about the edit."
+          },
+          "patch": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "With with_patch: the patch text of each changed INI file and cutscene, by install path."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One sentence that tells what the call did."
+          },
+          "code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed"
+            ],
+            "description": "The kind of the error. Each kind has a fixed meaning, for example not_found or invalid_argument."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The detail code of the error, for example ReferenceNotFound or BadArgument."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong and how to correct it."
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the step of a batch that failed, or none."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference or the text that the error is about, or none."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The argument or the field that the error is about, or none."
+          },
+          "step_code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed",
+              null
+            ],
+            "description": "For the error step_failed: the code of the error of the step, for example not_found. Else none."
+          }
+        },
+        "anyOf": [
+          {
+            "description": "A result of the tool. The structured content of a call is a result or a tool error."
+          },
+          {
+            "description": "A tool error. The call has isError true. Read the message, then correct the call.",
+            "required": [
+              "code",
+              "detail",
+              "message"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "Make a base scene",
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      }
+    },
+    {
       "name": "mission_start_plan",
       "title": "Plan a play of a mission",
       "description": "Gives the plan of a play of one mission script from a start, as the Play start page of the editor shows it. The plan gives the kind of the start, the story state, the start place and the setup triggers. A plan that cannot start gives the status refused and the reason. This tool changes nothing.",
@@ -63498,6 +64347,7 @@
                     "voice_create",
                     "voice_add_line",
                     "voice_set_line",
+                    "base_scene_create",
                     "cutscene_create",
                     "cutscene_add_entity",
                     "cutscene_add_event",
@@ -65079,7 +65929,7 @@
     {
       "name": "open_view",
       "title": "Open a view of the editor",
-      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line or a sound in the Inspector, and a voice or a comm line in the Database. Give one of the four. To show another item, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Opens a system in the Scene, a mission script in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line, a sound or a base scene in the Inspector. A voice or a comm line also shows in the Database. Give one of the four. To show another item, use select_items. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -65105,7 +65955,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The voice, the comm line or the sound to show: its voice:, comm: or list:sound/ reference, for example comm:my_pilot/my_line_01. The editor selects it and shows the Inspector with its page. A voice or a comm line also shows in the category Voices of the Database."
+            "description": "The voice, the comm line, the sound or the base scene to show: its voice:, comm:, list:sound/ or list:base_scene/ reference, for example comm:my_pilot/my_line_01. The editor selects it and shows the Inspector with its page. A voice or a comm line also shows in the category Voices of the Database."
           }
         },
         "additionalProperties": false
@@ -65236,7 +66086,7 @@
     {
       "name": "select_items",
       "title": "Select an item in the editor",
-      "description": "Selects an item in the editor, as a click of the user does. The Inspector then shows its fields. It also takes a voice: reference, a comm: reference and a list:sound/ reference. The tool changes what the user sees, not the data. Only the editor host has this tool.",
+      "description": "Selects an item in the editor, as a click of the user does. The Inspector then shows its fields. It also takes a voice: reference, a comm: reference, a list:sound/ reference and a list:base_scene/ reference. The tool changes what the user sees, not the data. Only the editor host has this tool.",
       "inputSchema": {
         "type": "object",
         "properties": {

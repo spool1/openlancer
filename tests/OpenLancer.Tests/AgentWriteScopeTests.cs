@@ -109,6 +109,9 @@ public sealed class AgentWriteScopeTests
         ("voice_create", """{ "nickname": "act_vane", "like": REF }"""),
         ("voice_add_line", """{ "voice": REF, "audio_file": "vane_01.wav" }"""),
         ("voice_set_line", """{ "line": REF, "transcript": "x" }"""),
+        ("base_scene_create", """{ "name": "act_scene", "base": "Li01_01_Base", "room": "Bar", "cutscene": REF }"""),
+        ("base_scene_create", """{ "name": "act_scene", "base": "Li01_01_Base", "room": "Bar", "cutscene": "thn:DATA\\MISSIONS\\x.thn", "add_to": REF }"""),
+        ("base_scene_create", """{ "name": "act_scene", "base": "Li01_01_Base", "room": "Bar", "cutscene": "thn:DATA\\MISSIONS\\x.thn", "characters": [{ "actor": "juni", "npc": "x", "fidget": REF }] }"""),
     ];
 
     /// <summary>Each cutscene tool with a <c>thn:</c> reference. <c>PATH</c> marks the path, as JSON text.</summary>

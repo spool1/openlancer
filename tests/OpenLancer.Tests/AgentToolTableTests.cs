@@ -564,6 +564,7 @@ public sealed class AgentToolTableTests
         ["voice_create"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["voice_add_line"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["voice_set_line"] = (ToolKind.Edit, new ToolHints(false, true, true)),
+        ["base_scene_create"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["mission_start_plan"] = (ToolKind.Query, new ToolHints(true, false, true)),
         ["mission_play"] = (ToolKind.Play, new ToolHints(false, true, false)),
         ["mission_play_trace"] = (ToolKind.Query, new ToolHints(true, false, true)),

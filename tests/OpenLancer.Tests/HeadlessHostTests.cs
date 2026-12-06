@@ -388,4 +388,39 @@ public sealed class HeadlessHostTests
         Assert.Equal(("act_vane_01", "ok"), ((string?)row["line"], (string?)row["audio"]));
         Assert.Equal((double)line["audio"]!["seconds"]!, (double)row["seconds"]!, 2);
     }
+
+    /// <summary>The host without a window makes a base scene with its new character and its Act_AddRTC line. After a
+    /// save, a new session reads the scene, its spots and the line that adds it.</summary>
+    [Fact]
+    public void ABaseSceneGoesIntoTheModInTheHostWithoutAWindow()
+    {
+        using var ws = BaseSceneWorkspace.Create(scene: null);
+        const string reference = @"list:base_scene/MISSIONS\act\SCENES\ol_bar_meet.ini";
+        var request = $$"""
+            {
+                "name": "ol_bar_meet", "base": "Ol01_01_Base", "room": "Bar",
+                "cutscene": {{Json("thn:" + BaseSceneWorkspace.CutscenePath)}},
+                "characters": [ { "actor": "juni", "costume": "ol_costume", "spot": "Zs/NPC/Bar/01/A/Stand" } ],
+                "add_to": {{Json($"trg:{BaseSceneWorkspace.MissionPath}#tr_space")}}
+            }
+            """;
+
+        JsonObject created, saved;
+        using (var host = HeadlessHost.Open(ws.ProfilePath, "act", new HeadlessOptions { WritesRecovery = false }))
+        {
+            Assert.Contains(host.Tools, t => t.Name == "base_scene_create");
+            created = Ok(host, "base_scene_create", request);
+            saved = Ok(host, "save");
+        }
+        using var reader = HeadlessHost.OpenReadOnly(ws.ProfilePath, "act");
+        var scene = Ok(reader, "get_item", $$"""{ "ref": {{Json(reference)}} }""")["base_scene"]!;
+
+        Assert.Equal(reference, (string?)created["adds"]![0]);
+        Assert.True((bool)saved["saved"]!, saved.ToJsonString());
+        Assert.Equal(("active_mod", false), ((string?)scene["origin"]!["layer"], (bool)scene["origin"]!["unsaved"]!));
+        Assert.Equal(("ol_bar_meet_juni", "Zs/NPC/Bar/01/A/Stand"),
+            ((string?)scene["characters"]![0]!["npc"], (string?)scene["characters"]![0]!["spot"]));
+        Assert.Equal(BaseSceneWorkspace.BarSpots, scene["room_spots"]!.AsArray().Select(s => (string?)s));
+        Assert.Equal("Act_AddRTC", (string?)scene["mission_lines"]!.AsArray().Single()!["key"]);
+    }
 }

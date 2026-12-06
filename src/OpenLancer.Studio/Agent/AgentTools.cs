@@ -485,6 +485,9 @@ public static class AgentTools
         // The values are absolute, so a second call gives no_change.
         Edit("voice_set_line", ToolHints.ChangingIdempotent, VoiceEditTools.SetLineInput, VoiceEditTools.SetLine,
             ToolGroup.Missions, typeof(VoiceEditResult)),
+        // The Act_AddRTC line runs as a mission command, so the result gives its inverse.
+        Edit("base_scene_create", ToolHints.Adding, BaseSceneTools.CreateInput, BaseSceneTools.Create, ToolGroup.Missions,
+            typeof(EditToolResult)),
         Query("mission_start_plan", ToolGroup.Missions, MissionQueryTools.StartInput, typeof(StartPlanResult),
             MissionQueryTools.StartPlan),
         PlayTool("mission_play", ToolHints.Changing, MissionQueryTools.StartInput, typeof(MissionPlayView),

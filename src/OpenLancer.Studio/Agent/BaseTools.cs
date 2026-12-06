@@ -58,9 +58,11 @@ internal sealed record BaseDoorRow(string Name, string? To, string? SetVirtualRo
 /// <param name="Shared">True when another base uses the room file too.</param>
 /// <param name="Own">True when the active mod adds the room file in its own folder.</param>
 /// <param name="Scripts">The install paths of the cutscene scripts that the game plays in the room.</param>
+/// <param name="Spots">The spots of the room where a base scene can put a character, in the order of the set script
+/// (see <see cref="RoomSpots"/>).</param>
 internal sealed record BaseRoomRow(string Ref, string Nickname, string? File, bool Shared, bool Own,
     IReadOnlyList<BaseDealer> Dealers, IReadOnlyList<string> VirtualRooms, int ShipPlaces, IReadOnlyList<BaseDoorRow> Doors,
-    IReadOnlyList<string> Scripts);
+    IReadOnlyList<string> Scripts, IReadOnlyList<string> Spots);
 
 /// <summary>A character of the bar data of a base (tool <c>get_base</c>).</summary>
 /// <param name="Ref">The reference of the <c>[GF_NPC]</c>.</param>
@@ -417,7 +419,8 @@ internal static class BaseTools
             Kind = view.Kind,
             Rooms = view.Rooms.Select(r => new BaseRoomRow(Ref(r.Section), r.Nickname, r.File, r.Shared, r.Own, r.Dealers,
                 r.VirtualRooms, r.ShipPlaces, r.Doors.Select(d => new BaseDoorRow(d.Name, d.Target, d.SetVirtualRoom)).ToList(),
-                r.File == null ? [] : ThnReferences.RoomScripts(session.WorkingSections(r.File) ?? []))).ToList(),
+                r.File == null ? [] : ThnReferences.RoomScripts(session.WorkingSections(r.File) ?? []),
+                RoomSpots.Of(session, r.SetScript) ?? [])).ToList(),
             BarData = view.MBase is { } section ? Ref(section) : null,
             LocalFaction = mbase == null ? null : SceneSections.Last(mbase, "local_faction"),
             Difficulty = mbase != null && mbase.Lines("diff") is [.., { Values: [var diff, ..] }] &&

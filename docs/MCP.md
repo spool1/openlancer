@@ -87,7 +87,7 @@ When another program uses the port, the server does not start. The status bar th
 | Agent server port | 47815 | The port of the server on this computer. Stop the server to change it. |
 | Auto-save and continue when an MCP agent starts Play | Off | When an agent starts Play and the active mod has unsaved edits, the editor saves them and plays. Off: the editor asks you first. See "Agent Play" in [PLAY.md](PLAY.md). The setting applies to the tools `play` and `mission_play`. |
 | Audio import folder | `import\audio` next to the profile file | The folder that the agent tools read the audio files from. **Select folder...** sets another folder. **Use the default folder** sets the default folder again. A relative folder is relative to the folder of the profile file. A change applies at the next call. See "Audio files". |
-| Agent tool groups | All groups | The agent can use the tools of the selected groups: Scene, Missions, Cutscenes and Play. The `scene_` tools, the `prop_group_` tools and `render_scene` are in the group Scene. So are the base tools `list_bases`, `get_base` and `base_create`. The `cutscene_` tools, `list_cutscenes`, `get_cutscene`, `render_cutscene` and `sound_create` are in the group Cutscenes. `play`, `play_stop`, `mission_play` and `play_capture` are in the group Play. The other `mission_` tools and the read tools of the missions are in the group Missions. So are `list_audio_files`, `list_voices`, `get_voice`, `voice_create`, `voice_add_line` and `voice_set_line`. `mission_play` plays a mission script, so it also refuses when you clear the group Missions. These read tools are always available: `studio_status`, `get_item`, `find_references`, `list_values`, `get_raw_ini`, `check` and `get_console`. The edit tools of "The edit tools" are always available too, and so are `save`, `export_mod`, `publish_checklist`, `create_loadout`, `create_from_template`, `open_view`, `select_items` and `capture_panel`. A tool of a cleared group tells the agent that you cleared the group. An edit tool also refuses an item of a cleared group, for example an object of a system when you clear the group Scene, or a cutscene event when you clear the group Cutscenes. The sections of `mBases.ini` and `news.ini` are in the group Scene, because they hold the bar data and the news of the bases. So an edit tool changes them also when you clear the group Missions. |
+| Agent tool groups | All groups | The agent can use the tools of the selected groups: Scene, Missions, Cutscenes and Play. The `scene_` tools, the `prop_group_` tools and `render_scene` are in the group Scene. So are the base tools `list_bases`, `get_base` and `base_create`. The `cutscene_` tools, `list_cutscenes`, `get_cutscene`, `render_cutscene` and `sound_create` are in the group Cutscenes. `play`, `play_stop`, `mission_play` and `play_capture` are in the group Play. The other `mission_` tools and the read tools of the missions are in the group Missions. So are `list_audio_files`, `list_voices`, `get_voice`, `voice_create`, `voice_add_line`, `voice_set_line` and `base_scene_create`. `mission_play` plays a mission script, so it also refuses when you clear the group Missions. These read tools are always available: `studio_status`, `get_item`, `find_references`, `list_values`, `get_raw_ini`, `check` and `get_console`. The edit tools of "The edit tools" are always available too, and so are `save`, `export_mod`, `publish_checklist`, `create_loadout`, `create_from_template`, `open_view`, `select_items` and `capture_panel`. A tool of a cleared group tells the agent that you cleared the group. An edit tool also refuses an item of a cleared group, for example an object of a system when you clear the group Scene, or a cutscene event when you clear the group Cutscenes. The sections of `mBases.ini` and `news.ini` are in the group Scene, because they hold the bar data and the news of the bases. So an edit tool changes them also when you clear the group Missions. |
 | Rows of a page without a limit | 50 | The rows of a list result when the agent gives no limit. |
 | Largest page limit | 200 | The largest limit that the agent can ask for in one list result. |
 | Size of a result (KB) | 256 | The most text of one result. A larger result asks the agent for pages. An edit with a larger result changes nothing. |
@@ -310,6 +310,57 @@ The generic edit tools take the `voice:`, `comm:` and `list:sound/` references o
 - `set_text` sets the name of a speaker. It takes the `individual_name` of a mission `[NPC]`, and the value `name` of an `Act_SendComm` line, the name in the comm window. The game shows that name only when the line also names a voice and a head.
 
 A voice, a comm line or a sound of the base game or of a lower mod keeps its name and its audio. `rename_item` and `delete_items` give `refused` with the detail `BaseGameVoice`, `BaseGameLine` or `BaseGameSound`. `set_fields` changes the fields of such a voice or sound with a patch, also the `file` of the sound. Only the key line stays locked. A comm line of such a voice gives `refused` with the detail `ReadOnlySection`, because the game reads its audio only from the bank of the voice. A name that the game cannot use gives `invalid_value` with `NameInvalid`. A name that another item has gives `name_taken` with `VoiceTaken`, `BankTaken`, `LineTaken`, `HashTaken` or `SoundTaken`. These errors name `new_name` in `field`. A refusal of `delete_items` names the place of the reference in `refs`, for example `refs[1]`.
+
+### Base scenes
+
+A base scene is a character scene that plays in a room of a base, for example a talk in a bar. It is a whole INI file with `[CharacterEncounter]`, `[Reserve]` and one `[Char]` for each character. An `Act_AddRTC` line of a mission adds it to its room. [MOD_FORMAT.md](MOD_FORMAT.md), section "Base scene files", tells the file.
+
+A base scene has the reference `list:base_scene/<path>`, with the path of its file relative to `DATA`, for example `list:base_scene/MISSIONS\mymod\SCENES\mymod_bar_talk.ini`. `list_values` with the list `base_scene` gives each base scene with this reference, also a new scene before the save. `get_base` gives the spots of each room in `spots`. A spot is a place of the room where a base scene can put a character.
+
+#### Make a base scene
+
+`base_scene_create` makes a base scene of the active mod. It works in both hosts and it is in the group Missions. Each call is one Undo step. The tool takes `preview`, `with_patch` and `if_revision`, and it can be a step of `edit_batch`.
+
+| Argument | What it does |
+|---|---|
+| `name` | The file name without `.ini`: letters, digits, `_` and `-`, at most 48 characters. The tool writes `DATA\MISSIONS\<mod id>\SCENES\<name>.ini`. |
+| `base`, `room` | The base and a room of it. `get_base` gives the rooms. |
+| `cutscene` | The room cutscene that the scene plays: its `thn:` reference. |
+| `characters` | One row for each character: `actor`, then `costume` or `npc`, and optional `spot` and `fidget`. |
+| `spots` | The reserve spots, in order. A character without its own `spot` takes the next one. |
+| `autoplay` | The scene plays when the player enters the room. The default is true. |
+| `add_to`, `repeatable` | The trigger that gets the `Act_AddRTC` line of the scene. With `repeatable`, the scene stays until an `Act_RemoveRTC` line. |
+
+- `actor` is the `userprops.Actor` value of a DEFORMABLE entity of the cutscene. The cutscene moves the character through that entity. Add the entity with `cutscene_add_entity` first.
+- A row with `costume` gets a new `[NPC]` in `specific_npc.ini`. Its nickname is `<name>_<actor>`, and it has the costume and `individual_name = 1`, as the retail characters of the scenes have. `set_text` with the field `individual_name` gives the character a name.
+- A row with `npc` shows an `[NPC]` that `specific_npc.ini` has.
+- The `Act_AddRTC` line of `add_to` runs as a mission command in strict mode. So the result gives its `inverse` and the `versions` of the script.
+- The adds of the result start with the `list:base_scene/` reference. Then come the `sec:` reference of the `[CharacterEncounter]`, the new `[NPC]` sections and the `line:` reference of `Act_AddRTC`.
+
+The tool refuses these requests. Each error gives the argument that causes it in `field`, for example `characters[1].spot`.
+
+- A base, a room, a spot, a costume or an `[NPC]` that the game data does not have gives `not_found` with `BaseNotFound`, `RoomNotFound`, `SpotNotFound`, `CostumeNotFound` or `NpcNotFound`. The message names the rooms of the base or the spots of the room.
+- An `actor` that no DEFORMABLE entity of the cutscene has gives `not_found` with `ActorNotFound`. Two characters with one `actor` give `invalid_argument` with `ActorRepeated`.
+- A cutscene that a mission plays in space gives `refused` with `SpaceCutscene`.
+- Fewer reserve spots than the characters without their own spot give `invalid_argument` with `TooFewSpots`. A row with both `costume` and `npc`, or with neither, gives `CostumeAndNpc`.
+- A value that is longer than the retail games read gives `invalid_value` with `PathTooLong` or `NameTooLong`. The games read 127 characters of the path of the scene, 63 of the cutscene path or the room, and 31 of the base or an `actor`.
+- A name that a file has gives `name_taken` with `PathInUse`. A name that the rules refuse, for example a Windows device name, gives `invalid_value` with `NameInvalid`.
+- `repeatable` without `add_to` gives `invalid_argument`. A trigger that the script does not have gives the error of the mission tools.
+
+#### Read, change and delete base scenes
+
+The generic tools take the `list:base_scene/` reference of a base scene. The `sec:` reference of its `[CharacterEncounter]` names the scene too, except in `get_item`.
+
+- `get_item` gives the base, the room, the cutscene and the reserve spots, and the spots of the room. It gives each character with its `actor`, its `[NPC]`, its costume, its name, its spot and its fidget. It also gives the mission lines that add, remove or wait for the scene, and the problems of the base scene checks. With the `sec:` reference, `get_item` gives the fields of the section.
+- `find_references` gives the `Act_AddRTC`, `Act_RemoveRTC` and `Cnd_RTCDone` lines that name the file, in any letter case and with either slash. No INI line names a base scene.
+- `select_items` selects the `[CharacterEncounter]`, and `open_view` with `item` shows it in the Inspector.
+- `set_fields` changes the lines of the `[CharacterEncounter]`, for example `autoplay`. The `sec:` reference of a `[Char]` or a `[Reserve]` changes the lines of that section.
+- `set_text` with the field `individual_name` gives an `[NPC]` of `specific_npc.ini` its name.
+- `rename_item` moves the file in its folder. Each mission line that names the file gets the new path. The `[NPC]` sections keep their nicknames. A rename that changes a mission line, or that warns about two spellings of the path, needs `confirm: true`. The result gives the old and the new reference in `renames`.
+- `delete_items` deletes the file with each `[NPC]` of the active mod that only this scene shows. A mission line that names the file shows "Missing", and the save stops at it. Such a delete needs `confirm: true`.
+- `duplicate_items` gives `refused` with the detail `BaseSceneCopy`. Use `base_scene_create`.
+
+`rename_item` and `delete_items` change only a base scene that the active mod adds in its `SCENES` folder. Another scene gives `refused` with the detail `NotOwnFile`.
 
 ### The tools of the editor
 
@@ -607,7 +658,7 @@ These tools make a new base, set the market, the characters and the rooms of a b
 
 Each row of `list_bases` gives the name, the system, the kind, the rooms and the origin. It also counts the characters, the goods and the objects that dock with the base.
 
-`get_base` takes a nickname or a `base:` reference. It gives the base file, the start room and each room. A room has its file, its dealers, its virtual rooms, its places for ships for sale, its doors and its cutscene scripts. `shared` is true when another base uses the same room file. A change of such a file changes each of these bases.
+`get_base` takes a nickname or a `base:` reference. It gives the base file, the start room and each room. A room has its file, its dealers, its virtual rooms, its places for ships for sale, its doors and its cutscene scripts. It also has its spots for the characters of a base scene (see "Base scenes"). `shared` is true when another base uses the same room file. A change of such a file changes each of these bases.
 
 `get_base` also gives the `[MBase]` of the bar data with its faction and its difficulty. Each character has its role, room, faction, voice and name text.
 
