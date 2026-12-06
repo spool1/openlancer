@@ -46,7 +46,7 @@ public sealed class BaseScenePageTests
         Assert.Equal(EditStatus.Applied, session.Missions.Apply(command).Status);
 
     /// <summary>The scene of the active mod has a known base and room, a room cutscene and two characters with spots.
-    /// No trigger adds it, and the mod has no mission, so the trigger step is missing without a target. The rows give the
+    /// No trigger adds it, and the mod has no mission, so the trigger step goes to the Missions tab. The rows give the
     /// base, the room, the cutscene, the characters with their NPC, costume, spot and fidget, and the reserve.</summary>
     [Fact]
     public void ASceneWithoutATriggerMissesOnlyTheTriggerStep()
@@ -81,9 +81,9 @@ public sealed class BaseScenePageTests
             page.Completeness.Steps.Select(s => s.Name));
         var trigger = Assert.Single(page.Completeness.Missing);
         Assert.Equal(BaseSceneViews.TriggerStep, trigger.Name);
-        Assert.Null(trigger.GoTo);
+        Assert.Equal(BaseScenePagePart.Missions, trigger.GoTo);
         Assert.False(trigger.IsError);
-        Assert.Contains("the active mod has no mission", trigger.Detail);
+        Assert.Contains("the active mod has no mission. In the Missions tab, open a mission", trigger.Detail);
         Assert.Contains(BaseSceneWorkspace.SceneValue, trigger.Detail);
         Assert.Empty(page.AddedBy);
     }
@@ -276,6 +276,33 @@ public sealed class BaseScenePageTests
 
         Assert.False(Page(session).Scene.Autoplay);
         Assert.Empty(session.Get(Encounter)!.Lines("autoplay"));
+    }
+
+    /// <summary>A [Char] without an npc line whose actor is a character role of the room, for example the bartender,
+    /// shows the character of the room. Its spot is a spot of the room.</summary>
+    [Fact]
+    public void ACharacterOfARoomRoleShowsTheCharacterOfTheRoom()
+    {
+        using var ws = BaseSceneWorkspace.Create("""
+            [CharacterEncounter]
+            Location = Ol01_01_Base, Bar
+            action = missions\ol\ol_bar_talk.thn
+            [Char]
+            actor = bartender
+            spot = Zs/NPC/Bar/03/A/Sit
+            [Char]
+            actor = nobody
+            """);
+        var session = ws.Session("act");
+
+        var page = Page(session);
+
+        Assert.Equal(
+        [
+            ("bartender", true, true),
+            ("nobody", true, false),
+        ], page.Characters.Select(c => (c.View.Actor, c.SpotInRoom, c.RoomRole)));
+        Assert.All(page.Characters, c => Assert.Null(c.View.NpcSection));
     }
 
     /// <summary>The rename of the page moves the file through the plan. The page of the old place goes, and the page of

@@ -11,6 +11,7 @@ using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Editor.Dialogs;
 using OpenLancer.Editor.Editing;
+using OpenLancer.Editor.Missions;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Editor.Ui.Fields;
 using OpenLancer.Studio.Commands;
@@ -53,7 +54,8 @@ internal sealed class BaseScenePage(EditorWindow window, PropertyGrid grid, Plan
     internal static readonly HelpText CompletenessHelp = new("Base scene completeness",
         "The four parts of a base scene: a base and a room, a room cutscene, characters with spots and a trigger that " +
         "adds the scene. Each missing step tells what is missing and why the game needs it.",
-        "Nothing. The panel reads the scene. Go to selects the part, or opens the raw INI block or a mission.");
+        "Nothing. The panel reads the scene. Go to selects the part, or opens the raw INI block, a mission or the " +
+        "Missions tab.");
 
     internal static readonly HelpText CharactersHelp = new("Characters",
         "The characters that stand in the room during the scene, in file order. Each character is a [Char] of the file.",
@@ -72,7 +74,7 @@ internal sealed class BaseScenePage(EditorWindow window, PropertyGrid grid, Plan
     /// <summary>The tooltip of the Name row of a scene that the mod can change.</summary>
     internal const string NameTip =
         "The file name of the scene without .ini. A new name moves the file and changes each mission line that names " +
-        "it. Enter sets it.";
+        "it. Type the new name, then press Enter or click outside the field.";
 
     /// <summary>The tooltip of the Name row of a scene that the page cannot change. The note above the row tells
     /// why.</summary>
@@ -495,7 +497,8 @@ internal sealed class BaseScenePage(EditorWindow window, PropertyGrid grid, Plan
     /// <summary>Why the user cannot rename or delete the scene now, or null.</summary>
     private string? CanEdit(BaseScenePageView view) => view.LockReason ?? window.Session?.NoEditReason;
 
-    /// <summary>Goes to the target of a step: a section of the file, the raw INI block or a mission.</summary>
+    /// <summary>Goes to the target of a step: a section of the file, the raw INI block, a mission or the Missions
+    /// tab.</summary>
     private void GoTo(object target)
     {
         switch (target)
@@ -508,6 +511,9 @@ internal sealed class BaseScenePage(EditorWindow window, PropertyGrid grid, Plan
                 break;
             case MissionRef mission:
                 window.Missions.OpenMission(mission.Script, show: true);
+                break;
+            case BaseScenePagePart.Missions:
+                window.ShowPanel(MissionWorkspace.BrowserId);
                 break;
         }
     }

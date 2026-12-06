@@ -17,6 +17,10 @@ internal enum BaseScenePagePart
     /// <summary>The raw INI block of the file. In 1.0, the base, the room, the cutscene and the characters change only
     /// there.</summary>
     RawIni,
+
+    /// <summary>The Missions tab, where the user opens a mission to add a trigger line. The trigger step goes there when
+    /// the active mod has no mission script.</summary>
+    Missions,
 }
 
 /// <summary>A character of the base scene page.</summary>
@@ -165,8 +169,8 @@ internal static partial class BaseSceneViews
                     $"No trigger adds the scene. In the Mission tab, add an Act_AddRTC line with {scene.Value} to a " +
                     "trigger.", MissionRef.Of(script))
                 : new CompletenessStep(TriggerStep, missing, triggerReason,
-                    $"No trigger adds the scene, and the active mod has no mission. Make a mission, then add an " +
-                    $"Act_AddRTC line with {scene.Value} to a trigger.");
+                    $"No trigger adds the scene, and the active mod has no mission. In the Missions tab, open a " +
+                    $"mission, then add an Act_AddRTC line with {scene.Value} to a trigger.", BaseScenePagePart.Missions);
         return new CompletenessReport(CompletenessTitle, [place, cutscene, characters, trigger])
         {
             HiddenMessages = BaseGameMessages.Count(problems),
