@@ -22,6 +22,7 @@ using OpenLancer.Data.Thn;
 using OpenLancer.Mcp;
 using OpenLancer.Runtime.Missions;
 using OpenLancer.Studio.Agent;
+using OpenLancer.Studio.Commands;
 using Xunit;
 
 namespace OpenLancer.Tests;
@@ -517,6 +518,38 @@ public sealed class McpServerTests
         Assert.Equal(ThnTemplates.EntityTypes, entities.Select(e => (string?)e!["type"]));
         Assert.Equal(["MONITOR", "SCENE"], entities.Where(e => !(bool)e!["has_place"]!).Select(e => (string?)e!["type"]));
         Assert.Equal(0, connection.Thread.Queue.Waiting);
+    }
+
+    /// <summary>The resource of the event types also gives the shot kinds of cutscene_add_shot (section E.10 of the space
+    /// cutscene design). Each kind has the frames that it takes, each with its required input and its other inputs, as
+    /// the shot builder checks them. Then come the two entities that the game binds in space.</summary>
+    [Fact]
+    public async Task TheResourceOfTheEventTypesGivesTheShotKindsAndTheSpaceBindings()
+    {
+        await using var connection = new Connection(new TestAgentHost(null));
+        var client = await connection.Client();
+
+        var catalog = await ReadJson(client, "openlancer://catalog/thn-events");
+
+        var shots = catalog["shots"]!.AsArray();
+        Assert.Equal(["fixed", "follow", "track", "path"], shots.Select(s => (string?)s!["kind"]));
+        Assert.Equal("""{"kind":"follow","frames":[{"frame":"anchor","required":"offset","optional":[]}]}""",
+            shots[1]!.ToJsonString());
+        foreach (var (kind, row) in Enum.GetValues<ShotKind>().Zip(shots))
+        {
+            foreach (var frame in Enum.GetValues<ShotFrame>())
+            {
+                var inputs = row!["frames"]!.AsArray().SingleOrDefault(f => (string?)f!["frame"] == ShotSpec.Name(frame));
+                Assert.Equal(ShotSpec.Inputs(kind, frame),
+                    inputs == null
+                        ? null
+                        : [(string)inputs["required"]!, .. inputs["optional"]!.AsArray().Select(i => (string)i!)]);
+            }
+        }
+        var bindings = catalog["space_bindings"]!.AsArray();
+        Assert.Equal([("view", "MONITOR"), ("anchor", "userprops.main_object")],
+            bindings.Select(b => ((string?)b!["binding"], (string?)b["entity"])));
+        Assert.All(bindings, b => Assert.Empty(SteLint.Problems((string)b!["rule"]!)));
     }
 
     /// <summary>The prompt short_cutscene (sections 9.4 and 9.5 of the MCP1 design) gives the steps of workflow 4 with the

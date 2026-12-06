@@ -28,6 +28,26 @@ internal sealed record CutsceneCreateResult : EditResult
     public int PathLength { get; init; }
 }
 
+/// <summary>The result of <c>cutscene_add_shot</c>: the result of the edit, with the new shot. A step of
+/// <c>edit_batch</c> gives the result of the edit only.</summary>
+internal sealed record CutsceneShotResult : EditResult
+{
+    public CutsceneShotResult(EditResult result) : base(result)
+    {
+    }
+
+    /// <summary>The new shot.</summary>
+    public required NewShotView Shot { get; init; }
+}
+
+/// <summary>A new shot of <c>cutscene_add_shot</c> (see <see cref="CutsceneShots"/>).</summary>
+/// <param name="Camera">The <c>thn:</c> reference of the new CAMERA.</param>
+/// <param name="Frame">The frame of the shot: <c>anchor</c> or <c>system</c>.</param>
+/// <param name="Start">The time of the cut to the camera in seconds, on the 1 ms grid.</param>
+/// <param name="End">The end of the shot in seconds, on the 1 ms grid.</param>
+/// <param name="Events">The <c>thn:</c> references of the new events, in the order of the script.</param>
+internal sealed record NewShotView(string Camera, string Frame, float Start, float End, IReadOnlyList<string> Events);
+
 /// <summary>
 /// The cutscene tools of section 7.5 of the MCP1 design (milestone MCP1-4). Each tool calls a command of
 /// <see cref="CutsceneCommands"/>, as the Cutscene tab does, and runs its plan in the batch of the call. So each call
@@ -178,6 +198,62 @@ internal static class CutsceneEditTools
         targets.Any(t => t.TrimStart().StartsWith("thn:", StringComparison.OrdinalIgnoreCase))
             ? error with { Message = $"{error.Message} {AgentTexts.Error("cutscene_target_ref")}" }
             : null;
+
+    /// <summary>The choices of the argument <c>kind</c> of <c>cutscene_add_shot</c>, in the order of
+    /// <see cref="ShotKind"/>.</summary>
+    public static readonly IReadOnlyList<string> ShotKinds = [.. Enum.GetValues<ShotKind>().Select(ShotSpec.Name)];
+
+    /// <summary>The choices of the argument <c>frame</c> of <c>cutscene_add_shot</c>, in the order of
+    /// <see cref="ShotFrame"/>.</summary>
+    public static readonly IReadOnlyList<string> ShotFrames = [.. Enum.GetValues<ShotFrame>().Select(ShotSpec.Name)];
+
+    /// <summary>The row of a key of a path shot: the point, and the point that the camera looks at there.</summary>
+    public static readonly IReadOnlyList<ToolParam> ShotKeyRow =
+    [
+        new PlaceParam("point", true),
+        new PlaceParam(ShotSpec.LookAtInput, false),
+    ];
+
+    /// <summary>
+    /// Adds a shot to a space cutscene: a camera with the space lens, the attachments or the path that move it, and a
+    /// cut to it (see <see cref="CutsceneShots.Plan"/>). A refusal names the argument that it is about, for example
+    /// <c>points</c>. The result selects the camera and gives the shot with the references of its new events.
+    /// </summary>
+    public static ToolStep AddShot(ToolCall call)
+    {
+        Func<EditResult, EditResult> finish = result => result;
+        return EditTools.Apply(call, scope =>
+        {
+            var session = scope.Session;
+            var path = Script(call, "cutscene");
+            var spec = Spec(call.Args);
+            var plan = CutsceneShots.Plan(session, path, spec);
+            Run(scope, plan, _ => plan.Refusals.FirstOrDefault()?.Key ?? "cutscene");
+            var added = plan.Added(session);
+            var (start, _, end) = spec.OnGrid();
+            var shot = new NewShotView(ItemRefs.Of(session, added[0]), ShotSpec.Name(spec.FrameOrDefault), start, end,
+                [.. added.Where(a => a.Kind == ThnElementKind.Event).Select(a => ItemRefs.Of(session, a))]);
+            finish = result => new CutsceneShotResult(result) { Shot = shot };
+        }, result => finish(result));
+    }
+
+    /// <summary>The request of a shot from the arguments of <c>cutscene_add_shot</c>. The schema checked the forms, and
+    /// the plan checks which inputs the kind and the frame take.</summary>
+    private static ShotSpec Spec(ToolArgs args) =>
+        new(Enum.GetValues<ShotKind>().Single(k => ShotSpec.Name(k) == args.Text("kind")),
+            args.Number(ShotSpec.StartInput)!.Value, args.Number(ShotSpec.LengthInput)!.Value)
+        {
+            Frame = args.Text(ShotSpec.FrameInput) is { } frame
+                ? Enum.GetValues<ShotFrame>().Single(f => ShotSpec.Name(f) == frame)
+                : null,
+            Camera = args.Text(ShotSpec.CameraInput),
+            Position = args.Place(ShotSpec.PositionInput),
+            LookAt = args.Place(ShotSpec.LookAtInput),
+            Offset = args.Point(ShotSpec.OffsetInput),
+            Points = args.Rows(ShotSpec.PointsInput)?
+                .Select(row => new ShotKey(row.Place("point")!, row.Place(ShotSpec.LookAtInput))).ToList() ?? [],
+            ExtendDuration = args.Flag("extend_duration"),
+        };
 
     /// <summary>Sets the argument <c>fields</c> on the element that a plan added, with the rules of
     /// <c>set_fields</c>. An error names the field, for example <c>fields.spatialprops.pos</c>.</summary>

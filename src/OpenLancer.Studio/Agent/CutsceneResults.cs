@@ -28,7 +28,8 @@ namespace OpenLancer.Studio.Agent;
 /// <item>A change counts only when the element differs from W before the call. An entity with another name than
 /// before the call is a rename, from its reference before the call to its reference after the call.</item>
 /// <item>The select is the last add that W after the call still has, as the editor selects a new item (decision
-/// D249).</item>
+/// D249). A plan can select another of its adds (see <see cref="CutscenePlan.SelectedAdd"/>). A shot selects its
+/// camera.</item>
 /// </list>
 /// <para>A step gives its references as they are after the step, and counts from W before the step.</para>
 /// </remarks>
@@ -38,8 +39,10 @@ internal sealed class CutsceneResults(EditSession session)
     /// <param name="Part">The index of the part of the plan in the parts of the batch.</param>
     /// <param name="NamesScript">True for a plan that names no element, for example a new script or a new
     /// duration. It changes the script as a whole.</param>
+    /// <param name="Selected">The new element that the plan selects (see <see cref="CutscenePlan.SelectedAdd"/>), or
+    /// null for none.</param>
     private sealed record Run(string Path, int Part, IReadOnlyList<ThnRef> Added, IReadOnlyList<ThnRef> Changed,
-        IReadOnlyList<ThnRef> Deleted, bool NamesScript);
+        IReadOnlyList<ThnRef> Deleted, bool NamesScript, ThnRef? Selected);
 
     /// <summary>The references of a net change, and the part of the batch that gave the select.</summary>
     private sealed record Refs(IReadOnlyList<string> Adds, IReadOnlyList<ResultRename> Renames,
@@ -107,7 +110,8 @@ internal sealed class CutsceneResults(EditSession session)
         var changed = namesScript
             ? plan.Changed
             : plan.Changed.Concat(Differ(plan.Path, planBefore, session.Cutscene(plan.Path))).Distinct().ToList();
-        runs.Add(new Run(plan.Path, part, added, changed, plan.Deleted, namesScript));
+        var selected = plan.SelectedAdd is { } index && index < added.Count ? added[index] : added.LastOrDefault();
+        runs.Add(new Run(plan.Path, part, added, changed, plan.Deleted, namesScript, selected));
     }
 
     /// <summary>Notes the cutscene entities that a plan that is not a cutscene plan changed, right after it ran. An
@@ -117,7 +121,7 @@ internal sealed class CutsceneResults(EditSession session)
     public void After(EditPlan plan, int part)
     {
         foreach (var script in plan.CutsceneChanges.GroupBy(c => c.Path, VfsPath.Comparer))
-            runs.Add(new Run(script.Key, part, [], script.Distinct().ToList(), [], false));
+            runs.Add(new Run(script.Key, part, [], script.Distinct().ToList(), [], false, null));
     }
 
     /// <summary>The elements of a script whose table differs between two versions of W. An element that one version
@@ -202,12 +206,10 @@ internal sealed class CutsceneResults(EditSession session)
                     continue;
                 deleted.Add((element, element.Kind == ThnElementKind.Event ? entity : null));
             }
-            foreach (var element in run.Added)
-            {
-                if (!added.Contains(element))
-                    added.Add(element);
-                (select, selectPart) = (element, run.Part);
-            }
+            foreach (var element in run.Added.Where(a => !added.Contains(a)))
+                added.Add(element);
+            if (run.Selected is { } selected)
+                (select, selectPart) = (selected, run.Part);
             foreach (var element in run.Changed.Where(c => !added.Contains(c) && !changed.Contains(c)))
                 changed.Add(element);
             if (!run.NamesScript)

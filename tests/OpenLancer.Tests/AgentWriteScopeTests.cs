@@ -103,6 +103,7 @@ public sealed class AgentWriteScopeTests
         ("mission_place_prefab", """{ "script": "msn:DATA\\MISSIONS\\x.ini", "prefab": "prefab:builtin:branch", "outputs": { "ifActive": [REF] } }"""),
         ("cutscene_add_entity", """{ "cutscene": REF, "type": "MARKER", "name": "my_mark" }"""),
         ("cutscene_add_event", """{ "cutscene": REF, "type": "START_PSYS", "time": 1, "targets": ["Fx"] }"""),
+        ("cutscene_add_shot", """{ "cutscene": REF, "kind": "follow", "start": 0, "length": 1, "offset": [0, 0, 10] }"""),
         ("cutscene_move_events", """{ "events": [{ "ref": REF }], "time_delta": 1 }"""),
         ("cutscene_set_duration", """{ "cutscene": REF, "seconds": 1 }"""),
         ("cutscene_set_flags", """{ "entity": REF, "flags": [] }"""),
@@ -119,6 +120,7 @@ public sealed class AgentWriteScopeTests
     [
         ("cutscene_add_entity", """{ "cutscene": "thn:PATH", "type": "MARKER", "name": "my_mark" }"""),
         ("cutscene_add_event", """{ "cutscene": "thn:PATH", "type": "START_PSYS", "time": 1, "targets": ["Fx"] }"""),
+        ("cutscene_add_shot", """{ "cutscene": "thn:PATH", "kind": "follow", "start": 0, "length": 1, "offset": [0, 0, 10] }"""),
         ("cutscene_move_events", """{ "events": [{ "ref": "thn:PATH#event/0" }], "time_delta": 1 }"""),
         ("cutscene_set_duration", """{ "cutscene": "thn:PATH", "seconds": 1 }"""),
         ("cutscene_set_flags", """{ "entity": "thn:PATH#entity/Cam_A", "flags": [] }"""),

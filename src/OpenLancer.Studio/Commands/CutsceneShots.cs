@@ -107,6 +107,15 @@ public sealed record ShotSpec(ShotKind Kind, double Start, double Length)
         _ => [PointsInput, LookAtInput],
     };
 
+    /// <summary>The start, the length and the end of the shot on the 1 ms grid, as the plan writes them. A value that is
+    /// not finite stays so, and the plan refuses it.</summary>
+    public (float Start, float Length, float End) OnGrid()
+    {
+        var start = ThnEdits.OnGrid(Start);
+        var length = ThnEdits.OnGrid(Length);
+        return (start, length, ThnEdits.OnGrid((double)start + length));
+    }
+
     /// <summary>The name of a kind in the texts, for example <c>fixed</c>.</summary>
     public static string Name(ShotKind kind) => kind.ToString().ToLowerInvariant();
 
@@ -337,18 +346,18 @@ public static class CutsceneShots
                     commands.AddRange(events.Select(e => ThnEdits.AddEvent(path, e)));
                     return EditCommand.Group(label, commands, current);
                 }, changed: changed, newEntities: entities.Count, newEvents: events.Count,
-                warnings: warnings.DistinctBy(w => (w.Rule, w.Message)).ToList());
+                warnings: warnings.DistinctBy(w => (w.Rule, w.Message)).ToList(), selectedAdd: 0);
         }
 
-        /// <summary>The start and the length on the 1 ms grid, and the end of the shot.</summary>
+        /// <summary>The start and the length on the 1 ms grid, and the end of the shot (see
+        /// <see cref="ShotSpec.OnGrid"/>).</summary>
         private float Times()
         {
-            start = ThnEdits.OnGrid(spec.Start);
+            (start, length, var end) = spec.OnGrid();
             if (!float.IsFinite(start))
                 throw Error(EditErrorKind.InvalidValue, MissionErrors.FieldValue, ThnNumber.NotFiniteMessage, ShotSpec.StartInput);
             if (start < 0)
                 throw Error(EditErrorKind.InvalidValue, MissionErrors.FieldValue, ThnEdits.StartsBeforeZero, ShotSpec.StartInput);
-            length = ThnEdits.OnGrid(spec.Length);
             if (!float.IsFinite(length))
                 throw Error(EditErrorKind.InvalidValue, MissionErrors.FieldValue, ThnNumber.NotFiniteMessage, ShotSpec.LengthInput);
             if (length <= 0)
@@ -356,7 +365,6 @@ public static class CutsceneShots
                 throw Error(EditErrorKind.InvalidValue, MissionErrors.FieldValue,
                     "A shot must have a length of 1 ms or more.", ShotSpec.LengthInput);
             }
-            var end = ThnEdits.OnGrid((double)start + length);
             if (!float.IsFinite(end))
                 throw Error(EditErrorKind.InvalidValue, MissionErrors.FieldValue, ThnNumber.NotFiniteMessage, ShotSpec.LengthInput);
             if (end > working.Duration && !spec.ExtendDuration)

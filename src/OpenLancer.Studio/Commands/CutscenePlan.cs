@@ -42,6 +42,11 @@ public sealed class CutscenePlan : EditPlan
     /// <summary>The number of events that the command adds.</summary>
     public int NewEvents { get; private init; }
 
+    /// <summary>The index in <see cref="Added"/> of the new element that the result of an agent tool selects, or null for
+    /// the last new element (decision D249). A shot selects its camera, the first new entity (see
+    /// <see cref="CutsceneShots"/>).</summary>
+    internal int? SelectedAdd { get; private init; }
+
     /// <summary>The uses of an old name in other data that a rename does not change (see
     /// <see cref="CutsceneRename.Uses"/>). They are why a rename needs a confirmation.</summary>
     internal IReadOnlyList<ThnNameUse> Uses { get; private init; } = [];
@@ -75,10 +80,12 @@ public sealed class CutscenePlan : EditPlan
     /// <see cref="EditPlan.NeedsConfirmation"/>).</param>
     /// <param name="uses">The uses of an old name that a rename does not change, or null.</param>
     /// <param name="warnings">The warnings of the plan, or null (see <see cref="EditPlan.Warnings"/>).</param>
+    /// <param name="selectedAdd">The index in <see cref="Added"/> of the new element that the result of an agent tool
+    /// selects, or null for the last new element.</param>
     internal static CutscenePlan Of(string label, string path, Func<EditCommand> make,
         IReadOnlyList<ThnRef>? changed = null, IReadOnlyList<ThnRef>? deleted = null, int newEntities = 0,
         int newEvents = 0, bool needsConfirmation = false, IReadOnlyList<ThnNameUse>? uses = null,
-        IReadOnlyList<Diagnostic>? warnings = null)
+        IReadOnlyList<Diagnostic>? warnings = null, int? selectedAdd = null)
     {
         EditCommand command;
         try
@@ -100,6 +107,7 @@ public sealed class CutscenePlan : EditPlan
             NeedsConfirmation = needsConfirmation,
             Uses = uses ?? [],
             Warnings = warnings ?? [],
+            SelectedAdd = selectedAdd,
         };
     }
 

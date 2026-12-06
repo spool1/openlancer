@@ -10,6 +10,7 @@ using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
 using OpenLancer.Runtime.Missions;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -107,9 +108,28 @@ internal sealed record ThnEventRow(string Type, IReadOnlyList<string> First, IRe
 /// <param name="HasPlace">True when the entity takes a position and an orientation.</param>
 internal sealed record ThnEntityRow(string Type, bool HasPlace);
 
+/// <summary>A frame of a shot kind of <c>cutscene_add_shot</c>, with the inputs that the kind takes in it (see
+/// <see cref="ShotSpec.Inputs"/>).</summary>
+/// <param name="Frame">The frame: <c>anchor</c> or <c>system</c>.</param>
+/// <param name="Required">The input that the shot needs.</param>
+/// <param name="Optional">The other inputs that the shot takes.</param>
+internal sealed record ThnShotFrameRow(string Frame, string Required, IReadOnlyList<string> Optional);
+
+/// <summary>A shot kind of <c>cutscene_add_shot</c> with the frames that it takes.</summary>
+/// <param name="Kind">The shot kind, for example <c>follow</c>.</param>
+internal sealed record ThnShotRow(string Kind, IReadOnlyList<ThnShotFrameRow> Frames);
+
+/// <summary>An entity that the game binds when a mission line plays a script in space.</summary>
+/// <param name="Binding">What the game binds to the entity: <c>view</c> or <c>anchor</c>.</param>
+/// <param name="Entity">How the script marks the entity: an entity type, or a user property by its THN path.</param>
+/// <param name="Rule">What the game does with the entity.</param>
+internal sealed record ThnSpaceBindingRow(string Binding, string Entity, string Rule);
+
 /// <summary>The resource <c>openlancer://catalog/thn-events</c>: the event types with the entity types of their
-/// targets, and the entity types.</summary>
-internal sealed record ThnEventsView(IReadOnlyList<ThnEventRow> Events, IReadOnlyList<ThnEntityRow> Entities);
+/// targets, the entity types, the shot kinds of <c>cutscene_add_shot</c> and the two bindings of a space
+/// script.</summary>
+internal sealed record ThnEventsView(IReadOnlyList<ThnEventRow> Events, IReadOnlyList<ThnEntityRow> Entities,
+    IReadOnlyList<ThnShotRow> Shots, IReadOnlyList<ThnSpaceBindingRow> SpaceBindings);
 
 /// <summary>The resources of this build: the schema of the missions, the catalogs and the guides (section 9.3 of the
 /// MCP1 design). The texts of each resource are in <c>agent-tools.json</c>.</summary>
@@ -256,10 +276,30 @@ public static class AgentResources
 
     /// <summary>The event types of the Add event menu with the entity types of their targets and their length, in the
     /// order of the menu, and the entity types that the editor adds. The same rules check the cutscene tools, the
-    /// Timeline and the Inspector.</summary>
+    /// Timeline and the Inspector. Then the shot kinds with the inputs of each frame, from the rules of the shot
+    /// builder, and the two entities that the game binds in space.</summary>
     private static string ThnEvents() => Json(new ThnEventsView(
         [.. ThnTemplates.Roles.Select(r => new ThnEventRow(r.Type, r.First, r.Second, r.SecondRequired, ThnSchema.HasLength(r.Type)))],
-        [.. ThnTemplates.EntityTypes.Select(t => new ThnEntityRow(t, ThnTemplates.HasPlace(t)))]));
+        [.. ThnTemplates.EntityTypes.Select(t => new ThnEntityRow(t, ThnTemplates.HasPlace(t)))],
+        [.. Enum.GetValues<ShotKind>().Select(kind => new ThnShotRow(ShotSpec.Name(kind), [.. ShotFrames(kind)]))],
+        SpaceBindings));
+
+    /// <summary>The frames that a shot kind takes, each with its inputs.</summary>
+    private static IEnumerable<ThnShotFrameRow> ShotFrames(ShotKind kind) =>
+        from frame in Enum.GetValues<ShotFrame>()
+        let inputs = ShotSpec.Inputs(kind, frame)
+        where inputs != null
+        select new ThnShotFrameRow(ShotSpec.Name(frame), inputs[0], [.. inputs.Skip(1)]);
+
+    /// <summary>The two entities that the game binds when a mission line plays a script in space.</summary>
+    private static readonly ThnSpaceBindingRow[] SpaceBindings =
+    [
+        new("view", "MONITOR", "The game shows the view of the camera of the last MONITOR of the script. A SET_CAMERA " +
+                               "event sets that camera. Without a MONITOR, the view is not known."),
+        new("anchor", $"userprops.{ThnTemplates.MainObjectKey}", "The last entity with this user property takes the " +
+            "pose of the anchor of the mission line in each frame. It can have any entity type. The other entities " +
+            "stay at their positions in the system. A shot of frame anchor attaches its camera to this entity."),
+    ];
 
     /// <summary>The guide of the workflows: the lines of its text in <c>agent-tools.json</c>, then the steps of each
     /// prompt with its arguments and its tools. So an agent program that does not show prompts reads the same steps, and

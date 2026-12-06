@@ -610,8 +610,10 @@ internal static class EditTools
 
     /// <summary>The error of a plan that refuses: the kind of its first refusal, with the reasons of all refusals. A
     /// refusal of a nickname that another section has, or of a path that a file has, gives <c>name_taken</c>. A value
-    /// that a field cannot hold gives <c>invalid_value</c>. An event with another number of targets than its type
-    /// takes, and a place for a cutscene entity without a place, give <c>invalid_argument</c>.</summary>
+    /// that a field cannot hold, and a shot that ends after its cutscene, give <c>invalid_value</c>. An event with
+    /// another number of targets than its type takes, a place for a cutscene entity without a place, an input that the
+    /// kind of a shot does not take and a reference of the wrong kind give <c>invalid_argument</c>. An item that a point
+    /// form names and the data does not have gives <c>not_found</c>.</summary>
     internal static EditError RefusalOf(EditSession session, EditPlan plan)
     {
         var errors = plan.Report(session).Errors;
@@ -619,9 +621,10 @@ internal static class EditTools
         var kind = first.Detail switch
         {
             MissionErrors.NameTaken or MissionErrors.PathInUse => EditErrorKind.NameTaken,
-            MissionErrors.ItemNotFound => EditErrorKind.NotFound,
-            MissionErrors.FieldValue => EditErrorKind.InvalidValue,
-            MissionErrors.NotTextId or MissionErrors.TargetCount or MissionErrors.NoPlace => EditErrorKind.InvalidArgument,
+            MissionErrors.ItemNotFound or PointRefs.PointRef => EditErrorKind.NotFound,
+            MissionErrors.FieldValue or CutsceneShots.ShotEnd => EditErrorKind.InvalidValue,
+            MissionErrors.NotTextId or MissionErrors.TargetCount or MissionErrors.NoPlace or CutsceneShots.ShotInput or
+                ItemRefs.BadReference => EditErrorKind.InvalidArgument,
             _ => EditErrorKind.Refused,
         };
         return first with { Kind = kind, Message = string.Join(" ", errors.Select(e => e.Message).Distinct()) };
