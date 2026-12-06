@@ -202,7 +202,7 @@ These tools work in both hosts. They change nothing.
 | `list_missions`, `get_mission`, `get_trigger`, `describe_mission_name` | The mission scripts, one script, one trigger, and the plain name of a condition or an action. |
 | `mission_dry_run` | A dry run of one mission script, without a game world. The trigger rules of the game run step by step on the inputs that the agent gives. The result gives each step and the state after the last step. The section "The dry run" of `docs/MISSIONS.md` gives the rules. |
 | `mission_start_plan` | The plan of a play of one mission script from a start, as the Play start page shows it. A plan that cannot start gives the status `refused` and the reason. See "The start plan". |
-| `list_cutscenes`, `get_cutscene` | The cutscene scripts, and one script with its entities, its events and their fields, in pages. |
+| `list_cutscenes`, `get_cutscene` | The cutscene scripts, and one script with its entities, its events and their fields, in pages. A script also tells where the game plays it. |
 | `list_audio_files` | The files of the audio import folder, with the length, the channels, the sample rate and the format of each audio file. See "Audio files". |
 | `list_voices`, `get_voice` | The voices with the state of each bank. One voice with its comm lines, the audio of each line and the lines that use the voice. See "Voices". |
 | `get_raw_ini` | The INI text of a section or a file, with the problems of each line. |
@@ -1398,6 +1398,24 @@ Get the clip names from `list_values` with the list `animation`. The detail of e
 Each such problem gives the reference of its element. It gives the reference of the script when the problem is about the whole script. It also does so when another entity has the same name, or another event has the same time, type and targets. The active mod causes these problems, so their origin is the active mod. `check` with the scope `all` and the error `save_blocked` name the same references.
 
 `get_cutscene` gives the entities and the events of a script, each with its fields. They come in pages, as the rows of a list tool do: first the entities, then the events. `entity_count` and `event_count` give the numbers of the whole script, and `next_cursor` gives the next page. A large retail script has more than a thousand elements. Use a smaller `limit` when a page is larger than the size limit of a result, or read one element with `get_item`.
+
+`get_cutscene` also gives `plays_in`: the contexts in which the game plays the script. They come from the INI lines with the unsaved edits, so an unsaved mission line counts at once. The headless host gives them too.
+
+| `kind` | The context |
+|---|---|
+| `room` | A room plays the script. `base` and `room` name the room, and `role` tells how it plays the script, for example `start` or `encounter`. |
+| `fidget` | A room NPC plays the `START_MOTION` events of the script. A fixture gives `base`, `room` and the stand marker in `spot`. A fidget without a room comes from `[Char] fidget` or from the generic scripts. |
+| `space` | A mission line plays the script in space. `system` is the system of the line, or none when no rule finds it. `trigger` is the `trg:` reference of its trigger, and `main_object` is its anchor. A line gives one context for each of its systems. |
+
+A space cutscene is a script that a mission line plays in space, or a script with an entity that has the user property `main_object`. `space_problems` of `get_cutscene` gives the problems of such a script:
+
+- An error when the script has no MONITOR, no CAMERA or no cut at 0 s. In space, the game shows the view of the MONITOR, so the view is not defined. A script with exactly one MONITOR, one CAMERA and no SET_CAMERA passes, because the game adds the cut at 0 s.
+- A warning when the script has more than one MONITOR. The retail games use the last one, and OpenLancer uses another one.
+- A warning when a script that plays only in space has SOUND, PSYS or DEFORMABLE entities. The game makes none of them in space. A script plays only in space when no INI line names it, other than a mission line. So a new space script gets the warning before its mission line exists.
+
+The save does not check these problems yet. A room cutscene gives an empty list.
+
+`list_cutscenes` gives `space`: true for a space cutscene. With `system`, it gives only the scripts that a mission line plays in that system, also an unsaved line. Give the system by its nickname or its `system:` reference. A system that the data does not have gives `not_found`.
 
 In the editor, the Console entry of a cutscene edit links to its element, and follow mode opens the script in the Cutscene tab. "What you see in the editor" tells more.
 

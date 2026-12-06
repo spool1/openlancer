@@ -182,15 +182,16 @@
     },
     "list_cutscenes": {
       "title": "List the cutscenes",
-      "description": "Lists the cutscene scripts with their folder group, the layer that gives them and their duration. This tool changes nothing.",
+      "description": "Lists the cutscene scripts with their folder group, the layer that gives them, their duration and their kind. This tool changes nothing.",
       "fields": {
         "category": "Show only the cutscenes of this folder group.",
+        "system": "Show only the cutscenes that a mission line plays in space in this system: its nickname or its system: reference. The unsaved mission lines count.",
         "text": "Show only the cutscenes whose path holds this text, without letter case."
       }
     },
     "get_cutscene": {
       "title": "Get a cutscene",
-      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
+      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. The result also tells where the game plays the script. A space cutscene also gives the problems of the space checks. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
       "fields": {
         "ref": "The reference of the cutscene, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_scene.thn.",
         "cursor": "The next_cursor of the previous page. Without it, the page starts at the first entity.",
@@ -2955,11 +2956,22 @@
     "CutsceneRow.kind": "The layer that gives the script: base, lower_mod, active_mod, or new when the active mod adds it.",
     "CutsceneRow.duration": "The duration in seconds, or none when the editor cannot read the script.",
     "CutsceneRow.unsaved": "True when the session has an edit of the script that it did not save.",
+    "CutsceneRow.space": "True for a space cutscene: a mission line plays it in space, or an entity has the user property main_object.",
     "CutsceneView.ref": "The thn: reference.",
     "CutsceneView.duration": "The duration in seconds.",
     "CutsceneView.entities": "The entities of this page, in the order of the script.",
     "CutsceneView.events": "The events of this page, in the order of the event list.",
     "CutsceneView.problems": "The errors of the script.",
+    "CutsceneView.plays_in": "Where the game plays the script: each room, each fidget and each mission line in space. The unsaved INI lines count. Empty when no INI line names the script.",
+    "CutsceneView.space_problems": "The problems of a space cutscene: no view in space, more than one MONITOR, or entities that the game does not make in space. Empty for a room cutscene.",
+    "PlayContextView.kind": "room, fidget or space.",
+    "PlayContextView.base": "The nickname of the base of a room or of a fidget, else none.",
+    "PlayContextView.room": "The nickname of the room, else none.",
+    "PlayContextView.role": "How the room plays the script: set, scene, cart, start, landing, launching, encounter or ambient. none for a fidget and for space.",
+    "PlayContextView.spot": "The stand marker of the room NPC of a fidget, else none.",
+    "PlayContextView.system": "The system of the mission line in space, or none when no rule finds it.",
+    "PlayContextView.trigger": "The trg: reference of the trigger of the mission line in space, else none.",
+    "PlayContextView.main_object": "The anchor of the mission line in space: a mission object or Player. Else none.",
     "CutsceneView.entity_count": "The number of entities of the script.",
     "CutsceneView.event_count": "The number of events of the script.",
     "CutsceneElementView.ref": "The thn: reference of the entity or of the event. An event reference has the index of the event.",

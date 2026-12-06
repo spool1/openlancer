@@ -61,6 +61,10 @@ The new script is 10 s long. It has a SCENE, a MONITOR and a CAMERA at the origi
 
 A Space script has the lens of the game in space: a field of view of 35, near 3 and far 250,000. It also has the marker `Mk_main_object` at the origin. In space, the game moves that marker with the anchor of the mission line. A camera that you add to a space script gets the same lens. For Space, the popup shows the length of the INI value. A mission line holds at most 47 characters of it, so the popup shows a warning for a longer value. Use a shorter name, or give the mod a shorter id.
 
+In space, the game shows only the view of the MONITOR. A SET_CAMERA moves the MONITOR to a camera. When a script has more than one MONITOR, the retail games use the last one. Without a MONITOR, a CAMERA and a cut at 0 s, the view in space is not defined. A script with exactly one MONITOR, one CAMERA and no SET_CAMERA gets the cut at 0 s from the game.
+
+Only the entity with the user property `main_object` follows the anchor of the mission line. The other entities stay at their positions in the system. The game makes no ship, effect, character, light or sound of a space script. It shows the mission objects in their place. Play a voice line with a mission comm line. The agent tool `get_cutscene` gives the problems of a space script (see [MCP.md](MCP.md)).
+
 In the Cutscenes tab, a saved space script of a mod shows "in space" in place of "not used". It opens in the Cutscene tab in the context Script only, because no INI line names it yet. New cutscene is one entry of the edit history. An undo takes the cutscene back and closes it. A save writes the script as a whole Lua text file into the `files` folder of the mod. A save after the undo deletes that file.
 
 To play the cutscene in a room, give a room line its INI value: copy it with **Copy INI value**, or pick the cutscene in the picker of the line (see "Data lists and pickers" in [MOD_FORMAT.md](MOD_FORMAT.md)). After the save and the reload of the game data, the context list of the Cutscene tab has the room.

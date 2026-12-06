@@ -33,8 +33,50 @@ internal enum CutsceneLayer
 /// <param name="Category">The folder group of the Cutscenes tab, for example <c>bases</c> or <c>mods</c>.</param>
 /// <param name="Duration">The duration in seconds, or null when the editor cannot read the script.</param>
 /// <param name="Unsaved">True when the session has an edit of the script that it did not save.</param>
+/// <param name="Space">True for a script of the kind space (see <see cref="EditSession.CutsceneScriptKind"/>).</param>
 internal sealed record CutsceneRow(string Ref, string Path, CutsceneFolder Category, CutsceneLayer Kind, float? Duration,
-    bool Unsaved);
+    bool Unsaved, bool Space);
+
+/// <summary>How the game plays a cutscene script in a context of <see cref="PlayContextView"/>.</summary>
+internal enum PlayContextKind
+{
+    /// <summary>A room plays the script, for example as its start script or as a story cutscene.</summary>
+    Room,
+
+    /// <summary>The game plays the START_MOTION events of the script on a room NPC.</summary>
+    Fidget,
+
+    /// <summary>A mission line (<c>Act_CallThorn</c>) plays the script in space.</summary>
+    Space,
+}
+
+/// <summary>
+/// A context in which the game plays a cutscene script, from the INI lines of W (tool <c>get_cutscene</c>). The Cutscene
+/// tab of the editor makes its context choices from the same lines.
+/// </summary>
+internal sealed record PlayContextView(PlayContextKind Kind)
+{
+    /// <summary>The nickname of the base of a room, or null.</summary>
+    public string? Base { get; init; }
+
+    /// <summary>The nickname of the room, or null.</summary>
+    public string? Room { get; init; }
+
+    /// <summary>How a room plays the script, or null for a fidget and for space.</summary>
+    public ThnRoomRole? Role { get; init; }
+
+    /// <summary>The stand marker of the room NPC of a fidget, or null.</summary>
+    public string? Spot { get; init; }
+
+    /// <summary>The system of a space context, or null when no rule finds the system of the mission line.</summary>
+    public string? System { get; init; }
+
+    /// <summary>The reference of the trigger of the mission line of a space context, else null.</summary>
+    public string? Trigger { get; init; }
+
+    /// <summary>The anchor of the mission line of a space context, else null.</summary>
+    public string? MainObject { get; init; }
+}
 
 /// <summary>An entity or an event of a cutscene.</summary>
 /// <param name="Ref">The <c>thn:</c> reference: <c>#entity/&lt;name&gt;</c>, or <c>#event/&lt;index&gt;</c>.</param>
@@ -78,7 +120,15 @@ internal sealed record CutsceneElementView(string Ref, ThnElementKind Element, s
 /// <param name="NextCursor">The cursor of the next page, or null on the last page.</param>
 internal sealed record CutsceneView(string Ref, float Duration, string? ReadOnlyReason,
     IReadOnlyList<CutsceneElementView> Entities, IReadOnlyList<CutsceneElementView> Events, IReadOnlyList<Problem> Problems,
-    int EntityCount, int EventCount, string? NextCursor);
+    int EntityCount, int EventCount, string? NextCursor)
+{
+    /// <summary>The contexts in which the game plays the script (see <see cref="CutsceneQueries.PlaysIn"/>).</summary>
+    public IReadOnlyList<PlayContextView> PlaysIn { get; init; } = [];
+
+    /// <summary>The problems of the space checks of a space script (see
+    /// <see cref="EditSession.SpaceScriptProblems"/>).</summary>
+    public IReadOnlyList<Problem> SpaceProblems { get; init; } = [];
+}
 
 /// <summary>The cutscene query tools of section 7.1 of the MCP1 design.</summary>
 internal static class CutsceneQueries
@@ -87,21 +137,34 @@ internal static class CutsceneQueries
     /// the scan of the files runs once for each one.</summary>
     private static readonly ConditionalWeakTable<ModOverlay, IReadOnlyList<string>> Paths = new();
 
+    /// <summary>
+    /// Lists the cutscene scripts of the edit view and the new scripts of the session. The input <c>system</c> keeps
+    /// only the scripts that a mission line of W plays in that system (see <see cref="EditSession.SpaceScenes"/>). The
+    /// kind of each script comes only for the rows of the page.
+    /// </summary>
     public static ToolStep ListCutscenes(ToolCall call)
     {
         var session = call.Session;
         var category = call.Args.Text("category");
         var text = call.Args.Text("text");
+        var system = call.Args.Text("system") is { } given ? SceneQueries.System(session, given).Nickname : null;
         var files = Paths.GetValue(session.EditView,
             view => VfsFiles.Find(view.CreateFileSystem(), ".thn").Select(p => VfsPath.Normalize(p) ?? p).ToList());
         var rows = files.Concat(session.NewCutscenes).Distinct(VfsPath.Comparer)
             .Where(p => category == null || AgentTools.Snake(CutsceneCatalog.FolderOf(p).ToString()) == category)
             .Where(p => ToolCall.Matches(text, p))
+            .Where(p => system == null || PlaysInSystem(session, p, system))
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
         return ToolResult.Of(call.Paged(rows, path => new CutsceneRow(Ref(path), path, CutsceneCatalog.FolderOf(path),
-            Kind(session.CutsceneSource(path)), session.Cutscene(path)?.Duration, session.HasUnsavedCutsceneEdits(path))));
+            Kind(session.CutsceneSource(path)), session.Cutscene(path)?.Duration, session.HasUnsavedCutsceneEdits(path),
+            session.CutsceneScriptKind(path) == ThnScriptKind.Space)));
     }
+
+    /// <summary>True when a mission line of W plays a script in a system.</summary>
+    private static bool PlaysInSystem(EditSession session, string path, string system) =>
+        session.PlaysInSpace(path) &&
+        session.SpaceScenes.Of(path).Any(u => string.Equals(u.System, system, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Gives a cutscene with its problems and one page of its elements: the entities first, then the events, in the
@@ -122,8 +185,45 @@ internal static class CutsceneQueries
             page.Rows.Where(e => e.Element == ThnElementKind.Entity).ToList(),
             page.Rows.Where(e => e.Element == ThnElementKind.Event).ToList(),
             session.CutsceneErrors(path).Select(d => AgentRows.ProblemOf(session, d)).ToList(),
-            model.Entities.Count, model.Events.Count, page.NextCursor));
+            model.Entities.Count, model.Events.Count, page.NextCursor)
+        {
+            PlaysIn = PlaysIn(session, path),
+            // A space problem is about the script itself, not about a change of the active mod in the game data. So it
+            // has no note of the Problems section.
+            SpaceProblems = session.SpaceScriptProblems(path).Select(d => Problem.From(d, Ref(path))).ToList(),
+        });
     }
+
+    /// <summary>
+    /// The contexts in which the game plays a script, from the INI lines of W (see
+    /// <see cref="EditSession.CutsceneReferences"/>): each room that plays it, each room NPC whose fidget it is, and
+    /// each mission line that plays it in space, one context for each system of the line (see
+    /// <see cref="EditSession.SpaceScenes"/>). A fidget without a room comes only when no <c>[MRoom] fixture</c> names
+    /// the script. An unsaved line counts at once. The contexts need no loaded game data, so both hosts give them.
+    /// </summary>
+    internal static IReadOnlyList<PlayContextView> PlaysIn(EditSession session, string path)
+    {
+        var references = session.CutsceneReferences;
+        var contexts = references.Rooms(path).Select(use => use.Role == ThnRoomRole.Fixture
+            ? new PlayContextView(PlayContextKind.Fidget) { Base = use.Base, Room = use.Room, Spot = use.Spot }
+            : new PlayContextView(PlayContextKind.Room) { Base = use.Base, Room = use.Room, Role = use.Role }).ToList();
+        if (references.IsFidget(path) && contexts.All(c => c.Kind != PlayContextKind.Fidget))
+            contexts.Add(new PlayContextView(PlayContextKind.Fidget));
+        if (references.PlaysInSpace(path))
+        {
+            contexts.AddRange(session.SpaceScenes.Of(path).Select(use => new PlayContextView(PlayContextKind.Space)
+            {
+                System = use.System, Trigger = TriggerRef(session, use.Line), MainObject = use.MainObject,
+            }));
+        }
+        return contexts.Distinct().ToList();
+    }
+
+    /// <summary>The reference of the trigger section of a mission line of W, or null when W does not have it.</summary>
+    private static string? TriggerRef(EditSession session, ThnReference line) =>
+        session.WorkingSections(line.File) is { } sections && line.SectionIndex < sections.Count
+            ? ItemRefs.Canonical(session, new SectionRef(line.File, SectionIdentity.Of(sections, line.SectionIndex)))
+            : null;
 
     /// <summary>The view of an entity or an event of W of a cutscene.</summary>
     internal static CutsceneElementView Element(EditSession session, ThnRef element)

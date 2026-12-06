@@ -7913,7 +7913,7 @@
     {
       "name": "list_cutscenes",
       "title": "List the cutscenes",
-      "description": "Lists the cutscene scripts with their folder group, the layer that gives them and their duration. This tool changes nothing.",
+      "description": "Lists the cutscene scripts with their folder group, the layer that gives them, their duration and their kind. This tool changes nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7931,6 +7931,12 @@
               "other"
             ],
             "description": "Show only the cutscenes of this folder group."
+          },
+          "system": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Show only the cutscenes that a mission line plays in space in this system: its nickname or its system: reference. The unsaved mission lines count."
           },
           "text": {
             "type": "string",
@@ -8001,6 +8007,10 @@
                 "unsaved": {
                   "type": "boolean",
                   "description": "True when the session has an edit of the script that it did not save."
+                },
+                "space": {
+                  "type": "boolean",
+                  "description": "True for a space cutscene: a mission line plays it in space, or an entity has the user property main_object."
                 }
               },
               "required": [
@@ -8008,7 +8018,8 @@
                 "path",
                 "category",
                 "kind",
-                "unsaved"
+                "unsaved",
+                "space"
               ]
             },
             "description": "The rows of this page."
@@ -8134,7 +8145,7 @@
     {
       "name": "get_cutscene",
       "title": "Get a cutscene",
-      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
+      "description": "Gives one cutscene script: its duration, its errors, and one page of its entities and events with their times and targets. A page has the entities first, then the events. Each element gives its fields by THN path, in the forms that set_fields takes. The result also tells where the game plays the script. A space cutscene also gives the problems of the space checks. This tool changes nothing. Get the cutscenes from list_cutscenes first.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8357,6 +8368,90 @@
               "null"
             ],
             "description": "The cursor of the next page, or none on the last page. Give it as the argument cursor."
+          },
+          "plays_in": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "room",
+                    "fidget",
+                    "space"
+                  ],
+                  "description": "room, fidget or space."
+                },
+                "base": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The nickname of the base of a room or of a fidget, else none."
+                },
+                "room": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The nickname of the room, else none."
+                },
+                "role": {
+                  "enum": [
+                    "set",
+                    "scene",
+                    "cart",
+                    "start",
+                    "landing",
+                    "launching",
+                    "encounter",
+                    "ambient",
+                    "fixture",
+                    null
+                  ],
+                  "description": "How the room plays the script: set, scene, cart, start, landing, launching, encounter or ambient. none for a fidget and for space."
+                },
+                "spot": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The stand marker of the room NPC of a fidget, else none."
+                },
+                "system": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The system of the mission line in space, or none when no rule finds it."
+                },
+                "trigger": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The trg: reference of the trigger of the mission line in space, else none."
+                },
+                "main_object": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The anchor of the mission line in space: a mission object or Player. Else none."
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "description": "Where the game plays the script: each room, each fidget and each mission line in space. The unsaved INI lines count. Empty when no INI line names the script."
+          },
+          "space_problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/problems/items"
+            },
+            "description": "The problems of a space cutscene: no view in space, more than one MONITOR, or entities that the game does not make in space. Empty for a room cutscene."
           },
           "rev": {
             "type": "string",
