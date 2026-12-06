@@ -432,6 +432,62 @@ public sealed class DataListsTests
             p => p.Severity == DiagnosticSeverity.Error && p.Message.Contains("does not exist"));
     }
 
+    /// <summary>
+    /// The list of the base scenes holds a new base scene file of W below <c>DATA\MISSIONS</c> before the save. The
+    /// file is a whole file of the active mod, but it is not in the folder of the mod. So the closed rule of an
+    /// <c>Act_AddRTC</c> line takes the new file at once, and the save does not change the entry. An undo takes the
+    /// entry away before the save.
+    /// </summary>
+    [Fact]
+    public void TheListOfTheBaseScenesHoldsANewBaseSceneFileOfWBeforeTheSave()
+    {
+        using var ws = BaseSceneWorkspace.Create(scene: null);
+        var session = ws.Session("act");
+        const string script = @"DATA\MISSIONS\act\act.ini";
+        IReadOnlyList<ListEntry> Entries() => session.Lists.List("base_scene")!.Entries;
+        IEnumerable<Diagnostic> SceneProblems() =>
+            session.Missions.Model(script).Problems.Where(p => p.Message.Contains(BaseSceneWorkspace.SceneValue));
+        session.Missions.Apply(new OpenLancer.Data.Missions.Editing.CreateScript(script)
+        {
+            Sections =
+            [
+                new("Mission", []),
+                new("Trigger",
+                [
+                    new("nickname", ["tr_scene"]), new("Cnd_True", ["no_params"]),
+                    new("Act_AddRTC", [BaseSceneWorkspace.SceneValue]),
+                ]),
+            ],
+        });
+        Assert.Equal([@"MISSIONS\OL\ol_bar_offer.ini"], Entries().Select(e => e.Value));
+        Assert.NotEmpty(SceneProblems());
+
+        session.Missions.Apply(new OpenLancer.Data.Missions.Editing.CreateScript(BaseSceneWorkspace.ScenePath)
+        {
+            Sections = [new("CharacterEncounter", [new("Location", ["Ol01_01_Base", "Bar"])])],
+        });
+
+        // The list keeps the order of a find of the folder.
+        var before = Entries();
+        Assert.Equal([BaseSceneWorkspace.SceneValue, @"MISSIONS\OL\ol_bar_offer.ini"], before.Select(e => e.Value));
+        Assert.Equal(("ol_bar_talk", ValueOrigin.ActiveMod, "act", true),
+            (before[0].Name, before[0].Origin, before[0].ModId, before[0].Unsaved));
+        Assert.True(session.Lists.FileExists(BaseSceneWorkspace.SceneValue));
+        Assert.Empty(SceneProblems());
+
+        session.Undo();
+        Assert.Equal([@"MISSIONS\OL\ol_bar_offer.ini"], Entries().Select(e => e.Value));
+        Assert.False(session.Lists.FileExists(BaseSceneWorkspace.SceneValue));
+        Assert.NotEmpty(SceneProblems());
+
+        session.Redo();
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join("\n", saved.Problems));
+        Assert.Equal(before.Select(e => (e.Value, e.Origin, e.Detail)), Entries().Select(e => (e.Value, e.Origin, e.Detail)));
+        Assert.False(Entries()[0].Unsaved);
+        Assert.Empty(SceneProblems());
+    }
+
     /// <summary>A files list with a folder holds only the files below its folder (section 11 of the M22 design). A value
     /// is a path below the data folder, in the letter case of the file.</summary>
     [Fact]

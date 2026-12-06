@@ -32,7 +32,8 @@ namespace OpenLancer.Data.Editing.Lists;
 /// <para>A file that the active mod replaces with a whole file has its lower data in W. The lists read such a file as
 /// the edit view gives it, so they hold its entries. A whole file of the active mod that the editor edits (see
 /// <see cref="EditDocument.EditsWholeFile"/>) is a document of the kind "whole file". Its W has the data of the mod, so
-/// the lists read its W. This is also true for a saved new file of the folder of the mod.</para>
+/// the lists read its W. This is also true for a saved new file of the folder of the mod, and for a new mission file
+/// of the mod.</para>
 /// </remarks>
 public sealed class DataLists
 {
@@ -574,11 +575,11 @@ public sealed class DataLists
                 continue;
             if (source.Files != null)
             {
-                // The files of the edit view change only with a save. The new cutscenes of W and the files of the folder
-                // of the active mod in W change with each edit.
+                // The files of the edit view change only with a save. The new cutscenes of W and the whole files of the
+                // active mod in W change with each edit.
                 other.Add(session.EditView);
                 other.AddRange(session.NewCutsceneDocuments.Select(d => d.State));
-                other.AddRange(session.ModFolderDocuments().Select(d => d.State));
+                other.AddRange(session.WholeFileDocuments().Select(d => d.State));
                 continue;
             }
             // The clips follow the [Animations] lines of bodyparts.ini and the files of the edit view.
@@ -712,8 +713,8 @@ public sealed class DataLists
     /// the data folder, in the letter case of the file, as an INI line names it. The name is the file name without the
     /// extension.
     /// </summary>
-    /// <remarks>W decides for each new cutscene and for each INI file below the folder of the active mod that the
-    /// session has (see <see cref="EditSession.ModFolderDocuments"/>). Such a file is an entry when it exists in W. It
+    /// <remarks>W decides for each new cutscene and for each whole INI file of the active mod that the session has
+    /// (see <see cref="EditSession.WholeFileDocuments"/>). Such a file is an entry when it exists in W. It
     /// must also pass the filters of a file of the edit view, with the sections of W. So a new file is an entry before
     /// its save. A file that W deleted is not an entry, and neither is a new cutscene after an undo of New cutscene. The
     /// next save writes or deletes the file, and the list stays the same, in the same order.</remarks>
@@ -736,7 +737,7 @@ public sealed class DataLists
             foreach (var cutscene in session.NewCutsceneDocuments)
                 inW[cutscene.Path] = cutscene.State.Exists && InSource(source, cutscene.Path);
         }
-        foreach (var document in session.ModFolderDocuments())
+        foreach (var document in session.WholeFileDocuments())
         {
             inW[document.Path] = document.State.Exists && InSource(source, document.Path) &&
                                  OfFileClass(source, document.Working);
@@ -867,15 +868,15 @@ public sealed class DataLists
     /// <summary>
     /// True when the file that a value names exists. The value is a path below the data folder, as a <c>file</c> line
     /// of a <c>[Nebula]</c> names it. A rule with the flag exists accepts such a value outside its list (see
-    /// <see cref="ListRule.Exists"/>). W decides for an INI file below the folder of the active mod that the session
-    /// has, as in the files lists (see <see cref="FileEntries"/>). So a check accepts a new file of the mod before its
+    /// <see cref="ListRule.Exists"/>). W decides for a whole INI file of the active mod that the session has, as in
+    /// the files lists (see <see cref="FileEntries"/>). So a check accepts a new file of the mod before its
     /// save, and refuses a file that W deleted. The edit view decides for each other file.
     /// </summary>
     public bool FileExists(string value)
     {
         if (value.Trim() is not { Length: > 0 } text || ThnReferences.PathOf(text) is not { } path)
             return false;
-        if (session.ModFolderDocuments().FirstOrDefault(d => VfsPath.Comparer.Equals(d.Path, path)) is { } document)
+        if (session.WholeFileDocuments().FirstOrDefault(d => VfsPath.Comparer.Equals(d.Path, path)) is { } document)
             return document.State.Exists;
         var view = session.EditView;
         if (editViewSystem is not { } known || !ReferenceEquals(known.View, view))

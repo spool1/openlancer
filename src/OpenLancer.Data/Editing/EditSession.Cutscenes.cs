@@ -537,8 +537,9 @@ public sealed partial class EditSession
 
     /// <summary>
     /// The layer that gives a file of the edit view or a new file of W, for an entry of a files list. The active mod
-    /// gives its whole file, and a new cutscene or a new INI file of its folder that is not saved yet. Else the last
-    /// lower mod with a whole file at the path gives the file, else the base data. A patch does not give the file.
+    /// gives its whole file, and a new cutscene or a new whole INI file that is not saved yet, for example a new file of
+    /// its folder or a new base scene file. Else the last lower mod with a whole file at the path gives the file, else
+    /// the base data. A patch does not give the file.
     /// </summary>
     internal (ValueOrigin Origin, string? ModId, bool Unsaved) FileOrigin(string path)
     {
@@ -548,8 +549,7 @@ public sealed partial class EditSession
             if (active.Files.ContainsKey(normal))
                 return (ValueOrigin.ActiveMod, active.Id, false);
             if (cutscenes.GetValueOrDefault(normal) is { Kind: ThnFileKind.NewHere, State.Exists: true } ||
-                documents.GetValueOrDefault(normal) is { IsWholeFile: true, State.Exists: true } &&
-                ContentPaths.IsOwnFile(normal, active.Id))
+                documents.GetValueOrDefault(normal) is { IsWholeFile: true, State.Exists: true })
                 return (ValueOrigin.ActiveMod, active.Id, true);
         }
         return lower.LastOrDefault(m => m.Files.ContainsKey(normal)) is { } mod

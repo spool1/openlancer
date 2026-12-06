@@ -341,7 +341,7 @@ internal static partial class VolumeChecks
         {
             if (session.ActiveMod is not { } active)
                 return [];
-            var paths = active.Files.Keys.Concat(session.ModFolderDocuments().Select(d => d.Path))
+            var paths = active.Files.Keys.Concat(session.WholeFileDocuments().Select(d => d.Path))
                 .Select(p => VfsPath.Normalize(p) ?? p)
                 .Where(p => ContentPaths.InVolumeFolder(p, active.Id))
                 .Distinct(VfsPath.Comparer).Order(StringComparer.OrdinalIgnoreCase);

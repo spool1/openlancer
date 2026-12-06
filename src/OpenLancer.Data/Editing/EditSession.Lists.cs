@@ -135,17 +135,16 @@ public sealed partial class EditSession
     }
 
     /// <summary>
-    /// The documents of the INI files below the folder of the active mod that the session has. These are
-    /// the new files of W, the files that the session opened, and the files that W deleted. The files lists and the
-    /// file check read them (see <see cref="DataLists"/>). So a new file is in a list before its save, and a file that W
-    /// deleted is not. Empty without an active mod.
+    /// The documents of the whole INI files of the active mod that the session has (see
+    /// <see cref="EditDocument.EditsWholeFile"/>): the files below the folder of the active mod and the mission files.
+    /// These are the new files of W, the files that the session opened, and the files that W deleted. The files lists
+    /// and the file check read them (see <see cref="DataLists"/>). So a new file is in a list before its save, and a
+    /// file that W deleted is not. An example is a new base scene file below <c>DATA\MISSIONS</c>. Empty without an
+    /// active mod.
     /// </summary>
-    /// <remarks>Each such document is a whole file (see <see cref="EditDocument.EditsWholeFile"/>). A file of the folder
-    /// that the session did not open is as the edit view gives it.</remarks>
-    internal IEnumerable<EditDocument> ModFolderDocuments() =>
-        ActiveMod is { } mod
-            ? documents.Values.Where(d => d.IsWholeFile && ContentPaths.IsOwnFile(d.Path, mod.Id))
-            : [];
+    /// <remarks>A whole file that the session did not open is as the edit view gives it.</remarks>
+    internal IEnumerable<EditDocument> WholeFileDocuments() =>
+        ActiveMod != null ? documents.Values.Where(d => d.IsWholeFile) : [];
 
     /// <summary>The sections of a file as the edit view gives it, or null when it has no such INI file. For a whole
     /// file of the active mod, this is the only view of its content: W has the lower data.</summary>
