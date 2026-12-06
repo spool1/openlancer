@@ -27,6 +27,14 @@ public sealed partial class EditSession
     /// Inspector edits its <c>[MBase]</c> sections and their children.</summary>
     public bool IsMBasesFile(string path) => Bases.IsMBasesFile(path);
 
+    /// <summary>True for <c>specific_npc.ini</c>, the characters of the story. The editor knows its schema, so the
+    /// Inspector edits its <c>[NPC]</c> sections.</summary>
+    public bool IsSpecificNpcFile(string path) => Bases.IsSpecificNpcFile(path);
+
+    /// <summary>True for a base scene file: an INI file below <c>DATA\MISSIONS</c> whose first section in W is
+    /// <c>[CharacterEncounter]</c>. The editor knows its schema, so the Inspector edits its sections.</summary>
+    public bool IsBaseSceneFile(string path) => Bases.IsBaseSceneFile(path);
+
     /// <summary>True for <c>news.ini</c>, the news items of the bases.</summary>
     public bool IsNewsFile(string path) => Bases.IsNewsFile(path);
 

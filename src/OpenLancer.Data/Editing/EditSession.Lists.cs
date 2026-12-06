@@ -78,14 +78,15 @@ public sealed partial class EditSession
     /// <summary>
     /// True when the editor knows the schema of the file: an item file, <c>universe.ini</c>, a star system file, a base
     /// file, a room file (decision D135 of the M8b design), <c>mBases.ini</c>, a nebula or asteroid field file that
-    /// a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of W names, or a voices or sounds file. The editor reads the
-    /// other files only for the lists, so the Inspector shows their sections read-only (decision D123).
+    /// a <c>[Nebula]</c> or an <c>[Asteroids]</c> section of W names, a voices or sounds file,
+    /// <c>specific_npc.ini</c> or a base scene file. The editor reads the other files only for the lists, so the
+    /// Inspector shows their sections read-only (decision D123).
     /// </summary>
     public bool KnowsSchema(string path) =>
         Items.KindOf(path) != null ||
         UniversePath is { } universe && VfsPath.Comparer.Equals(VfsPath.Normalize(path), universe) ||
         IsSystemFile(path) || IsBaseFile(path) || IsRoomFile(path) || IsMBasesFile(path) || FieldFiles.IsVolumeFile(path) ||
-        IsVoicesFile(path) || IsSoundsFile(path);
+        IsVoicesFile(path) || IsSoundsFile(path) || IsSpecificNpcFile(path) || IsBaseSceneFile(path);
 
     /// <summary>The role of the voices files in the rule data: the files that the <c>voices</c> lines of the
     /// <c>[Data]</c> section of <c>freelancer.ini</c> name.</summary>

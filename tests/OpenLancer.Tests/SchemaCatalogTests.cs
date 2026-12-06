@@ -10,6 +10,7 @@ using LibreLancer.Data.Schema.Ships;
 using LibreLancer.Data.Schema.Universe;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.Strings;
 using Xunit;
 
@@ -107,6 +108,49 @@ public sealed class SchemaCatalogTests
         }, "obj"));
         // The freelancer.ini of this workspace names no universe, so universe.ini has no schema.
         Assert.Empty(session.Schema(new SectionRef(@"DATA\UNIVERSE\universe.ini", new SectionIdentity("System", "li01"))));
+    }
+
+    /// <summary>
+    /// A base scene file (an INI file below <c>DATA\MISSIONS</c> whose first section is <c>[CharacterEncounter]</c>)
+    /// gets the keys of the fork class <c>StoryCutsceneIni</c>. The <c>[NPC]</c> of <c>specific_npc.ini</c> gets the
+    /// keys of the fork class <c>SpecificNPCIni</c>, and its <c>individual_name</c> holds the id of a name text. A
+    /// mission script has no such schema.
+    /// </summary>
+    [Fact]
+    public void TheSessionGivesTheSchemaOfABaseSceneFileAndOfTheSpecificNpcs()
+    {
+        using var ws = BaseSceneWorkspace.Create();
+        var session = ws.Session("act");
+        SectionRef Scene(string type, string path = BaseSceneWorkspace.ScenePath) =>
+            session.Sections(path).First(s => s.Id.Type == type);
+
+        Assert.True(session.KnowsSchema(BaseSceneWorkspace.ScenePath));
+        Assert.True(session.KnowsSchema(BaseSceneWorkspace.BaseScenePath));
+        Assert.True(session.KnowsSchema(BaseSceneWorkspace.SpecificNpcPath));
+        Assert.False(session.KnowsSchema(BaseSceneWorkspace.MissionPath));
+        Assert.Equal(["location", "action", "autoplay", "offer", "decision", "accept", "reject", "decline", "mission_text_id",
+                "nooffer_text_id", "relocate_player", "start_room"],
+            session.Schema(Scene("CharacterEncounter")).Select(k => k.Name));
+        Assert.True(session.Schema(Scene("Reserve"), "spot")!.Multiline);
+        Assert.Equal(["npc", "actor", "fidget", "spot"], session.Schema(Scene("Char")).Select(k => k.Name));
+        Assert.Equal(["npc", "actor", "fidget", "spot"],
+            session.Schema(Scene("Char", BaseSceneWorkspace.BaseScenePath)).Select(k => k.Name));
+        var npc = Scene("NPC", BaseSceneWorkspace.SpecificNpcPath);
+        Assert.Equal(["nickname", "base_appr", "individual_name", "affiliation", "voice"], session.Schema(npc).Select(k => k.Name));
+        Assert.Equal(StringKind.String, session.Schema(npc, "individual_name")!.TextKind);
+        Assert.Equal(StringKind.String, SchemaCatalog.TextKind("NPC", "individual_name"));
+        Assert.Empty(session.Schema(Scene("Mission", BaseSceneWorkspace.MissionPath)));
+    }
+
+    /// <summary>The list of the base scenes names the fork class of a base scene file by its full name. The test fails
+    /// when the fork renames the class, so the list and the schema keep the same class.</summary>
+    [Fact]
+    public void TheListOfTheBaseScenesNamesTheForkClassOfTheSchema()
+    {
+        var source = ListRules.Retail.Lists["base_scene"].Source!;
+
+        Assert.Equal("LibreLancer.Data.Schema.Missions.StoryCutsceneIni", source.FileClass);
+        Assert.Same(typeof(LibreLancer.Data.Schema.Missions.StoryCutsceneIni), source.FileClassType);
     }
 
     [Fact]

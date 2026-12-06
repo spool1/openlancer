@@ -303,11 +303,14 @@ public sealed partial class EditSession
     /// <c>Act_CallThorn</c> line counts at once, and the save gate gives the same result in one save and in two saves.
     /// The session reads the changed files once for each <see cref="CacheRevision"/>.
     /// </summary>
-    internal bool PlaysOnlyInSpace(string path)
+    /// <param name="except">An INI file whose lines do not count, or null. A base scene file names its cutscene, so the
+    /// base scene checks leave out the lines of the base scene file itself.</param>
+    internal bool PlaysOnlyInSpace(string path, string? except = null)
     {
         var (files, changed) = ChangedIniReferences();
         return ThnReferences.OnlyInSpace(EditViewReferences.UsedBy(path).Where(r => !files.Contains(r.File))
-            .Concat(changed.UsedBy(path)));
+            .Concat(changed.UsedBy(path))
+            .Where(r => except == null || !VfsPath.Comparer.Equals(r.File, except)));
     }
 
     /// <summary>

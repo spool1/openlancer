@@ -4,6 +4,7 @@ using System.Linq;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
 using LibreLancer.Data.Schema.MBases;
+using LibreLancer.Data.Schema.Missions;
 using LibreLancer.Data.Schema.Universe;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
@@ -47,6 +48,13 @@ internal sealed class BaseFiles(EditSession session, Func<IReadOnlyList<Section>
     /// <summary>The file of the news of the bases, relative to the data folder. The retail programs read it at this
     /// fixed path.</summary>
     internal const string NewsValue = @"MISSIONS\news.ini";
+
+    /// <summary>The file of the characters of the story, relative to the data folder. A <c>[Char] npc</c> of a base
+    /// scene names one of its <c>[NPC]</c> sections. The engine reads it at this fixed path.</summary>
+    internal const string SpecificNpcValue = @"MISSIONS\specific_npc.ini";
+
+    /// <summary>The first section of a base scene file.</summary>
+    internal const string BaseSceneType = "CharacterEncounter";
 
     /// <summary>The section types of a base file and the classes of their keys. The fork reads <c>[BaseInfo]</c>
     /// without <c>ship_repair_cost</c>, but retail reads it (see <see cref="RetailBaseInfo"/>).</summary>
@@ -120,15 +128,34 @@ internal sealed class BaseFiles(EditSession session, Func<IReadOnlyList<Section>
     /// <summary>True for <c>news.ini</c>, in any letter case.</summary>
     public bool IsNewsFile(string path) => IsFixedFile(path, NewsValue);
 
+    /// <summary>The install path of <c>specific_npc.ini</c>, or null when <c>freelancer.ini</c> names no data
+    /// folder.</summary>
+    public string? SpecificNpcPath => DataPaths.Resolve(freelancerIni(), SpecificNpcValue);
+
+    /// <summary>True for <c>specific_npc.ini</c>, the characters of the story, in any letter case.</summary>
+    public bool IsSpecificNpcFile(string path) => IsFixedFile(path, SpecificNpcValue);
+
+    /// <summary>
+    /// True for a base scene file: an INI file below <c>DATA\MISSIONS</c> whose first section in W is
+    /// <c>[CharacterEncounter]</c>. An <c>Act_AddRTC</c> line of a mission names such a file. A new file of the active
+    /// mod counts before the save.
+    /// </summary>
+    public bool IsBaseSceneFile(string path) =>
+        VfsPath.Normalize(path) is { } normal && SectionKeys.IsMissionFile(normal) &&
+        normal.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) &&
+        session.WorkingSections(normal) is [var first, ..] && Is(first.Name, BaseSceneType);
+
     /// <summary>True when an install path names a file of a fixed path below the data folder, in any letter case.</summary>
     private bool IsFixedFile(string path, string dataValue) =>
         DataPaths.Resolve(freelancerIni(), dataValue) is { } fixedPath && VfsPath.Normalize(path) is { } normal &&
         VfsPath.Comparer.Equals(normal, fixedPath);
 
     /// <summary>
-    /// The schema of a section type of a base file, of a room file or of <c>mBases.ini</c>, or null for another file.
-    /// A base file has <c>[BaseInfo]</c> and <c>[Room]</c>. <c>mBases.ini</c> has <c>[MBase]</c> and its children
-    /// <c>[MVendor]</c>, <c>[BaseFaction]</c>, <c>[GF_NPC]</c> and <c>[MRoom]</c>.
+    /// The schema of a section type of a base file, of a room file, of <c>mBases.ini</c>, of <c>specific_npc.ini</c> or
+    /// of a base scene file, or null for another file. A base file has <c>[BaseInfo]</c> and <c>[Room]</c>.
+    /// <c>mBases.ini</c> has <c>[MBase]</c> and its children <c>[MVendor]</c>, <c>[BaseFaction]</c>, <c>[GF_NPC]</c> and
+    /// <c>[MRoom]</c>. <c>specific_npc.ini</c> has <c>[NPC]</c>. A base scene file has <c>[CharacterEncounter]</c>,
+    /// <c>[Reserve]</c> and <c>[Char]</c>.
     /// </summary>
     public SectionSchema? SchemaOf(string path, string type)
     {
@@ -136,7 +163,11 @@ internal sealed class BaseFiles(EditSession session, Func<IReadOnlyList<Section>
             return BaseFileClasses.TryGetValue(type, out var section) ? SchemaCatalog.SectionClass(section, type) : null;
         if (IsRoomFile(path))
             return SchemaCatalog.Section(typeof(Room), type);
-        return IsMBasesFile(path) ? SchemaCatalog.Section(typeof(MBasesIni), type) : null;
+        if (IsMBasesFile(path))
+            return SchemaCatalog.Section(typeof(MBasesIni), type);
+        if (IsSpecificNpcFile(path))
+            return SchemaCatalog.Section(typeof(SpecificNPCIni), type);
+        return IsBaseSceneFile(path) ? SchemaCatalog.Section(typeof(StoryCutsceneIni), type) : null;
     }
 
     private Map Current

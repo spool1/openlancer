@@ -98,6 +98,25 @@ public sealed class ItemEditsTests
         Assert.Empty(ItemEdits.SharedText(session, Gun("gun1"), "ids_info"));
     }
 
+    /// <summary>The name of a character of a base scene is the <c>individual_name</c> of its <c>[NPC]</c> in
+    /// <c>specific_npc.ini</c>. That file is not a mission script, so the edit sets the text through the item
+    /// path.</summary>
+    [Fact]
+    public void SetTextGivesACharacterOfTheStoryItsName()
+    {
+        using var ws = BaseSceneWorkspace.Create(scene: null);
+        var session = ws.Session("act");
+        var npc = session.Sections(BaseSceneWorkspace.SpecificNpcPath).First(s => s.Id.Key == "ol_juni");
+
+        session.Execute(ItemEdits.SetText(session, npc, "individual_name", "Juni"));
+
+        var value = Assert.Single(Firsts(session, npc, "individual_name"));
+        Assert.True(StringPlaceholder.TryParse(value, out var placeholder));
+        Assert.Equal((StringKind.String, "Juni"), (placeholder.Kind, session.Text(placeholder)));
+        var result = session.Save();
+        Assert.True(result.Saved, string.Join("\n", result.Problems));
+    }
+
     [Fact]
     public void SetTextMakesTheKeyFromTheNicknameAndSetsThePlaceholders()
     {
