@@ -185,4 +185,47 @@ public sealed class ThnReferencesTests
         Assert.Equal(@"DATA\missions\mx07\zz_rtc.ini", ThnReferences.PathOf(line.Value));
         Assert.DoesNotContain(references.All, r => r.Key == "Act_AddRTC");
     }
+
+    /// <summary>
+    /// The edit session replaces the lines of each changed INI file with the lines of W. The rooms join again over all
+    /// files: a changed base file with a new room gives the rooms of the scripts of the room file at once. A file
+    /// without sections removes its lines and its problem. A new file comes after the other files. Without files, the
+    /// result is the same references.
+    /// </summary>
+    [Fact]
+    public void WithReplacesTheLinesOfEachFileAndJoinsTheRoomsAgain()
+    {
+        using var ws = new TestWorkspace();
+        const string Base = @"DATA\UNIVERSE\Bases\Zz01_01.ini";
+        const string Mission = @"DATA\MISSIONS\MX01\mx01.ini";
+        const string Broken = @"DATA\broken.ini";
+        ws.WriteBase(@"DATA\UNIVERSE\universe.ini", "[Base]\nnickname = Zz01_01_Base\nfile = Universe\\Bases\\Zz01_01.ini\n");
+        ws.WriteBase(Base, "[BaseInfo]\nnickname = Zz01_01_Base\n");
+        ws.WriteBase(@"DATA\UNIVERSE\Bases\Rooms\bar.ini", "[Room_Info]\nset_script = Scripts\\bar_set.thn\n");
+        ws.WriteBase(Mission, "[Trigger]\nnickname = t1\nAct_CallThorn = missions\\\\mx01\\\\a.thn\n");
+        System.IO.File.WriteAllBytes(System.IO.Path.Combine(ws.Base, Broken), "BINI\u0002\0\0\0"u8.ToArray());
+        var saved = ThnReferences.Scan(FileSystem.FromPath(ws.Base));
+        Assert.Empty(saved.Rooms(@"DATA\Scripts\bar_set.thn"));
+
+        var working = saved.With([
+            (Base, Sections("[BaseInfo]\nnickname = Zz01_01_Base\n[Room]\nnickname = Bar\nfile = Universe\\Bases\\Rooms\\bar.ini\n")),
+            (Mission, []),
+            (Broken, []),
+            (@"DATA\MISSIONS\MX02\mx02.ini", Sections("[Trigger]\nnickname = t2\nAct_CallThorn = missions\\mx01\\a.thn\n")),
+        ]);
+
+        var room = Assert.Single(working.Rooms(@"DATA\Scripts\bar_set.thn"));
+        Assert.Equal(("Zz01_01_Base", "Bar", ThnRoomRole.Set), (room.Base, room.Room, room.Role));
+        var line = Assert.Single(working.UsedBy(@"DATA\MISSIONS\MX01\a.thn"));
+        Assert.Equal(@"DATA\MISSIONS\MX02\mx02.ini", line.File);
+        Assert.True(working.PlaysInSpace(@"DATA\MISSIONS\MX01\a.thn"));
+        Assert.False(working.PlaysInSpace(@"DATA\Scripts\bar_set.thn"));
+        Assert.Equal(@"DATA\MISSIONS\MX02\mx02.ini", working.All[^1].File);
+        Assert.Empty(working.Problems);
+        Assert.Single(saved.Problems);
+        Assert.Same(saved, saved.With([]));
+
+        static System.Collections.Generic.IReadOnlyList<LibreLancer.Data.Ini.Section> Sections(string text) =>
+            OpenLancer.Data.Ini.IniDocument.Parse("x.ini", System.Text.Encoding.ASCII.GetBytes(text)).Sections;
+    }
 }

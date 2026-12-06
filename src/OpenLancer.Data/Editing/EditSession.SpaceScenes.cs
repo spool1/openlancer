@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using LibreLancer.Data.Ini;
+using OpenLancer.Data.IO;
+using OpenLancer.Data.Overlay;
+using OpenLancer.Data.Thn;
+
+namespace OpenLancer.Data.Editing;
+
+public sealed partial class EditSession
+{
+    /// <summary>The references of <see cref="CutsceneReferences"/>, for the edit view and the
+    /// <see cref="CacheRevision"/> that gave them.</summary>
+    private (ModOverlay View, int Revision, ThnReferences References)? cutsceneReferences;
+
+    /// <summary>The space lines of <see cref="SpaceScenes"/>, for the edit view and the <see cref="CacheRevision"/>
+    /// that gave them.</summary>
+    private (ModOverlay View, int Revision, SpaceScenes Scenes)? spaceScenes;
+
+    /// <summary>
+    /// The INI lines of W that name cutscenes: the lines of the edit view (<see cref="EditViewReferences"/>), with the
+    /// lines of W in place of the lines of each INI file that a command changed. The files of the open transaction or
+    /// the open batch count too. A transaction or a batch adds its files to the files that a command changed only at
+    /// its commit. The commit checks of a batch run before the commit. So the first agent INI edit of a session gives
+    /// the same problems as the save gate. A file that W does not have, for example after the undo of a new file, has
+    /// no lines.
+    /// </summary>
+    /// <remarks>The rooms join again over the changed files (see <see cref="ThnReferences.With"/>). So a new
+    /// <c>[Base]</c>, base file or room file gives the rooms of its scripts at once. The session makes the references
+    /// once for each <see cref="CacheRevision"/>.</remarks>
+    public ThnReferences CutsceneReferences
+    {
+        get
+        {
+            var view = EditView;
+            if (cutsceneReferences is not { } known || known.Revision != CacheRevision || !ReferenceEquals(known.View, view))
+            {
+                var files = touched.Concat(OpenPaths).Where(p => p.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
+                    .Distinct(VfsPath.Comparer).Order(StringComparer.OrdinalIgnoreCase);
+                var references = EditViewReferences.With(files.Select(file =>
+                    (file, documents.GetValueOrDefault(file) is { State.Exists: true } document
+                        ? document.Working
+                        : (IReadOnlyList<Section>)[])));
+                known = (view, CacheRevision, references);
+                cutsceneReferences = known;
+            }
+            return known.References;
+        }
+    }
+
+    /// <summary>
+    /// True when an <c>Act_CallThorn</c> line of W names the script, so a mission plays it in space. A room can play it
+    /// too. An unsaved line counts at once, and its undo removes it. <see cref="PlaysOnlyInSpace"/> is its sibling.
+    /// </summary>
+    /// <param name="path">The install path of the script.</param>
+    public bool PlaysInSpace(string path) => CutsceneReferences.PlaysInSpace(path);
+
+    /// <summary>
+    /// The space lines of W (see <see cref="Thn.SpaceScenes"/>). The lines come from <see cref="CutsceneReferences"/>,
+    /// the mission files from W (see <see cref="WorkingSections"/>) and the facts from W (see
+    /// <see cref="SpaceFacts.From(EditSession)"/>). So an unsaved line, a new system, a new base and an unsaved object
+    /// of a new system file count at once. <c>SpaceScenes.Of(path)</c> gives the space uses of a script. The session
+    /// makes the space lines once for each <see cref="CacheRevision"/>, and they read each mission file and each script
+    /// once.
+    /// </summary>
+    public SpaceScenes SpaceScenes
+    {
+        get
+        {
+            var view = EditView;
+            if (spaceScenes is not { } known || known.Revision != CacheRevision || !ReferenceEquals(known.View, view))
+            {
+                known = (view, CacheRevision, new SpaceScenes(WorkingSections, CutsceneReferences, SpaceFacts.From(this)));
+                spaceScenes = known;
+            }
+            return known.Scenes;
+        }
+    }
+}

@@ -5,6 +5,7 @@ using System.Numerics;
 using LibreLancer.Data;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
 
@@ -52,6 +53,26 @@ public sealed record SpaceFacts(
         return new SpaceFacts(systems, bases, objects);
     }
 
+    /// <summary>
+    /// The facts of W of an edit session, for a host without the loaded game data. The systems are the
+    /// <c>[system]</c> sections of W of <c>universe.ini</c>, the bases are the list of the bases of W, and the objects
+    /// are the objects of the system files of W with their <c>pos</c> and <c>rotate</c>. So a new system, a new base and
+    /// an unsaved object of a new system file count at once. An object without <c>pos</c> is at the origin, as the engine
+    /// puts it. Unlike the loaded data, the facts keep an object whose archetype the data does not have.
+    /// </summary>
+    public static SpaceFacts From(EditSession session)
+    {
+        var systems = session.SystemSections().Select(s => s.Id.Key).OfType<string>().ToList();
+        var objects = new Dictionary<string, SpaceObjectFact>(StringComparer.OrdinalIgnoreCase);
+        foreach (var obj in session.WorkingObjects())
+        {
+            if (obj.System is { } system)
+                objects.TryAdd(obj.Name, new SpaceObjectFact(obj.Name, system, obj.Point ?? Vector3.Zero, obj.Rotation));
+        }
+
+        return new SpaceFacts(systems, session.BaseSystems(), objects);
+    }
+
     /// <summary>The nickname of a system as the facts spell it, or null when the data has no such system.</summary>
     public string? System(string name) => spelling.GetValueOrDefault(name);
 
@@ -82,15 +103,16 @@ public enum SpaceStartRule
     Relocate,
 
     /// <summary>A line that spawns the main object at a position: <c>Act_SpawnShip</c>, or
-    /// <c>Act_SpawnFormation</c> of a formation that lists it.</summary>
+    /// <c>Act_SpawnFormation</c> of the formation or of a formation that lists it.</summary>
     Spawn,
 
     /// <summary>The <c>[MsnShip]</c> or <c>[MsnSolar]</c> of the main object. An <c>Act_SpawnShip</c> line without a
     /// position also puts the ship there.</summary>
     MissionObject,
 
-    /// <summary>The <c>[MsnFormation]</c> that lists the main object. An <c>Act_SpawnFormation</c> line without a position
-    /// also puts the formation there. The place of the ship in the formation does not apply.</summary>
+    /// <summary>The <c>[MsnFormation]</c> that lists the main object, or that is the main object. An
+    /// <c>Act_SpawnFormation</c> line without a position also puts the formation there. The place of the ship in the
+    /// formation does not apply.</summary>
     Formation,
 
     /// <summary>The system object of the main object.</summary>
@@ -99,6 +121,10 @@ public enum SpaceStartRule
 
 /// <summary>A position and an orientation of the mission data.</summary>
 public sealed record SpacePose(Vector3 Position, Quaternion Orientation);
+
+/// <summary>The start pose of a main object, and the rule that gave it (decision D644).</summary>
+/// <param name="Source">The trigger or the section that gave the start pose.</param>
+public sealed record SpaceStart(SpacePose Pose, SpaceStartRule Rule, string Source);
 
 /// <summary>One <c>Act_CallThorn</c> line, one system of it, and what the rules found.</summary>
 /// <param name="Line">The line.</param>
@@ -156,7 +182,7 @@ public sealed class SpaceScenes
     private static readonly string[] BaseConditions = ["Cnd_LocEnter", "Cnd_BaseEnter", "Cnd_LaunchComplete"];
     private static readonly string[] ObjectConditions = ["Cnd_DistShip", "Cnd_DistCircle", "Cnd_DistVec"];
 
-    private readonly Func<string, byte[]> read;
+    private readonly Func<string, IReadOnlyList<Section>?> sections;
     private readonly ThnReferences references;
     private readonly SpaceFacts facts;
     private readonly Dictionary<string, MissionFile> files = new(VfsPath.Comparer);
@@ -170,8 +196,15 @@ public sealed class SpaceScenes
 
     /// <param name="read">Reads the bytes of an install path. The tests count the reads.</param>
     internal SpaceScenes(Func<string, byte[]> read, ThnReferences references, SpaceFacts facts)
+        : this(path => IniDocument.Parse(path, read(path)).Sections, references, facts)
     {
-        this.read = read;
+    }
+
+    /// <param name="sections">Gives the sections of a mission file by its install path, or null when the file does not
+    /// exist. The edit session gives the sections of W.</param>
+    internal SpaceScenes(Func<string, IReadOnlyList<Section>?> sections, ThnReferences references, SpaceFacts facts)
+    {
+        this.sections = sections;
         this.references = references;
         this.facts = facts;
     }
@@ -247,10 +280,31 @@ public sealed class SpaceScenes
 
         return systems.Select(s =>
         {
-            var start = StartOf(file, section, trigger, main, s.System);
+            var start = FindStart(file, section, trigger, main, s.System);
             return new SpaceUse(line, trigger, s.System, s.Rule, s.Source, main, start?.Pose, start?.Rule,
                 start?.Source, position, problem);
         }).ToList();
+    }
+
+    /// <summary>
+    /// The start pose of an object of a mission file, by the rules that <see cref="Of"/> uses for a main object (decision
+    /// D644). The object is a <c>[MsnShip]</c>, a <c>[MsnSolar]</c>, a <c>[MsnFormation]</c> or a ship that a formation
+    /// lists, a system object, or <c>Player</c>. The rules of <see cref="SpaceStartRule.PlayerPosition"/> and
+    /// <see cref="SpaceStartRule.Relocate"/> read only a trigger and the triggers that activate it. So without a trigger,
+    /// they give nothing. Null when no rule gives a pose, or when the file cannot be read.
+    /// </summary>
+    /// <param name="missionPath">The install path of the mission file.</param>
+    /// <param name="name">The nickname of the object, without case.</param>
+    /// <param name="system">The system of the rule of <see cref="SpaceStartRule.SystemObject"/>, or null for the system
+    /// of the object.</param>
+    /// <param name="trigger">The nickname of the trigger that plays the line, or null.</param>
+    public SpaceStart? StartOf(string missionPath, string name, string? system = null, string? trigger = null)
+    {
+        var file = File(VfsPath.Normalize(missionPath) ?? missionPath);
+        if (file.Problem != null)
+            return null;
+        var section = trigger != null ? file.Triggers.GetValueOrDefault(trigger) : null;
+        return FindStart(file, section, section != null ? file.Spelling(trigger!) : "", name, system);
     }
 
     private static SpaceUse Bad(ThnReference line, string trigger, string problem) =>
@@ -309,12 +363,16 @@ public sealed class SpaceScenes
     /// activate it, nearest first. Then the first line of the file that spawns the main object. Then the mission ship or
     /// solar, the formation, and the system object of the system.
     /// </summary>
-    private (SpacePose Pose, SpaceStartRule Rule, string Source)? StartOf(MissionFile file, Section section,
-        string trigger, string main, string system)
+    /// <param name="section">The trigger of the line, or null for none. Without a trigger, rules a and b do not
+    /// apply.</param>
+    /// <param name="system">The system of the line, or null for the system of the system object.</param>
+    private SpaceStart? FindStart(MissionFile file, Section? section, string trigger, string main, string? system)
     {
         var player = main.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase);
-        var chain = new[] { (Name: trigger, Section: section) }
-            .Concat(file.Ancestors(trigger).Select(p => (Name: file.Spelling(p), Section: file.Triggers[p])));
+        var chain = section == null
+            ? []
+            : new[] { (Name: trigger, Section: section) }
+                .Concat(file.Ancestors(trigger).Select(p => (Name: file.Spelling(p), Section: file.Triggers[p])));
         foreach (var (name, lines) in chain)
         {
             foreach (var entry in lines)
@@ -322,13 +380,13 @@ public sealed class SpaceScenes
                 var key = entry.Name;
                 var named = entry.Count > 0 && string.Equals(entry[0].ToString(), main, StringComparison.OrdinalIgnoreCase);
                 if (player && Is(key, ["Act_SetInitialPlayerPos"]) && Pose(entry, 0, 3) is { } initial)
-                    return (initial, SpaceStartRule.PlayerPosition, name);
+                    return new SpaceStart(initial, SpaceStartRule.PlayerPosition, name);
                 if (player && Is(key, ["Act_MovePlayer"]) && Pose(entry, 0, null) is { } moved)
-                    return (moved, SpaceStartRule.PlayerPosition, name);
+                    return new SpaceStart(moved, SpaceStartRule.PlayerPosition, name);
                 if (named && Is(key, ["Act_RelocateShip"]) && Pose(entry, 1, 4) is { } relocated)
-                    return (relocated, SpaceStartRule.Relocate, name);
+                    return new SpaceStart(relocated, SpaceStartRule.Relocate, name);
                 if (!player && SpawnOf(file, entry, main) is { } spawn)
-                    return (spawn.Pose, spawn.Rule, spawn.Source ?? name);
+                    return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? name);
             }
         }
 
@@ -340,26 +398,27 @@ public sealed class SpaceScenes
                 foreach (var entry in lines)
                 {
                     if (SpawnOf(file, entry, main) is { } spawn)
-                        return (spawn.Pose, spawn.Rule, spawn.Source ?? Value(lines, "nickname") ?? "");
+                        return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? Value(lines, "nickname") ?? "");
                 }
             }
         }
 
         if (file.Objects.TryGetValue(main, out var mission) && Pose(mission, "position", "orientation") is { } placed)
-            return (placed, SpaceStartRule.MissionObject, Value(mission, "nickname") ?? main);
-        if (file.Formations.TryGetValue(main, out var formation) &&
-            Pose(formation, "position", "orientation") is { } grouped)
-            return (grouped, SpaceStartRule.Formation, Value(formation, "nickname") ?? main);
-        if (facts.Objects.TryGetValue(main, out var obj) && obj.System.Equals(system, StringComparison.OrdinalIgnoreCase))
-            return (new SpacePose(obj.Position, obj.Orientation), SpaceStartRule.SystemObject, obj.Nickname);
+            return new SpaceStart(placed, SpaceStartRule.MissionObject, Value(mission, "nickname") ?? main);
+        if (file.FormationOf(main) is { } formation && Pose(formation, "position", "orientation") is { } grouped)
+            return new SpaceStart(grouped, SpaceStartRule.Formation, Value(formation, "nickname") ?? main);
+        if (facts.Objects.TryGetValue(main, out var obj) &&
+            (system == null || obj.System.Equals(system, StringComparison.OrdinalIgnoreCase)))
+            return new SpaceStart(new SpacePose(obj.Position, obj.Orientation), SpaceStartRule.SystemObject, obj.Nickname);
         return null;
     }
 
     /// <summary>
     /// Where a line puts the main object when it spawns it, as the game spawns a ship. <c>Act_SpawnShip</c> names the
-    /// ship, and <c>Act_SpawnFormation</c> names a formation that lists the ship. The line gives the position and the
-    /// orientation. Else the <c>[MsnShip]</c> or the <c>[MsnFormation]</c> gives them. The source is null when the line
-    /// gives the position, else the nickname of that section. Null for another line, or without a position.
+    /// ship, and <c>Act_SpawnFormation</c> names the formation or a formation that lists the ship. The line gives the
+    /// position and the orientation. Else the <c>[MsnShip]</c> or the <c>[MsnFormation]</c> gives them. The source is
+    /// null when the line gives the position, else the nickname of that section. Null for another line, or without a
+    /// position.
     /// </summary>
     private static (SpacePose Pose, SpaceStartRule Rule, string? Source)? SpawnOf(MissionFile file, Entry entry,
         string main)
@@ -372,7 +431,7 @@ public sealed class SpaceScenes
         SpaceStartRule rule;
         if (Is(entry.Name, ["Act_SpawnShip"]) && name.Equals(main, StringComparison.OrdinalIgnoreCase))
             (section, at, rule) = (file.Objects.GetValueOrDefault(main), 2, SpaceStartRule.MissionObject);
-        else if (Is(entry.Name, ["Act_SpawnFormation"]) && file.Formations.TryGetValue(main, out var formation) &&
+        else if (Is(entry.Name, ["Act_SpawnFormation"]) && file.FormationOf(main) is { } formation &&
                  name.Equals(Value(formation, "nickname"), StringComparison.OrdinalIgnoreCase))
             (section, at, rule) = (formation, 1, SpaceStartRule.Formation);
         else
@@ -437,7 +496,9 @@ public sealed class SpaceScenes
             return file;
         try
         {
-            file = new MissionFile(IniDocument.Parse(path, read(path)).Sections);
+            file = sections(path) is { } read
+                ? new MissionFile(read)
+                : new MissionFile([]) { Problem = $"The file {path} does not exist." };
         }
         catch (Exception e)
         {
@@ -452,6 +513,7 @@ public sealed class SpaceScenes
     private sealed class MissionFile
     {
         private readonly Dictionary<string, List<string>> parents = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Section> namedFormations = new(StringComparer.OrdinalIgnoreCase);
 
         public MissionFile(IReadOnlyList<Section> sections)
         {
@@ -477,6 +539,8 @@ public sealed class SpaceScenes
                         Objects.TryAdd(nickname, section);
                         break;
                     case "msnformation":
+                        if (nickname != null)
+                            namedFormations.TryAdd(nickname, section);
                         foreach (var ship in section.Where(e => e.Name.Equals("ship", StringComparison.OrdinalIgnoreCase)
                                                                 && e.Count > 0))
                             Formations.TryAdd(ship[0].ToString()!, section);
@@ -494,6 +558,11 @@ public sealed class SpaceScenes
         public Dictionary<string, Section> Objects { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Dictionary<string, Section> Formations { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The <c>[MsnFormation]</c> that lists a ship, else the <c>[MsnFormation]</c> of the nickname, or
+        /// null.</summary>
+        public Section? FormationOf(string name) =>
+            Formations.GetValueOrDefault(name) ?? namedFormations.GetValueOrDefault(name);
 
         /// <summary>The triggers that activate a trigger, in file order.</summary>
         public List<string> ParentsOf(string trigger) => parents.TryGetValue(trigger, out var list) ? list : [];

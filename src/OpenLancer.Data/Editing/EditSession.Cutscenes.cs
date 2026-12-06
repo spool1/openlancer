@@ -29,10 +29,6 @@ public sealed partial class EditSession
     /// <summary>The INI lines of the edit view that name cutscenes, for the edit view that gave them.</summary>
     private (ModOverlay View, ThnReferences References)? editViewReferences;
 
-    /// <summary>The INI files that a command changed, and their lines of W that name cutscenes, for the
-    /// <see cref="CacheRevision"/> that gave them.</summary>
-    private (int Revision, HashSet<string> Files, ThnReferences References)? changedIniReferences;
-
     /// <summary>The items of <see cref="BrokenCutsceneItems"/>, for the <see cref="CacheRevision"/> that gave
     /// them.</summary>
     private (int Revision, IReadOnlyList<(ThnItemKind Kind, string Name)> Items)? brokenCutsceneItems;
@@ -299,42 +295,14 @@ public sealed partial class EditSession
 
     /// <summary>
     /// True when the game plays a script only in space, as W gives it (see <see cref="ThnReferences.OnlyInSpace(string)"/>).
-    /// The lines of W replace the lines of the edit view in each INI file that a command changed. So an unsaved
-    /// <c>Act_CallThorn</c> line counts at once, and the save gate gives the same result in one save and in two saves.
-    /// The session reads the changed files once for each <see cref="CacheRevision"/>.
+    /// It reads <see cref="CutsceneReferences"/>, so an unsaved <c>Act_CallThorn</c> line counts at once, and the save
+    /// gate gives the same result in one save and in two saves. <see cref="PlaysInSpace"/> is its sibling.
     /// </summary>
     /// <param name="except">An INI file whose lines do not count, or null. A base scene file names its cutscene, so the
     /// base scene checks leave out the lines of the base scene file itself.</param>
-    internal bool PlaysOnlyInSpace(string path, string? except = null)
-    {
-        var (files, changed) = ChangedIniReferences();
-        return ThnReferences.OnlyInSpace(EditViewReferences.UsedBy(path).Where(r => !files.Contains(r.File))
-            .Concat(changed.UsedBy(path))
+    internal bool PlaysOnlyInSpace(string path, string? except = null) =>
+        ThnReferences.OnlyInSpace(CutsceneReferences.UsedBy(path)
             .Where(r => except == null || !VfsPath.Comparer.Equals(r.File, except)));
-    }
-
-    /// <summary>
-    /// The INI files that a command changed, and their lines of W that name cutscenes. The files of the open transaction
-    /// or the open batch count too. A transaction or a batch adds its files to the files that a command changed only at
-    /// its commit. The commit checks of a batch run before the commit. So the result of the first agent INI edit of a
-    /// session gives the same problems as the save gate.
-    /// A file that W does not have, for example after the undo of a new file, has no lines.
-    /// </summary>
-    private (HashSet<string> Files, ThnReferences References) ChangedIniReferences()
-    {
-        if (changedIniReferences is not { } known || known.Revision != CacheRevision)
-        {
-            var files = touched.Concat(OpenPaths).Where(p => p.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
-                .ToHashSet(VfsPath.Comparer);
-            var references = ThnReferences.Read(files.Order(StringComparer.OrdinalIgnoreCase).Select(file =>
-                (file, documents.GetValueOrDefault(file) is { State.Exists: true } document
-                    ? document.Working
-                    : (IReadOnlyList<Section>)[])));
-            known = (CacheRevision, files, references);
-            changedIniReferences = known;
-        }
-        return (known.Files, known.References);
-    }
 
     /// <summary>
     /// The template and clip items whose answer the active mod makes other than Ready (see

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using LibreLancer;
 using LibreLancer.Data.IO;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Thn;
 using Xunit;
 
@@ -383,5 +385,202 @@ public sealed class SpaceScenesTests : IDisposable
     public void AScriptWithoutALineHasNoUse()
     {
         Assert.Empty(Uses("[Trigger]\nnickname = t1\nsystem = Zz01\n"));
+    }
+
+    /// <summary>
+    /// The start member gives the start pose of each kind of mission object by the rules of the space lines: a mission
+    /// ship, a mission solar, a formation by its nickname, a ship of a formation, a system object and the player. The
+    /// relocate and player rules need the trigger. A spawn line of the file wins over the position of the formation.
+    /// </summary>
+    [Fact]
+    public void TheStartMemberGivesThePoseOfEachMissionObjectKind()
+    {
+        const string Mx01 = @"DATA\MISSIONS\MX01\mx01.ini";
+        const string Mx02 = @"DATA\MISSIONS\MX02\mx02.ini";
+        const string Formation = "[MsnFormation]\nnickname = zz_group\nposition = 7, 8, 9\nship = zz_pirate\n";
+        var scenes = Scenes(
+            (Mx01, "[MsnShip]\nnickname = zz_escort\nposition = 1, 2, 3\n" +
+                   "[MsnSolar]\nnickname = zz_buoy\nposition = 4, 5, 6\norientation = 0, 1, 0, 0\n" +
+                   Formation + "[MsnShip]\nnickname = zz_pirate\n" +
+                   "[Trigger]\nnickname = t1\nAct_RelocateShip = zz_escort, 10, 20, 30\n" +
+                   "Act_SetInitialPlayerPos = 40, 50, 60, 1, 0, 0, 0\n"),
+            (Mx02, Formation + "[Trigger]\nnickname = t2\nAct_SpawnFormation = zz_group, 11, 12, 13\n"));
+
+        Assert.Equal(Start(1, 2, 3, SpaceStartRule.MissionObject, "zz_escort"), scenes.StartOf(Mx01, "zz_escort"));
+        Assert.Equal(Start(10, 20, 30, SpaceStartRule.Relocate, "t1"), scenes.StartOf(Mx01, "ZZ_ESCORT", trigger: "T1"));
+        Assert.Equal(new SpaceStart(new SpacePose(new Vector3(4, 5, 6), new Quaternion(1, 0, 0, 0)),
+            SpaceStartRule.MissionObject, "zz_buoy"), scenes.StartOf(Mx01, "zz_buoy"));
+        Assert.Equal(Start(7, 8, 9, SpaceStartRule.Formation, "zz_group"), scenes.StartOf(Mx01, "zz_group"));
+        Assert.Equal(Start(7, 8, 9, SpaceStartRule.Formation, "zz_group"), scenes.StartOf(Mx01, "zz_pirate"));
+        Assert.Equal(Start(11, 12, 13, SpaceStartRule.Spawn, "t2"), scenes.StartOf(Mx02, "zz_group"));
+        Assert.Equal(Start(11, 12, 13, SpaceStartRule.Spawn, "t2"), scenes.StartOf(Mx02, "zz_pirate"));
+
+        var ring = Facts.Objects["zz02_ring_1"];
+        var atRing = new SpaceStart(new SpacePose(ring.Position, ring.Orientation), SpaceStartRule.SystemObject, ring.Nickname);
+        Assert.Equal(atRing, scenes.StartOf(Mx01, "zz02_ring_1"));
+        Assert.Equal(atRing, scenes.StartOf(Mx01, "zz02_ring_1", "Zz02"));
+        Assert.Null(scenes.StartOf(Mx01, "zz02_ring_1", "Zz01"));
+
+        Assert.Null(scenes.StartOf(Mx01, SpaceUse.Player));
+        Assert.Equal(Start(40, 50, 60, SpaceStartRule.PlayerPosition, "t1"),
+            scenes.StartOf(Mx01, SpaceUse.Player, trigger: "t1"));
+        Assert.Null(scenes.StartOf(Mx01, "zz_nobody"));
+        Assert.Null(scenes.StartOf(@"DATA\MISSIONS\MX09\mx09.ini", "zz_escort"));
+
+        static SpaceStart Start(float x, float y, float z, SpaceStartRule rule, string source) =>
+            new(new SpacePose(new Vector3(x, y, z), Quaternion.Identity), rule, source);
+    }
+
+    private const string MissionPath = @"DATA\MISSIONS\MX01\mx01.ini";
+    private const string UniversePath = @"DATA\UNIVERSE\universe.ini";
+
+    /// <summary>
+    /// A session on a small install: the systems Zz01 and Zz02, the base Zz02_01_Base in Zz02, the docking ring
+    /// zz02_ring_1 of Zz02 with a turn, and a mission file of MX01. The active mod "act" is empty.
+    /// </summary>
+    private (TestWorkspace Workspace, EditSession Session) Session(string mission)
+    {
+        var ws = new TestWorkspace();
+        workspaces.Add(ws);
+        ws.WriteBase(@"EXE\freelancer.ini", $"""
+            [Freelancer]
+            data path = ..\data
+
+            {TestWorkspace.ResourcesSection}
+
+            [Data]
+            universe = universe\universe.ini
+            """);
+        ws.WriteBase(UniversePath, """
+            [Base]
+            nickname = Zz02_01_Base
+            system = Zz02
+            file = Universe\Systems\Zz02\Bases\zz02_01_base.ini
+            [system]
+            nickname = Zz01
+            file = systems\Zz01\zz01.ini
+            [system]
+            nickname = Zz02
+            file = systems\Zz02\zz02.ini
+            """);
+        ws.WriteBase(@"DATA\UNIVERSE\SYSTEMS\ZZ01\zz01.ini", "[Object]\nnickname = zz01_sun\npos = 0, 0, 0\n");
+        ws.WriteBase(@"DATA\UNIVERSE\SYSTEMS\ZZ02\zz02.ini",
+            "[Object]\nnickname = zz02_ring_1\npos = 100, 200, 300\nrotate = 0, 90, 0\n");
+        ws.WriteBase(MissionPath, mission);
+        ws.Mod("act", new Dictionary<string, string>());
+        ws.WriteProfile("act");
+        return (ws, ws.Session("act"));
+    }
+
+    /// <summary>
+    /// The space lines of W give the same uses as the space lines of the files when the session has no edit, for each
+    /// system rule and each start rule. The facts of W turn an object as the engine does. A mission file that the
+    /// section reader does not have gives a problem.
+    /// </summary>
+    [Fact]
+    public void TheSpaceLinesOfWGiveTheSameUsesAsTheSpaceLinesOfTheFiles()
+    {
+        var (ws, session) = Session(Group +
+            "[MsnShip]\nnickname = zz_escort\nposition = 1, 2, 3\n" +
+            "[Trigger]\nnickname = t0\nCnd_BaseEnter = Zz02_01_Base\nAct_ActTrig = t1\n" +
+            "[Trigger]\nnickname = t1\nAct_RelocateShip = zz_escort, 7, 8, 9\nAct_CallThorn = missions\\\\mx01\\\\a.thn, zz_escort\n" +
+            "[Trigger]\nnickname = t2\nsystem = Zz01\nAct_SpawnFormation = zz_group, 10, 11, 12\n" +
+            "Act_CallThorn = missions\\mx01\\b.thn, zz_wing\n" +
+            "[Trigger]\nnickname = t3\nCnd_DistShip = inside, Player, zz02_ring_1, 3000\n" +
+            "Act_CallThorn = missions\\mx01\\c.thn, zz02_ring_1\n" +
+            "[Trigger]\nnickname = t4\nCnd_SpaceEnter = Zz01\nAct_SetInitialPlayerPos = 4, 5, 6, 1, 0, 0, 0\n" +
+            "Act_CallThorn = missions\\mx01\\d.thn\n");
+        var view = FileSystem.FromPath(ws.Base);
+        var facts = SpaceFacts.From(session);
+        var files = new SpaceScenes(view, ThnReferences.Scan(view), facts);
+        string[] scripts = ["a", "b", "c", "d"];
+
+        var uses = scripts.Select(s => session.SpaceScenes.Of($@"DATA\MISSIONS\MX01\{s}.thn")).ToList();
+
+        Assert.All(scripts.Zip(uses), p => Assert.Equal(files.Of($@"DATA\MISSIONS\MX01\{p.First}.thn"), p.Second));
+        var all = uses.Select(Assert.Single).ToList();
+        Assert.Equal([SpaceSystemRule.ActivatingTrigger, SpaceSystemRule.TriggerKey, SpaceSystemRule.Condition,
+            SpaceSystemRule.Condition], all.Select(u => u.SystemRule));
+        Assert.Equal([SpaceStartRule.Relocate, SpaceStartRule.Spawn, SpaceStartRule.SystemObject,
+            SpaceStartRule.PlayerPosition], all.Select(u => u.StartRule));
+        Assert.Equal(["Zz02", "Zz01", "Zz02", "Zz01"], all.Select(u => u.System));
+        var turn = MathHelper.MatrixFromEulerDegrees(new Vector3(0, 90, 0)).ExtractRotation();
+        Assert.Equal(new SpacePose(new Vector3(100, 200, 300), turn), all[2].Start);
+        Assert.Equal(["Zz01", "Zz02"], facts.Systems);
+        Assert.Equal("Zz02", facts.SystemOfBase("zz02_01_base"));
+
+        var missing = Assert.Single(new SpaceScenes(_ => (IReadOnlyList<LibreLancer.Data.Ini.Section>?)null, ThnReferences.Scan(view), facts).Of(Script));
+        Assert.Equal($"The file {MissionPath} does not exist.", missing.Problem);
+    }
+
+    /// <summary>An unsaved <c>Act_CallThorn</c> line gives a space use at once, and its undo removes the use.</summary>
+    [Fact]
+    public void AnUnsavedSpaceLineCountsAndItsUndoRemovesIt()
+    {
+        var (_, session) = Session("[MsnShip]\nnickname = zz_escort\nposition = 1, 2, 3\n" +
+                                   "[Trigger]\nnickname = t1\nsystem = Zz01\n");
+        Assert.False(session.PlaysInSpace(Script));
+        Assert.Empty(session.SpaceScenes.Of(Script));
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(MissionPath, new SectionIdentity("Trigger", "t1")), "Act_CallThorn",
+            [@"missions\\mx01\\a.thn, zz_escort"])));
+
+        Assert.True(session.PlaysInSpace(Script));
+        Assert.True(session.PlaysOnlyInSpace(Script));
+        var use = Assert.Single(session.SpaceScenes.Of(Script));
+        Assert.Equal(("t1", "Zz01", SpaceSystemRule.TriggerKey, "zz_escort", SpaceStartRule.MissionObject),
+            (use.Trigger, use.System, use.SystemRule, use.MainObject, use.StartRule));
+        Assert.Equal(MissionPath, Assert.Single(session.CutsceneReferences.UsedBy(Script)).File);
+
+        session.Undo();
+
+        Assert.False(session.PlaysInSpace(Script));
+        Assert.False(session.PlaysOnlyInSpace(Script));
+        Assert.Empty(session.SpaceScenes.Of(Script));
+    }
+
+    /// <summary>
+    /// A new system, a new base and an unsaved object of a new system file count at once: the conditions of the saved
+    /// mission lines name them, and the facts of W have them. The undo removes them again (test H.1 item 6 of the space
+    /// cutscene design).
+    /// </summary>
+    [Fact]
+    public void ANewSystemANewBaseAndAnUnsavedObjectOfANewSystemFileCountAtOnce()
+    {
+        const string NewSystem = @"DATA\MODS\act\SYSTEMS\Zz03\Zz03.ini";
+        var (_, session) = Session(
+            "[Trigger]\nnickname = t1\nCnd_SpaceEnter = Zz03\nAct_CallThorn = missions\\mx01\\a.thn, zz03_buoy\n" +
+            "[Trigger]\nnickname = t2\nCnd_BaseEnter = Zz03_01_Base\nAct_CallThorn = missions\\mx01\\b.thn\n" +
+            "[Trigger]\nnickname = t3\nCnd_DistShip = inside, Player, zz03_buoy, 3000\n" +
+            "Act_CallThorn = missions\\mx01\\c.thn\n");
+        string[] scripts = [@"DATA\MISSIONS\MX01\a.thn", @"DATA\MISSIONS\MX01\b.thn", @"DATA\MISSIONS\MX01\c.thn"];
+        Assert.All(scripts, s => Assert.Null(Assert.Single(session.SpaceScenes.Of(s)).System));
+
+        session.Execute(EditCommand.Group("New system",
+        [
+            EditCommand.NewFile(NewSystem,
+                ContentPathsTests.Sections("[Object]\nnickname = zz03_buoy\npos = 5, 6, 7\nrotate = 90, 0, 0\n")),
+            EditCommand.AddSection(UniversePath, "system",
+                [ListWorkspace.Line("nickname", "Zz03"), ListWorkspace.Line("file", ContentPaths.UniverseValue(session, NewSystem)!)]),
+            EditCommand.AddSection(UniversePath, "Base",
+                [ListWorkspace.Line("nickname", "Zz03_01_Base"), ListWorkspace.Line("system", "Zz03")]),
+        ]));
+
+        var uses = scripts.Select(s => Assert.Single(session.SpaceScenes.Of(s))).ToList();
+        Assert.All(uses, u => Assert.Equal(("Zz03", SpaceSystemRule.Condition), (u.System, u.SystemRule)));
+        Assert.Equal(["the system Zz03", "the base Zz03_01_Base", "the object zz03_buoy"], uses.Select(u => u.SystemSource));
+        var turn = MathHelper.MatrixFromEulerDegrees(new Vector3(90, 0, 0)).ExtractRotation();
+        Assert.Equal(new SpaceStart(new SpacePose(new Vector3(5, 6, 7), turn), SpaceStartRule.SystemObject, "zz03_buoy"),
+            new SpaceStart(uses[0].Start!, uses[0].StartRule!.Value, uses[0].StartSource!));
+        var facts = SpaceFacts.From(session);
+        Assert.Equal(["Zz01", "Zz02", "Zz03"], facts.Systems);
+        Assert.Equal("Zz03", facts.SystemOfBase("Zz03_01_Base"));
+        Assert.Equal(new SpaceObjectFact("zz03_buoy", "Zz03", new Vector3(5, 6, 7), turn), facts.Objects["ZZ03_BUOY"]);
+
+        session.Undo();
+
+        Assert.All(scripts, s => Assert.Null(Assert.Single(session.SpaceScenes.Of(s)).System));
+        Assert.Equal(["Zz01", "Zz02"], SpaceFacts.From(session).Systems);
     }
 }

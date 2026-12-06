@@ -113,25 +113,64 @@ public sealed class ThnReferences
     private static readonly IReadOnlyList<ThnReference> NoReferences = [];
     private static readonly IReadOnlyList<ThnRoomUse> NoRooms = [];
 
-    private readonly Dictionary<string, List<ThnReference>> byPath;
-    private readonly Dictionary<string, List<ThnRoomUse>> rooms;
-    private readonly HashSet<string> fidgets;
-    private readonly Dictionary<string, List<ThnReference>> roomNames;
-    private readonly List<(string Base, string Room, ThnReference Spot)> fixtureSpots;
+    private readonly IReadOnlyList<FileLines> files;
+    private readonly Dictionary<string, List<ThnReference>> byPath = new(VfsPath.Comparer);
+    private readonly Dictionary<string, List<ThnRoomUse>> rooms = new(VfsPath.Comparer);
+    private readonly HashSet<string> fidgets = new(VfsPath.Comparer);
+    private readonly Dictionary<string, List<ThnReference>> roomNames = new(VfsPath.Comparer);
+    private readonly List<(string Base, string Room, ThnReference Spot)> fixtureSpots = [];
 
-    private ThnReferences(IReadOnlyList<ThnReference> all, IReadOnlyList<ThnReference> rtcLines,
-        Dictionary<string, List<ThnReference>> byPath, Dictionary<string, List<ThnRoomUse>> rooms, HashSet<string> fidgets,
-        Dictionary<string, List<ThnReference>> roomNames, List<(string Base, string Room, ThnReference Spot)> fixtureSpots,
-        IReadOnlyList<Diagnostic> problems)
+    /// <summary>Joins the lines of the files, in the order of the files. A room file gets its rooms from the
+    /// <c>[Room] file</c> lines of each base file that a <c>[Base] file</c> line names.</summary>
+    private ThnReferences(IReadOnlyList<FileLines> files, IReadOnlyList<Diagnostic> problems)
     {
+        this.files = files;
+        Problems = problems;
+        var all = new List<ThnReference>();
+        var rtcLines = new List<ThnReference>();
+        // The nickname of the base of each base file. The first line wins.
+        var baseFiles = new Dictionary<string, string>(VfsPath.Comparer);
+        foreach (var lines in files)
+        {
+            foreach (var (reference, path) in lines.Values)
+            {
+                all.Add(reference);
+                if (path == null)
+                    continue;
+                if (!byPath.TryGetValue(path, out var list))
+                    byPath[path] = list = [];
+                list.Add(reference);
+            }
+            rtcLines.AddRange(lines.RtcLines);
+            fidgets.UnionWith(lines.Fidgets);
+            foreach (var (baseFile, baseName) in lines.BaseFiles)
+                baseFiles.TryAdd(baseFile, baseName);
+            if (lines.RoomNames.Count > 0)
+                roomNames[lines.File] = lines.RoomNames;
+            fixtureSpots.AddRange(lines.FixtureSpots);
+        }
         All = all;
         RtcLines = rtcLines;
-        this.byPath = byPath;
-        this.rooms = rooms;
-        this.fidgets = fidgets;
-        this.roomNames = roomNames;
-        this.fixtureSpots = fixtureSpots;
-        Problems = problems;
+
+        var roomsOfFile = files
+            .Where(f => baseFiles.ContainsKey(f.File))
+            .SelectMany(f => f.RoomFiles.Select(r => (r.RoomFile, Base: baseFiles[f.File], r.Room)))
+            .ToLookup(r => r.RoomFile, r => (r.Base, r.Room), VfsPath.Comparer);
+        foreach (var lines in files)
+        {
+            foreach (var (path, role, use) in lines.Uses)
+            {
+                var found = use != null
+                    ? [use]
+                    : roomsOfFile[lines.File].Select(r => new ThnRoomUse(r.Base, r.Room, role, lines.File));
+                foreach (var room in found)
+                {
+                    if (!rooms.TryGetValue(path, out var list))
+                        rooms[path] = list = [];
+                    list.Add(room);
+                }
+            }
+        }
     }
 
     /// <summary>Each value that names a script, in the order of the files and of their lines.</summary>
@@ -186,7 +225,7 @@ public sealed class ThnReferences
     /// <summary>Reads each INI file of a view of the game data, in the order of the paths.</summary>
     public static ThnReferences Scan(FileSystem view)
     {
-        var scanner = new Scanner();
+        var files = new List<FileLines>();
         var problems = new List<Diagnostic>();
         foreach (var file in VfsFiles.Find(view, ".ini"))
         {
@@ -201,19 +240,35 @@ public sealed class ThnReferences
                 problems.Add(Diagnostic.Warning(file, "The engine cannot parse this file: " + e.Message));
                 continue;
             }
-            scanner.Read(file, sections);
+            files.Add(new FileLines(file, sections));
         }
-        return scanner.Result(problems);
+        return new ThnReferences(files, problems);
     }
 
-    /// <summary>Reads the sections of INI files, in the order of the files. The edit session uses it for the INI files
-    /// of W that differ from the files on disk.</summary>
-    public static ThnReferences Read(IEnumerable<(string File, IReadOnlyList<Section> Sections)> files)
+    /// <summary>
+    /// A copy of these references in which the sections of some INI files replace the lines of the files with the same
+    /// path. The edit session gives the INI files of W that a command changed. A file without sections removes the
+    /// lines of its file. A file that these references do not have comes after the other files, in the order of the
+    /// parameter. The rooms join again, so a changed base file or room file changes the rooms of the scripts. The copy
+    /// does not have the problems of a replaced file. Without files, the result is these references.
+    /// </summary>
+    public ThnReferences With(IEnumerable<(string File, IReadOnlyList<Section> Sections)> changed)
     {
-        var scanner = new Scanner();
-        foreach (var (file, sections) in files)
-            scanner.Read(file, sections);
-        return scanner.Result([]);
+        var given = new Dictionary<string, FileLines>(VfsPath.Comparer);
+        var order = new List<string>();
+        foreach (var (file, sections) in changed)
+        {
+            if (!given.ContainsKey(file))
+                order.Add(file);
+            given[file] = new FileLines(file, sections);
+        }
+        if (given.Count == 0)
+            return this;
+
+        var merged = files.Select(f => given.GetValueOrDefault(f.File) ?? f).ToList();
+        var known = files.Select(f => f.File).ToHashSet(VfsPath.Comparer);
+        merged.AddRange(order.Where(f => !known.Contains(f)).Select(f => given[f]));
+        return new ThnReferences(merged, Problems.Where(p => !given.ContainsKey(p.Source)).ToList());
     }
 
     /// <summary>The values that name a script, in scan order. Empty when no value names it.</summary>
@@ -242,6 +297,10 @@ public sealed class ThnReferences
         }
         return any;
     }
+
+    /// <summary>True when at least one <c>Act_CallThorn</c> value names the script, so a mission plays it in space. A
+    /// room can play it too.</summary>
+    public bool PlaysInSpace(string thnPath) => UsedBy(thnPath).Any(IsSpace);
 
     private static bool IsSpace(ThnReference reference) => Same(reference.Key, SpaceKey);
 
@@ -297,35 +356,17 @@ public sealed class ThnReferences
 
     private static bool IsScript(string value) => value.EndsWith(ScriptExtension, StringComparison.OrdinalIgnoreCase);
 
-
     /// <summary>The text of a value, or null for a value that is not there.</summary>
     private static string? Text(Entry? entry, int index) =>
         entry != null && index < entry.Count ? entry[index].ToString() : null;
 
-    /// <summary>Collects the references and the room data of the files, then joins the rooms of the room
+    /// <summary>The references and the room data of one INI file. The constructor of the references joins the
     /// files.</summary>
-    private sealed class Scanner
+    private sealed class FileLines
     {
-        private readonly List<ThnReference> all = [];
-        private readonly List<ThnReference> rtcLines = [];
-        private readonly Dictionary<string, List<ThnReference>> byPath = new(VfsPath.Comparer);
-        private readonly HashSet<string> fidgets = new(VfsPath.Comparer);
-
-        // The nickname of the base of each base file.
-        private readonly Dictionary<string, string> baseFiles = new(VfsPath.Comparer);
-
-        // The rooms of each base file: the nickname and the room file.
-        private readonly List<(string BaseFile, string Room, string RoomFile)> roomFiles = [];
-
-        // The room uses in scan order. A use of a room file has no base and no room until the scan ends.
-        private readonly List<(string Path, string? RoomFile, ThnRoomRole Role, ThnRoomUse? Use)> uses = [];
-
-        // The entity names of each room file, and the stand markers of the fixtures.
-        private readonly Dictionary<string, List<ThnReference>> roomNames = new(VfsPath.Comparer);
-        private readonly List<(string Base, string Room, ThnReference Spot)> fixtureSpots = [];
-
-        public void Read(string file, IReadOnlyList<Section> sections)
+        public FileLines(string file, IReadOnlyList<Section> sections)
         {
+            File = file;
             // [MRoom] follows its [MBase] in mbases.ini.
             string? mbase = null;
             for (var index = 0; index < sections.Count; index++)
@@ -340,7 +381,7 @@ public sealed class ThnReferences
                     // One record for each line, also when the value is not a script.
                     if (section.Name.Equals("Trigger", StringComparison.OrdinalIgnoreCase) && Same(entry.Name, RtcKey) &&
                         Text(entry, 0) is { } rtc)
-                        rtcLines.Add(new ThnReference(file, section.Name, entry.Name, rtc, index));
+                        RtcLines.Add(new ThnReference(file, section.Name, entry.Name, rtc, index));
                     foreach (var value in entry)
                     {
                         var text = value.ToString();
@@ -352,78 +393,80 @@ public sealed class ThnReferences
 
                 var name = section.Name;
                 if (NameSections.Contains(name) && First(section, NameKey) is { } nameLine && Text(nameLine, 0) is { } entity)
-                {
-                    if (!roomNames.TryGetValue(file, out var names))
-                        roomNames[file] = names = [];
-                    names.Add(new ThnReference(file, name, nameLine.Name, entity, index));
-                }
+                    RoomNames.Add(new ThnReference(file, name, nameLine.Name, entity, index));
 
                 if (name.Equals("Base", StringComparison.OrdinalIgnoreCase) &&
                     Value(section, "nickname") is { } baseName && Value(section, "file") is { } baseFile &&
                     PathOf(baseFile) is { } basePath)
-                    baseFiles.TryAdd(basePath, baseName);
+                    BaseFiles.Add((basePath, baseName));
                 else if (name.Equals("Room", StringComparison.OrdinalIgnoreCase) &&
                          Value(section, "nickname") is { } room && Value(section, "file") is { } roomFile &&
                          PathOf(roomFile) is { } roomPath)
-                    roomFiles.Add((file, room, roomPath));
+                    RoomFiles.Add((room, roomPath));
                 else if (name.Equals("MBase", StringComparison.OrdinalIgnoreCase))
                     mbase = Value(section, "nickname");
             }
         }
 
-        public ThnReferences Result(IReadOnlyList<Diagnostic> problems)
-        {
-            var roomsOfFile = roomFiles
-                .Where(r => baseFiles.ContainsKey(r.BaseFile))
-                .ToLookup(r => r.RoomFile, r => (Base: baseFiles[r.BaseFile], r.Room), VfsPath.Comparer);
-            var rooms = new Dictionary<string, List<ThnRoomUse>>(VfsPath.Comparer);
-            foreach (var (path, roomFile, role, use) in uses)
-            {
-                var found = use != null
-                    ? [use]
-                    : roomsOfFile[roomFile!].Select(r => new ThnRoomUse(r.Base, r.Room, role, roomFile!));
-                foreach (var room in found)
-                {
-                    if (!rooms.TryGetValue(path, out var list))
-                        rooms[path] = list = [];
-                    list.Add(room);
-                }
-            }
-            return new ThnReferences(all, rtcLines, byPath, rooms, fidgets, roomNames, fixtureSpots, problems);
-        }
+        /// <summary>The install path of the INI file.</summary>
+        public string File { get; }
+
+        /// <summary>Each value that names a script, in file order, with the install path of the script, or null when
+        /// the value leaves the install root.</summary>
+        public List<(ThnReference Reference, string? Path)> Values { get; } = [];
+
+        public List<ThnReference> RtcLines { get; } = [];
+
+        /// <summary>The scripts that the file plays as a fidget.</summary>
+        public List<string> Fidgets { get; } = [];
+
+        /// <summary>The <c>[Base] file</c> lines: the base file and the nickname of the base.</summary>
+        public List<(string BaseFile, string Base)> BaseFiles { get; } = [];
+
+        /// <summary>The <c>[Room] file</c> lines, when the file is a base file: the nickname of the room and the room
+        /// file.</summary>
+        public List<(string Room, string RoomFile)> RoomFiles { get; } = [];
+
+        /// <summary>The room uses in file order. A use without a <see cref="ThnRoomUse"/> is a room key of this file.
+        /// The join finds its base and its room.</summary>
+        public List<(string Path, ThnRoomRole Role, ThnRoomUse? Use)> Uses { get; } = [];
+
+        /// <summary>The entity names of the file, when it is a room file.</summary>
+        public List<ThnReference> RoomNames { get; } = [];
+
+        /// <summary>The stand markers of the fixtures.</summary>
+        public List<(string Base, string Room, ThnReference Spot)> FixtureSpots { get; } = [];
 
         private void Add(ThnReference reference, Section section, Entry entry, string? segment, string? mbase)
         {
-            all.Add(reference);
-            if (PathOf(reference.Value) is not { } path)
+            var path = PathOf(reference.Value);
+            Values.Add((reference, path));
+            if (path == null)
                 return;
-            if (!byPath.TryGetValue(path, out var list))
-                byPath[path] = list = [];
-            list.Add(reference);
 
             var (name, key, file) = (section.Name, entry.Name, reference.File);
             if (RoomKeys.TryGetValue(Key(name, key), out var role))
-                uses.Add((path, file, role, null));
+                Uses.Add((path, role, null));
             else if (name.Equals("CharacterEncounter", StringComparison.OrdinalIgnoreCase) &&
                      EncounterKeys.Contains(key) && First(section, "location") is { Count: >= 2 } location)
-                uses.Add((path, null, ThnRoomRole.Encounter,
+                Uses.Add((path, ThnRoomRole.Encounter,
                     new ThnRoomUse(Text(location, 0)!, Text(location, 1)!, ThnRoomRole.Encounter, file)));
             else if (name.Equals("Trigger", StringComparison.OrdinalIgnoreCase) &&
                      key.Equals("Act_AddAmbient", StringComparison.OrdinalIgnoreCase) && entry.Count >= 3)
                 // Act_AddAmbient = script, room, base
-                uses.Add((path, null, ThnRoomRole.Ambient,
+                Uses.Add((path, ThnRoomRole.Ambient,
                     new ThnRoomUse(Text(entry, 2)!, Text(entry, 1)!, ThnRoomRole.Ambient, file)));
             else if (name.Equals("MRoom", StringComparison.OrdinalIgnoreCase) &&
                      key.Equals("fixture", StringComparison.OrdinalIgnoreCase))
             {
-                fidgets.Add(path);
+                Fidgets.Add(path);
                 // fixture = npc, stand marker, fidget script, role
                 if (mbase != null && Value(section, "nickname") is { } room)
                 {
-                    uses.Add((path, null, ThnRoomRole.Fixture,
+                    Uses.Add((path, ThnRoomRole.Fixture,
                         new ThnRoomUse(mbase, room, ThnRoomRole.Fixture, file, Text(entry, 1))));
                     if (Text(entry, 1) is { } spot)
-                        fixtureSpots.Add((mbase, room, new ThnReference(file, name, key, spot, reference.SectionIndex)));
+                        FixtureSpots.Add((mbase, room, new ThnReference(file, name, key, spot, reference.SectionIndex)));
                 }
             }
             else if (name.Equals("Char", StringComparison.OrdinalIgnoreCase) &&
@@ -431,7 +474,7 @@ public sealed class ThnReferences
                      name.Equals("GenericScripts", StringComparison.OrdinalIgnoreCase) &&
                      key.Equals("script", StringComparison.OrdinalIgnoreCase) &&
                      segment?.Equals("fidget", StringComparison.OrdinalIgnoreCase) == true)
-                fidgets.Add(path);
+                Fidgets.Add(path);
         }
 
         /// <summary>The first value of the first line of a key in a section, or null.</summary>

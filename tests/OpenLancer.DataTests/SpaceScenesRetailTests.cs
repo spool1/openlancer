@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
 using LibreLancer;
@@ -114,4 +115,89 @@ public sealed class SpaceScenesRetailTests(ITestOutputHelper output)
             first.Start!.Position);
         output.WriteLine($"{Rev201}: main object {first.MainObject} at {first.Start.Position}.");
     }
+
+    /// <summary>
+    /// The facts of W of a session without edits equal the facts of the loaded data for each system, base and object
+    /// that the loaded data keeps (test H.2 item 3 of the space cutscene design). The rotation has a float tolerance.
+    /// The loaded data drops an object whose archetype it does not have, and the facts of W keep it. The test prints the
+    /// time of the facts of W: the first time with the lazy indexes of the session, then a second time.
+    /// </summary>
+    [Fact]
+    public void TheFactsOfWEqualTheFactsOfTheLoadedData()
+    {
+        var loaded = SpaceFacts.From(RetailGame.Instance.Data.Items);
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c10spacefacts");
+        var session = workspace.Open();
+
+        var clock = Stopwatch.StartNew();
+        var working = SpaceFacts.From(session);
+        var first = clock.Elapsed.TotalMilliseconds;
+        clock.Restart();
+        SpaceFacts.From(session);
+        var second = clock.Elapsed.TotalMilliseconds;
+
+        Assert.Equal(loaded.Systems, working.Systems);
+        Assert.NotEmpty(loaded.BaseSystems);
+        Assert.All(loaded.BaseSystems.Keys, b => Assert.Equal(loaded.SystemOfBase(b), working.SystemOfBase(b)));
+        Assert.True(loaded.Objects.Count > 1000);
+        foreach (var obj in loaded.Objects.Values)
+        {
+            Assert.True(working.Objects.TryGetValue(obj.Nickname, out var same), $"No object {obj.Nickname} in W.");
+            Assert.Equal((obj.Nickname, obj.System, obj.Position), (same.Nickname, same.System, same.Position));
+            Assert.True(SameTurn(obj.Orientation, same.Orientation),
+                $"The object {obj.Nickname} turns to {same.Orientation} in W, and to {obj.Orientation} in the loaded data.");
+        }
+
+        output.WriteLine($"{working.Systems.Count} systems, {working.BaseSystems.Count} bases, {working.Objects.Count} " +
+                         $"objects in W, {working.Objects.Count - loaded.Objects.Count} of them not in the loaded data.");
+        output.WriteLine($"SpaceFacts.From(EditSession): {first:F1} ms the first time, {second:F1} ms the second time.");
+    }
+
+    /// <summary>
+    /// The space lines of W of a session without edits give the same 70 uses as the space lines of the loaded data
+    /// (test H.2 item 4 of the space cutscene design). The test prints the time of the first space lines of W.
+    /// </summary>
+    [Fact]
+    public void TheSpaceLinesOfWGiveTheSameUsesAsTheLoadedData()
+    {
+        var (scenes, references) = Load();
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c10spaceuses");
+        var session = workspace.Open();
+        var lines = references.All.Where(r => r.Key.Equals(SpaceKey, StringComparison.OrdinalIgnoreCase)).ToList();
+        var scripts = lines.Select(l => ThnReferences.PathOf(l.Value)!).Distinct(VfsPath.Comparer).ToList();
+
+        var clock = Stopwatch.StartNew();
+        var working = session.SpaceScenes;
+        var uses = scripts.Select(s => (Loaded: scenes.Of(s), Working: working.Of(s))).ToList();
+        var time = clock.Elapsed.TotalMilliseconds;
+
+        Assert.Equal(70, lines.Count);
+        Assert.Equal(60, scripts.Count);
+        Assert.Equal(70, session.CutsceneReferences.All.Count(r => r.Key.Equals(SpaceKey, StringComparison.OrdinalIgnoreCase)));
+        Assert.All(scripts, s => Assert.True(session.PlaysInSpace(s)));
+        foreach (var (expected, actual) in uses)
+        {
+            Assert.Equal(expected.Count, actual.Count);
+            foreach (var (a, b) in expected.Zip(actual))
+            {
+                Assert.Equal(a.Line.File, b.Line.File, ignoreCase: true);
+                Assert.Equal(a.Line with { File = b.Line.File }, b.Line);
+                Assert.Equal((a.Trigger, a.System, a.SystemRule, a.SystemSource, a.MainObject, a.StartRule, a.StartSource,
+                    a.Position, a.Problem), (b.Trigger, b.System, b.SystemRule, b.SystemSource, b.MainObject, b.StartRule,
+                    b.StartSource, b.Position, b.Problem));
+                Assert.Equal(a.Start?.Position, b.Start?.Position);
+                if (a.Start is { } start)
+                    Assert.True(SameTurn(start.Orientation, b.Start!.Orientation),
+                        $"{a.Line.Value}: {start.Orientation} in the loaded data, {b.Start.Orientation} in W.");
+            }
+        }
+
+        output.WriteLine($"{uses.Sum(u => u.Working.Count)} space uses of {scripts.Count} scripts in W, the same as in the " +
+                         $"loaded data. The first space lines of W took {time:F1} ms.");
+    }
+
+    /// <summary>True when two rotations turn the same way, with a float tolerance. A mission orientation need not have
+    /// the length 1.</summary>
+    private static bool SameTurn(Quaternion a, Quaternion b) =>
+        a == b || MathF.Abs(Quaternion.Dot(Quaternion.Normalize(a), Quaternion.Normalize(b))) > 1 - 1e-5f;
 }

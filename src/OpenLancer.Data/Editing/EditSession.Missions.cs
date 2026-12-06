@@ -376,8 +376,8 @@ public sealed partial class EditSession
     internal string? SystemOfBase(SectionRef section) => Get(section) is { } view ? SceneSections.Last(view, "system") : null;
 
     /// <summary>The system of each base of the list of the bases. The suggested start place of a mission play reads the
-    /// system of the base that the player launched from.</summary>
-    private Dictionary<string, string> BaseSystems()
+    /// system of the base that the player launched from. The space facts of W read it too.</summary>
+    internal Dictionary<string, string> BaseSystems()
     {
         var systems = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in Lists.List("base")?.Entries ?? [])
@@ -397,25 +397,54 @@ public sealed partial class EditSession
     {
         var objects = new List<WorldObject>();
         voices = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in Nicknames.All.Where(n => !n.IsZone))
+        foreach (var obj in WorkingObjects())
         {
-            if (Get(name.Section) is not { } view)
+            voices.TryAdd(obj.Name, SpeakerVoices.ObjectVoice(obj.View));
+            if (obj.System is not { } system || obj.Point is not { } point)
                 continue;
-            voices.TryAdd(name.Name, SpeakerVoices.ObjectVoice(view));
-            if (Systems.NicknameOf(name.Section.Path) is not { } system ||
-                view.Lines("pos").LastOrDefault() is not { } pos || !PropGroupFile.TryPosition(pos.Values, out var point))
-                continue;
-            var rotation = view.Lines("rotate").LastOrDefault() is { } rotate &&
-                           PropGroupFile.TryPosition(rotate.Values, out var degrees)
-                ? MathHelper.MatrixFromEulerDegrees(degrees).ExtractRotation()
-                : Quaternion.Identity;
-            objects.Add(new WorldObject(name.Name, system, point, rotation, SceneSections.Last(view, "goto"))
+            objects.Add(new WorldObject(obj.Name, system, point, obj.Rotation, SceneSections.Last(obj.View, "goto"))
             {
-                DockWith = SceneSections.Last(view, "dock_with"),
+                DockWith = SceneSections.Last(obj.View, "dock_with"),
             });
         }
         return objects;
     }
+
+    /// <summary>
+    /// The objects of the nickname index of W, in its order, without the zones, each with its section in W and the pose
+    /// that the engine reads from the section. A new system file of W counts. The mission play and the space facts of W
+    /// (<see cref="Thn.SpaceFacts.From(EditSession)"/>) read them.
+    /// </summary>
+    internal IEnumerable<WorkingObject> WorkingObjects()
+    {
+        var systemOfFile = new Dictionary<string, string?>(VfsPath.Comparer);
+        foreach (var name in Nicknames.All.Where(n => !n.IsZone))
+        {
+            if (Get(name.Section) is not { } view)
+                continue;
+            var path = name.Section.Path;
+            if (!systemOfFile.TryGetValue(path, out var system))
+                systemOfFile[path] = system = Systems.NicknameOf(path);
+            Vector3? point = view.Lines("pos").LastOrDefault() is { } pos && PropGroupFile.TryPosition(pos.Values, out var at)
+                ? at
+                : null;
+            var rotation = view.Lines("rotate").LastOrDefault() is { } rotate &&
+                           PropGroupFile.TryPosition(rotate.Values, out var degrees)
+                ? MathHelper.MatrixFromEulerDegrees(degrees).ExtractRotation()
+                : Quaternion.Identity;
+            yield return new WorkingObject(name.Name, view, system, point, rotation);
+        }
+    }
+
+    /// <summary>An object of W, with the pose that the engine reads from its section.</summary>
+    /// <param name="Name">The nickname, as the section spells it.</param>
+    /// <param name="System">The nickname of the system whose file has the object, as <c>universe.ini</c> spells it, or
+    /// null when no <c>[system]</c> of W names the file.</param>
+    /// <param name="Point">The last <c>pos</c> line, or null when the section has none or the line is not three
+    /// numbers.</param>
+    /// <param name="Rotation">The last <c>rotate</c> line as a rotation, as the engine makes it with
+    /// <see cref="MathHelper.MatrixFromEulerDegrees(Vector3)"/>. The identity without the line.</param>
+    internal sealed record WorkingObject(string Name, SectionView View, string? System, Vector3? Point, Quaternion Rotation);
 
     /// <summary>The ledger of the edit view for the worker of the mission checks. The ledger of an edit view does not
     /// change, so the worker can read it.</summary>
