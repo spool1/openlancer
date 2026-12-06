@@ -65,6 +65,21 @@ public sealed partial class EditSession
     public ThnScriptKind CutsceneScriptKind(string path) => ThnTemplates.KindOf(Cutscene(path), PlaysInSpace(path));
 
     /// <summary>
+    /// The problems of the space checks of a script in W (see <see cref="SpaceCutsceneChecks.Check"/>), for a script of
+    /// the kind space (see <see cref="CutsceneScriptKind"/>). The script plays only in space when no INI line of W
+    /// names it, other than an <c>Act_CallThorn</c> line. So a new space script plays only in space before its mission
+    /// line exists. Empty for a room script, and for a script that the editor cannot read.
+    /// </summary>
+    /// <param name="path">The install path of the script.</param>
+    public IReadOnlyList<Diagnostic> SpaceScriptProblems(string path)
+    {
+        if (Cutscene(path) is not { } script || ThnTemplates.KindOf(script, PlaysInSpace(path)) != ThnScriptKind.Space)
+            return [];
+        var uses = CutsceneReferences.UsedBy(path);
+        return SpaceCutsceneChecks.Check(path, script, ThnSymbols, uses.Count == 0 || ThnReferences.OnlyInSpace(uses));
+    }
+
+    /// <summary>
     /// The space lines of W (see <see cref="Thn.SpaceScenes"/>). The lines come from <see cref="CutsceneReferences"/>,
     /// the mission files from W (see <see cref="WorkingSections"/>) and the facts from W (see
     /// <see cref="SpaceFacts.From(EditSession)"/>). So an unsaved line, a new system, a new base and an unsaved object

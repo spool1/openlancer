@@ -6,6 +6,7 @@ using System.Text;
 using LibreLancer;
 using LibreLancer.Thn;
 using LibreLancer.World;
+using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
@@ -72,6 +73,30 @@ public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
         Assert.Equal(47, withOne);
         Assert.Equal(47, markers.Count);
         Assert.Equal(forms[0].Key, ThnTemplates.MainObjectValue);
+    }
+
+    /// <summary>
+    /// The space checks of a session on the retail data give no error of a space script without a view, for each of
+    /// the 60 retail space scripts. The test prints the count of each warning rule as the baseline (test H.2 item 2 of
+    /// the space cutscene design).
+    /// </summary>
+    [Fact]
+    public void NoRetailSpaceScriptHasTheErrorOfASpaceScriptWithoutAView()
+    {
+        using var ws = new RetailWorkspace(GameDataPaths.RequireBase(), "spacechecks");
+        var session = ws.Open();
+        var scripts = session.CutsceneReferences.All.Where(r => r.Key.Equals(SpaceKey, StringComparison.OrdinalIgnoreCase))
+            .Select(r => ThnReferences.PathOf(r.Value)!).Distinct(VfsPath.Comparer).Where(p => session.Cutscene(p) != null)
+            .ToList();
+
+        var problems = scripts.SelectMany(session.SpaceScriptProblems).ToList();
+
+        Assert.Equal(60, scripts.Count);
+        foreach (var rule in problems.GroupBy(p => p.Rule).OrderBy(g => g.Key, StringComparer.Ordinal))
+            output.WriteLine($"{rule.Key}: {rule.Count()} {rule.First().Severity} problems.");
+        output.WriteLine($"{problems.Count} problems in {scripts.Count} space scripts.");
+        Assert.DoesNotContain(problems, p => p.Rule == SpaceCutsceneChecks.NoViewRule);
+        Assert.All(problems, p => Assert.Equal(DiagnosticSeverity.Warning, p.Severity));
     }
 
     /// <summary>
