@@ -29,6 +29,9 @@ namespace OpenLancer.DataTests;
 /// an entity of its own script.</para>
 /// <para>The player stops before the end of the script, because the end calls the cutscene too
 /// (ThnScriptInstance.cs:348-356).</para>
+/// <para>A space cutscene binds the MARKER with the user property <c>main_object</c> to the anchor of the mission
+/// line (ThnScriptInstance.cs:237-243). The player does the same with the object that the caller gives, and the caller
+/// moves that object between the steps.</para>
 /// </remarks>
 internal sealed class HeadlessCutscenePlayer : ICutscenePlayer
 {
@@ -37,7 +40,9 @@ internal sealed class HeadlessCutscenePlayer : ICutscenePlayer
     private readonly List<(string Name, DfmSkeletonManager Skeleton, AnimationComponent Animation)> characters = [];
     private bool disposed;
 
-    public HeadlessCutscenePlayer(ThnScript script, GameDataManager data, ResourceManager resources)
+    /// <param name="mainObject">The anchor of a space cutscene, or null for a cutscene without an anchor.</param>
+    public HeadlessCutscenePlayer(ThnScript script, GameDataManager data, ResourceManager resources,
+        GameObject? mainObject = null)
     {
         var kept = new ThnScript { Duration = script.Duration };
         kept.Events.AddRange(script.Events.Where(e => e is not (SetCameraEvent or StartFogPropAnimEvent or
@@ -70,6 +75,10 @@ internal sealed class HeadlessCutscenePlayer : ICutscenePlayer
                     obj.LightDir = obj.Light.Light.Direction;
                     obj.Light.Light.Direction = Vector3.Transform(obj.Light.Light.Direction, obj.Rotate);
                     break;
+                case EntityTypes.Marker when entity.MainObject && mainObject != null:
+                    obj.Object = mainObject;
+                    obj.PosFromObject = true;
+                    break;
                 case EntityTypes.Marker:
                     obj.Object = new GameObject { Name = new ObjectName("Marker"), Nickname = "" };
                     break;
@@ -78,7 +87,8 @@ internal sealed class HeadlessCutscenePlayer : ICutscenePlayer
                     obj.Object = Character(name, entity, data, resources);
                     break;
             }
-            obj.Object?.SetTransform(new Transform3D(entity.Position ?? Vector3.Zero, entity.Rotation));
+            if (!obj.PosFromObject)
+                obj.Object?.SetTransform(new Transform3D(entity.Position ?? Vector3.Zero, entity.Rotation));
             objects[name] = obj;
         }
         instance.Objects = objects;
@@ -106,6 +116,9 @@ internal sealed class HeadlessCutscenePlayer : ICutscenePlayer
         !float.IsFinite(o.Value.Translate.Z) || !float.IsFinite(o.Value.Rotate.X) ||
         !float.IsFinite(o.Value.Rotate.Y) || !float.IsFinite(o.Value.Rotate.Z) ||
         !float.IsFinite(o.Value.Rotate.W)).Key;
+
+    /// <summary>The pose of a scene object after the last step.</summary>
+    public Transform3D PoseOf(string name) => new(objects[name].Translate, objects[name].Rotate);
 
     /// <summary>The scene objects that are not at the pose of their entity.</summary>
     public int Moved => objects.Values.Count(o =>

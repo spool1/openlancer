@@ -1,9 +1,18 @@
 using System;
+using System.IO;
 using System.Linq;
+using System.Numerics;
+using System.Text;
 using LibreLancer;
+using LibreLancer.Thn;
+using LibreLancer.World;
+using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
 using OpenLancer.Runtime.Thn;
+using OpenLancer.Studio.Commands;
+using OpenLancer.Tests;
 using Xunit;
 
 namespace OpenLancer.DataTests;
@@ -15,6 +24,9 @@ namespace OpenLancer.DataTests;
 public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
 {
     private const string SpaceKey = "Act_CallThorn";
+
+    /// <summary>A retail space script whose cameras follow the anchor.</summary>
+    private const string Flyby = @"DATA\MISSIONS\M04\M04_LSF_Flyby.thn";
 
     static SpaceCutsceneRetailTests() => AppHandler.ConsoleInit(silent: true);
 
@@ -60,5 +72,75 @@ public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
         Assert.Equal(47, withOne);
         Assert.Equal(47, markers.Count);
         Assert.Equal(forms[0].Key, ThnTemplates.MainObjectValue);
+    }
+    /// <summary>
+    /// A follow shot on the retail flyby in a test mod attaches its camera to the main_object entity with the bits of
+    /// each retail attach to that entity in the script. The headless player then binds the main_object entity to a
+    /// moving anchor.
+    /// The new camera keeps its offset in the axes of the anchor and turns with the anchor during the shot.
+    /// </summary>
+    [Fact]
+    public void AFollowShotOnTheRetailFlybyHasTheBitsOfTheRetailAttachAndFollowsAMovingAnchor()
+    {
+        var baseFolder = GameDataPaths.RequireBase();
+        using var ws = new RetailWorkspace(baseFolder, "shots");
+        var session = ws.Open();
+        var symbols = ThornEvaluator.Instance.Symbols;
+        var row = ThnSchema.Find(ThnElementKind.Event, "ATTACH_ENTITY", new ThnPath("props.flags"))!;
+        var retail = session.Cutscene(Flyby)!;
+        var main = ThnScriptModel.NameOf(ThnTemplates.MainObjectOf(retail)!.Table)!;
+        string? Type(ThnElementKind kind, ThnTable table) => ThnSchema.TypeOf(kind, table, symbols);
+        string Target(ThnTable ev, int index) => ((ThnText)((ThnTable)ev.List[2]).List[index]).Value;
+        string Bits(ThnTable ev) => string.Join(" ", row.Bits.Select(b => b.Name)
+            .Where(ThnFlags.BitsOn(new ThnPath("props.flags").ValueIn(ThnElementKind.Event, ev), row, symbols).Contains));
+        // The retail script attaches the stand-in of the ship and the path of its cameras to the anchor.
+        var follows = retail.Events.Select(e => e.Table)
+            .Where(e => Type(ThnElementKind.Event, e) == "ATTACH_ENTITY" &&
+                        Target(e, 1).Equals(main, StringComparison.OrdinalIgnoreCase))
+            .Select(e => (Child: Type(ThnElementKind.Entity, retail.EntityNamed(Target(e, 0))!.Table), Bits: Bits(e)))
+            .ToList();
+        foreach (var (child, bits) in follows)
+            output.WriteLine($"Retail attach of the {child} to {main}: {bits}.");
+
+        var offset = new Vector3(0, 20, 80);
+        const float start = 1, length = 2;
+        var plan = CutsceneShots.Plan(session, Flyby, new ShotSpec(ShotKind.Follow, start, length) { Offset = offset });
+        Assert.True(plan.CanRun, plan.Refusals.FirstOrDefault()?.Message);
+        Assert.Equal(EditStatus.Applied, FakeCommandHost.Runner(session).Run(plan).Status);
+        var working = session.Cutscene(Flyby)!;
+        var added = plan.Added(session);
+        var camera = ThnScriptModel.NameOf(working.Element(added[0].Kind, added[0].Id)!.Table)!;
+        var attach = added.Where(r => r.Kind == ThnElementKind.Event).Select(r => working.Element(r.Kind, r.Id)!.Table)
+            .Single(e => Type(ThnElementKind.Event, e) == "ATTACH_ENTITY");
+
+        Assert.NotEmpty(follows);
+        Assert.All(follows, f => Assert.Equal(Bits(attach), f.Bits));
+        Assert.Empty(session.CutsceneErrors(Flyby));
+
+        var text = Encoding.ASCII.GetBytes(ThnWriter.Write(working.ToGlobals()));
+        var script = new ThnScript(text, include => throw new FileNotFoundException(include), Flyby);
+        var anchor = new GameObject();
+        var game = RetailGame.Instance;
+        using var player = new HeadlessCutscenePlayer(script, game.Data, game.Resources, anchor);
+        var checks = 0;
+        while (player.Time + CutsceneClock.StepSeconds < start + length)
+        {
+            // The anchor flies and turns. The pose is the pose after the step.
+            var time = player.Time + CutsceneClock.StepSeconds;
+            var pose = new Transform3D(new Vector3(1000 + (float)time * 200, 50, -2000 - (float)time * 100),
+                Quaternion.CreateFromYawPitchRoll((float)time * 0.3f, (float)time * 0.1f, 0));
+            anchor.SetTransform(pose);
+            player.Step(CutsceneClock.StepSeconds);
+            if (player.Time <= start + CutsceneClock.StepSeconds)
+                continue;
+            var shown = player.PoseOf(camera);
+            Assert.True(Vector3.Distance(pose.Position + Vector3.Transform(offset, pose.Orientation), shown.Position) < 1e-2f,
+                $"At {player.Time:F3} s the camera is at {shown.Position}.");
+            Assert.True(MathF.Abs(Quaternion.Dot(pose.Orientation, shown.Orientation)) > 1 - 1e-5f,
+                $"At {player.Time:F3} s the camera has the rotation {shown.Orientation}.");
+            checks++;
+        }
+        output.WriteLine($"The camera {camera} kept its offset from the moving anchor in {checks} steps.");
+        Assert.True(checks > 0);
     }
 }
