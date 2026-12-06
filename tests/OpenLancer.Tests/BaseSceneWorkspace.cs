@@ -29,7 +29,9 @@ internal static class BaseSceneWorkspace
     public const string MissionPath = @"DATA\MISSIONS\OL\ol.ini";
 
     /// <summary>The spots of the shared bar, in file order: the zs markers of its set script. Its camera
-    /// <c>Camera_0</c> is no spot, because its name does not start with zs or zg.</summary>
+    /// <c>Camera_0</c> is no spot, because its name does not start with zs or zg. The second spot has a place: the
+    /// position 1, 0, -2 and a turn of 90 degrees about Y. The other spots have no place, so they are at the origin.
+    /// </summary>
     public static readonly string[] BarSpots = ["Zs/NPC/Bar/01/A/Stand", "Zs/NPC/Bar/02/A/Stand", "Zs/NPC/Bar/03/A/Sit"];
 
     /// <summary>A valid base scene of the active mod: one character with its own spot, and one character that takes
@@ -64,7 +66,7 @@ internal static class BaseSceneWorkspace
             duration = 1
             entities = {
                 { entity_name = "Zs/NPC/Bar/01/A/Stand", type = MARKER },
-                { entity_name = "Zs/NPC/Bar/02/A/Stand", type = MARKER },
+                { entity_name = "Zs/NPC/Bar/02/A/Stand", type = MARKER, spatialprops = { pos = { 1, 0, -2 }, orient = { { 0, 0, -1 }, { 0, 1, 0 }, { 1, 0, 0 } } } },
                 { entity_name = "Zs/NPC/Bar/03/A/Sit", type = MARKER },
                 { entity_name = "Camera_0", type = CAMERA }
             }

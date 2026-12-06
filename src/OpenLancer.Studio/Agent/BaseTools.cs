@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text.Json.Nodes;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
@@ -62,7 +63,37 @@ internal sealed record BaseDoorRow(string Name, string? To, string? SetVirtualRo
 /// (see <see cref="RoomSpots"/>).</param>
 internal sealed record BaseRoomRow(string Ref, string Nickname, string? File, bool Shared, bool Own,
     IReadOnlyList<BaseDealer> Dealers, IReadOnlyList<string> VirtualRooms, int ShipPlaces, IReadOnlyList<BaseDoorRow> Doors,
-    IReadOnlyList<string> Scripts, IReadOnlyList<string> Spots);
+    IReadOnlyList<string> Scripts, IReadOnlyList<BaseSpotRow> Spots);
+
+/// <summary>A spot of a room with its place (tool <c>get_base</c>, see <see cref="RoomSpot"/>). The rotations are in
+/// degrees, as <c>cutscene_add_entity</c> and <c>set_fields</c> take them.</summary>
+/// <param name="Name">The name of the spot, as <c>base_scene_create</c> takes it.</param>
+/// <param name="Position">The position of the spot in meters.</param>
+/// <param name="Orientation">The rotation of the spot in degrees.</param>
+/// <param name="CameraPosition">The position of a camera in front of a character at the spot, in meters.</param>
+/// <param name="CameraOrientation">The rotation of that camera in degrees. The camera looks at the character.</param>
+internal sealed record BaseSpotRow(string Name, float[] Position, float[] Orientation, float[] CameraPosition,
+    float[] CameraOrientation)
+{
+    internal static BaseSpotRow Of(RoomSpot spot) => new(spot.Name, Vector(spot.Position), Degrees(spot.Rotation),
+        Vector(spot.CameraPosition), Degrees(spot.CameraRotation));
+
+    private static float[] Vector(Vector3 value) => [value.X, value.Y, value.Z];
+
+    // The Inspector angles of a rotation, rounded to 0.001 degrees, so that the float error of the math does not show.
+    private static float[] Degrees(Quaternion rotation)
+    {
+        var degrees = ThnFieldEdit.Degrees(Matrix4x4.CreateFromQuaternion(rotation));
+        return [Round(degrees.X), Round(degrees.Y), Round(degrees.Z)];
+    }
+
+    // The rounded value, with 0 for -0.
+    private static float Round(float degrees)
+    {
+        var rounded = MathF.Round(degrees, 3);
+        return rounded == 0 ? 0 : rounded;
+    }
+}
 
 /// <summary>A character of the bar data of a base (tool <c>get_base</c>).</summary>
 /// <param name="Ref">The reference of the <c>[GF_NPC]</c>.</param>
@@ -420,7 +451,7 @@ internal static class BaseTools
             Rooms = view.Rooms.Select(r => new BaseRoomRow(Ref(r.Section), r.Nickname, r.File, r.Shared, r.Own, r.Dealers,
                 r.VirtualRooms, r.ShipPlaces, r.Doors.Select(d => new BaseDoorRow(d.Name, d.Target, d.SetVirtualRoom)).ToList(),
                 r.File == null ? [] : ThnReferences.RoomScripts(session.WorkingSections(r.File) ?? []),
-                RoomSpots.Of(session, r.SetScript) ?? [])).ToList(),
+                RoomSpots.Places(session, r.SetScript)?.Select(BaseSpotRow.Of).ToList() ?? [])).ToList(),
             BarData = view.MBase is { } section ? Ref(section) : null,
             LocalFaction = mbase == null ? null : SceneSections.Last(mbase, "local_faction"),
             Difficulty = mbase != null && mbase.Lines("diff") is [.., { Values: [var diff, ..] }] &&

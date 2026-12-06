@@ -213,9 +213,11 @@ public sealed class AgentBaseSceneToolTests
     }
 
     /// <summary>get_base gives the spots of each room: the zs and zg markers and cameras of its set script, in file
-    /// order.</summary>
+    /// order. Each spot has its place, and the place of a camera 2.5 m in front of it and 1.5 m above it. The rotations
+    /// are in degrees, as cutscene_add_entity takes them. A character at the spot faces -Z of its rotation, and a camera
+    /// looks along its -Z. So the camera has the rotation of the spot after a half turn about Y.</summary>
     [Fact]
-    public void GetBaseGivesTheSpotsOfEachRoom()
+    public void GetBaseGivesTheSpotsOfEachRoomWithTheirPlaces()
     {
         var (ws, _, host) = Host();
         using var __ = ws;
@@ -223,7 +225,25 @@ public sealed class AgentBaseSceneToolTests
         var detail = Ok(host, "get_base", """{ "base": "Ol01_01_Base" }""");
 
         var bar = detail["rooms"]!.AsArray().Single(r => (string?)r!["nickname"] == "Bar")!;
-        Assert.Equal(BaseSceneWorkspace.BarSpots, Texts(bar["spots"]));
+        var spots = bar["spots"]!.AsArray();
+        Assert.Equal(BaseSceneWorkspace.BarSpots, spots.Select(s => (string?)s!["name"]));
+        Assert.Equal([0f, 0, 0], Numbers(spots[0]!["position"]));
+        Assert.Equal([0f, 0, 0], Numbers(spots[0]!["orientation"]));
+        Assert.Equal([0f, 1.5f, -2.5f], Numbers(spots[0]!["camera_position"]), new NearFloat());
+        Assert.Equal([0f, 180, 0], Numbers(spots[0]!["camera_orientation"]).Select(MathF.Abs), new NearFloat());
+        Assert.Equal([1f, 0, -2], Numbers(spots[1]!["position"]));
+        Assert.Equal([0f, 90, 0], Numbers(spots[1]!["orientation"]));
+        Assert.Equal([-1.5f, 1.5f, -2], Numbers(spots[1]!["camera_position"]), new NearFloat());
+        Assert.Equal([0f, -90, 0], Numbers(spots[1]!["camera_orientation"]), new NearFloat());
+    }
+
+    private static float[] Numbers(JsonNode? array) => array!.AsArray().Select(n => (float)n!).ToArray();
+
+    private sealed class NearFloat : IEqualityComparer<float>
+    {
+        public bool Equals(float x, float y) => MathF.Abs(x - y) < 1e-4f;
+
+        public int GetHashCode(float value) => 0;
     }
 
     /// <summary>

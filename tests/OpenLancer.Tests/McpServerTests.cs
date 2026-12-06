@@ -806,15 +806,18 @@ public sealed class McpServerTests
             "The comm window shows no face for a line that the player sends",
         ];
         Assert.All(rules, rule => Assert.Contains(rule, text));
-        // The steps of a base scene are a numbered list in order, with the length limits of the retail games.
+        // The steps of a base scene are a numbered list in order, with the length limits of the retail games. The spot
+        // of get_base gives the places of the character entity and of the camera, before the cutscene steps.
         var steps = text[text.IndexOf("The steps of a base scene with a voice line:", StringComparison.Ordinal)..];
         string[] order =
         [
-            "1. Call sound_create", "2. Call cutscene_create", "3. Call cutscene_add_entity with the type DEFORMABLE",
-            "4. Call cutscene_add_entity with the type SOUND", "5. Call cutscene_add_event with the type START_SOUND",
-            "6. Call get_base", "7. The base has at most 31 characters, and the room at most 63 characters.",
-            "8. Call base_scene_create", "9. Give add_to", "10. The tool writes", "11. Call get_item",
-            "12. The retail games cut a value",
+            "1. Call get_base", "2. The base has at most 31 characters, and the room at most 63 characters.",
+            "3. Call sound_create", "4. Call cutscene_create", "5. Call cutscene_add_entity with the type DEFORMABLE",
+            "Give it the position and the orientation of the spot of the character.",
+            "6. Call set_fields on the camera of the cutscene", "camera_position", "camera_orientation",
+            "7. Call cutscene_add_entity with the type SOUND", "8. Call cutscene_add_event with the type START_SOUND",
+            "9. Call base_scene_create", "10. Give add_to", "11. The tool writes", "12. Call get_item",
+            "13. The retail games cut a value",
         ];
         Assert.Equal(order.Select(s => steps.IndexOf(s, StringComparison.Ordinal)).Order(),
             order.Select(s => steps.IndexOf(s, StringComparison.Ordinal)));

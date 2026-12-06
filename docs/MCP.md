@@ -327,11 +327,12 @@ A base scene has the reference `list:base_scene/<path>`, with the path of its fi
 | `base`, `room` | The base and a room of it. `get_base` gives the rooms. |
 | `cutscene` | The room cutscene that the scene plays: its `thn:` reference. |
 | `characters` | One row for each character: `actor`, then `costume` or `npc`, and optional `spot` and `fidget`. |
-| `spots` | The reserve spots, in order. A character without its own `spot` takes the next one. |
+| `spots` | The reserve spots, in order. A character without its own `spot` takes the next one. The game keeps the other characters of the room off these spots. |
 | `autoplay` | The scene plays when the player enters the room. The default is true. |
 | `add_to`, `repeatable` | The trigger that gets the `Act_AddRTC` line of the scene. With `repeatable`, the scene stays until an `Act_RemoveRTC` line. |
 
-- `actor` is the `userprops.Actor` value of a DEFORMABLE entity of the cutscene. The cutscene moves the character through that entity. Add the entity with `cutscene_add_entity` first.
+- `actor` is the `userprops.Actor` value of a DEFORMABLE entity of the cutscene. The cutscene moves the character through that entity. Add the entity with `cutscene_add_entity` first, with the position and the orientation of the spot from `get_base`. A new entity stands at the origin of the room.
+- Give the camera of the cutscene the camera place of the spot: `set_fields` with `spatialprops.pos` and `spatialprops.orient`. The guide `openlancer://guide/audio` gives all steps.
 - A row with `costume` gets a new `[NPC]` in `specific_npc.ini`. Its nickname is `<name>_<actor>`, and it has the costume and `individual_name = 1`, as the retail characters of the scenes have. `set_text` with the field `individual_name` gives the character a name.
 - A row with `npc` shows an `[NPC]` that `specific_npc.ini` has.
 - The `Act_AddRTC` line of `add_to` runs as a mission command in strict mode. So the result gives its `inverse` and the `versions` of the script.
@@ -660,7 +661,7 @@ These tools make a new base, set the market, the characters and the rooms of a b
 
 Each row of `list_bases` gives the name, the system, the kind, the rooms and the origin. It also counts the characters, the goods and the objects that dock with the base.
 
-`get_base` takes a nickname or a `base:` reference. It gives the base file, the start room and each room. A room has its file, its dealers, its virtual rooms, its places for ships for sale, its doors and its cutscene scripts. It also has its spots for the characters of a base scene (see "Base scenes"). `shared` is true when another base uses the same room file. A change of such a file changes each of these bases.
+`get_base` takes a nickname or a `base:` reference. It gives the base file, the start room and each room. A room has its file, its dealers, its virtual rooms, its places for ships for sale, its doors and its cutscene scripts. It also has its spots for the characters of a base scene (see "Base scenes"). Each spot has its name, its position, its rotation in degrees, and the position and the rotation of a camera that looks at a character at the spot. `shared` is true when another base uses the same room file. A change of such a file changes each of these bases.
 
 `get_base` also gives the `[MBase]` of the bar data with its faction and its difficulty. Each character has its role, room, faction, voice and name text.
 

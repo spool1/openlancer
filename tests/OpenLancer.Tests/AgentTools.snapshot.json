@@ -1469,9 +1469,50 @@
                 "spots": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "The name of the spot, as base_scene_create takes it, for example Zg/NPC/mFloor2/01/A/Stand."
+                      },
+                      "position": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "description": "The position of the spot in the room in meters: X, Y and Z. Give it to the DEFORMABLE entity of the character in the cutscene."
+                      },
+                      "orientation": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "description": "The rotation of the spot in degrees: X, Y and Z. A character with this rotation faces the front of the spot. Give it to the DEFORMABLE entity of the character."
+                      },
+                      "camera_position": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "description": "The position of a camera in front of a character at the spot, in meters: X, Y and Z."
+                      },
+                      "camera_orientation": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "description": "The rotation of that camera in degrees: X, Y and Z. The camera then looks at the character."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "position",
+                      "orientation",
+                      "camera_position",
+                      "camera_orientation"
+                    ]
                   },
-                  "description": "The spots of the room where a base scene can put a character, in the order of the set script of the room. base_scene_create takes them."
+                  "description": "The spots of the room where a base scene can put a character, with their places. They come in the order of the set script of the room."
                 }
               },
               "required": [
@@ -58023,7 +58064,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 31,
-                  "description": "The userprops.Actor value of a DEFORMABLE entity of the cutscene, at most 31 characters. The cutscene moves the character through that entity. Add the entity with cutscene_add_entity and fields {\u0022userprops.Actor\u0022: \u0022\u003Cactor\u003E\u0022}."
+                  "description": "The userprops.Actor value of a DEFORMABLE entity of the cutscene, at most 31 characters. The cutscene moves the character through that entity. Add the entity with cutscene_add_entity, the position and the orientation of the spot from get_base, and fields {\u0022userprops.Actor\u0022: \u0022\u003Cactor\u003E\u0022}."
                 },
                 "costume": {
                   "type": "string",
@@ -58041,7 +58082,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 1024,
-                  "description": "The spot of the room where the character stands. get_base gives the spots of each room. A character without a spot takes the next spot of spots."
+                  "description": "The spot of the room where the character stands. get_base gives the spots of each room. A character without a spot takes the next spot of spots. Other characters of the room can also stand at the spot of a row."
                 },
                 "fidget": {
                   "type": "string",
@@ -58066,7 +58107,7 @@
               "maxLength": 1024
             },
             "minItems": 1,
-            "description": "The reserve spots of the room, in order. Give one spot for each character without its own spot. get_base gives the spots of each room."
+            "description": "The reserve spots of the room, in order. Give one spot for each character without its own spot. get_base gives the spots of each room. The game keeps the other characters of the room off these spots."
           },
           "autoplay": {
             "type": "boolean",

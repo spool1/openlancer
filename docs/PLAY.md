@@ -265,7 +265,7 @@ A base scene shows its characters in the room. OpenLancer Play places them as th
 - A character without its own spot takes the next free spot of `[Reserve]`. A `[Char]` spot that the room does not have counts as no spot.
 - A character uses the NPC that its `npc` names. When `npc` does not name a known NPC, the character uses the NPC with the name of its `actor`.
 
-A character stands at its spot until the cutscene of the scene starts. An autoplay scene starts its cutscene when the player enters the room. The cutscene then shows each character at the place of its `DEFORMABLE` entity, and the camera of the cutscene shows the view. So put the entity of each character at its spot, and put the camera of the cutscene near it. A new entity and a new camera stand at the origin of the room.
+A character stands at its spot until the cutscene of the scene starts. An autoplay scene starts its cutscene when the player enters the room. During the cutscene, the retail games and OpenLancer Play move each character with its `DEFORMABLE` entity, and the camera of the cutscene shows the view. So put the entity of each character at its spot, and put a camera of the cutscene in front of it. The agent tool `get_base` gives the place of each spot and a camera place in front of it. A new entity and a new camera stand at the origin of the room.
 
 Known difference: OpenLancer Play does not show a character with no free spot, no known NPC or no `actor`. The game log gets a warning for each such character. It also gets a warning for a `[Char]` spot that the room does not have. The retail games show a character with no spot, and they need a known NPC for each character.
 
