@@ -325,8 +325,8 @@ internal sealed class AgentMenu(EditorWindow window, AgentController controller)
             "new audio in memory until you save. A larger call changes nothing and gives the agent an error.",
             limits.AudioSeconds, AgentLimits.AudioSecondsRange, v => limits = limits with { AudioSeconds = v });
         changed |= RangeField("Length of one audio file (s)",
-            "The most seconds of one audio file that the agent imports as a comm line or a sound, after the silence at " +
-            "the start and the end is removed. A longer file gives the agent an error.", limits.LineSeconds,
+            "The most seconds of one audio file that the agent imports as a comm line or a sound. The import removes " +
+            "the silence at the start and the end first. A longer file gives the agent an error.", limits.LineSeconds,
             AgentLimits.LineSecondsRange, v => limits = limits with { LineSeconds = v });
         if (changed)
         {

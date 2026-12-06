@@ -155,9 +155,13 @@ internal static class AudioItemViews
     public static StagedSound? Staged(EditSession session, string nickname)
     {
         if (session.Lists.List(SoundList)?.Find(nickname) is not { Section: { } section } ||
-            session.Get(section) is not { } view || ItemAudio.Of(session, section) is not { } audio)
+            !ItemAudio.IsSound(session, section) || session.Get(section) is not { } view)
             return null;
-        return new StagedSound(audio.Wav, Value(view, TypeKey));
+        // The preview needs only the file of W and the type line, so a cue start reads no saved file.
+        var wav = ItemAudio.SoundFileOf(session, view) is { } path
+            ? VoiceTools.AudioOfLines.Read(session.AssetBytes, path)
+            : null;
+        return new StagedSound(wav, Value(view, TypeKey));
     }
 
     /// <summary>

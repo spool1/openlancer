@@ -394,6 +394,32 @@ public sealed class TimelineAudioTests
         Assert.Empty(SteLint.Problems(lines[0].Text));
     }
 
+    /// <summary>The warning of a sound of W without a readable file does not hide the warning of a later play, after
+    /// the sound left W. A file that the editor cannot decode stays undecodable in the load, until the sound gets
+    /// another file.</summary>
+    [Fact]
+    public void TheWarningsOfASoundOfWAndOfAMissingSoundBothShowAndAFailedDecodeShowsOnce()
+    {
+        var lines = new List<(ConsoleSeverity Severity, string Text)>();
+        StagedSound? staged = new(null, "voice");
+        var catalog = new SoundCatalog(_ => null, (_, _) => false, _ => null, _ => staged, (s, m) => lines.Add((s, m)));
+        byte[] bad = [1, 2, 3];
+
+        Assert.Null(catalog.Playable(Line with { Sound = "ol_gone" }, _ => null));
+        staged = null;
+        Assert.Null(catalog.Playable(Line with { Sound = "ol_gone" }, _ => null));
+        Assert.False(catalog.Undecodable("ol_gone", bad));
+        catalog.FailedToDecode("ol_gone", bad);
+
+        Assert.Equal([
+            (ConsoleSeverity.Warning, "The sound ol_gone of the mod has no audio file that the editor can read."),
+            (ConsoleSeverity.Warning, "The game data has no sound ol_gone."),
+        ], lines);
+        Assert.True(catalog.Undecodable("OL_GONE", [1, 2, 3]));
+        Assert.False(catalog.Undecodable("ol_gone", [1, 2, 4]));
+        Assert.False(catalog.Undecodable("ol_other", bad));
+    }
+
     /// <summary>A sound of W plays in the category of the audio manager that the engine gives its type.</summary>
     [Theory]
     [InlineData("voice", SoundCategory.Voice)]

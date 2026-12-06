@@ -29,9 +29,14 @@ internal sealed class SoundCatalog(Func<string, bool?> entry, Func<string, strin
 {
     private const string NullFile = "audio/null.wav";
 
-    // The names that a warning or an information line already gave.
+    // The names that a warning or an information line already gave. A sound of W without a readable file has its own
+    // set, so its warning does not hide the warning of a name that the data and W do not have.
     private readonly HashSet<string> warned = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> warnedStaged = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> told = new(StringComparer.OrdinalIgnoreCase);
+
+    // The sounds of W whose file the editor could not decode, with that file.
+    private readonly Dictionary<string, byte[]> undecoded = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The catalog of a load of the game data: its audio entries, and its voices with their lines and
     /// files.</summary>
@@ -99,7 +104,7 @@ internal sealed class SoundCatalog(Func<string, bool?> entry, Func<string, strin
     {
         if (sound.Wav == null)
         {
-            if (warned.Add(source.Text))
+            if (warnedStaged.Add(source.Name))
             {
                 log(ConsoleSeverity.Warning, $"The sound {source.Name} of the mod has no audio file that the editor can read.");
             }
@@ -116,6 +121,15 @@ internal sealed class SoundCatalog(Func<string, bool?> entry, Func<string, strin
 
         return source with { Staged = sound };
     }
+
+    /// <summary>True when the editor could not decode this file of a sound of W before, in this load of the game data.
+    /// The preview then does not decode it again, so the Console shows its warning one time. Another file of the sound
+    /// decodes again.</summary>
+    public bool Undecodable(string name, byte[] wav) =>
+        undecoded.TryGetValue(name, out var failed) && failed.AsSpan().SequenceEqual(wav);
+
+    /// <summary>Keeps the file of a sound of W that the editor could not decode (see <see cref="Undecodable"/>).</summary>
+    public void FailedToDecode(string name, byte[] wav) => undecoded[name] = wav;
 
     /// <summary>The sounds of the cues to decode before the first play: each sound that the data has, that is not
     /// silent, and that is not a voice line. A voice line decodes at its first start.</summary>
@@ -268,8 +282,14 @@ internal sealed class CutsceneSound(EditorWindow window) : ISoundOutput, IDispos
                 : null;
         }
 
+        if (catalog.Undecodable(source.Name, wav))
+        {
+            return null;
+        }
+
         if (window.Audio.Decode(wav, Source) is not { } data)
         {
+            catalog.FailedToDecode(source.Name, wav);
             return null;
         }
 

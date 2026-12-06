@@ -106,14 +106,15 @@ internal readonly record struct FollowFrame(
 /// follows Unity (decision D249): a create or a duplicate selects the new item, a delete clears the selection, and a
 /// rename keeps it. In a cutscene, the selection is the same as after an edit of the user in the Timeline
 /// (<see cref="CutsceneWorkspace.SelectionAfter"/>): the new events, else the last new entity. A delete in a cutscene
-/// selects the cutscene. A voice or a comm line shows in the Database category "Voices", with the pulse ring on its row,
-/// and the Inspector shows its page (section F.1 of the dialogue design). Another item without a place in the Scene, for
+/// selects the cutscene. A voice or a comm line shows in the Database category "Voices", with the pulse ring on its row.
+/// The Inspector shows its page (section F.1 of the dialogue design). Another item without a place in the Scene, for
 /// example a loadout, shows in the Inspector, and the view does not change. Follow mode does not leave prefab mode, as
-/// Unity keeps prefab mode open when the scene changes. An edit of a mission then shows only in the Console. A camera input, a pan or a zoom of the mission graph, or a
-/// selection of the user stops follow mode until the user turns it on again. An edit in a new system that the loaded game
-/// data does not have yet shows the save card of the Scene and selects the <c>[system]</c> of the system. With follow
-/// mode off, the agent never changes the view or the selection. Only a selection of a section that an agent edit removed
-/// goes, as after an undo. A selected item keeps its item when an agent edit renames it or moves its row.
+/// Unity keeps prefab mode open when the scene changes. An edit of a mission then shows only in the Console. A camera
+/// input, a pan or a zoom of the mission graph, or a selection of the user stops follow mode. It stays off until the user
+/// turns it on again. An edit in a new system that the loaded game data does not have yet shows the save card of the
+/// Scene and selects the <c>[system]</c> of the system. With follow mode off, the agent never changes the view or the
+/// selection. Only a selection of a section that an agent edit removed goes, as after an undo. A selected item keeps its
+/// item when an agent edit renames it or moves its row.
 /// </summary>
 /// <param name="settings">The setting "Follow agent". It keeps the last value that the user clicked.</param>
 internal sealed class AgentFollow(AgentSettings settings, IFollowView view)

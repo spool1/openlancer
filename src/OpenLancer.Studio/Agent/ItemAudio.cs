@@ -78,9 +78,7 @@ internal sealed class ItemAudio
         if (!IsSound(session, section) || session.Get(section) is not { } view)
             return null;
         var sound = section.Id.Key is { } nickname ? VoiceTools.EntriesOf(session).FindSound(nickname) : null;
-        var file = view.Lines("file").Select(l => l.Values.Count > 0 ? l.Values[0].ToString()?.Trim() : null)
-            .FirstOrDefault();
-        if (string.IsNullOrEmpty(file) || session.DataPath(file) is not { } path || !session.HasFile(path))
+        if (SoundFileOf(session, view) is not { } path)
             return new ItemAudio(LineAudioState.Missing, null, "", sound?.Transcript, sound?.Source);
         var wav = VoiceTools.AudioOfLines.Read(session.AssetBytes, path);
         // Only a file that differs from the file of the last save is unsaved.
@@ -89,6 +87,17 @@ internal sealed class ItemAudio
             : saved == null || !saved.AsSpan().SequenceEqual(wav) ? LineAudioState.Unsaved
             : LineAudioState.Ok;
         return new ItemAudio(fileState, wav, Path.GetFileName(path), sound?.Transcript, sound?.Source);
+    }
+
+    /// <summary>The data path of the file that the <c>file</c> line of a sound names, or null when W does not have the
+    /// file.</summary>
+    public static string? SoundFileOf(EditSession session, SectionView sound)
+    {
+        var file = sound.Lines("file").Select(l => l.Values.Count > 0 ? l.Values[0].ToString()?.Trim() : null)
+            .FirstOrDefault();
+        return string.IsNullOrEmpty(file) || session.DataPath(file) is not { } path || !session.HasFile(path)
+            ? null
+            : path;
     }
 
     /// <summary>True for a <c>[Sound]</c> of a sounds file, the section of a <c>list:sound/</c> reference.</summary>
