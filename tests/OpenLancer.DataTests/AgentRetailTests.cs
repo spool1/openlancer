@@ -819,4 +819,44 @@ public sealed class AgentRetailTests(ITestOutputHelper output)
                          $"each preview gave no_change. {hidden} entities that a later entity hides gave no fields. " +
                          $"The Lua text of each of {tables} elements is one value.");
     }
+
+    /// <summary>
+    /// The base scene tools read each vanilla base scene. list_values gives the list:base_scene/ reference of each
+    /// scene, and get_item gives each scene with the spots of its room and its mission lines. Each result fits the
+    /// size limit. get_base gives the spots of the rooms. The test writes the counts and the time of the calls.
+    /// </summary>
+    [Fact]
+    public void TheBaseSceneToolsReadEachVanillaScene()
+    {
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c9scenes");
+        using var host = HeadlessHost.OpenReadOnly(workspace.ProfilePath, workspace.ModId);
+        JsonObject Run(string tool, string arguments)
+        {
+            var result = OpenLancer.Tests.AgentCalls.Call(host, tool, arguments);
+            Assert.False(result.IsError, result.Text);
+            Assert.False(result.Limited(host.Limits).IsError, $"{tool}: {result.Bytes} bytes");
+            Assert.Empty(OpenLancer.Tests.SchemaCheck.Problems(AgentTools.Find(tool)!.OutputSchema, result.Content));
+            return result.Content;
+        }
+
+        var start = Stopwatch.GetTimestamp();
+        var rows = Run("list_values", $$"""{ "list": "base_scene", "limit": {{host.Limits.MaxListRows}} }""")["rows"]!
+            .AsArray().Select(r => (string)r!["ref"]!).ToList();
+        var scenes = rows.Select(r => Run("get_item", $$"""{ "ref": {{JsonSerializer.Serialize(r)}} }""")["base_scene"]!)
+            .ToList();
+        var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        var rooms = Run("get_base", """{ "base": "Li01_01_Base" }""")["rooms"]!.AsArray();
+
+        Assert.True(rows.Count > 50, $"{rows.Count} base scenes");
+        Assert.All(rows, r => Assert.StartsWith("list:base_scene/", r));
+        Assert.Equal(rows, scenes.Select(s => (string?)s["ref"]));
+        Assert.All(scenes, s => Assert.NotEmpty(s["room_spots"]!.AsArray()));
+        var lines = scenes.Sum(s => s["mission_lines"]!.AsArray().Count);
+        Assert.True(lines > 0, "No mission line names a base scene.");
+        Assert.All(rooms, r => Assert.NotNull(r!["spots"]));
+        Assert.Contains(rooms, r => r!["spots"]!.AsArray().Count > 0);
+        output.WriteLine($"{rows.Count} base scenes with {scenes.Sum(s => s["characters"]!.AsArray().Count)} characters " +
+                         $"and {lines} mission lines in {elapsed:0} ms. Li01_01_Base has " +
+                         string.Join(", ", rooms.Select(r => $"{r!["nickname"]} {r["spots"]!.AsArray().Count}")) + " spots.");
+    }
 }
