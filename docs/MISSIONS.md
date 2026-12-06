@@ -474,6 +474,20 @@ The save gate stops a save when a script has an error that the edit made, for ex
 
 An agent of the agent server edits a mission with the same commands. `mission_edit` runs each command of the studio. The trigger tools, `mission_add_item` and `mission_place_prefab` do the gestures with named arguments, for example `mission_add_trigger` and `mission_link_triggers`. Each agent edit is one entry of the history with "Agent: " before its label. The agent tools refuse each edit that adds an error to a script. Beside `mission_dry_run`, `mission_start_plan` gives the plan of a play from a trigger, and `mission_play` starts the play in the editor. [MCP.md](MCP.md) tells about the tools.
 
+### Base scenes
+
+A base scene plays a cutscene with characters in a room of a base, for example a talk in a bar. An `Act_AddRTC` line of a trigger adds the scene to its room. Then the scene plays when the player enters the room. An `Act_RemoveRTC` line ends it, and `Cnd_RTCDone` waits for its end.
+
+In 1.0, an agent makes a new base scene with the tool `base_scene_create`. The tool writes these parts as one entry of the history:
+
+1. The scene file `DATA\MISSIONS\<mod id>\SCENES\<name>.ini`, with the base, the room, the cutscene, the reserve spots and one `[Char]` for each character.
+2. An `[NPC]` in `specific_npc.ini` for each new character with a costume, with the nickname `<name>_<actor>`.
+3. When the agent names a trigger, the `Act_AddRTC` line at the end of that trigger, with `repeatable` when it asks.
+
+The tool refuses a scene that the retail games cannot play. The base, the room, each spot, the cutscene and each character must exist. The cutscene must play in a room, not in space. Each `actor` must be the `userprops.Actor` value of a DEFORMABLE entity of the cutscene. The games read at most 127 characters of the path of the scene, 63 characters of the cutscene path or the room, and 31 characters of the base or an `actor`.
+
+The list of the base scenes holds a new scene before the save, so a later `Act_AddRTC` line can name it. A rename of the scene changes the mission lines that name it, and a delete makes them "Missing". [MOD_FORMAT.md](MOD_FORMAT.md), section "Base scene files", tells the file. [MCP.md](MCP.md), section "Base scenes", tells the tools.
+
 ### The ship build file
 
 The `npc_ship_file` line of the `[Mission]` section names the file of the ship builds of a mission. A new ship build of the mission goes into this file. The field "Ship build file" in the Files section of the Mission page sets the line:
