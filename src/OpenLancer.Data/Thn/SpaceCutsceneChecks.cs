@@ -55,16 +55,11 @@ public static class SpaceCutsceneChecks
         IReadOnlyDictionary<string, ThnSymbolInfo> symbols, bool onlyInSpace)
     {
         var name = PointRefs.CutsceneName(path);
-        var entities = script.Entities
-            .Select(e => (Entity: e, Type: ThnSchema.TypeOf(ThnElementKind.Entity, e.Table, symbols))).ToList();
-        var monitors = entities.Where(e => e.Type == MonitorType).Select(e => e.Entity).ToList();
-        var cameras = entities.Count(e => e.Type == CameraType);
-        var cuts = script.Events.Where(e => ThnSchema.TypeOf(ThnElementKind.Event, e.Table, symbols) == CutType).ToList();
-        var cutAtStart = cuts.Any(c => c.Table.List is [ThnNumber { Value: <= 0 }, ..]);
-        var loaderCut = cuts.Count == 0 && monitors.Count == 1 && cameras == 1;
+        var view = ViewOf(script, symbols);
+        var monitors = view.Monitors;
 
         var problems = new List<Diagnostic>();
-        if (monitors.Count == 0 || cameras == 0 || !cutAtStart && !loaderCut)
+        if (!view.HasMonitorAndCamera || !view.StartCut)
         {
             problems.Add(Problem(DiagnosticSeverity.Error, path, NoViewRule,
                 $"Cutscene '{name}' plays in space, but it has no MONITOR, no CAMERA or no cut at 0 s. In space, the " +
@@ -80,7 +75,7 @@ public static class SpaceCutsceneChecks
                 $"the last one, '{last}'. OpenLancer uses another one, so F5 shows another view. Remove the other " +
                 $"monitors, or move their cuts to '{last}'."));
         }
-        var notMade = NotMadeInSpace.Where(t => entities.Any(e => e.Type == t)).ToList();
+        var notMade = NotMadeInSpace.Where(view.Types.Contains).ToList();
         if (onlyInSpace && notMade.Count > 0)
         {
             problems.Add(Problem(DiagnosticSeverity.Warning, path, StandInsRule,
@@ -91,10 +86,40 @@ public static class SpaceCutsceneChecks
         return problems;
     }
 
+    /// <summary>
+    /// The parts of a script that give the view in space (rule <see cref="NoViewRule"/>). The completeness of a space
+    /// cutscene reads the same parts (see <see cref="CutsceneCompleteness"/>).
+    /// </summary>
+    /// <param name="symbols">The THN names, to read a type that the script gives as a number.</param>
+    internal static SpaceView ViewOf(ThnScriptModel script, IReadOnlyDictionary<string, ThnSymbolInfo> symbols)
+    {
+        var entities = script.Entities
+            .Select(e => (Entity: e, Type: ThnSchema.TypeOf(ThnElementKind.Entity, e.Table, symbols))).ToList();
+        var monitors = entities.Where(e => e.Type == MonitorType).Select(e => e.Entity).ToList();
+        var cameras = entities.Count(e => e.Type == CameraType);
+        var cuts = script.Events.Where(e => ThnSchema.TypeOf(ThnElementKind.Event, e.Table, symbols) == CutType).ToList();
+        var cutAtStart = cuts.Any(c => c.Table.List is [ThnNumber { Value: <= 0 }, ..]);
+        var loaderCut = cuts.Count == 0 && monitors.Count == 1 && cameras == 1;
+        return new SpaceView(monitors, cameras, cutAtStart || loaderCut,
+            entities.Select(e => e.Type).OfType<string>().ToHashSet(StringComparer.Ordinal));
+    }
+
     private static Diagnostic Problem(DiagnosticSeverity severity, string path, string rule, string message) =>
         new(severity, path, message) { Cutscene = new ThnLocation(path), Rule = rule };
 
     /// <summary>The words joined with ", " and a last "and", for example "SOUND and PSYS".</summary>
     private static string Join(IReadOnlyList<string> words) =>
         words.Count == 1 ? words[0] : string.Join(", ", words.Take(words.Count - 1)) + " and " + words[^1];
+}
+
+/// <summary>The parts of a script that give the view in space (see <see cref="SpaceCutsceneChecks.ViewOf"/>).</summary>
+/// <param name="Monitors">The MONITOR entities, in the order of the script.</param>
+/// <param name="Cameras">The number of CAMERA entities.</param>
+/// <param name="StartCut">True when a SET_CAMERA starts at 0 s, or when the THN loader of the game adds that cut: the
+/// script has exactly one MONITOR, one CAMERA and no SET_CAMERA.</param>
+/// <param name="Types">The types of the entities.</param>
+internal sealed record SpaceView(IReadOnlyList<ThnElement> Monitors, int Cameras, bool StartCut, IReadOnlySet<string> Types)
+{
+    /// <summary>True when the script has a MONITOR and a CAMERA.</summary>
+    public bool HasMonitorAndCamera => Monitors.Count > 0 && Cameras > 0;
 }

@@ -1,0 +1,221 @@
+using System;
+using System.Linq;
+using OpenLancer.Data;
+using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Fields;
+using OpenLancer.Data.Thn;
+using Xunit;
+
+namespace OpenLancer.Tests;
+
+/// <summary>
+/// The completeness of a space cutscene (section C.8 of the space cutscene design): each step done and not done, the
+/// fix and the place of each missing step, no report for a room script, and the unsaved mission lines that mark the
+/// mission steps done. The install is the install of <see cref="AgentSpaceContextTests"/>: t1 plays a.thn and starts
+/// t1_end with an "End camera" line, t2 plays b.thn and starts t2_end with an "End camera" line, t3 plays c.thn with no
+/// end of the camera, and no line plays d.thn.
+/// </summary>
+public sealed class CutsceneCompletenessTests : IDisposable
+{
+    private const string Folder = @"DATA\MISSIONS\MX01\";
+    private const string Camera = """{ entity_name = "Cam", type = CAMERA }""";
+    private const string Marker = """{ entity_name = "Mk", type = MARKER, userprops = { main_object = "main_object" } }""";
+    private const string Monitor = """{ entity_name = "Monitor", type = MONITOR }""";
+    private const string CutAtStart = """{ 0, SET_CAMERA, { "Monitor", "Cam" } }""";
+
+    private readonly TestWorkspace ws = AgentSpaceContextTests.Install();
+
+    public void Dispose() => ws.Dispose();
+
+    private static string Script(string[] entities, params string[] events) =>
+        $"duration = 10\nentities = {{\n{string.Join(",\n", entities)}\n}}\nevents = {{\n{string.Join(",\n", events)}\n}}\n";
+
+    private static CompletenessStep Step(CompletenessReport report, string name) => report.Steps.Single(s => s.Name == name);
+
+    private static SectionRef Trigger(string nickname) =>
+        new(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", nickname));
+
+    private static string TriggerOf(CompletenessStep step) => ((SectionRef)step.GoTo!).Id.Key!;
+
+    /// <summary>
+    /// A space script with a view, a marker, a line and an end of the camera has each step done. The comm lines are an
+    /// optional step: the step is missing and goes to the trigger, but the report counts it as done and does not show
+    /// it.
+    /// </summary>
+    [Fact]
+    public void ACompleteSpaceScriptHasEachStepDoneAndTheCommLinesAreOptional()
+    {
+        var session = ws.Session("act");
+
+        var report = CutsceneCompleteness.Of(session, PointRefsTests.ScriptA)!;
+
+        Assert.Equal(CutsceneCompleteness.Title, report.Title);
+        Assert.Equal(
+        [
+            CutsceneCompleteness.ViewStep, CutsceneCompleteness.CutStep, CutsceneCompleteness.MarkerStep,
+            CutsceneCompleteness.LineStep, CutsceneCompleteness.CameraStep, CutsceneCompleteness.CommStep,
+        ], report.Steps.Select(s => s.Name));
+        Assert.All(report.Steps.SkipLast(1), s => Assert.Equal((CompletenessState.Done, null, null, false),
+            (s.State, s.Fix, s.GoTo, s.Optional)));
+        var comm = Step(report, CutsceneCompleteness.CommStep);
+        Assert.Equal((CompletenessState.Missing, true, false, CutsceneCompleteness.AddActionFix, "t1"),
+            (comm.State, comm.Optional, comm.IsError, comm.Fix, TriggerOf(comm)));
+        Assert.Equal("No comm line plays after the cutscene line of trigger 't1'.", comm.Detail);
+        Assert.True(report.Complete);
+        Assert.Equal((6, 6, "All 6 steps complete."), (report.Done, report.Total, report.Summary));
+        Assert.Empty(report.Missing);
+    }
+
+    /// <summary>
+    /// The view steps follow the rule of the space checks that gives a script without a view an error. A script without
+    /// a MONITOR or a CAMERA misses the first step, and the fix adds the MONITOR or a shot. A cut after 0 s misses the
+    /// second step, which goes to the last MONITOR. One MONITOR, one CAMERA and no cut give the cut of the THN loader.
+    /// </summary>
+    [Fact]
+    public void TheViewStepsFollowTheRuleOfTheViewError()
+    {
+        ws.WriteBase(Folder + "f.thn", Script([Marker]));
+        ws.WriteBase(Folder + "g.thn", Script([Marker, Monitor]));
+        ws.WriteBase(Folder + "h.thn", Script([Marker, Camera, Monitor], """{ 2, SET_CAMERA, { "Monitor", "Cam" } }"""));
+        ws.WriteBase(Folder + "i.thn", Script([Marker, Camera, Monitor]));
+        ws.WriteBase(Folder + "j.thn",
+            Script([Marker, Camera, Monitor, """{ entity_name = "Monitor_2", type = MONITOR }"""]));
+        var session = ws.Session("act");
+        string Row(CompletenessStep step) =>
+            $"{step.State}|{step.Detail}|{step.Fix}|{step.IsError}|" +
+            (step.GoTo is ThnLocation place ? place.ElementIn(session.Cutscene(place.Path)!) is { } element
+                ? ThnScriptModel.NameOf(element.Table)
+                : "script" : "-");
+        (string View, string Cut) Rows(string name)
+        {
+            var report = CutsceneCompleteness.Of(session, Folder + name)!;
+            var rows = (Row(Step(report, CutsceneCompleteness.ViewStep)), Row(Step(report, CutsceneCompleteness.CutStep)));
+            var error = session.SpaceScriptProblems(Folder + name).Any(p => p.Rule == SpaceCutsceneChecks.NoViewRule);
+            Assert.Equal(error, report.HasError);
+            return rows;
+        }
+
+        Assert.Equal(("Missing|The script has no MONITOR and no CAMERA.|cutscene_add_entity|True|script",
+            "Missing|The script has no SET_CAMERA at 0 s.|cutscene_add_shot|True|script"), Rows("f.thn"));
+        Assert.Equal(("Missing|The script has no CAMERA.|cutscene_add_shot|True|script",
+            "Missing|The script has no SET_CAMERA at 0 s.|cutscene_add_shot|True|Monitor"), Rows("g.thn"));
+        Assert.Equal(("Done|||False|-", "Missing|The script has no SET_CAMERA at 0 s.|cutscene_add_event|True|Monitor"),
+            Rows("h.thn"));
+        Assert.Equal(("Done|||False|-", "Done|||False|-"), Rows("i.thn"));
+        Assert.Equal(("Done|||False|-", "Missing|The script has no SET_CAMERA at 0 s.|cutscene_add_event|True|Monitor_2"),
+            Rows("j.thn"));
+    }
+
+    /// <summary>A script that a mission line plays is a space script also without a marker. It then misses the marker
+    /// step, which goes to the script and adds the marker with <c>cutscene_add_entity</c>.</summary>
+    [Fact]
+    public void AScriptThatALinePlaysWithoutAMarkerMissesTheMarker()
+    {
+        ws.WriteBase(PointRefsTests.ScriptA, Script([Camera, Monitor], CutAtStart));
+        var session = ws.Session("act");
+
+        var marker = Step(CutsceneCompleteness.Of(session, PointRefsTests.ScriptA)!, CutsceneCompleteness.MarkerStep);
+
+        Assert.Equal((CompletenessState.Missing, CutsceneCompleteness.AddEntityFix, false),
+            (marker.State, marker.Fix, marker.IsError));
+        Assert.Equal("No entity of the script has the user property main_object.", marker.Detail);
+        Assert.Equal(new ThnLocation(PointRefsTests.ScriptA), marker.GoTo);
+    }
+
+    /// <summary>A room script gives no report, and a script that the editor cannot read gives none too.</summary>
+    [Fact]
+    public void ARoomScriptAndAMissingScriptGiveNoReport()
+    {
+        ws.WriteBase(Folder + "e.thn", ThnSessions.Script);
+        var session = ws.Session("act");
+
+        Assert.Null(CutsceneCompleteness.Of(session, Folder + "e.thn"));
+        Assert.Null(CutsceneCompleteness.Of(session, Folder + "none.thn"));
+    }
+
+    /// <summary>
+    /// A space script without a line misses the three mission steps, and the fix places the prefab. An unsaved line in
+    /// t2, which starts a trigger with an "End camera" line, marks the trigger step and the camera step done at once.
+    /// Its undo makes them missing again.
+    /// </summary>
+    [Fact]
+    public void AnUnsavedLineMarksTheTriggerStepDone()
+    {
+        var session = ws.Session("act");
+        string Rows() => string.Join("\n", CutsceneCompleteness.Of(session, PointRefsTests.ScriptD)!.Steps.Skip(3)
+            .Select(s => $"{s.Name}|{s.State}|{s.Detail}|{s.Fix}|{(s.GoTo is SectionRef r ? r.Id.Key : "-")}"));
+        var missing = string.Join("\n",
+            "A trigger plays it|Missing|No Act_CallThorn line of a mission names the script.|mission_place_prefab|-",
+            "The camera comes back|Missing|No trigger plays the cutscene yet.|mission_place_prefab|-",
+            "Comm lines (optional)|Missing|No trigger plays the cutscene yet.|mission_add_action|-");
+
+        Assert.Equal(missing, Rows());
+
+        session.Execute(AgentCutsceneToolTests.AddLineOfD());
+
+        Assert.Equal(string.Join("\n", "A trigger plays it|Done|||-", "The camera comes back|Done|||-",
+            "Comm lines (optional)|Missing|No comm line plays after the cutscene line of trigger 't2'.|mission_add_action|t2"),
+            Rows());
+
+        session.Undo();
+
+        Assert.Equal(missing, Rows());
+    }
+
+    /// <summary>
+    /// The camera step reads the lines as the mission check of the end of the camera does. The line of t3 has no end of
+    /// the camera, so the step goes to t3 and the fix adds a trigger. An unsaved trigger with an "End camera" line that
+    /// t3 starts marks the step done at once. Its undo makes it missing again.
+    /// </summary>
+    [Fact]
+    public void AnUnsavedTriggerThatEndsTheCameraMarksTheCameraStepDone()
+    {
+        var session = ws.Session("act");
+        CompletenessStep CameraStep() =>
+            Step(CutsceneCompleteness.Of(session, PointRefsTests.ScriptC)!, CutsceneCompleteness.CameraStep);
+
+        var stuck = CameraStep();
+        Assert.Equal((CompletenessState.Missing, "No trigger after 't3' ends the camera.", CutsceneCompleteness.AddTriggerFix,
+            "t3"), (stuck.State, stuck.Detail, stuck.Fix, TriggerOf(stuck)));
+        Assert.Contains(session.Missions.Model(SpaceScenesTests.MissionPath).Problems, p => p.Rule == "G06");
+
+        session.Execute(MissionTestData.Raw(EditCommand.Group("End camera",
+        [
+            EditCommand.AddSection(SpaceScenesTests.MissionPath, "Trigger",
+                [ListWorkspace.Line("nickname", "t3_end"), ListWorkspace.Line("Act_RevertCam", "no_params")]),
+            EditCommand.SetLinesFromText(Trigger("t3"), "Act_ActTrig", ["t3_end"]),
+        ])));
+
+        Assert.Equal(CompletenessState.Done, CameraStep().State);
+        Assert.DoesNotContain(session.Missions.Model(SpaceScenesTests.MissionPath).Problems, p => p.Rule == "G06");
+
+        session.Undo();
+
+        Assert.Equal(CompletenessState.Missing, CameraStep().State);
+    }
+
+    /// <summary>
+    /// The comm step is done when a comm line plays after the line in its trigger, or in a trigger that its trigger
+    /// starts. An unsaved comm line in t1_end, which t1 starts, counts at once, and so does one in t2 after its line.
+    /// </summary>
+    [Fact]
+    public void AnUnsavedCommLineMarksTheCommStepDone()
+    {
+        var session = ws.Session("act");
+        CompletenessState Comm(string path) =>
+            Step(CutsceneCompleteness.Of(session, path)!, CutsceneCompleteness.CommStep).State;
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(Trigger("t1_end"), "Act_SendComm",
+            ["zz_escort, Player, zz_line"])));
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(Trigger("t2"), "Act_SendComm",
+            ["zz_escort, Player, zz_line"])));
+
+        Assert.Equal((CompletenessState.Done, CompletenessState.Done, CompletenessState.Missing),
+            (Comm(PointRefsTests.ScriptA), Comm(PointRefsTests.ScriptB), Comm(PointRefsTests.ScriptC)));
+
+        session.Undo();
+        session.Undo();
+
+        Assert.Equal(CompletenessState.Missing, Comm(PointRefsTests.ScriptA));
+    }
+}

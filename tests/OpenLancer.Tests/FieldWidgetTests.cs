@@ -157,6 +157,23 @@ public sealed class FieldWidgetTests
             [new CompletenessStep("A", CompletenessState.Done, "r"), new CompletenessStep("B", CompletenessState.Hidden, "r")]).Summary);
     }
 
+    /// <summary>A missing optional step counts as done, does not show in the missing steps and gives no error.</summary>
+    [Fact]
+    public void TheCompletenessReportCountsAMissingOptionalStepAsDone()
+    {
+        var report = new CompletenessReport("Item",
+        [
+            new CompletenessStep("A", CompletenessState.Done, "r"),
+            new CompletenessStep("B", CompletenessState.Missing, "r", IsError: true, Optional: true),
+            new CompletenessStep("C", CompletenessState.Missing, "r"),
+        ]);
+
+        Assert.Equal("2 of 3 steps complete", report.Summary);
+        Assert.Equal(["C"], report.Missing.Select(s => s.Name));
+        Assert.False(report.HasError);
+        Assert.True((report with { Steps = report.Steps.Take(2).ToList() }).Complete);
+    }
+
     [Fact]
     public void TheFirstSentenceOfAHelpText()
     {

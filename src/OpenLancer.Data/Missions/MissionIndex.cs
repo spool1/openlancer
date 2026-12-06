@@ -719,6 +719,45 @@ public sealed class MissionIndex
     public IEnumerable<MissionLink> StartsOf(MissionTrigger trigger) =>
         LinksTo(trigger).Where(l => l.Kind == MissionLinkKind.Start);
 
+    /// <summary>
+    /// True when the camera of a cutscene line comes back to the player (rule G06): an <c>Act_RevertCam</c> line follows
+    /// the cutscene line in its trigger, or a trigger that can run after it has one (see <see cref="RunsAfter"/>).
+    /// </summary>
+    /// <param name="trigger">The trigger of the cutscene line.</param>
+    /// <param name="call">The <c>Act_CallThorn</c> line.</param>
+    public bool CameraComesBack(MissionTrigger trigger, MissionLine call) =>
+        trigger.ActionsOf(RevertCamKey).Any(a => a.Entry > call.Entry) ||
+        RunsAfter(trigger).Any(t => t.ActionsOf(RevertCamKey).Any());
+
+    /// <summary>
+    /// The triggers that can run after a trigger, in the order of a walk over the Start links: the triggers that it
+    /// starts, the triggers that a trigger that starts it starts, and then the triggers that those triggers start.
+    /// Retail often starts the trigger that ends the camera together with the trigger of the cutscene. The trigger itself
+    /// and the triggers that start it come only when a walk reaches them again.
+    /// </summary>
+    public IEnumerable<MissionTrigger> RunsAfter(MissionTrigger trigger)
+    {
+        var seen = new HashSet<MissionTrigger> { trigger };
+        var queue = new Queue<MissionTrigger>();
+        queue.Enqueue(trigger);
+        foreach (var parent in StartsOf(trigger).Select(l => l.Source).Where(seen.Add))
+            queue.Enqueue(parent);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var link in links.Where(l => l.Source == current && l.Kind == MissionLinkKind.Start && l.Target != null))
+            {
+                if (!seen.Add(link.Target!))
+                    continue;
+                yield return link.Target!;
+                queue.Enqueue(link.Target!);
+            }
+        }
+    }
+
+    /// <summary>The action that gives the camera back to the player.</summary>
+    private const string RevertCamKey = "Act_RevertCam";
+
     private void CollectSystems()
     {
         foreach (var kind in new[] { MissionSectionKind.Ship, MissionSectionKind.Formation, MissionSectionKind.Solar,

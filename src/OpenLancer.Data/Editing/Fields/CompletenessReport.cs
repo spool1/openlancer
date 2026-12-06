@@ -21,11 +21,14 @@ public enum CompletenessState
 /// <param name="Detail">What is missing, for example the name of a trigger, or null.</param>
 /// <param name="GoTo">The item that "Go to" selects, or null.</param>
 /// <param name="Fix">The subject of the fix of the step, or null for a step without a fix that needs no choice. The
-/// page gives the fixes of the subject (section 8.7 of the M6b design).</param>
+/// page gives the fixes of the subject (section 8.7 of the M6b design). A step of a cutscene gives the agent tool that
+/// makes the step (see <see cref="Thn.CutsceneCompleteness"/>).</param>
 /// <param name="IsError">True when a missing step is an error of the checks. The panel then shows the error glyph and opens
 /// the list of missing steps.</param>
+/// <param name="Optional">True when the item is complete without the step, for example the comm lines of a space
+/// cutscene. A missing optional step counts as done, and the panel does not show it.</param>
 public sealed record CompletenessStep(string Name, CompletenessState State, string Reason, string? Detail = null,
-    object? GoTo = null, string? Fix = null, bool IsError = false);
+    object? GoTo = null, string? Fix = null, bool IsError = false, bool Optional = false);
 
 /// <summary>
 /// The completeness of a multi-part item (AGENTS.md UI rule 12, section 11.4 of the M6a design): its steps and their
@@ -36,11 +39,11 @@ public sealed record CompletenessReport(string Title, IReadOnlyList<Completeness
 {
     public int Total => Steps.Count;
 
-    /// <summary>The steps that count as done: the done steps and the hidden steps.</summary>
-    public int Done => Steps.Count(s => s.State != CompletenessState.Missing);
+    /// <summary>The steps that count as done: the done steps, the hidden steps and the missing optional steps.</summary>
+    public int Done => Steps.Count(s => s.State != CompletenessState.Missing || s.Optional);
 
-    /// <summary>The missing steps that show.</summary>
-    public IEnumerable<CompletenessStep> Missing => Steps.Where(s => s.State == CompletenessState.Missing);
+    /// <summary>The missing steps that show. A missing optional step does not show.</summary>
+    public IEnumerable<CompletenessStep> Missing => Steps.Where(s => s.State == CompletenessState.Missing && !s.Optional);
 
     /// <summary>The number of hidden base-game steps.</summary>
     public int HiddenCount => Steps.Count(s => s.State == CompletenessState.Hidden);

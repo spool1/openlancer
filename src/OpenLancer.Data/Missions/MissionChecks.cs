@@ -551,7 +551,7 @@ public static class MissionChecks
             {
                 foreach (var call in trigger.ActionsOf("Act_CallThorn"))
                 {
-                    if (CameraComesBack(trigger, call))
+                    if (index.CameraComesBack(trigger, call))
                         continue;
                     var file = call.Value(0) ?? "";
                     Add("G06", trigger.Section, call.Entry,
@@ -559,36 +559,6 @@ public static class MissionChecks
                         "come back to the player. Add \"End camera\" to a later trigger.", $"{trigger.Nickname}|{file}");
                 }
             }
-        }
-
-        /// <summary>
-        /// True when an <c>Act_RevertCam</c> line follows the cutscene line in its trigger, or a trigger that can run after
-        /// it has one: a trigger that the trigger starts, or that a trigger that starts the trigger starts, over Start
-        /// links. Retail often starts the trigger that ends the camera together with the trigger of the cutscene.
-        /// </summary>
-        private bool CameraComesBack(MissionTrigger trigger, MissionLine call)
-        {
-            if (trigger.ActionsOf("Act_RevertCam").Any(a => a.Entry > call.Entry))
-                return true;
-            var seen = new HashSet<MissionTrigger> { trigger };
-            var queue = new Queue<MissionTrigger>();
-            queue.Enqueue(trigger);
-            foreach (var parent in index.StartsOf(trigger).Select(l => l.Source).Where(seen.Add))
-                queue.Enqueue(parent);
-            while (queue.Count > 0)
-            {
-                var current = queue.Dequeue();
-                foreach (var link in index.Links.Where(l => l.Source == current && l.Kind == MissionLinkKind.Start &&
-                                                            l.Target != null))
-                {
-                    if (!seen.Add(link.Target!))
-                        continue;
-                    if (link.Target!.ActionsOf("Act_RevertCam").Any())
-                        return true;
-                    queue.Enqueue(link.Target);
-                }
-            }
-            return false;
         }
 
         /// <summary>Rule M11: a name that OpenLancer cannot load, when the targets of the active mod hold
