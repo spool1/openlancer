@@ -146,6 +146,12 @@ public sealed class BaseSceneChecksTests
                      $"The spots of the room are: {string.Join(", ", BaseSceneWorkspace.BarSpots)}.", reserve.Message);
         Assert.Equal(("spot", "Reserve", 0), (reserve.Key, reserve.Target!.Id.Type, reserve.EntryIndex));
 
+        // The camera of the set script has no zs or zg name, so the retail games make no character place from it.
+        var camera = Single(BaseSceneWorkspace.Scene.Replace("spot = Zs/NPC/Bar/02/A/Stand",
+            "spot = Camera_0\nspot = Zs/NPC/Bar/02/A/Stand"));
+        Assert.StartsWith("The room Bar of the base Ol01_01_Base has no spot Camera_0. The game drops the spot.",
+            camera.Message);
+
         // The character with an unknown spot takes the spot of the reserve. So the other character has no spot.
         var problems = Check(BaseSceneWorkspace.Scene.Replace("spot = Zs/NPC/Bar/01/A/Stand", "spot = Zs/NPC/Bar/09/A/Stand"));
         Assert.Equal(2, problems.Count);

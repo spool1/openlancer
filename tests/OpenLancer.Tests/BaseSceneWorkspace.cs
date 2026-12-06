@@ -4,7 +4,7 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The install of <see cref="BaseWorkspace"/> with the data of the base scene tests. The data is made up for the
-/// tests. The set script of the shared bar has three spots and a camera. <c>specific_npc.ini</c> has two characters.
+/// tests. The set script of the shared bar has three spots and a camera that is no spot. <c>specific_npc.ini</c> has two characters.
 /// The room cutscene has a character entity with the actor "juni". A mission script plays the space cutscene with
 /// <c>Act_CallThorn</c>. The base game has a base scene file with a spot that the bar does not have. The active mod
 /// "act" has the base scene file <see cref="ScenePath"/> when the test gives its text.
@@ -28,9 +28,9 @@ internal static class BaseSceneWorkspace
 
     public const string MissionPath = @"DATA\MISSIONS\OL\ol.ini";
 
-    /// <summary>The spots of the shared bar, in file order: the entity names of its set script.</summary>
-    public static readonly string[] BarSpots =
-        ["Zs/NPC/Bar/01/A/Stand", "Zs/NPC/Bar/02/A/Stand", "Zs/NPC/Bar/03/A/Sit", "Camera_0"];
+    /// <summary>The spots of the shared bar, in file order: the zs markers of its set script. Its camera
+    /// <c>Camera_0</c> is no spot, because its name does not start with zs or zg.</summary>
+    public static readonly string[] BarSpots = ["Zs/NPC/Bar/01/A/Stand", "Zs/NPC/Bar/02/A/Stand", "Zs/NPC/Bar/03/A/Sit"];
 
     /// <summary>A valid base scene of the active mod: one character with its own spot, and one character that takes
     /// the spot of the reserve.</summary>

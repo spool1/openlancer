@@ -175,12 +175,13 @@ public sealed class BaseViewTests
         Assert.Empty(added.Rooms);
     }
     /// <summary>
-    /// The spots of a room are the entity names of the set script of its room file, in file order, each one time
-    /// without letter case. A room file without a set script gives no set script and no spots. A new room file of the
-    /// active mod counts before the save.
+    /// The spots of a room are the names of the MARKER and CAMERA entities of the set script of its room file whose first
+    /// part is zs or zg, in file order, each one time without letter case. The retail games make no character place
+    /// from another entity or name. A room file without a set script gives no set script and no spots. A new room file
+    /// of the active mod counts before the save.
     /// </summary>
     [Fact]
-    public void TheSpotsOfARoomAreTheEntityNamesOfItsSetScript()
+    public void TheSpotsOfARoomAreTheZsAndZgMarkersAndCamerasOfItsSetScript()
     {
         using var ws = BaseWorkspace.Create();
         ws.WriteBase(@"DATA\SCRIPTS\BASES\ol_bar_set.thn", """
@@ -189,7 +190,11 @@ public sealed class BaseViewTests
                 { entity_name = "Zs/NPC/Bar/01/A/Stand", type = MARKER },
                 { entity_name = "Zs/NPC/Bar/02/A/Sit", type = MARKER },
                 { entity_name = "zs/npc/bar/01/a/stand", type = MARKER },
-                { entity_name = "Camera_0", type = CAMERA }
+                { entity_name = "Camera_0", type = CAMERA },
+                { entity_name = "Zg/NPC/Bar/03/A/Stand", type = CAMERA },
+                { entity_name = "Zs/NPC/Bar/04/A/Stand", type = LIGHT },
+                { entity_name = "NPC/Bar/05/A/Stand", type = MARKER },
+                { entity_name = "/zg/npc/bar/06/a/sit", type = MARKER }
             }
             events = {}
             """);
@@ -203,7 +208,8 @@ public sealed class BaseViewTests
 
         var bar = view.Rooms.Single(r => r.Nickname == "Bar");
         Assert.Equal(@"DATA\Scripts\Bases\ol_bar_set.thn", bar.SetScript, System.StringComparer.OrdinalIgnoreCase);
-        Assert.Equal(["Zs/NPC/Bar/01/A/Stand", "Zs/NPC/Bar/02/A/Sit", "Camera_0"], RoomSpots.Of(session, bar.SetScript));
+        Assert.Equal(["Zs/NPC/Bar/01/A/Stand", "Zs/NPC/Bar/02/A/Sit", "Zg/NPC/Bar/03/A/Stand", "/zg/npc/bar/06/a/sit"],
+            RoomSpots.Of(session, bar.SetScript));
         var deck = view.Rooms.Single(r => r.Nickname == "Deck");
         Assert.Null(deck.SetScript);
         Assert.Null(RoomSpots.Of(session, deck.SetScript));
