@@ -54,6 +54,9 @@ public sealed record BaseSceneSpec(string Name, string Base, string Room, string
     public bool Autoplay { get; init; } = true;
 
     /// <summary>The trigger that gets an <c>Act_AddRTC</c> line for the scene, or null.</summary>
+    /// <remarks>The plan adds the line with the file in one command, for a caller without the mission tool rules. The
+    /// agent tool <c>base_scene_create</c> does not set it. It runs <see cref="BaseScenePlans.AddLine"/> through the
+    /// mission commands of the agent, which give strict mode, the inverse and the versions of the script.</remarks>
     public TriggerRef? AddTo { get; init; }
 
     /// <summary>True to keep the scene until an <c>Act_RemoveRTC</c> line. Only with <see cref="AddTo"/>.</summary>
