@@ -110,7 +110,8 @@ internal static class BaseSceneTools
     /// call is one Undo step. The result gives the <c>list:base_scene/</c> reference first in its adds.
     /// </summary>
     /// <remarks>The <c>Act_AddRTC</c> line goes through the mission commands, as the line of <c>mission_add_action</c>.
-    /// So it runs in strict mode, and the result gives its inverse and the version of the script.</remarks>
+    /// So it runs in strict mode, and the result gives its inverse and the version of the script. The call does not set
+    /// <see cref="BaseSceneSpec.AddTo"/>, because the plan command has no strict mode and no inverse.</remarks>
     public static ToolStep Create(ToolCall call)
     {
         var args = call.Args;
@@ -180,7 +181,7 @@ internal static class BaseSceneTools
                 c.NpcSection is { } named ? call.Texts.TextOf(named, "individual_name") : "", c.Spot,
                 c.Fidget is { } fidget ? CutsceneQueries.Ref(fidget) : null)).ToList(),
             MissionLines = session.Missions.Queries.FindReferences(reference),
-            Problems = BaseSceneChecks.ProblemsOf(session, scene.File).Select(p => AgentRows.ProblemOf(session, p)).ToList(),
+            Problems = AgentRows.ItemProblemsOf(session, ItemRefs.Parse(reference)),
         };
     }
 

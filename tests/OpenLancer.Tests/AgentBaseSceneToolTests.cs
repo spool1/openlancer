@@ -148,6 +148,7 @@ public sealed class AgentBaseSceneToolTests
     [InlineData("""{ "cutscene": "space" }""", "refused", "SpaceCutscene", "cutscene")]
     [InlineData("""{ "cutscene": "long" }""", "invalid_value", "PathTooLong", "cutscene")]
     [InlineData("""{ "actor": "bartender" }""", "not_found", "ActorNotFound", "characters[0].actor")]
+    [InlineData("""{ "actor": "a_32_character_actor_name_for_ol" }""", "invalid_argument", "BadArgument", "characters[0].actor")]
     [InlineData("""{ "npc": "ol_nobody" }""", "not_found", "NpcNotFound", "characters[0].npc")]
     [InlineData("""{ "costume": "ol_costume" }""", "invalid_argument", "CostumeAndNpc", "characters[0].npc")]
     [InlineData("""{ "costume2": "ol_no_costume" }""", "not_found", "CostumeNotFound", "characters[1].costume")]
@@ -265,8 +266,8 @@ public sealed class AgentBaseSceneToolTests
         Assert.Equal([SceneRef], values["rows"]!.AsArray().Select(r => (string?)r!["ref"]));
     }
 
-    /// <summary>select_items selects the [CharacterEncounter] of a scene, and open_view shows it in the Inspector with
-    /// the reference of the scene.</summary>
+    /// <summary>select_items selects the [CharacterEncounter] of a scene, and open_view shows it in the Inspector. Both
+    /// results give the reference of the scene, also for the sec: reference of the [CharacterEncounter].</summary>
     [Fact]
     public void SelectItemsAndOpenViewShowAScene()
     {
@@ -278,10 +279,12 @@ public sealed class AgentBaseSceneToolTests
         var reference = $"list:base_scene/{BaseSceneWorkspace.SceneValue}";
         var encounter = new SectionRef(BaseSceneWorkspace.ScenePath, new SectionIdentity("CharacterEncounter", null));
 
-        Ok(host, "select_items", $$"""{ "refs": [{{Json(reference)}}] }""");
+        var selected = Ok(host, "select_items", $$"""{ "refs": [{{Json(reference)}}] }""");
+        var bySection = Ok(host, "select_items", $$"""{ "refs": [{{Json(ItemRefs.Of(encounter))}}] }""");
         var opened = Ok(host, "open_view", $$"""{ "item": {{Json(reference)}} }""");
 
-        Assert.Equal(encounter, views.Selected.Single().Target.Section);
+        Assert.Equal([encounter, encounter], views.Selected.Select(s => s.Target.Section));
+        Assert.Equal((reference, reference), ((string?)selected["ref"], (string?)bySection["ref"]));
         Assert.Equal(("item", reference), ((string?)opened["kind"], (string?)opened["ref"]));
         Assert.Equal([encounter], views.OpenedItems);
     }
@@ -307,6 +310,71 @@ public sealed class AgentBaseSceneToolTests
         Assert.Equal("Mira", (string?)item["base_scene"]!["characters"]![1]!["name"]);
         Ok(host, "undo");
         Assert.Equal("", (string?)Ok(host, "get_item", $$"""{ "ref": {{Json(SceneRef)}} }""")["base_scene"]!["characters"]![1]!["name"]);
+    }
+
+    /// <summary>
+    /// A spot of a [Char] that the room does not have is an error of the base scene checks. The game reads it as no
+    /// spot, so the reserve has no free spot for the other character, and that [Char] gets a warning. set_fields gives
+    /// both in new_problems. check with the scope item gives the problems of the whole scene for the reference of the
+    /// scene, and only the error for the reference of the [Char]. get_item gives them with the scene and gives the
+    /// error at the field of the [Char]. undo takes the problems back.
+    /// </summary>
+    [Fact]
+    public void ABadSpotIsAProblemOfTheItemInCheckSetFieldsAndGetItem()
+    {
+        var (ws, session, host) = Host();
+        using var _ = ws;
+        Ok(host, "base_scene_create", Request());
+        var characters = Ok(host, "get_item", $$"""{ "ref": {{Json(SceneRef)}} }""")["base_scene"]!["characters"]!;
+        var (juni, trent) = ((string)characters[0]!["ref"]!, (string)characters[1]!["ref"]!);
+        const string spotError = "The room Bar of the base Ol01_01_Base has no spot Zs/NPC/Bar/09/A/Stand.";
+        (int, int) Counts(string reference)
+        {
+            var check = Ok(host, "check", $$"""{ "scope": "item", "ref": {{Json(reference)}} }""");
+            Assert.All(check["problems"]!.AsArray().Where(p => (string?)p!["severity"] == "error"),
+                p => Assert.StartsWith(spotError, (string?)p!["message"]));
+            return ((int)check["errors"]!, (int)check["warnings"]!);
+        }
+        Assert.Equal((0, 0), Counts(SceneRef));
+
+        var set = Ok(host, "set_fields", $$"""{ "ref": {{Json(juni)}}, "fields": { "spot": "Zs/NPC/Bar/09/A/Stand" } }""");
+
+        var added = set["new_problems"]!.AsArray();
+        Assert.Equal([(juni, "error"), (trent, "warning")],
+            added.Select(p => ((string?)p!["ref"], (string?)p!["severity"])));
+        Assert.StartsWith(spotError, (string?)added[0]!["message"]);
+        Assert.Contains("2 characters without a spot", (string?)added[1]!["message"]);
+        Assert.Equal([(1, 1), (1, 1), (1, 0)], new[] { SceneRef, ItemRefs.Of(Encounter), juni }.Select(Counts));
+        Assert.Equal(2, Ok(host, "get_item", $$"""{ "ref": {{Json(SceneRef)}} }""")["base_scene"]!["problems"]!.AsArray().Count);
+        Assert.Contains(spotError, Ok(host, "get_item", $$"""{ "ref": {{Json(juni)}} }""").ToJsonString(),
+            System.StringComparison.Ordinal);
+
+        Ok(host, "undo");
+
+        Assert.Equal((0, 0), Counts(SceneRef));
+    }
+
+    /// <summary>A call with more rows in characters or in spots than the item limit gives the limit error with the
+    /// argument, and changes nothing.</summary>
+    [Theory]
+    [InlineData("characters")]
+    [InlineData("spots")]
+    public void MoreRowsThanTheItemLimitRefuse(string field)
+    {
+        var (ws, session, host) = Host();
+        using var _ = ws;
+        var request = JsonNode.Parse(Request())!.AsObject();
+        if (field == "spots")
+        {
+            request["characters"]!.AsArray().RemoveAt(1);
+            request["spots"]!.AsArray().Add("zs/npc/bar/03/a/sit");
+        }
+        host.TestLimits = new AgentLimits { EditItems = 1 };
+        var revision = session.Revision;
+
+        Assert.Equal(("limit", "EditItems", field), Refusal(host, "base_scene_create", request.ToJsonString()));
+        Assert.Equal(revision, session.Revision);
+        Assert.Null(Sections(session, Scene));
     }
 
     /// <summary>

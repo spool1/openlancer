@@ -81,7 +81,7 @@ internal static class CheckQueries
         IReadOnlyList<Problem> problems = scope switch
         {
             CheckScope.All => session.SaveProblems().Select(d => AgentRows.ProblemOf(session, d)).ToList(),
-            CheckScope.Item => AgentRows.ProblemsOf(session, ItemRefs.ResolveSection(session, ItemRefs.Parse(reference!))),
+            CheckScope.Item => AgentRows.ItemProblemsOf(session, ItemRefs.Parse(reference!)),
             CheckScope.Mission => session.Missions.Queries.GetProblems(ScriptRef.Parse(reference!), baseGame),
             _ => Cutscene(session, reference!),
         };

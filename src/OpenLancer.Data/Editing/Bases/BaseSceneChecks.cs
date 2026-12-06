@@ -83,6 +83,19 @@ internal static class BaseSceneChecks
     internal static IReadOnlyList<Diagnostic> ProblemsOf(EditSession session, string path) =>
         session.Bases.IsBaseSceneFile(path) ? Problems(session, path, session.ActiveChangedPaths()) : [];
 
+    /// <summary>The problems of <see cref="ProblemsOf"/> of the file of a section whose target is that section, for the
+    /// problems of one section. Empty for a section of another file.</summary>
+    internal static IReadOnlyList<Diagnostic> Check(EditSession session, SectionRef section) =>
+        ProblemsOf(session, section.Path).Where(p => section.Equals(p.Target)).ToList();
+
+    /// <summary>The other sections whose problems of <see cref="Check"/> read a section: each other section of its base
+    /// scene file. A character reads the room and the scripts of the <c>[CharacterEncounter]</c>, and the count of the
+    /// free spots reads each <c>[Char]</c> and each <c>[Reserve]</c>. Empty for a section of another file.</summary>
+    internal static IReadOnlyList<SectionRef> Linked(EditSession session, SectionRef section) =>
+        session.Bases.IsBaseSceneFile(section.Path)
+            ? session.Sections(section.Path).Where(s => !s.Equals(section)).ToList()
+            : [];
+
     /// <summary>Each error of each base scene file of the list <c>base_scene</c>, also of the lower layer. The retail
     /// tests read it to prove that the checks report no error that the games do not have. It gives no
     /// warnings.</summary>

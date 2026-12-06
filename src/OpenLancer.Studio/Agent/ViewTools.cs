@@ -246,11 +246,7 @@ internal static class ViewTools
         {
             var section = OpenItem(session, text);
             Views(call, "open_view").OpenItem(section);
-            // A base scene keeps the reference of its file, because the [CharacterEncounter] is only its first section.
-            return ToolResult.Of(new OpenedView(ViewKind.Item, ItemRefs.BaseSceneFileOf(session, ItemRefs.Parse(text)) is
-                { } scene
-                ? BaseSceneTools.RefOf(session, scene)
-                : ItemRefs.Canonical(session, section)));
+            return ToolResult.Of(new OpenedView(ViewKind.Item, ItemRefOf(session, ItemRefs.Parse(text), section)));
         }
         ViewKind kind;
         string target;
@@ -433,6 +429,16 @@ internal static class ViewTools
         throw ToolInput.Bad("item", AgentTexts.Error("open_view_item", ("ref", text)));
     }
 
+    /// <summary>The reference of a section item in the result of <c>select_items</c> and <c>open_view</c>: the canonical
+    /// reference of the section. A base scene keeps the <c>list:base_scene/</c> reference of its file, because the
+    /// <c>[CharacterEncounter]</c> is only its first section.</summary>
+    /// <param name="reference">The reference of the call.</param>
+    /// <param name="section">The section that the reference resolves to.</param>
+    private static string ItemRefOf(EditSession session, ItemReference reference, SectionRef section) =>
+        ItemRefs.BaseSceneFileOf(session, reference) is { } scene
+            ? BaseSceneTools.RefOf(session, scene)
+            : ItemRefs.Canonical(session, section);
+
     /// <summary>The item of a reference of <c>select_items</c>.</summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for a kind that the editor cannot
     /// select, or the error of a reference that does not resolve.</exception>
@@ -462,7 +468,7 @@ internal static class ViewTools
                         Section = section.Id,
                         Row = reference.Row,
                     })
-                    : ItemRefs.Canonical(session, section);
+                    : ItemRefOf(session, reference, section);
                 return new SelectTarget(canonical)
                 {
                     Section = section,

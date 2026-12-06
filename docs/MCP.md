@@ -341,9 +341,9 @@ The tool refuses these requests. Each error gives the argument that causes it in
 
 - A base, a room, a spot, a costume or an `[NPC]` that the game data does not have gives `not_found` with `BaseNotFound`, `RoomNotFound`, `SpotNotFound`, `CostumeNotFound` or `NpcNotFound`. The message names the rooms of the base or the spots of the room.
 - An `actor` that no DEFORMABLE entity of the cutscene has gives `not_found` with `ActorNotFound`. Two characters with one `actor` give `invalid_argument` with `ActorRepeated`.
-- A cutscene that a mission plays in space gives `refused` with `SpaceCutscene`.
+- A cutscene that plays only in space gives `refused` with `SpaceCutscene`.
 - Fewer reserve spots than the characters without their own spot give `invalid_argument` with `TooFewSpots`. A row with both `costume` and `npc`, or with neither, gives `CostumeAndNpc`.
-- A value that is longer than the retail games read gives `invalid_value` with `PathTooLong` or `NameTooLong`. The games read 127 characters of the path of the scene, 63 of the cutscene path or the room, and 31 of the base or an `actor`.
+- A value that is longer than the retail games read gives `invalid_value` with `PathTooLong` or `NameTooLong`. The games read 127 characters of the path of the scene, 63 of the cutscene path or the room, and 31 of the base. The input schema of the tool limits an `actor` to 31 characters, so a longer `actor` gives `invalid_argument`.
 - A name that a file has gives `name_taken` with `PathInUse`. A name that the rules refuse, for example a Windows device name, gives `invalid_value` with `NameInvalid`.
 - `repeatable` without `add_to` gives `invalid_argument`. A trigger that the script does not have gives the error of the mission tools.
 
@@ -351,9 +351,10 @@ The tool refuses these requests. Each error gives the argument that causes it in
 
 The generic tools take the `list:base_scene/` reference of a base scene. The `sec:` reference of its `[CharacterEncounter]` names the scene too, except in `get_item`.
 
-- `get_item` gives the base, the room, the cutscene and the reserve spots, and the spots of the room. It gives each character with its `actor`, its `[NPC]`, its costume, its name, its spot and its fidget. It also gives the mission lines that add, remove or wait for the scene, and the problems of the base scene checks. With the `sec:` reference, `get_item` gives the fields of the section.
+- `get_item` gives the base, the room, the cutscene and the reserve spots, and the spots of the room. It gives each character with its `actor`, its `[NPC]`, its costume, its name, its spot and its fidget. It also gives the mission lines that add, remove or wait for the scene, and the problems of each section of the file, with the problems of the base scene checks. With the `sec:` reference, `get_item` gives the fields of the section.
 - `find_references` gives the `Act_AddRTC`, `Act_RemoveRTC` and `Cnd_RTCDone` lines that name the file, in any letter case and with either slash. No INI line names a base scene.
-- `select_items` selects the `[CharacterEncounter]`, and `open_view` with `item` shows it in the Inspector.
+- `select_items` selects the `[CharacterEncounter]`, and `open_view` with `item` shows it in the Inspector. Both results give the `list:base_scene/` reference.
+- `check` with the scope `item` gives the problems of each section of the file, as `get_item` does. The `sec:` reference of a `[Char]` or a `[Reserve]` gives the problems of that section. `set_fields` gives a new problem of the base scene checks in `new_problems`, also when it is in another section of the file.
 - `set_fields` changes the lines of the `[CharacterEncounter]`, for example `autoplay`. The `sec:` reference of a `[Char]` or a `[Reserve]` changes the lines of that section.
 - `set_text` with the field `individual_name` gives an `[NPC]` of `specific_npc.ini` its name.
 - `rename_item` moves the file in its folder. Each mission line that names the file gets the new path. The `[NPC]` sections keep their nicknames. A rename that changes a mission line, or that warns about two spellings of the path, needs `confirm: true`. The result gives the old and the new reference in `renames`.

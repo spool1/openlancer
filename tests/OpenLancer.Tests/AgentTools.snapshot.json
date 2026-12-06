@@ -4698,7 +4698,7 @@
                 "items": {
                   "$ref": "#/properties/section/properties/fields/items/properties/problems/items"
                 },
-                "description": "The problems of the base scene checks."
+                "description": "The problems of each section of the file, with the problems of the base scene checks."
               }
             },
             "required": [
@@ -58012,7 +58012,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The room cutscene that the scene plays: its thn: reference. Its path relative to DATA has at most 63 characters. A cutscene that a mission plays in space refuses."
+            "description": "The room cutscene that the scene plays: its thn: reference. Its path relative to DATA has at most 63 characters. A cutscene that plays only in space refuses."
           },
           "characters": {
             "type": "array",

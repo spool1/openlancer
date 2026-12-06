@@ -101,7 +101,9 @@ internal static class AgentRows
     /// zone also get the problems of the trade lane checks (see <see cref="LaneChecks"/>). A <c>[Base]</c>, a section
     /// of a base file or of <c>mBases.ini</c>, and an object that docks with a base of another system also get the
     /// problems of the base checks (see <see cref="BaseChecks"/>). A <c>[Nebula]</c>, an <c>[Asteroids]</c> and a
-    /// section of their files also get the problems of the volume checks (see <see cref="VolumeChecks"/>).</summary>
+    /// section of their files also get the problems of the volume checks (see <see cref="VolumeChecks"/>). A section of
+    /// a base scene file also gets the problems of the base scene checks that name it (see
+    /// <see cref="BaseSceneChecks"/>).</summary>
     public static IReadOnlyList<Diagnostic> DiagnosticsOf(EditSession session, SectionRef section) =>
         session.Check(section).Concat(session.Lists.Problems(section).Select(p => p.Diagnostic))
             .Concat(UniverseChecks.Check(session, section))
@@ -109,13 +111,15 @@ internal static class AgentRows
             .Concat(LaneChecks.Check(session, section))
             .Concat(BaseChecks.Check(session, section))
             .Concat(VolumeChecks.Check(session, section, onlyActiveMod: false))
+            .Concat(BaseSceneChecks.Check(session, section))
             .Select(d => d with { Target = d.Target ?? section }).ToList();
 
     /// <summary>
     /// The other sections whose problems of <see cref="DiagnosticsOf"/> read a section, by the rules of the checks
     /// (#97). Examples are the partner of a jump object, the <c>[system]</c> that a jump object leads to, the jump
-    /// objects that a gate lock names, the <c>[Base]</c> of a dock object, the other rings of a trade lane and the file
-    /// sections of a nebula whose hole a zone is. So a change of a section can change their problems too.
+    /// objects that a gate lock names, the <c>[Base]</c> of a dock object, the other rings of a trade lane, the file
+    /// sections of a nebula whose hole a zone is and the other sections of a base scene file. So a change of a section
+    /// can change their problems too.
     /// </summary>
     public static IEnumerable<SectionRef> LinkedOf(EditSession session, SectionRef section) =>
         ConnectionChecks.Linked(session, section)
@@ -123,12 +127,20 @@ internal static class AgentRows
             .Concat(LaneChecks.Linked(session, section))
             .Concat(BaseChecks.Linked(session, section))
             .Concat(VolumeChecks.Linked(session, section))
+            .Concat(BaseSceneChecks.Linked(session, section))
             .Where(s => !s.Equals(section))
             .Distinct();
 
     /// <summary>The problems of the field checks and the list checks of a section.</summary>
     public static IReadOnlyList<Problem> ProblemsOf(EditSession session, SectionRef section) =>
         DiagnosticsOf(session, section).Select(d => ProblemOf(session, d)).ToList();
+
+    /// <summary>The problems of an item of <c>check</c> and <c>get_item</c> (see <see cref="ProblemsOf"/>). A base scene
+    /// is a whole file, so its reference gives the problems of each section of the file.</summary>
+    public static IReadOnlyList<Problem> ItemProblemsOf(EditSession session, ItemReference reference) =>
+        ItemRefs.BaseSceneFileOf(session, reference) is { } scene
+            ? session.Sections(scene).SelectMany(s => ProblemsOf(session, s)).ToList()
+            : ProblemsOf(session, ItemRefs.ResolveSection(session, reference));
 
     /// <summary>True when a problem shows: each problem, or without <paramref name="baseGame"/> each problem whose origin
     /// is not the base game (decision D519).</summary>
