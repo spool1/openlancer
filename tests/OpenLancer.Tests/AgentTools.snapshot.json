@@ -59739,7 +59739,7 @@
     {
       "name": "cutscene_create",
       "title": "Make a new cutscene",
-      "description": "Makes a new cutscene script in the active mod, as New cutscene does. The script has a camera, a monitor and a cut to the camera at 0. The tool makes one Undo step.",
+      "description": "Makes a new cutscene script in the active mod, as New cutscene does. The script has a camera, a monitor and a cut to the camera at 0. The tool makes one Undo step. The result gives path_length. A space cutscene gives the warning PathLength when a mission line cannot hold its path. It gives ModIdLength when the mod id leaves no room for a name.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -59748,6 +59748,15 @@
             "minLength": 1,
             "maxLength": 1024,
             "description": "The file name of the script without .thn. Use letters, digits, _ and -, at most 64 characters. The script goes into DATA\\MODS\\\u003Cmod id\u003E\\CUTSCENES."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "room",
+              "space"
+            ],
+            "default": "room",
+            "description": "The template of the script. room makes a script for a room or a base scene. space makes a script that a mission trigger plays in space. It has a monitor, a camera with the space lens and the marker Mk_main_object, which follows the anchor."
           },
           "duration": {
             "type": "number",
@@ -59778,6 +59787,10 @@
       "outputSchema": {
         "type": "object",
         "properties": {
+          "path_length": {
+            "type": "integer",
+            "description": "The characters of the INI value of the new script, for example MODS\\my_mod\\CUTSCENES\\flyby.thn. A mission line names a space cutscene with this value. The warning PathLength tells when the value is too long for the line."
+          },
           "status": {
             "enum": [
               "applied",
@@ -60260,9 +60273,6 @@
         },
         "anyOf": [
           {
-            "required": [
-              "status"
-            ],
             "description": "A result of the tool. The structured content of a call is a result or a tool error."
           },
           {

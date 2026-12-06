@@ -58,7 +58,7 @@ public sealed partial class AgentCutsceneToolTests
     /// <summary>The plan of the UI for each call of <see cref="Calls"/>.</summary>
     private static CutscenePlan UiPlan(EditSession session, string tool) => tool switch
     {
-        "cutscene_create" => CutsceneCommands.Create(session, "my_intro"),
+        "cutscene_create" => CutsceneCommands.Create(session, "my_intro", ThnScriptKind.Room, 8),
         "cutscene_add_entity" => CutsceneCommands.AddEntity(session, ScriptPath, "CAMERA", "my_cam_2", null,
             new Vector3(30, 10, 0), ThnPose.Rotation(new Vector3(0, 90, 0))),
         "cutscene_add_event" => CutsceneCommands.AddEvent(session, ScriptPath, "START_PSYS", 1.5, ["fx"], 2),
@@ -179,6 +179,52 @@ public sealed partial class AgentCutsceneToolTests
         Assert.Equal(ThnWriter.Write(ThnTemplates.NewScript()), (string?)created["patch"]![NewPath]);
     }
 
+    /// <summary>
+    /// <c>cutscene_create</c> with the kind space makes the space template with the duration in one Undo step. The
+    /// result gives the length of the INI value. A space script whose value a mission line cannot hold gets the
+    /// warning PathLength, and a room script with the same length gets none. A mod id that leaves no room for a name
+    /// gives ModIdLength.
+    /// </summary>
+    [Fact]
+    public void CreateWithTheKindSpaceGivesTheSpaceTemplateThePathLengthAndTheWarnings()
+    {
+        var (ws, session, host) = Open();
+        using var _ = ws;
+        const string flyby = @"DATA\MODS\act\CUTSCENES\my_flyby.thn";
+
+        var created = Ok(host, "cutscene_create", """{ "name": "my_flyby", "kind": "space", "duration": 12 }""");
+
+        Assert.Equal(ThnWriter.Write(ThnTemplates.NewSpaceScript(12)), ThnWriter.Write(session.Cutscene(flyby)!.ToGlobals()));
+        Assert.Equal(@"MODS\act\CUTSCENES\my_flyby.thn".Length, (int)created["path_length"]!);
+        Assert.True(created["warnings"] is null or JsonArray { Count: 0 });
+        Assert.Equal(("Agent: New cutscene my_flyby", EditOrigin.Agent), (session.UndoLabel, session.UndoOrigin));
+        session.Undo();
+        Assert.Null(session.Cutscene(flyby));
+        Assert.False(session.CanUndo);
+
+        var name = new string('a', 25);
+        var space = Ok(host, "cutscene_create", $$"""{ "name": "{{name}}", "kind": "space" }""");
+        var room = Ok(host, "cutscene_create", $$"""{ "name": "{{name.ToUpperInvariant()[..24]}}b" }""");
+        var warning = Assert.Single(space["warnings"]!.AsArray())!;
+
+        Assert.Equal((48, 48), ((int)space["path_length"]!, (int)room["path_length"]!));
+        Assert.Equal(("warning", CutsceneCommands.PathLength), ((string?)warning["severity"], (string?)warning["rule"]));
+        Assert.Equal("The INI value of this cutscene has 48 characters. A mission line holds at most 47. Use a shorter " +
+                     "name.", (string?)warning["message"]);
+        Assert.True(room["warnings"] is null or JsonArray { Count: 0 });
+        Assert.Equal("invalid_argument", Error(host, "cutscene_create", """{ "name": "x", "kind": "base" }""").Code);
+
+        var id = "m" + new string('o', 25) + "d";
+        using var longWs = new TestWorkspace();
+        longWs.WriteBase(EditSessionTests.GoodsPath, EditSessionTests.Goods);
+        longWs.Mod(id, new());
+        longWs.WriteProfile(id);
+        var longHost = new TestAgentHost(longWs.Session(id));
+        var longId = Ok(longHost, "cutscene_create", """{ "name": "x", "kind": "space" }""");
+        var idWarning = Assert.Single(longId["warnings"]!.AsArray())!;
+        Assert.Equal((48, CutsceneCommands.ModIdLength), ((int)longId["path_length"]!, (string?)idWarning["rule"]));
+    }
+
     /// <summary>The tool path and the UI path through the runner of the editor give the same W (section 13.1, item 7 of
     /// the MCP1 design).</summary>
     [Theory]
@@ -193,8 +239,6 @@ public sealed partial class AgentCutsceneToolTests
         Ok(host, tool, arguments);
         var plan = UiPlan(uiSession, tool);
         var applied = FakeCommandHost.Runner(uiSession).Run(plan);
-        if (tool == "cutscene_create")
-            FakeCommandHost.Runner(uiSession).Run(CutsceneCommands.SetDuration(uiSession, plan.Path, 8));
 
         Assert.Equal(EditStatus.Applied, applied.Status);
         Assert.Equal(label, plan.Label);

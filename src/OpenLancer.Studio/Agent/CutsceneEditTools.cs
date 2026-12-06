@@ -13,6 +13,20 @@ using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Studio.Agent;
 
+/// <summary>The result of <c>cutscene_create</c>: the result of the edit, with the length of the INI value of the new
+/// script. A step of <c>edit_batch</c> gives the result of the edit only.</summary>
+internal sealed record CutsceneCreateResult : EditResult
+{
+    public CutsceneCreateResult(EditResult result) : base(result)
+    {
+    }
+
+    /// <summary>The characters of the INI value of the new script, for example
+    /// <c>MODS\my_mod\CUTSCENES\flyby.thn</c>. A mission line holds at most
+    /// <see cref="CutsceneCommands.SpacePathLimit"/>.</summary>
+    public int PathLength { get; init; }
+}
+
 /// <summary>
 /// The cutscene tools of section 7.5 of the MCP1 design (milestone MCP1-4). Each tool calls a command of
 /// <see cref="CutsceneCommands"/>, as the Cutscene tab does, and runs its plan in the batch of the call. So each call
@@ -41,18 +55,30 @@ internal static class CutsceneEditTools
 
     /// <summary>
     /// Makes a new cutscene of the active mod, as New cutscene of the Cutscenes tab does. The script goes into
-    /// <c>DATA\MODS\&lt;mod id&gt;\CUTSCENES</c>, with a camera, a monitor and a cut to the camera at 0 (see
-    /// <see cref="ThnTemplates.NewScript"/>). A duration other than the default sets the duration in the same Undo
-    /// step.
+    /// <c>DATA\MODS\&lt;mod id&gt;\CUTSCENES</c>, with a camera, a monitor and a cut to the camera at 0. The kind
+    /// picks the template (see <see cref="CutsceneCommands.Create(EditSession, string, ThnScriptKind, float)"/>). The
+    /// result gives the length of the INI value of the script.
     /// </summary>
-    public static ToolStep Create(ToolCall call) => EditTools.Apply(call, scope =>
+    public static ToolStep Create(ToolCall call)
     {
-        var session = scope.Session;
-        var plan = CutsceneCommands.Create(session, call.Args.Text("name")!);
-        Run(scope, plan, "name", "name");
-        if (call.Args.Number("duration") is { } seconds)
-            Run(scope, CutsceneCommands.SetDuration(session, plan.Path, (float)seconds), "duration", "duration");
-    });
+        Func<EditResult, EditResult> finish = result => result;
+        return EditTools.Apply(call, scope =>
+        {
+            var kind = call.Args.Text("kind") == SpaceKind ? ThnScriptKind.Space : ThnScriptKind.Room;
+            var seconds = call.Args.Number("duration") is { } duration ? (float)duration : ThnTemplates.NewScriptDuration;
+            var plan = CutsceneCommands.Create(scope.Session, call.Args.Text("name")!, kind, seconds);
+            Run(scope, plan, "duration", "name");
+            var length = CutsceneCommands.IniValueLength(plan.Path) ?? 0;
+            finish = result => new CutsceneCreateResult(result) { PathLength = length };
+        }, result => finish(result));
+    }
+
+    /// <summary>The choices of the argument <c>kind</c> of <c>cutscene_create</c>, in the order of
+    /// <see cref="ThnScriptKind"/>.</summary>
+    public static readonly IReadOnlyList<string> Kinds = [RoomKind, SpaceKind];
+
+    private const string RoomKind = "room";
+    private const string SpaceKind = "space";
 
     /// <summary>
     /// Adds an entity at the end of the entities of a script, with the records that the engine needs for its type (see

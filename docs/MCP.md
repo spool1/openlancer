@@ -1246,12 +1246,16 @@ The cutscene tools change the cutscene scripts of the active mod with the comman
 
 | Tool | What it does |
 |---|---|
-| `cutscene_create` | Makes a new cutscene script, as **New cutscene** does. The script has a scene, the monitor `Monitor`, the camera `Camera_01` and a cut to the camera at 0. `name` is the file name without `.thn`. `duration` is the length in seconds, and the default is 10. |
+| `cutscene_create` | Makes a new cutscene script, as **New cutscene** does. The script has a scene, the monitor `Monitor`, the camera `Camera_01` and a cut to the camera at 0. `name` is the file name without `.thn`. `kind` is `room` (the default) or `space`. `duration` is the length in seconds, and the default is 10. The result gives `path_length`. |
 | `cutscene_add_entity` | Adds an entity to a script, with the records that the game needs for its type. `type` is the entity type, `name` the name of the entity, and `template` its template. `position` is in meters, and `orientation` is three angles in degrees, as the Inspector shows them. `fields` gives more values. |
 | `cutscene_add_event` | Adds an event to a script, as **Add event** of a Timeline row does. `type` is the event type, `time` the time in seconds, and `targets` the names of the target entities. `length` is the length in seconds. `fields` gives more values. |
 | `cutscene_move_events` | Moves events of one cutscene in time and changes their length, as a drag on the Timeline does. `time_delta` and `length_delta` give the seconds to add. An event without a length has the length 0. |
 | `cutscene_set_duration` | Sets the length of a script in seconds, as the duration field of the Inspector does. |
 | `cutscene_set_flags` | Sets the flags of one entity, as the flag boxes of the Inspector do. The flags are REFERENCE, LIT_DYNAMIC, LIT_AMBIENT and HIDDEN. A SOUND has SPATIAL in place of LIT_DYNAMIC. The flags that the list does not name go off. |
+
+`kind: space` makes a script that a mission line plays in space. The camera has the lens of the game in space: `fovh` 35, `hvaspect` 1.333, `nearplane` 3 and `farplane` 250,000. The script also has the marker `Mk_main_object` at the origin, with the user property `main_object`. In space, the game moves that marker with the anchor of the line. A new camera of a space script gets the same lens from `cutscene_add_entity`. A script is a space script when an entity has `main_object`, or when an `Act_CallThorn` line plays it.
+
+`path_length` is the number of characters of the INI value of the new script, for example `MODS\my_mod\CUTSCENES\flyby.thn`. A mission line holds at most 47 characters of that value. A space script with a longer value gets the warning with the rule `PathLength`, and the tool still makes it. When the mod id alone leaves no room for a name, the warning has the rule `ModIdLength`. Give the mod a shorter id. A room script gets no such warning.
 
 A new cutscene goes into the folder `DATA\MODS\<mod id>\CUTSCENES` of the active mod, and a save writes it as a whole file. A name can have letters, digits, `_` and `-`, and at most 64 characters, as in the name field of **New cutscene**. The tool refuses a name that Windows uses for a device, for example `nul` or `com1`, in any letter case. Another name gives `refused` with the detail `NameInvalid`, and the message gives the rule. A name of a cutscene that exists gives `name_taken`, also in other letter case.
 
