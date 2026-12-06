@@ -69,6 +69,8 @@ In the Cutscenes tab, a saved space script of a mod shows "in space" in place of
 
 To play the cutscene in a room, give a room line its INI value: copy it with **Copy INI value**, or pick the cutscene in the picker of the line (see "Data lists and pickers" in [MOD_FORMAT.md](MOD_FORMAT.md)). After the save and the reload of the game data, the context list of the Cutscene tab has the room.
 
+To play a space script, give an `Act_CallThorn` line of a mission trigger its INI value. The line can name the script before the save, because the mission checks find the new file at once. After an undo of New cutscene, the line names a file that does not exist, and the check of the line gives an error.
+
 The Console and the engine log get one line for each open, with the counts of the Timeline, for example "2 monitor lanes, 35 cuts (13 on the main monitor)", and the cameras that only an ignored monitor uses.
 
 ## The Cutscene tab

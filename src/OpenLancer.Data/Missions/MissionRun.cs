@@ -81,10 +81,11 @@ public sealed record MissionInputs
     }
 
     /// <summary>The world of the checks of W: a file below the data folder that the overlay adds exists, and a file that
-    /// it deletes does not exist.</summary>
+    /// it deletes does not exist. The world decides for each other file, so a new cutscene of W exists too.</summary>
     internal MissionWorld CheckWorld => Overlay.Count == 0
         ? World
-        : World.WithFiles(relative => DataPath(relative) is { } path ? FileExists(path) : World.FileExists(relative));
+        : World.WithFiles(relative =>
+            DataPath(relative) is { } path && OverlayOf(path) is { } file ? file.Exists : World.FileExists(relative));
 
     /// <summary>True when the edit view, or the overlay, has a file.</summary>
     internal bool FileExists(string path) =>

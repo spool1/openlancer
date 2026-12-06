@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using OpenLancer.Data.Editing;
@@ -229,5 +231,65 @@ public sealed partial class AgentCutsceneToolTests
         Assert.Equal("The script has no SET_CAMERA at 0 s.", (string?)cut["detail"]);
 
         Assert.Null(View(@"DATA\MISSIONS\MX01\e.thn")["steps"]);
+    }
+
+    /// <summary>The rules of the problems of the mission checks of W of the mission of the install whose message names
+    /// a text.</summary>
+    private static List<string> MissionProblems(EditSession session, string text) =>
+        [.. session.Missions.Model(SpaceScenesTests.MissionPath).Problems
+            .Where(p => p.Message.Contains(text, StringComparison.OrdinalIgnoreCase)).Select(p => p.Rule ?? "")];
+
+    /// <summary>
+    /// One <c>edit_batch</c> makes a space script and places the prefab <c>spaceCutscene</c> whose line plays the new
+    /// file before its save. The mission checks find the file of W, so the strict check gives no error, and the new
+    /// script plays in space at once. The play trigger has no system line, so the context has no system.
+    /// </summary>
+    [Fact]
+    public void AnEditBatchMakesASpaceScriptAndTheLineThatPlaysIt()
+    {
+        var (ws, session, host) = OpenPlays();
+        using var _ = ws;
+        var batch = Ok(host, "edit_batch", $$"""
+            { "steps": [
+                { "tool": "cutscene_create", "arguments": { "name": "flyby", "kind": "space" } },
+                { "tool": "mission_place_prefab", "arguments": {
+                    "script": {{Json("msn:" + SpaceScenesTests.MissionPath)}}, "prefab": "prefab:builtin:spaceCutscene",
+                    "id": "fly",
+                    "fields": { "file": {{Json(@"MODS\act\CUTSCENES\flyby.thn")}}, "anchor": "zz_escort" } } }
+            ] }
+            """);
+
+        Assert.Equal("applied", (string?)batch["status"]);
+        Assert.Empty(MissionProblems(session, "flyby.thn"));
+        Assert.Equal($"space|-|-|-|-|-|trg:{SpaceScenesTests.MissionPath}#fly_play|zz_escort",
+            Context(Assert.Single(PlaysIn(host, @"DATA\MODS\act\CUTSCENES\flyby.thn"))));
+    }
+
+    /// <summary>
+    /// A mission line that names a new cutscene finds the file of W: New cutscene removes the missing file error at
+    /// once, its undo gives the error again, and its redo removes it.
+    /// </summary>
+    [Fact]
+    public void AMissionLineFindsANewCutsceneBeforeItsSave()
+    {
+        var (ws, session, host) = OpenPlays();
+        using var _ = ws;
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t2")), "Act_CallThorn",
+            [@"missions\mx01\b.thn, zz_escort", @"MODS\act\CUTSCENES\late.thn, zz_escort"])));
+
+        Assert.Contains("M22", MissionProblems(session, "late.thn"));
+
+        Ok(host, "cutscene_create", """{ "name": "late", "kind": "space" }""");
+
+        Assert.DoesNotContain("M22", MissionProblems(session, "late.thn"));
+
+        session.Undo();
+
+        Assert.Contains("M22", MissionProblems(session, "late.thn"));
+
+        session.Redo();
+
+        Assert.DoesNotContain("M22", MissionProblems(session, "late.thn"));
     }
 }

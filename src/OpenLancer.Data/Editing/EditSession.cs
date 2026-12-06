@@ -727,9 +727,10 @@ public sealed partial class EditSession : IDisposable
 
     /// <summary>
     /// A number that grows at each change of W of a file that can give names to the mission checks: each INI file
-    /// except the mission scripts, and the <c>[Data]</c> lines of the mod, which name the files of the lists. The mission
-    /// editor makes a new mission world when it changed (section 7 of the M6b design). A file that a command only reads
-    /// through the scope does not change it.
+    /// except the mission scripts, and the <c>[Data]</c> lines of the mod, which name the files of the lists. A new
+    /// cutscene that W adds or removes changes it too, because a mission line names the file. An edit of its script
+    /// does not. The mission editor makes a new mission world when it changed (section 7 of the M6b design). A file
+    /// that a command only reads through the scope does not change it.
     /// </summary>
     internal long WorldRevision { get; private set; }
 
@@ -738,13 +739,23 @@ public sealed partial class EditSession : IDisposable
     private readonly Dictionary<string, IFileState> worldStates = new(VfsPath.Comparer);
 
     /// <summary>Grows <see cref="WorldRevision"/> when W of an INI file of a change set that is not a mission script,
-    /// or the <c>[Data]</c> lines of the mod, has another state than at the last growth.</summary>
+    /// or the <c>[Data]</c> lines of the mod, has another state than at the last growth, and when a new cutscene of the
+    /// change set exists in W and did not at the last growth, or the reverse.</summary>
     private void NoteWorld(ChangeSet change)
     {
         var grew = false;
         foreach (var path in change.Paths)
         {
             IFileState state, initial;
+            if (cutscenes.TryGetValue(path, out var cutscene) && cutscene.Kind == ThnFileKind.NewHere)
+            {
+                var seenCutscene = worldStates.GetValueOrDefault(path) as ThnDocumentState ?? cutscene.Initial;
+                if (seenCutscene.Exists == cutscene.State.Exists)
+                    continue;
+                worldStates[path] = cutscene.State;
+                grew = true;
+                continue;
+            }
             if (documents.TryGetValue(path, out var document) && !document.HoldsScript)
                 (state, initial) = (document.State, document.Initial);
             else if (FreelancerIniData.IsKey(path) && dataLines != null)

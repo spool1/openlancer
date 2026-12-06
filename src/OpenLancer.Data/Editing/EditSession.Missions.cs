@@ -66,8 +66,12 @@ public sealed partial class EditSession
         var objects = SystemObjects(out var objectVoices);
         // The voice rules read the voice data of W from the world, so the worker does not read the session.
         var facts = Voices.Facts(objectVoices);
+        // W decides for a new cutscene: a line can name it before its save, and the undo of New cutscene removes it.
+        var cutsceneFiles = NewCutsceneDocuments.ToDictionary(d => d.Path, d => d.State.Exists, VfsPath.Comparer);
         var world = new MissionWorld(names, relative =>
-                DataPaths.Resolve(ini, relative) is { } path && files.FileExists(path), BaseSystems(), objects)
+                    DataPaths.Resolve(ini, relative) is { } path &&
+                    (cutsceneFiles.TryGetValue(path, out var exists) ? exists : files.FileExists(path)),
+                BaseSystems(), objects)
             .WithVoices(facts);
         var modOf = FileMods();
         var removed = RemovedNames(baseFiles, world, modOf);
