@@ -425,15 +425,29 @@ public sealed partial class EditSession
             var path = name.Section.Path;
             if (!systemOfFile.TryGetValue(path, out var system))
                 systemOfFile[path] = system = Systems.NicknameOf(path);
-            Vector3? point = view.Lines("pos").LastOrDefault() is { } pos && PropGroupFile.TryPosition(pos.Values, out var at)
-                ? at
-                : null;
-            var rotation = view.Lines("rotate").LastOrDefault() is { } rotate &&
-                           PropGroupFile.TryPosition(rotate.Values, out var degrees)
-                ? MathHelper.MatrixFromEulerDegrees(degrees).ExtractRotation()
-                : Quaternion.Identity;
+            var (point, rotation) = ObjectPose(view);
             yield return new WorkingObject(name.Name, view, system, point, rotation);
         }
+    }
+
+    /// <summary>
+    /// The pose that the engine reads from the section of a system object: the last <c>pos</c> line, and the last
+    /// <c>rotate</c> line as a rotation, as the engine makes it with
+    /// <see cref="MathHelper.MatrixFromEulerDegrees(Vector3)"/>. The objects of W and the point forms of the agent tools
+    /// (<see cref="PointRefs"/>) read the pose with this rule.
+    /// </summary>
+    /// <returns>The point, or null when the section has no <c>pos</c> line of three numbers, and the rotation, or the
+    /// identity without a <c>rotate</c> line.</returns>
+    internal static (Vector3? Point, Quaternion Rotation) ObjectPose(SectionView view)
+    {
+        Vector3? point = view.Lines("pos").LastOrDefault() is { } pos && PropGroupFile.TryPosition(pos.Values, out var at)
+            ? at
+            : null;
+        var rotation = view.Lines("rotate").LastOrDefault() is { } rotate &&
+                       PropGroupFile.TryPosition(rotate.Values, out var degrees)
+            ? MathHelper.MatrixFromEulerDegrees(degrees).ExtractRotation()
+            : Quaternion.Identity;
+        return (point, rotation);
     }
 
     /// <summary>An object of W, with the pose that the engine reads from its section.</summary>

@@ -124,7 +124,16 @@ public sealed record SpacePose(Vector3 Position, Quaternion Orientation);
 
 /// <summary>The start pose of a main object, and the rule that gave it (decision D644).</summary>
 /// <param name="Source">The trigger or the section that gave the start pose.</param>
-public sealed record SpaceStart(SpacePose Pose, SpaceStartRule Rule, string Source);
+public sealed record SpaceStart(SpacePose Pose, SpaceStartRule Rule, string Source)
+{
+    /// <summary>
+    /// True when the pose is the place of the main object when the line plays: the rule is
+    /// <see cref="SpaceStartRule.Relocate"/> or <see cref="SpaceStartRule.Spawn"/>, and the line of the rule is in the
+    /// trigger that plays the line or in a trigger that activates it. Else the main object can move between the start
+    /// of the mission and the line. The point forms of the agent tools warn about such an anchor.
+    /// </summary>
+    public bool Exact { get; init; }
+}
 
 /// <summary>One <c>Act_CallThorn</c> line, one system of it, and what the rules found.</summary>
 /// <param name="Line">The line.</param>
@@ -153,6 +162,10 @@ public sealed record SpaceUse(
     Vector3? Position,
     string? Problem = null)
 {
+    /// <summary>True when the start pose is the place of the main object when the line plays (see
+    /// <see cref="SpaceStart.Exact"/>).</summary>
+    public bool StartExact { get; init; }
+
     /// <summary>The main object of a line without value 2.</summary>
     public const string Player = "Player";
 
@@ -282,7 +295,7 @@ public sealed class SpaceScenes
         {
             var start = FindStart(file, section, trigger, main, s.System);
             return new SpaceUse(line, trigger, s.System, s.Rule, s.Source, main, start?.Pose, start?.Rule,
-                start?.Source, position, problem);
+                start?.Source, position, problem) { StartExact = start?.Exact == true };
         }).ToList();
     }
 
@@ -384,9 +397,14 @@ public sealed class SpaceScenes
                 if (player && Is(key, ["Act_MovePlayer"]) && Pose(entry, 0, null) is { } moved)
                     return new SpaceStart(moved, SpaceStartRule.PlayerPosition, name);
                 if (named && Is(key, ["Act_RelocateShip"]) && Pose(entry, 1, 4) is { } relocated)
-                    return new SpaceStart(relocated, SpaceStartRule.Relocate, name);
+                    return new SpaceStart(relocated, SpaceStartRule.Relocate, name) { Exact = true };
                 if (!player && SpawnOf(file, entry, main) is { } spawn)
-                    return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? name);
+                {
+                    return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? name)
+                    {
+                        Exact = spawn.Rule == SpaceStartRule.Spawn,
+                    };
+                }
             }
         }
 

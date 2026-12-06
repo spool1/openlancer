@@ -407,7 +407,8 @@ public sealed class SpaceScenesTests : IDisposable
             (Mx02, Formation + "[Trigger]\nnickname = t2\nAct_SpawnFormation = zz_group, 11, 12, 13\n"));
 
         Assert.Equal(Start(1, 2, 3, SpaceStartRule.MissionObject, "zz_escort"), scenes.StartOf(Mx01, "zz_escort"));
-        Assert.Equal(Start(10, 20, 30, SpaceStartRule.Relocate, "t1"), scenes.StartOf(Mx01, "ZZ_ESCORT", trigger: "T1"));
+        Assert.Equal(Start(10, 20, 30, SpaceStartRule.Relocate, "t1") with { Exact = true },
+            scenes.StartOf(Mx01, "ZZ_ESCORT", trigger: "T1"));
         Assert.Equal(new SpaceStart(new SpacePose(new Vector3(4, 5, 6), new Quaternion(1, 0, 0, 0)),
             SpaceStartRule.MissionObject, "zz_buoy"), scenes.StartOf(Mx01, "zz_buoy"));
         Assert.Equal(Start(7, 8, 9, SpaceStartRule.Formation, "zz_group"), scenes.StartOf(Mx01, "zz_group"));
@@ -429,6 +430,53 @@ public sealed class SpaceScenesTests : IDisposable
 
         static SpaceStart Start(float x, float y, float z, SpaceStartRule rule, string source) =>
             new(new SpacePose(new Vector3(x, y, z), Quaternion.Identity), rule, source);
+    }
+
+    /// <summary>The start is exact only for a relocate or a spawn at a position in the play trigger or in a trigger
+    /// that activates it. A spawn in another trigger, a mission ship and the player position are not exact.</summary>
+    [Fact]
+    public void TheStartIsExactOnlyForARelocateOrASpawnOfThePlayChain()
+    {
+        var scenes = Scenes((@"DATA\MISSIONS\MX01\mx01.ini", """
+            [MsnShip]
+            nickname = zz_escort
+            position = 1, 2, 3
+            [MsnFormation]
+            nickname = zz_group
+            position = 7, 8, 9
+            ship = zz_pirate
+            [MsnShip]
+            nickname = zz_pirate
+            [MsnShip]
+            nickname = zz_far
+            position = 4, 5, 6
+            [MsnShip]
+            nickname = zz_lone
+            [Trigger]
+            nickname = t0
+            Act_SpawnFormation = zz_group, 11, 12, 13
+            Act_ActTrig = t1
+            [Trigger]
+            nickname = t1
+            system = Zz01
+            Act_RelocateShip = zz_escort, 4, 5, 6
+            Act_SetInitialPlayerPos = 1, 1, 1, 1, 0, 0, 0
+            Act_CallThorn = missions\mx01\a.thn, zz_escort
+            Act_CallThorn = missions\mx01\b.thn, zz_pirate
+            Act_CallThorn = missions\mx01\c.thn, zz_far
+            Act_CallThorn = missions\mx01\d.thn, zz_lone
+            Act_CallThorn = missions\mx01\e.thn
+            [Trigger]
+            nickname = t9
+            Act_SpawnShip = zz_lone, zz_orders, 2, 2, 2
+            """));
+
+        var uses = new[] { "a", "b", "c", "d", "e" }
+            .Select(s => Assert.Single(scenes.Of($@"DATA\MISSIONS\MX01\{s}.thn"))).ToList();
+
+        Assert.Equal([SpaceStartRule.Relocate, SpaceStartRule.Spawn, SpaceStartRule.MissionObject, SpaceStartRule.Spawn,
+            SpaceStartRule.PlayerPosition], uses.Select(u => u.StartRule!.Value));
+        Assert.Equal([true, true, false, false, false], uses.Select(u => u.StartExact));
     }
 
     internal const string MissionPath = @"DATA\MISSIONS\MX01\mx01.ini";
