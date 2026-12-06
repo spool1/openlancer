@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using LibreLancer.Data;
 using LibreLancer.Data.IO;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Cutscene;
 using OpenLancer.Runtime.Thn;
@@ -200,5 +201,79 @@ public sealed class PreviewContextSpaceTests : IDisposable
                      "names Qq99, but the game data has no such system. So the game never runs the trigger. The " +
                      "preview shows the script without a system. Give the trigger a system key, or a condition that " +
                      "names a system or a base.", plan.Note);
+    }
+
+    /// <summary>
+    /// The Space rows of the Cutscene tab come from W (test H.1 item 6 of the space cutscene design). An unsaved
+    /// <c>Act_CallThorn</c> line gives a row at once, with the ship package of Play. Its undo removes the row, and the
+    /// chosen row then goes to the first choice.
+    /// </summary>
+    [Fact]
+    public void AnUnsavedLineGivesASpaceRowAndItsUndoRemovesIt()
+    {
+        using var install = SpaceScenesTests.Install("[MsnShip]\nnickname = zz_escort\nposition = 1, 2, 3\n" +
+                                                     "[Trigger]\nnickname = t1\nsystem = Zz01\n");
+        var session = install.Session("act");
+        var choices = WorkingChoices(install, session);
+        Assert.Equal([PreviewContext.ScriptOnly with { ShipPackage = Package }], choices);
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t1")), "Act_CallThorn",
+            [@"missions\\mx01\\a.thn, zz_escort"])));
+
+        choices = WorkingChoices(install, session);
+        Assert.Equal([PreviewContextKind.Space, PreviewContextKind.ScriptOnly], choices.Select(c => c.Kind));
+        var space = choices[0];
+        Assert.Equal(("Space: Zz01", "t1", "zz_escort", Package),
+            (space.Label, space.Use!.Trigger, space.Use.MainObject, space.ShipPackage));
+        Assert.Equal(new Vector3(1, 2, 3), space.Use.Start!.Position);
+        Assert.Same(space, CutsceneWorkspace.ContextAfterReload(choices, space with { }));
+
+        session.Undo();
+
+        choices = WorkingChoices(install, session);
+        Assert.Equal([PreviewContextKind.ScriptOnly], choices.Select(c => c.Kind));
+        Assert.Equal(PreviewContextKind.ScriptOnly, CutsceneWorkspace.ContextAfterReload(choices, space).Kind);
+    }
+
+    /// <summary>
+    /// A new system of W that is not saved gives a Space row at once. The game data does not have the system, so the
+    /// preview plays the script alone, and the banner of the system replaces the note that says that the preview shows
+    /// the system. A plan without a system has no such system.
+    /// </summary>
+    [Fact]
+    public void ARowOfASystemThatIsNotSavedPlaysTheScriptAloneWithABanner()
+    {
+        using var install = SpaceScenesTests.Install(
+            "[Trigger]\nnickname = t1\nCnd_SpaceEnter = Zz03\nAct_CallThorn = missions\\mx01\\a.thn\n");
+        var session = install.Session("act");
+        var (references, items) = (ThnReferences.Scan(FileSystem.FromPath(install.Base)), ItemsWithoutSystems());
+        Assert.Null(WorkingChoices(install, session)[0].System);
+
+        SpaceScenesTests.AddSystemZz03(session);
+
+        var space = WorkingChoices(install, session)[0];
+        Assert.Equal("Space: Zz03", space.Label);
+        var plan = space.Plan(Script, items, references);
+        Assert.Equal("Zz03", CutsceneWorkspace.NotSavedSystemOf(plan, items));
+        var banner = CutsceneWorkspace.NotSavedSystemLine("Zz03");
+        Assert.Equal([banner], CutsceneWorkspace.BannersOf(plan, null, null, banner));
+        Assert.Null(CutsceneWorkspace.NotSavedSystemOf(PreviewContext.ScriptOnly.Plan(Script, items, references), items));
+    }
+
+    private const string Package = "zz_package";
+
+    /// <summary>The choices of the Cutscene tab for <see cref="Script"/>: the rooms of the files of the install and the
+    /// Space rows of W.</summary>
+    private List<PreviewContext> WorkingChoices(TestWorkspace install, EditSession session) =>
+        CutsceneWorkspace.ChoicesOf(Script, ThnReferences.Scan(FileSystem.FromPath(install.Base)), ItemsWithoutSystems(),
+            session, Package);
+
+    /// <summary>Game data without systems and rooms. Its freelancer.ini has no resource DLLs, so the game data object
+    /// loads no string resources.</summary>
+    private GameItemDb ItemsWithoutSystems()
+    {
+        ws.WriteBase(@"EXE\freelancer.ini", "[Freelancer]\ndata path = ..\\data\n");
+        return new GameItemDb(FileSystem.FromPath(ws.Base));
     }
 }

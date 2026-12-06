@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using ImGuiNET;
 using LibreLancer;
+using LibreLancer.Data;
 using LibreLancer.Data.IO;
 using LibreLancer.Thn;
 using OpenLancer.Data.Editing;
@@ -57,11 +58,14 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     // The scan of the INI files of the game data that the references came from.
     private (GameDataManager? Data, ThnReferences? References) scan;
 
-    // The space lines of the game data (decision D641).
-    private (GameDataManager? Data, SpaceScenes? Scenes) spaces;
+    // The revision of the session when the choices were made, and an INI edit since then. Only the INI files of W give
+    // the Space rows, so an edit of a script alone does not make the choices again.
+    private long choicesRevision;
+    private bool choicesStale;
 
     // The star system behind a space script, kept between scripts (decision D646), and the system of a load that
-    // failed, with the banner text. The next frame does not load that system of that data again.
+    // failed or of a system that the game data does not have, with the banner text. The next frame does not load that
+    // system of that data again.
     private readonly StageCache<SpaceStage> stages = new();
     private (string System, GameDataManager Data)? failedStage;
     private string? stageProblem;
@@ -273,7 +277,7 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
 
         session.Edits.Changed += Changed;
         UseSound(data);
-        Choices = MakeChoices(data);
+        MakeChoices(data);
         SetContext(Choices[0]);
         SelectRoot();
         // The line goes to the Console and to the log file, so that the bench records it too.
@@ -567,6 +571,12 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
 
         // The next frame loads the stage of the plan, when the session does not load the data.
         (failedStage, stageProblem, planData) = (null, null, data);
+        if (NotSavedSystemOf(Plan, data.Items) is { } notSaved)
+        {
+            // Only the stage reads the saved data, so the preview plays the script alone until the save.
+            (failedStage, stageProblem) = ((notSaved, data), NotSavedSystemLine(session.SystemLabel(notSaved)));
+        }
+
         UpdateUnsavedSystem();
         if (context is { Kind: PreviewContextKind.Space, System: null })
         {
@@ -600,6 +610,16 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         {
             gesture = false;
             clock.EndGesture();
+        }
+
+        // Not during a gesture: a remake can build the preview again.
+        if (!window.IsEditing && ChoicesStale)
+        {
+            RemakeChoices(session.GameData);
+            if (Transport == null || clock == null)
+            {
+                return;
+            }
         }
 
         if (Transport.Playing)
@@ -691,17 +711,29 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     /// null.</summary>
     private void UpdateUnsavedSystem()
     {
-        unsavedSystem = Plan?.System is { } system && session?.Edits is { IsDirty: true } edits &&
-                        edits.SystemPath(system) is { } file && edits.EditedPaths.Contains(file, VfsPath.Comparer)
-            ? UnsavedSystemLine(session.ItemName(session.GameData?.Items.Systems.Get(system)) is { Length: > 0 } name
-                ? name
-                : system)
+        unsavedSystem = Plan?.System is { } system && session is { GameData: { } data, Edits: { IsDirty: true } edits } &&
+                        NotSavedSystemOf(Plan, data.Items) == null && edits.SystemPath(system) is { } file &&
+                        edits.EditedPaths.Contains(file, VfsPath.Comparer)
+            ? UnsavedSystemLine(session.SystemLabel(system))
             : null;
     }
 
     /// <summary>The banner of a system with unsaved edits (decision D648).</summary>
     internal static string UnsavedSystemLine(string name) =>
         $"The system {name} has unsaved edits. The Cutscene tab shows the saved system. Save to see the edits here.";
+
+    /// <summary>The banner of a system of W that the game data does not have, because it is not saved yet.</summary>
+    internal static string NotSavedSystemLine(string name) =>
+        $"The system {name} is not saved. The Cutscene tab shows the script without the system. Save to see this " +
+        "system.";
+
+    /// <summary>
+    /// The system of a Space plan that the game data does not have, or null. The Space rows come from W, so a new system
+    /// of W gives a row before the save. Only the stage reads the saved data, so the preview of such a row plays the
+    /// script alone.
+    /// </summary>
+    internal static string? NotSavedSystemOf(PreviewPlan plan, GameItemDb items) =>
+        plan.System is { } system && items.Systems.Get(system) == null ? system : null;
 
     /// <summary>
     /// A frame in which the preview does not run, because neither the Cutscene tab nor the Timeline shows. The clock
@@ -781,7 +813,7 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
             UseSound(data);
             if (Context != null)
             {
-                Choices = MakeChoices(data);
+                MakeChoices(data);
                 SetContext(ContextAfterReload(Choices, Context));
             }
         }
@@ -806,17 +838,48 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     internal static PreviewContext ContextAfterReload(IReadOnlyList<PreviewContext> choices, PreviewContext chosen) =>
         choices.FirstOrDefault(c => PreviewContext.Same(c, chosen)) ?? choices[0];
 
-    /// <summary>The contexts that fit the open cutscene in the game data, with the ship package of Play.</summary>
-    private List<PreviewContext> MakeChoices(GameDataManager data) => ChoicesOf(Path!, session!, data);
-
-    /// <summary>The contexts that fit a cutscene in the game data, the suggested context first, with the ship package of
-    /// Play.</summary>
-    private List<PreviewContext> ChoicesOf(string path, EditorSession current, GameDataManager data)
+    /// <summary>Makes the contexts that fit the open cutscene, and notes the revision of the session that gave
+    /// them.</summary>
+    private void MakeChoices(GameDataManager data)
     {
-        var package = window.Settings.PlayPackageOf(current.Profile.FilePath);
-        return PreviewContext.Choices(path, References(), data.Items, SpaceScenes())
-            .Select(c => c with { ShipPackage = package }).ToList();
+        Choices = ChoicesOf(Path!, session!, data);
+        (choicesRevision, choicesStale) = (session!.Edits.Revision, false);
     }
+
+    /// <summary>
+    /// True when an INI edit changed W since the choices were made, so a Space row can come or go. An edit of a script
+    /// alone does not make the choices again. A step of a transaction and a preview do not change the revision of the
+    /// session, so the choices wait for the commit.
+    /// </summary>
+    private bool ChoicesStale => choicesStale && session?.Edits.Revision != choicesRevision;
+
+    /// <summary>Makes the choices again after an edit of W. The chosen context stays when it is still a choice. The
+    /// preview builds again only when the context changed, for example when the undo of a mission line removed its
+    /// Space row.</summary>
+    private void RemakeChoices(GameDataManager data)
+    {
+        MakeChoices(data);
+        var context = ContextAfterReload(Choices, Context!);
+        if (!Equals(context, Context))
+        {
+            SetContext(context);
+        }
+    }
+
+    /// <summary>The contexts that fit a cutscene, the suggested context first, with the ship package of Play.</summary>
+    private List<PreviewContext> ChoicesOf(string path, EditorSession current, GameDataManager data) =>
+        ChoicesOf(path, References(), data.Items, current.Edits, window.Settings.PlayPackageOf(current.Profile.FilePath));
+
+    /// <summary>
+    /// The contexts that fit a cutscene, the suggested context first. The rooms come from the INI files of the game
+    /// data. The Space rows come from the mission lines of W (see <see cref="EditSession.SpaceScenes"/>). So an unsaved
+    /// <c>Act_CallThorn</c> line gives a Space row at once, and its undo removes the row.
+    /// </summary>
+    /// <param name="package">The ship package of Play, or null.</param>
+    internal static List<PreviewContext> ChoicesOf(string path, ThnReferences references, GameItemDb items,
+        EditSession edits, string? package) =>
+        PreviewContext.Choices(path, references, items, edits.SpaceScenes)
+            .Select(c => c with { ShipPackage = package }).ToList();
 
     /// <summary>
     /// The plan of a cutscene of W for an image of the agent (section 7.7 of the MCP1 design): the plan of the context of
@@ -835,27 +898,15 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         var data = current.GameData ?? throw new InvalidOperationException("The game data is not loaded.");
         var working = current.Edits.Cutscene(path) ?? throw new InvalidOperationException(
             current.Edits.CutsceneReadOnlyReason(path) ?? $"The edit view has no cutscene {path}.");
-        var context = VfsPath.Comparer.Equals(path, Path) && Context != null ? Context : ChoicesOf(path, current, data)[0];
+        // The chosen context with the lines of W, also while the Cutscene tab does not show. The preview does not change.
+        var context = !VfsPath.Comparer.Equals(path, Path) || Context == null ? ChoicesOf(path, current, data)[0]
+            : ChoicesStale ? ContextAfterReload(ChoicesOf(path, current, data), Context)
+            : Context;
         var plan = context.Plan(path, data.Items, References(), working);
         var scripts = new[] { plan.SetScript, plan.Fidget }.Concat(plan.Scripts).OfType<string>()
             .Distinct(VfsPath.Comparer)
             .ToDictionary(p => p, p => ScriptBytes(current.Edits, data.Items.VFS, p, path), VfsPath.Comparer);
         return new CutsceneShotPlan(path, context, plan, scripts, data);
-    }
-
-    /// <summary>
-    /// The space lines of the loaded game data (decision D641). They build once for each load of the data, from the
-    /// same view as the references, and each mission file is read once.
-    /// </summary>
-    public SpaceScenes SpaceScenes()
-    {
-        var data = window.Session?.GameData ?? throw new InvalidOperationException("The game data is not loaded.");
-        if (!ReferenceEquals(spaces.Data, data) || spaces.Scenes == null)
-        {
-            spaces = (data, new SpaceScenes(data.Items.VFS, References(), SpaceFacts.From(data.Items)));
-        }
-
-        return spaces.Scenes;
     }
 
     /// <summary>
@@ -968,8 +1019,8 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         timeline = default;
     }
 
-    /// <summary>Closes the cutscene, for example when the profile closes. Forgets the references, the space lines, the
-    /// script list, the categories and the sound manager of the game data. Frees the stage after the clock.</summary>
+    /// <summary>Closes the cutscene, for example when the profile closes. Forgets the references, the script list, the
+    /// categories and the sound manager of the game data. Frees the stage after the clock.</summary>
     public void Reset()
     {
         Close();
@@ -977,7 +1028,6 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         failedStage = null;
         sound.Use(null);
         scan = default;
-        spaces = default;
         scripts = (null, []);
         categories.Reset();
     }
@@ -1102,6 +1152,8 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     /// </summary>
     private void Changed(EditChange change)
     {
+        // The next frame makes the choices again after the commit (see ChoicesStale).
+        choicesStale |= change.Files.Count > 0;
         UpdateUnsavedSystem();
         // An undo of New cutscene takes the open cutscene away, so the clock cannot build it.
         if (Path != null && change.Cutscenes.Contains(Path, VfsPath.Comparer) && session?.Edits.Cutscene(Path) == null)

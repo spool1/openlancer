@@ -431,17 +431,24 @@ public sealed class SpaceScenesTests : IDisposable
             new(new SpacePose(new Vector3(x, y, z), Quaternion.Identity), rule, source);
     }
 
-    private const string MissionPath = @"DATA\MISSIONS\MX01\mx01.ini";
-    private const string UniversePath = @"DATA\UNIVERSE\universe.ini";
+    internal const string MissionPath = @"DATA\MISSIONS\MX01\mx01.ini";
+    internal const string UniversePath = @"DATA\UNIVERSE\universe.ini";
 
-    /// <summary>
-    /// A session on a small install: the systems Zz01 and Zz02, the base Zz02_01_Base in Zz02, the docking ring
-    /// zz02_ring_1 of Zz02 with a turn, and a mission file of MX01. The active mod "act" is empty.
-    /// </summary>
+    /// <summary>A session on the small install of <see cref="Install"/>.</summary>
     private (TestWorkspace Workspace, EditSession Session) Session(string mission)
     {
-        var ws = new TestWorkspace();
+        var ws = Install(mission);
         workspaces.Add(ws);
+        return (ws, ws.Session("act"));
+    }
+
+    /// <summary>
+    /// A small install: the systems Zz01 and Zz02, the base Zz02_01_Base in Zz02, the docking ring zz02_ring_1 of Zz02
+    /// with a turn, and the mission file <see cref="MissionPath"/>. The profile "act" has the empty active mod "act".
+    /// </summary>
+    internal static TestWorkspace Install(string mission)
+    {
+        var ws = new TestWorkspace();
         ws.WriteBase(@"EXE\freelancer.ini", $"""
             [Freelancer]
             data path = ..\data
@@ -469,7 +476,7 @@ public sealed class SpaceScenesTests : IDisposable
         ws.WriteBase(MissionPath, mission);
         ws.Mod("act", new Dictionary<string, string>());
         ws.WriteProfile("act");
-        return (ws, ws.Session("act"));
+        return ws;
     }
 
     /// <summary>
@@ -548,7 +555,6 @@ public sealed class SpaceScenesTests : IDisposable
     [Fact]
     public void ANewSystemANewBaseAndAnUnsavedObjectOfANewSystemFileCountAtOnce()
     {
-        const string NewSystem = @"DATA\MODS\act\SYSTEMS\Zz03\Zz03.ini";
         var (_, session) = Session(
             "[Trigger]\nnickname = t1\nCnd_SpaceEnter = Zz03\nAct_CallThorn = missions\\mx01\\a.thn, zz03_buoy\n" +
             "[Trigger]\nnickname = t2\nCnd_BaseEnter = Zz03_01_Base\nAct_CallThorn = missions\\mx01\\b.thn\n" +
@@ -557,15 +563,7 @@ public sealed class SpaceScenesTests : IDisposable
         string[] scripts = [@"DATA\MISSIONS\MX01\a.thn", @"DATA\MISSIONS\MX01\b.thn", @"DATA\MISSIONS\MX01\c.thn"];
         Assert.All(scripts, s => Assert.Null(Assert.Single(session.SpaceScenes.Of(s)).System));
 
-        session.Execute(EditCommand.Group("New system",
-        [
-            EditCommand.NewFile(NewSystem,
-                ContentPathsTests.Sections("[Object]\nnickname = zz03_buoy\npos = 5, 6, 7\nrotate = 90, 0, 0\n")),
-            EditCommand.AddSection(UniversePath, "system",
-                [ListWorkspace.Line("nickname", "Zz03"), ListWorkspace.Line("file", ContentPaths.UniverseValue(session, NewSystem)!)]),
-            EditCommand.AddSection(UniversePath, "Base",
-                [ListWorkspace.Line("nickname", "Zz03_01_Base"), ListWorkspace.Line("system", "Zz03")]),
-        ]));
+        AddSystemZz03(session);
 
         var uses = scripts.Select(s => Assert.Single(session.SpaceScenes.Of(s))).ToList();
         Assert.All(uses, u => Assert.Equal(("Zz03", SpaceSystemRule.Condition), (u.System, u.SystemRule)));
@@ -582,5 +580,21 @@ public sealed class SpaceScenesTests : IDisposable
 
         Assert.All(scripts, s => Assert.Null(Assert.Single(session.SpaceScenes.Of(s)).System));
         Assert.Equal(["Zz01", "Zz02"], SpaceFacts.From(session).Systems);
+    }
+
+    /// <summary>Adds the new system Zz03 with the buoy zz03_buoy and the base Zz03_01_Base to W, in one edit, without a
+    /// save.</summary>
+    internal static void AddSystemZz03(EditSession session)
+    {
+        const string file = @"DATA\MODS\act\SYSTEMS\Zz03\Zz03.ini";
+        session.Execute(EditCommand.Group("New system",
+        [
+            EditCommand.NewFile(file,
+                ContentPathsTests.Sections("[Object]\nnickname = zz03_buoy\npos = 5, 6, 7\nrotate = 90, 0, 0\n")),
+            EditCommand.AddSection(UniversePath, "system",
+                [ListWorkspace.Line("nickname", "Zz03"), ListWorkspace.Line("file", ContentPaths.UniverseValue(session, file)!)]),
+            EditCommand.AddSection(UniversePath, "Base",
+                [ListWorkspace.Line("nickname", "Zz03_01_Base"), ListWorkspace.Line("system", "Zz03")]),
+        ]));
     }
 }

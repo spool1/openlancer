@@ -231,6 +231,8 @@ public sealed class SpaceStageTests
             CutsceneWorkspace.StageFailedLine("Zz01", new InvalidOperationException("No model.")));
         Assert.Equal("The system Zz Two has unsaved edits. The Cutscene tab shows the saved system. Save to see the " +
                      "edits here.", CutsceneWorkspace.UnsavedSystemLine("Zz Two"));
+        Assert.Equal("The system Zz03 is not saved. The Cutscene tab shows the script without the system. Save to see " +
+                     "this system.", CutsceneWorkspace.NotSavedSystemLine("Zz03"));
         Assert.Equal(@"No mission line names the system of DATA\x.thn. The preview shows the script without a system.",
             CutsceneWorkspace.NoSystemLine(@"DATA\x.thn"));
     }

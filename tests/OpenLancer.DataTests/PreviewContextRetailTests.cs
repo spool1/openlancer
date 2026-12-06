@@ -6,6 +6,7 @@ using LibreLancer.Client;
 using LibreLancer.Data.IO;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
+using OpenLancer.Editor.Cutscene;
 using OpenLancer.Runtime.Thn;
 using Xunit;
 
@@ -327,5 +328,41 @@ public sealed class PreviewContextRetailTests(ITestOutputHelper output)
         Assert.Equal([gcs], plan.Scripts);
         Assert.Equal(gcs, plan.Cutscene);
         Assert.Null(plan.SetScript);
+    }
+
+    /// <summary>
+    /// The choices of the Cutscene tab read the Space rows from W. For each retail space script, a session without edits
+    /// gives the same rows as the loaded data. Each system of a row is in the loaded data, so no retail row gets the
+    /// banner of a system that is not saved.
+    /// </summary>
+    [Fact]
+    public void TheChoicesOfWEqualTheChoicesOfTheLoadedDataAndEachSystemIsSaved()
+    {
+        var items = RetailGame.Instance.Data.Items;
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "c10choices");
+        var session = workspace.Open();
+        var scripts = Retail.Value.All.Where(r => r.Key.Equals("Act_CallThorn", StringComparison.OrdinalIgnoreCase))
+            .Select(r => ThnReferences.PathOf(r.Value)!).Distinct(VfsPath.Comparer).ToList();
+
+        var rows = 0;
+        foreach (var script in scripts)
+        {
+            var loaded = PreviewContext.Choices(script, Retail.Value, items, RetailSpaces.Value);
+            var working = CutsceneWorkspace.ChoicesOf(script, Retail.Value, items, session, null);
+            Assert.Equal(loaded.Select(Key), working.Select(Key));
+            foreach (var space in working.Where(c => c is { Kind: PreviewContextKind.Space, System: not null }))
+            {
+                Assert.Null(CutsceneWorkspace.NotSavedSystemOf(space.Plan(script, items, Retail.Value), items));
+                rows++;
+            }
+        }
+
+        Assert.Equal(60, scripts.Count);
+        Assert.True(rows >= scripts.Count, $"{rows} Space rows with a system.");
+        output.WriteLine($"{rows} Space rows with a system for {scripts.Count} scripts, the same in W and in the loaded data.");
+
+        // The start orientations of W and of the loaded data can differ by a float tolerance.
+        static object Key(PreviewContext c) =>
+            (c.Label, c.Use?.Trigger, c.Use?.MainObject, c.Use?.StartRule, c.Use?.Start?.Position);
     }
 }
