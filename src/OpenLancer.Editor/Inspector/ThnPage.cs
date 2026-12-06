@@ -7,11 +7,15 @@ using LibreLancer.Thn;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Fields;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Cutscene;
 using OpenLancer.Editor.Editing;
+using OpenLancer.Editor.Hierarchy;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Ui;
+using OpenLancer.Editor.Ui.Fields;
 using OpenLancer.Runtime.Thn;
 using OpenLancer.Studio.Commands;
 
@@ -45,8 +49,20 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
     private readonly ThnPathKeysEditor pathKeys = new(window, grid);
     private readonly ThnAnimationPicker animations = new(window, grid);
 
+    /// <summary>The info text of the completeness panel of a space cutscene.</summary>
+    internal static readonly HelpText CompletenessHelp = new("Space cutscene completeness",
+        "The parts that a space cutscene needs. The script needs a MONITOR, a camera, a cut at 0 s and the marker of the " +
+        "anchor. A mission line plays it, and a later line ends the camera. Comm lines are optional. Each missing step " +
+        "tells what is missing and why the game needs it.",
+        "Nothing. The panel reads the script and the mission lines. Go to selects the part in the Hierarchy and the " +
+        "Timeline, or opens the mission trigger. An agent makes a missing step with the tool that get_cutscene names.");
+
     // The text of the time shift of a set of events.
     private string shift = "0";
+
+    /// <summary>The completeness of the open cutscene, for the edit view and the revision that gave it. A room script
+    /// has no report.</summary>
+    private (EditSession Edits, long Revision, string Path, CompletenessReport? Report)? completeness;
 
     /// <summary>True while a drag of a curve point is open.</summary>
     public bool IsDragging => curves.IsDragging;
@@ -142,6 +158,7 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
         var edits = window.Session!.Edits;
         var timeline = workspace.Timeline;
         var readOnly = window.Session.NoEditReason ?? edits.CutsceneReadOnlyReason(path);
+        Completeness(edits, path);
         if (grid.BeginSection("Thn.Cutscene", EditorIcons.Film, "Cutscene"))
         {
             grid.Text("Path", path);
@@ -248,6 +265,54 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
             grid.Text("Ship marker", plan.ShipMarker);
             grid.Text("Fidget", plan.Fidget);
             grid.EndSection();
+        }
+    }
+
+    /// <summary>
+    /// The completeness panel at the top of the page of a space script, with an info icon (AGENTS.md UI rule 12). A
+    /// missing step has "Go to". The page has no hand fix for a step, because the hand tools of a space cutscene come
+    /// after 1.0. The report is made again after each edit.
+    /// </summary>
+    private void Completeness(EditSession edits, string path)
+    {
+        if (completeness is not { } known || !ReferenceEquals(known.Edits, edits) || known.Revision != edits.Revision ||
+            !VfsPath.Comparer.Equals(known.Path, path))
+        {
+            known = (edits, edits.Revision, path, CutsceneCompleteness.Of(edits, path));
+            completeness = known;
+        }
+
+        if (known.Report is not { } report)
+        {
+            return;
+        }
+
+        ImGui.Spacing();
+        ImGui.Indent();
+        ImGui.AlignTextToFramePadding();
+        ImGui.PushStyleColor(ImGuiCol.Text, EditorTheme.Label);
+        ImGui.Text(report.Title);
+        ImGui.PopStyleColor();
+        ImGui.SameLine();
+        InfoIcon.Draw("##cutscene-completeness-info", CompletenessHelp);
+        CompletenessPanel.Draw("cutscene-completeness", report, false, GoTo);
+        ImGui.Unindent();
+        ImGui.Spacing();
+    }
+
+    /// <summary>Goes to the place of a step: a place in the script selects it and shows the Hierarchy and the Timeline,
+    /// and a mission trigger opens in the Mission tab.</summary>
+    private void GoTo(object target)
+    {
+        switch (target)
+        {
+            case ThnLocation place:
+                window.Cutscenes.Show(place);
+                window.ShowPanel(HierarchyPanel.PanelId);
+                break;
+            case SectionRef section:
+                window.Missions.GoTo(section, -1);
+                break;
         }
     }
 

@@ -4,6 +4,7 @@ using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Thn;
+using OpenLancer.Editor.Inspector;
 using Xunit;
 
 namespace OpenLancer.Tests;
@@ -217,5 +218,24 @@ public sealed class CutsceneCompletenessTests : IDisposable
         session.Undo();
 
         Assert.Equal(CompletenessState.Missing, Comm(PointRefsTests.ScriptA));
+    }
+
+    /// <summary>The names, the reasons and the details of the steps, and the info text of the panel, pass the STE
+    /// lint.</summary>
+    [Fact]
+    public void TheTextsOfTheStepsAndThePanelPassTheSteLint()
+    {
+        ws.WriteBase(Folder + "f.thn", Script([Marker]));
+        var session = ws.Session("act");
+        var steps = new[] { PointRefsTests.ScriptA, PointRefsTests.ScriptC, PointRefsTests.ScriptD, Folder + "f.thn" }
+            .SelectMany(p => CutsceneCompleteness.Of(session, p)!.Steps).ToList();
+        string[] texts =
+        [
+            .. steps.SelectMany(s => new[] { s.Reason, s.Detail }).OfType<string>().Distinct(),
+            ThnPage.CompletenessHelp.WhatItIs, ThnPage.CompletenessHelp.WhatItWrites,
+        ];
+
+        Assert.Equal(6, steps.Select(s => s.Name).Distinct().Count());
+        Assert.All(texts, t => Assert.True(SteLint.Problems(t).Count == 0, $"{t}: {string.Join(", ", SteLint.Problems(t))}"));
     }
 }
