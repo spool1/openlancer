@@ -267,6 +267,8 @@ A base scene shows its characters in the room. OpenLancer Play places them as th
 
 Known difference: OpenLancer Play does not show a character with no free spot, no known NPC or no `actor`. The game log gets a warning for each such character. It also gets a warning for a `[Char]` spot that the room does not have. The retail games show a character with no spot, and they need a known NPC for each character.
 
+The save gate checks each base scene file of the mod: the room, the cutscenes, the characters, the spots and the reserve. Some problems give only a warning, for example a character without a free spot. The other problems stop the save (see "The save gate" in [MOD_FORMAT.md](MOD_FORMAT.md)).
+
 ### A save during a mission play
 
 During a mission play, a save whose validation passes starts the mission again at the start of the play. The game does not reload at the place of the player. So you can change a mission and test it again from the same point.

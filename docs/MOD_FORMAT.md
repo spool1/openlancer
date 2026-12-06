@@ -518,6 +518,18 @@ When the active mod is in the OpenLancer repo, the save refuses a whole mission 
 
 When the active mod has a whole mission file and a patch for the same path, the merge applies the patch to the whole file. The editor shows the file as the game gets it, but it does not change it. Move the lines of the patch into the whole file, then delete the patch.
 
+### Base scene files
+
+A base scene file plays a cutscene with characters in a room of a base. An `Act_AddRTC` line of a mission names it by its path relative to `DATA`, and an `Act_RemoveRTC` line ends it. The file of a mod goes below `DATA/MISSIONS/<mod id>/SCENES/`, as a whole file under `DATA/MISSIONS`. A base scene file is an INI file under `DATA/MISSIONS` whose first section is `[CharacterEncounter]`:
+
+- `[CharacterEncounter]` has `Location = <base>, <room>`, the cutscene lines `action` (or `offer`, `decision`, `accept` and `reject`), `autoplay`, `mission_text_id`, `nooffer_text_id` and `relocate_player`.
+- `[Reserve]` has `spot` lines: free spots for the characters without their own spot.
+- `[Char]` has `npc`, `actor`, `spot` and `fidget`. The `npc` line names an `[NPC]` of `DATA/MISSIONS/specific_npc.ini`. The `actor` binds the character to a DEFORMABLE entity of the cutscene with the same `userprops.Actor`.
+
+A spot is the name of an entity of the set script of the room file (`[Room_Info] set_script`), for example `Zg/NPC/mFloor2/01/A/Stand`. The editor knows the keys of a base scene file and of the `[NPC]` sections of `specific_npc.ini`. So the Inspector rows, the raw INI block and `set_fields` use these keys, and the checks check them. `set_text` gives a character of `specific_npc.ini` its name in `individual_name`. The list of the base scenes and the `Act_AddRTC` lines take a new base scene file of the active mod before the save. "The save gate" tells the checks of a base scene file.
+
+The editor changes only a base scene file of the active mod. It does not patch a base scene file of the game or of a lower mod. The sections of such a file have no `nickname` line for a patch section to find.
+
 ### Editor files of missions
 
 The editor keeps the graph of each mission script in `graphs/<install path>`, and each mission prefab of the mod in `prefabs/missions/<id>.ini`. The game, the merge, `oltool deploy`, the validation and the packages ignore these folders. The editor writes them at the save of the mod, in the same save as the patches. Undo and the recovery file of unsaved edits cover them. A graph file without content is not written, and the save deletes an old one with the empty folders below `graphs/`. The editor files of the lower mods are read-only.
@@ -1958,6 +1970,14 @@ Each save runs the save gate first, also a save with nothing to write, and also 
   - A sound has a `type` other than `normal`, `interface`, `voice`, `music` and `ambience`, for example a number. The game keeps the default type.
 
   The error comes only from the active mod. The same problem of the base game is a warning. This is true when each line that the problem reads has the value of the base data. The active mod also must not add, change or delete a file that the problem reads. For example, the active mod changes the face of a voice of the base game. A comm line of that voice has no audio in the base game too.
+- A base scene file with one of these errors. The active mod adds or changes the file (see "Base scene files"):
+  - The `Location` line names no base and room, or a base or a room that the game does not have. The scene never plays.
+  - A cutscene line (`action`, `offer`, `decision`, `accept`, `reject` or `decline`) names a cutscene that no mod and no game folder has. The game cannot play the scene. A cutscene that only an `Act_CallThorn` line plays is an error too, because a base scene needs a room cutscene.
+  - The `npc` line of a `[Char]` names no `[NPC]` of `specific_npc.ini`, and the `actor` is not the nickname of such an `[NPC]` either. The game finds the character that `npc` names, else the character with the name of the actor. Without one, it does not show the character.
+  - A value is longer than the retail games read. A cutscene path and the room hold at most 63 characters. The base and an `actor` hold at most 31 characters. The retail games cut a longer value, so the scene never plays or no cutscene moves the character. OpenLancer Play reads the full value.
+  - A spot of `[Reserve]` or of a `[Char]` is not a spot of the room. The game drops a spot of the reserve. It reads a spot of a character as no spot, so the character takes the next free spot of the reserve. The message names the spots of the room.
+
+  The same problem of the base game is a warning, with the rule of the voice checks above.
 - An error of the format checks of the export or of the content checks of the retail game, when the active mod adds it. See "Format checks" and "Content checks of the retail game". These checks run only for a tier-1 mod that names a retail target. They compare the data with the active mod with the data of the mods that load before it. They do not merge on the files of each target game. Play in the game and the export do that. For example, a good with the price 0 blocks the save, because the retail game can crash when a player buys or sells it.
 - An error of the mission checks in a mission script that the active mod changes. Examples are a trigger without a condition (rule M01) and two triggers whose names have one game id (rule M27). A line of any script that names a name that the active mod removes or renames is an error too. A mission problem that the base game or a lower mod also has is a warning, so it does not block the save.
 - A mission line of the active mod whose comm line is not in the voice that plays it. This includes a `[Dialog]` row of `Player` with a new line. The game plays nothing and ends the line only when another comm line plays at that time. Else a trigger that waits for it never starts, and the conversation stops (see "Voices and comm lines"). A comm line that no voice has is a "Missing" line of the mission checks. The same problem in the base version of the script is a warning.
@@ -2035,6 +2055,12 @@ The save also gives these warnings about voices. They do not block the save:
 - A bank of the active mod has a leaf that no comm line of its voice names. The packages ship the leaf anyway.
 - A comm line that the active mod adds or changes has the name of a line of another voice. A trigger that waits for the line starts after either line.
 - A comm line of the active mod plays from a loose `file` value, because its voice has no bank. The retail games play it, but OpenLancer Play plays only the bank `DATA/AUDIO/<voice>.utf`.
+
+The save also gives these warnings about a base scene file that the active mod adds or changes. They do not block the save:
+
+- No cutscene of the scene has a DEFORMABLE entity whose `userprops.Actor` is the `actor` of a `[Char]`. The character stands at its spot and does not act in the scene.
+- A `[Char]` of an `[NPC]` of `specific_npc.ini` has no `actor`. OpenLancer Play does not show it.
+- The reserve has fewer spots than the characters without their own spot. OpenLancer Play does not put a character without a free spot in the room. Many base scenes of the retail games have such a character, so this is not an error.
 
 The mission checks give these warnings for a line of a mission script that the active mod adds or changes. The agent tool `check` with the scope `mission` gives them, and strict mode of the agent tools with `reject_new_warnings` counts a new one:
 
