@@ -8566,6 +8566,595 @@
       }
     },
     {
+      "name": "get_space_context",
+      "title": "Get the context of a space cutscene",
+      "description": "Gives the facts that you need to place the cameras of a space cutscene. They are the mission lines that play it, the anchor with its start pose, and the mission objects with their voices. They are also the nav points, the objects near the anchor, the entities of the script and the rules of the game in space. The unsaved data counts. This tool changes nothing. Give cutscene. For a cutscene without a mission line, also give script, system and anchor.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cutscene": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The cutscene, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_flyby.thn. The tool reads the mission lines that play it in space."
+          },
+          "script": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The mission script, for example msn:DATA\\MISSIONS\\M02\\m02.ini. It replaces the mission of the line. Without a line, give it with system."
+          },
+          "system": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The system: its nickname or its system: reference. It replaces the system of the line. Without a line, give it with script."
+          },
+          "anchor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The anchor: a mission object, a system object or Player. It replaces the anchor of the line. Without a line, the default is Player."
+          },
+          "use": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "The row of uses that gives the context."
+          },
+          "radius": {
+            "type": "number",
+            "minimum": 0,
+            "default": 20000,
+            "description": "The radius around center for system_objects, in meters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "cutscene": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The thn: reference of the cutscene, or none."
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "trigger": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The trg: reference of the trigger of the mission line, or none."
+                },
+                "system": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The system of the line, or none when no rule finds it."
+                },
+                "system_rule": {
+                  "enum": [
+                    "trigger_key",
+                    "condition",
+                    "activating_trigger",
+                    null
+                  ],
+                  "description": "What gave the system: trigger_key (the system key of the trigger), condition (a condition of the trigger) or activating_trigger (a trigger that starts it). none without a system."
+                },
+                "main_object": {
+                  "type": "string",
+                  "description": "The anchor of the line: a mission object, a system object or Player."
+                },
+                "start": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "position": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "The position in meters."
+                    },
+                    "orientation": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "The rotation in degrees, as cutscene_add_entity and set_fields take it."
+                    }
+                  },
+                  "required": [
+                    "position",
+                    "orientation"
+                  ],
+                  "description": "The start pose of the anchor, or none when no rule finds it."
+                },
+                "start_rule": {
+                  "enum": [
+                    "player_position",
+                    "relocate",
+                    "spawn",
+                    "mission_object",
+                    "formation",
+                    "system_object",
+                    null
+                  ],
+                  "description": "What gave the start pose: player_position, relocate, spawn, mission_object, formation or system_object. none without a start pose."
+                },
+                "start_exact": {
+                  "type": "boolean",
+                  "description": "True when the anchor is at the start pose when the line plays. A relocate or a spawn at a position in the trigger of the line, or in a trigger that starts it, gives true."
+                },
+                "ends": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "trigger": {
+                      "type": "string",
+                      "description": "The trg: reference of the trigger with Act_RevertCam."
+                    },
+                    "condition": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The key of the first condition of that trigger, for example Cnd_Timer, or none."
+                    },
+                    "wait": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "The seconds of its Cnd_Timer, or none for another condition."
+                    }
+                  },
+                  "required": [
+                    "trigger"
+                  ],
+                  "description": "The trigger that ends the cutscene with Act_RevertCam, or none. The tool looks only at the triggers that the trigger of the line starts."
+                },
+                "problem": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What is wrong with the data of the line, or none."
+                }
+              },
+              "required": [
+                "main_object",
+                "start_exact"
+              ]
+            },
+            "description": "Each mission line that plays the cutscene in space, one row for each system of a line. Empty without a cutscene and without such a line."
+          },
+          "use": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the row of uses that gives the context, or none without a use."
+          },
+          "script": {
+            "type": "string",
+            "description": "The msn: reference of the mission of the context."
+          },
+          "system": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The system of the context, or none when no rule finds it."
+          },
+          "anchor": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The nickname of the anchor, or Player."
+              },
+              "ref": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The sec: reference of a mission object, or the obj: reference of a system object. none for the player."
+              },
+              "kind": {
+                "enum": [
+                  "player",
+                  "ship",
+                  "formation_member",
+                  "formation",
+                  "solar",
+                  "object",
+                  null
+                ],
+                "description": "player, ship, formation_member, formation, solar or object. none when the mission and the systems do not have the anchor. The retail games then show no cutscene."
+              },
+              "start": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "position": {
+                    "$ref": "#/properties/uses/items/properties/start/properties/position"
+                  },
+                  "orientation": {
+                    "$ref": "#/properties/uses/items/properties/start/properties/orientation"
+                  }
+                },
+                "required": [
+                  "position",
+                  "orientation"
+                ],
+                "description": "The start pose of the anchor, or none when no rule finds it."
+              },
+              "start_rule": {
+                "enum": [
+                  "player_position",
+                  "relocate",
+                  "spawn",
+                  "mission_object",
+                  "formation",
+                  "system_object",
+                  null
+                ],
+                "description": "What gave the start pose, as start_rule of a use. none without a start pose."
+              },
+              "voice": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The voice of the anchor as a speaker of the mission, or none."
+              },
+              "moves": {
+                "type": "boolean",
+                "description": "True for the player, and for a ship or a formation that a mission line gives an order list."
+              }
+            },
+            "required": [
+              "name",
+              "moves"
+            ],
+            "description": "The anchor of the context. In space, the main_object entity takes the pose of the anchor."
+          },
+          "center": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "The point that radius is around: the start position of the anchor, or the origin when the anchor has no start pose."
+          },
+          "mission_objects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The sec: reference."
+                },
+                "kind": {
+                  "enum": [
+                    "player",
+                    "ship",
+                    "formation_member",
+                    "formation",
+                    "solar",
+                    "object"
+                  ],
+                  "description": "ship, formation_member, formation or solar."
+                },
+                "archetype": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The archetype of a solar, or the ship archetype of the ship build of a ship. none for a formation."
+                },
+                "start": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "position": {
+                      "$ref": "#/properties/uses/items/properties/start/properties/position"
+                    },
+                    "orientation": {
+                      "$ref": "#/properties/uses/items/properties/start/properties/orientation"
+                    }
+                  },
+                  "required": [
+                    "position",
+                    "orientation"
+                  ],
+                  "description": "The start pose of the object at the start of the mission, or none when no rule finds it."
+                },
+                "start_rule": {
+                  "enum": [
+                    "player_position",
+                    "relocate",
+                    "spawn",
+                    "mission_object",
+                    "formation",
+                    "system_object",
+                    null
+                  ],
+                  "description": "What gave the start pose, as start_rule of a use. none without a start pose."
+                },
+                "moves": {
+                  "type": "boolean",
+                  "description": "True for a ship or a formation that a mission line gives an order list."
+                },
+                "voice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The voice of the object as a speaker of the mission, or none."
+                }
+              },
+              "required": [
+                "ref",
+                "kind",
+                "moves"
+              ]
+            },
+            "description": "The ships, solars and formations of the mission in the system, in file order."
+          },
+          "nav_points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The sec: reference of the objective."
+                },
+                "position": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "The position of the nav marker in meters."
+                }
+              },
+              "required": [
+                "ref",
+                "position"
+              ]
+            },
+            "description": "The objectives of the mission with a nav marker in the system."
+          },
+          "system_objects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The obj: reference."
+                },
+                "archetype": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The archetype of the object, or none."
+                },
+                "position": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "The position in meters. An object without a position is at the origin."
+                },
+                "distance": {
+                  "type": "number",
+                  "description": "The distance from center in meters."
+                }
+              },
+              "required": [
+                "ref",
+                "position",
+                "distance"
+              ]
+            },
+            "description": "The objects of the system within radius of center, nearest first. At most 100."
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The thn: reference of the entity."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name of the entity, or none."
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The entity type, for example CAMERA or MARKER, or none."
+                },
+                "start": {
+                  "type": "object",
+                  "properties": {
+                    "position": {
+                      "$ref": "#/properties/uses/items/properties/start/properties/position"
+                    },
+                    "orientation": {
+                      "$ref": "#/properties/uses/items/properties/start/properties/orientation"
+                    }
+                  },
+                  "required": [
+                    "position",
+                    "orientation"
+                  ],
+                  "description": "The start pose of the entity."
+                }
+              },
+              "required": [
+                "ref",
+                "start"
+              ]
+            },
+            "description": "The entities of the cutscene with their start poses. Empty without a cutscene."
+          },
+          "main_object": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the entity that takes the pose of the anchor, or none."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The rules of the game for a space cutscene, one rule in each line."
+          },
+          "rev": {
+            "type": "string",
+            "description": "The revision of the edit view that the tool read, as text. A save does not change it."
+          },
+          "code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed"
+            ],
+            "description": "The kind of the error. Each kind has a fixed meaning, for example not_found or invalid_argument."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The detail code of the error, for example ReferenceNotFound or BadArgument."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong and how to correct it."
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the step of a batch that failed, or none."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference or the text that the error is about, or none."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The argument or the field that the error is about, or none."
+          },
+          "step_code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed",
+              null
+            ],
+            "description": "For the error step_failed: the code of the error of the step, for example not_found. Else none."
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "uses",
+              "script",
+              "anchor",
+              "center",
+              "mission_objects",
+              "nav_points",
+              "system_objects",
+              "entities",
+              "notes"
+            ],
+            "description": "A result of the tool. The structured content of a call is a result or a tool error."
+          },
+          {
+            "description": "A tool error. The call has isError true. Read the message, then correct the call.",
+            "required": [
+              "code",
+              "detail",
+              "message"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "Get the context of a space cutscene",
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      }
+    },
+    {
       "name": "list_audio_files",
       "title": "List the audio files",
       "description": "Lists the files of the audio import folder and its subfolders. Each audio file gives its length, its channels, its sample rate and its format. A file that OpenLancer cannot read gives a row with the reason, not an error. This tool changes nothing. studio_status gives the folder in import_folder. Put the audio files there first.",

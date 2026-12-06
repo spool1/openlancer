@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 using System.Text.Json.Nodes;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
@@ -75,24 +74,8 @@ internal sealed record BaseRoomRow(string Ref, string Nickname, string? File, bo
 internal sealed record BaseSpotRow(string Name, float[] Position, float[] Orientation, float[] CameraPosition,
     float[] CameraOrientation)
 {
-    internal static BaseSpotRow Of(RoomSpot spot) => new(spot.Name, Vector(spot.Position), Degrees(spot.Rotation),
-        Vector(spot.CameraPosition), Degrees(spot.CameraRotation));
-
-    private static float[] Vector(Vector3 value) => [value.X, value.Y, value.Z];
-
-    // The Inspector angles of a rotation, rounded to 0.001 degrees, so that the float error of the math does not show.
-    private static float[] Degrees(Quaternion rotation)
-    {
-        var degrees = ThnFieldEdit.Degrees(Matrix4x4.CreateFromQuaternion(rotation));
-        return [Round(degrees.X), Round(degrees.Y), Round(degrees.Z)];
-    }
-
-    // The rounded value, with 0 for -0.
-    private static float Round(float degrees)
-    {
-        var rounded = MathF.Round(degrees, 3);
-        return rounded == 0 ? 0 : rounded;
-    }
+    internal static BaseSpotRow Of(RoomSpot spot) => new(spot.Name, AgentRows.Vector(spot.Position),
+        AgentRows.Degrees(spot.Rotation), AgentRows.Vector(spot.CameraPosition), AgentRows.Degrees(spot.CameraRotation));
 }
 
 /// <summary>A character of the bar data of a base (tool <c>get_base</c>).</summary>

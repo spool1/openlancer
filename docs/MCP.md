@@ -87,7 +87,7 @@ When another program uses the port, the server does not start. The status bar th
 | Agent server port | 47815 | The port of the server on this computer. Stop the server to change it. |
 | Auto-save and continue when an MCP agent starts Play | Off | When an agent starts Play and the active mod has unsaved edits, the editor saves them and plays. Off: the editor asks you first. See "Agent Play" in [PLAY.md](PLAY.md). The setting applies to the tools `play` and `mission_play`. |
 | Audio import folder | `import\audio` next to the profile file | The folder that the agent tools read the audio files from. **Select folder...** sets another folder. **Use the default folder** sets the default folder again. A relative folder is relative to the folder of the profile file. A change applies at the next call. See "Audio files". |
-| Agent tool groups | All groups | The agent can use the tools of the selected groups: Scene, Missions, Cutscenes and Play. The `scene_` tools, the `prop_group_` tools and `render_scene` are in the group Scene. So are the base tools `list_bases`, `get_base` and `base_create`. The `cutscene_` tools, `list_cutscenes`, `get_cutscene`, `render_cutscene` and `sound_create` are in the group Cutscenes. `play`, `play_stop`, `mission_play` and `play_capture` are in the group Play. The other `mission_` tools and the read tools of the missions are in the group Missions. So are `list_audio_files`, `list_voices`, `get_voice`, `voice_create`, `voice_add_line`, `voice_set_line` and `base_scene_create`. `mission_play` plays a mission script, so it also refuses when you clear the group Missions. These read tools are always available: `studio_status`, `get_item`, `find_references`, `list_values`, `get_raw_ini`, `check` and `get_console`. The edit tools of "The edit tools" are always available too, and so are `save`, `export_mod`, `publish_checklist`, `create_loadout`, `create_from_template`, `open_view`, `select_items` and `capture_panel`. A tool of a cleared group tells the agent that you cleared the group. An edit tool also refuses an item of a cleared group. For example, it refuses an object of a system when you clear the group Scene. It refuses a cutscene event when you clear the group Cutscenes. The sections of `mBases.ini` and `news.ini` are in the group Scene, because they hold the bar data and the news of the bases. So an edit tool changes them also when you clear the group Missions. |
+| Agent tool groups | All groups | The agent can use the tools of the selected groups: Scene, Missions, Cutscenes and Play. The `scene_` tools, the `prop_group_` tools and `render_scene` are in the group Scene. So are the base tools `list_bases`, `get_base` and `base_create`. The `cutscene_` tools, `list_cutscenes`, `get_cutscene`, `get_space_context`, `render_cutscene` and `sound_create` are in the group Cutscenes. `play`, `play_stop`, `mission_play` and `play_capture` are in the group Play. The other `mission_` tools and the read tools of the missions are in the group Missions. So are `list_audio_files`, `list_voices`, `get_voice`, `voice_create`, `voice_add_line`, `voice_set_line` and `base_scene_create`. `mission_play` plays a mission script, so it also refuses when you clear the group Missions. These read tools are always available: `studio_status`, `get_item`, `find_references`, `list_values`, `get_raw_ini`, `check` and `get_console`. The edit tools of "The edit tools" are always available too, and so are `save`, `export_mod`, `publish_checklist`, `create_loadout`, `create_from_template`, `open_view`, `select_items` and `capture_panel`. A tool of a cleared group tells the agent that you cleared the group. An edit tool also refuses an item of a cleared group. For example, it refuses an object of a system when you clear the group Scene. It refuses a cutscene event when you clear the group Cutscenes. The sections of `mBases.ini` and `news.ini` are in the group Scene, because they hold the bar data and the news of the bases. So an edit tool changes them also when you clear the group Missions. |
 | Rows of a page without a limit | 50 | The rows of a list result when the agent gives no limit. |
 | Largest page limit | 200 | The largest limit that the agent can ask for in one list result. |
 | Size of a result (KB) | 256 | The most text of one result. A larger result asks the agent for pages. An edit with a larger result changes nothing. |
@@ -203,6 +203,7 @@ These tools work in both hosts. They change nothing.
 | `mission_dry_run` | A dry run of one mission script, without a game world. The trigger rules of the game run step by step on the inputs that the agent gives. The result gives each step and the state after the last step. The section "The dry run" of `docs/MISSIONS.md` gives the rules. |
 | `mission_start_plan` | The plan of a play of one mission script from a start, as the Play start page shows it. A plan that cannot start gives the status `refused` and the reason. See "The start plan". |
 | `list_cutscenes`, `get_cutscene` | The cutscene scripts, and one script with its entities, its events and their fields, in pages. A script also tells where the game plays it. |
+| `get_space_context` | The mission context of a space cutscene: its mission lines, the anchor, the mission objects with their voices, the nav points and the objects near the anchor. See "The context of a space cutscene". |
 | `list_audio_files` | The files of the audio import folder, with the length, the channels, the sample rate and the format of each audio file. See "Audio files". |
 | `list_voices`, `get_voice` | The voices with the state of each bank. One voice with its comm lines, the audio of each line and the lines that use the voice. See "Voices". |
 | `get_raw_ini` | The INI text of a section or a file, with the problems of each line. |
@@ -1418,6 +1419,37 @@ The save does not check these problems yet. A room cutscene gives an empty list.
 `list_cutscenes` gives `space`: true for a space cutscene. With `system`, it gives only the scripts that a mission line plays in that system, also an unsaved line. Give the system by its nickname or its `system:` reference. A system that the data does not have gives `not_found`.
 
 In the editor, the Console entry of a cutscene edit links to its element, and follow mode opens the script in the Cutscene tab. "What you see in the editor" tells more.
+
+#### The context of a space cutscene
+
+`get_space_context` gives the facts that an agent needs to place the cameras of a space cutscene. It reads the data with the unsaved edits, so an unsaved mission line, a new system and an unsaved object count at once. The headless host gives it too.
+
+Give `cutscene`. The tool then reads each mission line that plays the cutscene in space, and `use` selects the line that gives the context. A cutscene without such a line gives `refused` with the detail `NoSpaceUse`. Then also give `script` and `system`, and `anchor` when the anchor is not the player. These three arguments also replace the mission, the system and the anchor of a line. Without `cutscene`, give `script` and `system`, else the tool gives `invalid_argument`.
+
+| Part | What it gives |
+|---|---|
+| `uses` | Each mission line that plays the cutscene in space, one row for each system of the line. A row gives the trigger, the system, the anchor in `main_object`, and the start pose of the anchor with its `start_rule`. `ends` is the trigger with `Act_RevertCam` that the trigger of the line starts, with its first condition and the seconds of its `Cnd_Timer`. |
+| `anchor` | The anchor of the context: its kind, its start pose, its voice and `moves`. |
+| `mission_objects` | The ships, solars and formations of the mission in the system, each with its archetype, start pose, `moves` and voice. |
+| `nav_points` | The objectives of the mission with a nav marker in the system. |
+| `system_objects` | The objects of the system within `radius` of `center`, nearest first, at most 100. The default radius is 20,000 m. `center` is the start position of the anchor, or the origin when the anchor has no start pose. |
+| `entities` | The entities of the cutscene with their start poses. `main_object` names the entity that takes the pose of the anchor. |
+| `notes` | The rules of the game for a space cutscene, one rule in each line. |
+
+The start pose of an object is its pose at the start of the mission. `start_rule` tells which data gave it:
+
+| `start_rule` | The data |
+|---|---|
+| `player_position` | `Act_SetInitialPlayerPos` or `Act_MovePlayer` in the trigger of the line, or in a trigger that starts it. |
+| `relocate` | `Act_RelocateShip` in the trigger of the line, or in a trigger that starts it. |
+| `spawn` | A line that spawns the object at a position. |
+| `mission_object` | The position of the `[MsnShip]` or `[MsnSolar]`. |
+| `formation` | The position of the `[MsnFormation]` of the ship. |
+| `system_object` | The position of the object in its system file. |
+
+`start_exact` is true when the anchor is at the start pose when the line plays. A relocate or a spawn at a position in the trigger of the line, or in a trigger that starts it, gives true. Else the anchor can be far from its start pose. A point form `anchor` then gets the warning `MovingAnchor`. A shot of frame `anchor` moves with the anchor, so it is a better choice.
+
+The voice of an object is the voice that the game uses when the object speaks in the mission. A ship talks with the voice of its `[NPC]`, and a formation with the voice of its first ship. A solar and a system object talk with their own voice, and the player with the voice of the player. `moves` is true for the player, and for a ship or a formation that an `Act_GiveObjList` line gives an order list. The positions are in meters. The orientations are three angles in degrees, as `cutscene_add_entity` takes them.
 
 #### The generic tools on cutscene items
 

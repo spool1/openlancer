@@ -161,6 +161,19 @@ public static class MissionPlacements
         return context.Result;
     }
 
+    /// <summary>The markers of the <c>navmarker</c> and <c>rep_inst</c> objectives of a mission in one system (see
+    /// <see cref="PlacementKind.ObjectiveMarker"/>), in file order. They are the objective markers of <see cref="In"/>.
+    /// The context of a space cutscene gives them as nav points.</summary>
+    /// <param name="objectPosition">Gives the position of an object of the system by its nickname, or null (see
+    /// <see cref="In"/>).</param>
+    public static IReadOnlyList<MissionPlacement> Markers(MissionIndex index, string system,
+        Func<string, Vector3?> objectPosition)
+    {
+        var context = new Context(index, system, objectPosition, null, null);
+        context.Objectives();
+        return context.Result;
+    }
+
     /// <summary>The sections of the cast that a mission places near the player (<c>rel_pos</c> or <c>rel_pos_obj</c>
     /// with the anchor Player), in file order.</summary>
     public static IReadOnlyList<MissionSection> NearPlayer(MissionIndex index) =>

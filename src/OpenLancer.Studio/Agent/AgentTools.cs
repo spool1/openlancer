@@ -160,6 +160,11 @@ public static class AgentTools
             typeof(Page<CutsceneRow>), CutsceneQueries.ListCutscenes),
         Query("get_cutscene", ToolGroup.Cutscenes, new ToolInput(Text("ref", true), Cursor, Limit), typeof(CutsceneView),
             CutsceneQueries.GetCutscene),
+        Query("get_space_context", ToolGroup.Cutscenes, new ToolInput(
+                Text("cutscene"), Text("script"), Text("system"), Text("anchor"),
+                new WholeParam("use", 0, 0),
+                new NumberParam("radius", false, 0, fallback: SpaceContextQueries.DefaultRadius)),
+            typeof(SpaceContextView), SpaceContextQueries.GetSpaceContext),
         Query("list_audio_files", ToolGroup.Missions, new ToolInput(TextFilter, Cursor, Limit), typeof(AudioFilesView),
             AudioTools.ListAudioFiles),
         Query("list_voices", ToolGroup.Missions, new ToolInput(

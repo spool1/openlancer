@@ -220,7 +220,7 @@ internal static class CutsceneQueries
     }
 
     /// <summary>The reference of the trigger section of a mission line of W, or null when W does not have it.</summary>
-    private static string? TriggerRef(EditSession session, ThnReference line) =>
+    internal static string? TriggerRef(EditSession session, ThnReference line) =>
         session.WorkingSections(line.File) is { } sections && line.SectionIndex < sections.Count
             ? ItemRefs.Canonical(session, new SectionRef(line.File, SectionIdentity.Of(sections, line.SectionIndex)))
             : null;

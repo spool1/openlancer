@@ -359,6 +359,22 @@ public sealed class HeadlessHostTests
         Assert.Equal(["low_line"], voice["lines"]!.AsArray().Select(l => (string?)l!["line"]));
     }
 
+    /// <summary>The context of a space cutscene is in the host without a window, also when it is read-only. It reads
+    /// the mission lines, the mission objects and the system objects of the profile.</summary>
+    [Fact]
+    public void TheSpaceContextWorksInTheHostWithoutAWindow()
+    {
+        using var ws = AgentSpaceContextTests.Install();
+
+        using var host = HeadlessHost.OpenReadOnly(ws.ProfilePath, "act");
+
+        Assert.Contains(host.Tools, t => t.Name == "get_space_context");
+        var context = Ok(host, "get_space_context", $$"""{ "cutscene": {{Json("thn:" + PointRefsTests.ScriptA)}} }""");
+        Assert.Equal(("zz_escort", "relocate"), ((string?)context["anchor"]!["name"], (string?)context["anchor"]!["start_rule"]));
+        Assert.Equal(4, context["mission_objects"]!.AsArray().Count);
+        Assert.Equal("obj:zz02_near", (string?)context["system_objects"]![0]!["ref"]);
+    }
+
     /// <summary>The host without a window reads a file of the import folder next to the profile and adds it as a comm
     /// line, with the decoder and the bank writer of the engine. After a save, a new session plays the line from the
     /// bank.</summary>

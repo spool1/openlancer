@@ -208,7 +208,7 @@ Without the editor, `oltool mcp serve <profile.json> --mod <id>` starts the same
 | Systems and items | `list_systems`, `get_system`, `list_items`, `get_item`, `find_references` | The star systems, their objects, zones, lights, nebulae and fields, and each line that names an item |
 | Data | `list_values`, `search_assets`, `list_prop_groups`, `get_raw_ini` | The valid values of a field, the assets of the Assets panel, the prop groups, and the raw INI with its problems |
 | Missions | `list_missions`, `get_mission`, `get_trigger`, `describe_mission_name`, `mission_dry_run`, `mission_start_plan` | The mission scripts, their triggers in plain words, the meaning of each condition and action, a dry run of the trigger rules, and the plan of a play from a trigger |
-| Cutscenes | `list_cutscenes`, `get_cutscene` | The cutscene scripts with their entities and events |
+| Cutscenes | `list_cutscenes`, `get_cutscene`, `get_space_context` | The cutscene scripts with their entities and events, and the mission context of a space cutscene |
 | Audio | `list_audio_files` | The files of the audio import folder, with the length, the channels, the sample rate and the format of each audio file |
 | Voices | `list_voices`, `get_voice` | The voices with the state of each bank, and one voice with its comm lines, their audio and the lines that use them |
 | Voice edits | `voice_create`, `voice_add_line`, `voice_set_line`, `sound_create` | Make a voice and add a comm line from a file of the audio import folder. Change the audio or the level of a line. Make a sound for a room cutscene. |

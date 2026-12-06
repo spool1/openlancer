@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using System.Text.Json.Nodes;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data;
@@ -9,6 +10,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Bases;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -35,6 +37,24 @@ internal static class AgentRows
             double.IsFinite(number) && text.Any(char.IsDigit))
             return JsonValue.Create(number);
         return JsonValue.Create(text);
+    }
+
+    /// <summary>The three numbers of a vector, as the results give a position.</summary>
+    public static float[] Vector(Vector3 value) => [value.X, value.Y, value.Z];
+
+    /// <summary>The Inspector angles of a rotation in degrees, as <c>cutscene_add_entity</c> and <c>set_fields</c> take
+    /// them. Each angle is rounded to 0.001 degrees, so that the float error of the math does not show, and -0 is
+    /// 0.</summary>
+    public static float[] Degrees(Quaternion rotation)
+    {
+        var degrees = ThnFieldEdit.Degrees(Matrix4x4.CreateFromQuaternion(rotation));
+        return [Round(degrees.X), Round(degrees.Y), Round(degrees.Z)];
+
+        static float Round(float angle)
+        {
+            var rounded = MathF.Round(angle, 3);
+            return rounded == 0 ? 0 : rounded;
+        }
     }
 
     /// <summary>The values of a line as a JSON array.</summary>

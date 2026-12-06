@@ -123,9 +123,14 @@ internal sealed class WholeParam(string name, int minimum, int? fallback = null,
 /// <summary>A number from a minimum, and up to a maximum when the argument has one. A minimum of
 /// <see cref="double.NegativeInfinity"/> takes each number up to the maximum, for example a change of a time that can
 /// be negative.</summary>
-internal sealed class NumberParam(string name, bool required, double minimum, double maximum = double.PositiveInfinity)
-    : ToolParam(name, required)
+/// <param name="fallback">The value when the call does not give the argument, for the schema and the help, or
+/// null.</param>
+internal sealed class NumberParam(string name, bool required, double minimum, double maximum = double.PositiveInfinity,
+    double? fallback = null) : ToolParam(name, required)
 {
+    /// <summary>The value when the call does not give the argument, or null.</summary>
+    public double? Default { get; } = fallback;
+
     public override JsonObject Schema(string tool)
     {
         var schema = new JsonObject { ["type"] = "number" };
@@ -133,6 +138,8 @@ internal sealed class NumberParam(string name, bool required, double minimum, do
             schema["minimum"] = minimum;
         if (double.IsFinite(maximum))
             schema["maximum"] = maximum;
+        if (Default is { } value)
+            schema["default"] = value;
         return schema;
     }
 
@@ -747,8 +754,10 @@ internal sealed class ToolArgs(IReadOnlyList<ToolParam> parameters, IReadOnlyDic
         values.TryGetValue(name, out var value) ? value.GetValue<long>()
         : parameters.OfType<WholeParam>().FirstOrDefault(p => p.Name == name)?.Default;
 
-    /// <summary>A number, or null.</summary>
-    public double? Number(string name) => values.TryGetValue(name, out var value) ? value.GetValue<double>() : null;
+    /// <summary>A number, the default of its argument, or null.</summary>
+    public double? Number(string name) =>
+        values.TryGetValue(name, out var value) ? value.GetValue<double>()
+        : parameters.OfType<NumberParam>().FirstOrDefault(p => p.Name == name)?.Default;
 
     /// <summary>True or false. A missing argument gives the default of its argument.</summary>
     public bool Flag(string name) =>
