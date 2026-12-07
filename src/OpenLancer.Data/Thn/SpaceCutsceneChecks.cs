@@ -23,7 +23,7 @@ namespace OpenLancer.Data.Thn;
 /// <item><see cref="MonitorsRule"/> (warning): the script has more than one MONITOR. The retail games use the last one,
 /// and OpenLancer uses another one.</item>
 /// <item><see cref="StandInsRule"/> (warning): a script that plays only in space has SOUND, PSYS or DEFORMABLE
-/// entities. The retail games make none of them in space.</item>
+/// entities. The retail games and OpenLancer make none of them in space.</item>
 /// </list>
 /// <para>The checks count each entity of a type, as the THN loader of the game does.</para>
 /// </remarks>
@@ -89,8 +89,8 @@ public static class SpaceCutsceneChecks
         {
             problems.Add(new SpaceScriptProblem(StandInsRule, SeverityOf(StandInsRule),
                 $"Cutscene '{name}' plays only in space and has {Join(facts.NotMadeInSpace)} entities. The retail " +
-                "games make no SOUND, PSYS or DEFORMABLE object of a space cutscene. OpenLancer still makes them, so F5 " +
-                "differs from the retail games. Play a voice line with a mission comm line."));
+                "games and OpenLancer make no SOUND, PSYS or DEFORMABLE object of a space cutscene. So the game does " +
+                "not show or play these entities. Play a voice line with a mission comm line."));
         }
         return problems;
     }
