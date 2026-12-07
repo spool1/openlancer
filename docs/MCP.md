@@ -374,7 +374,7 @@ These tools work only in the editor host.
 - `open_view` opens a system in the Scene, a mission in the Mission tab or a cutscene in the Cutscene tab. It also shows a voice, a comm line or a sound in the Inspector, and a voice or a comm line in the Database.
 - `select_items` selects an item, as a click does. By default, it also opens the view of the item and moves the view to it. With `frame: false`, it opens no view and does not move the camera.
 - `render_scene` gives an image of a system from a camera that the agent chooses. The camera of the Scene does not move, and the Scene keeps its system. The result also gives the place of each item in the image.
-- `render_cutscene` gives an image of a cutscene at a time. The preview in the Cutscene tab does not change. The image uses the chosen context when the cutscene is open in the Cutscene tab, else the first context of the cutscene. The contexts read the mission lines with the unsaved edits, as the Cutscene tab does. A space cutscene shows without its system. A script of the image with a path text that is not only a path does not go to the engine. The call then gives `refused` with the detail `NoPreview`, and the message names the entity.
+- `render_cutscene` gives an image of a cutscene at a time. The preview in the Cutscene tab does not change. A space cutscene shows in its system with the mission objects. See "Images of a cutscene".
 - `capture_panel` gives an image of a panel as you see it, with its marks and labels. The panels are `scene`, `mission`, `timeline`, `inspector`, `hierarchy`, `console` and `universe`. The tab of the panel must show. `universe` is the Universe panel: the systems on the nav map grid and their jump connections. A name on the map shows only where it has space, and `get_universe` gives each name. A capture of `scene` or `universe` needs the tool group Scene, `mission` needs Missions and `timeline` needs Cutscenes.
 - `play` and `play_stop` start and stop Play in OpenLancer. See "Play".
 - `mission_play` plays a mission script from a start in OpenLancer, and `mission_play_trace` gives the trigger changes of that play. See "Mission play".
@@ -391,6 +391,30 @@ The agent program can send each image to its model service. A capture of a panel
 To measure the images, start the editor with `OpenLancer.Editor <profile.json> --bench-agent-render <system>`. Give the nickname of a system of the profile. The bench opens the profile without an active mod and opens the system. It renders one image of 1024 by 640 to warm up. Then it renders one image from each of 10 directions, as `render_scene` does.
 
 For each image, the bench writes two times to the engine log of the editor. The first is the time on the UI thread. The second is the time until the PNG is ready. The time on the UI thread includes the work of the GPU. Then the bench closes. The gate is a median under 100 ms. A median above the gate, or an image that fails, gives the exit code 1. The bench needs no agent server and does not change the editor settings.
+
+#### Images of a cutscene
+
+`render_cutscene` renders a cutscene at a time through the active camera, or through the CAMERA entity of `camera`. `context` selects the context of the image:
+
+| `context` | The image |
+|---|---|
+| `auto` | The chosen context when the cutscene is open in the Cutscene tab, else the first context of the cutscene. This is the default. |
+| `space` | The cutscene in its system. |
+| `script_only` | The script alone. |
+
+The contexts read the mission lines with the unsaved edits, as the Cutscene tab does. With `use`, `script`, `system`, `anchor` or `anchor_at`, `auto` is `space`. `script_only` with one of these arguments gives `invalid_argument`.
+
+The space context comes from a mission line, or from a script and a system, as in `get_space_context`. `use` selects the row of `uses`, and the default is 0. `script`, `system` and `anchor` replace the mission, the system and the anchor of the line. A cutscene without a mission line needs `script` and `system`. Without them, the call gives `refused` with the detail `NoSpaceUse`. A `use` after the last row gives `invalid_value`. An `anchor` that names no object gives `not_found` with the detail `AnchorNotFound`.
+
+In space, the image shows the system, the objects of the scripts and stand-ins of the mission objects at their start poses, as the Cutscene tab does. `script_objects` and `mission_objects` show or hide these objects, as the toggles **Script objects** and **Mission objects** do. The toggles of the Cutscene tab do not change the image.
+
+`anchor_at` puts the anchor at a point for this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose of the mission. An `Act_RelocateShip` line in the play trigger makes the two poses the same.
+
+The result gives `context`, the nickname of the `system` that the image shows, and `notes`. `system` is null when the image shows no system. A note tells what the image shows in another way than the game. For example, the mission objects stand still, but in the game they fly their orders. A note also names each mission object without a stand-in and the reason.
+
+The image uses the system of the Cutscene tab when the tab shows the same system. Else the editor loads the system for the image and frees it after the image. A system that the mod has not saved gives `refused` with the detail `NotLoaded`. Then ask the user to save the mod. The call also gives `refused` when the Cutscene tab changes its system during the image, or when the game data loads again. Then call the tool again.
+
+A script of the image with a path text that is not only a path does not go to the engine. The call then gives `refused` with the detail `NoPreview`, and the message names the entity.
 
 ### The edit tools
 
