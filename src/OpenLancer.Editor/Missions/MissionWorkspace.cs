@@ -12,7 +12,6 @@ using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Data.Missions.Run;
-using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Play;
 using OpenLancer.Editor.Ui;
@@ -646,7 +645,7 @@ internal sealed class MissionWorkspace
             return;
         }
 
-        if (ScriptsThatPlay(edits, change.Cutscenes) is { Count: > 0 } players)
+        if (edits.Missions.ScriptsThatPlay(change.Cutscenes) is { Count: > 0 } players)
         {
             changedDuringRun.UnionWith(players);
             if (Result is { } current)
@@ -675,12 +674,6 @@ internal sealed class MissionWorkspace
             window.Log.ReplaceSet(MissionChecks.Source, Result.Problems.ToList());
         }
     }
-
-    /// <summary>The mission files with an <c>Act_CallThorn</c> line that names one of the cutscenes, in normal form. Each
-    /// file comes one time.</summary>
-    internal static IReadOnlyList<string> ScriptsThatPlay(EditSession edits, IEnumerable<string> cutscenes) =>
-        cutscenes.SelectMany(edits.CutsceneUsedBy).Where(ThnReferences.IsSpace)
-            .Select(r => VfsPath.Normalize(r.File) ?? r.File).Distinct(VfsPath.Comparer).ToList();
 
     /// <summary>True when a change of the editor files of the active mod changes the links of the prefab instances: a
     /// change of a graph file or of a mission prefab. The editor file of the voice lines does not change them.</summary>

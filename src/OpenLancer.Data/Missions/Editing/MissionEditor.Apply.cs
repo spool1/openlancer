@@ -265,6 +265,33 @@ public sealed partial class MissionEditor
         return made;
     }
 
+    /// <summary>
+    /// The mission scripts with an <c>Act_CallThorn</c> line of W that plays one of the cutscenes in space, in normal
+    /// form. Each script comes one time. An edit of such a cutscene changes the facts that the lines read (see
+    /// <see cref="EditSession.MissionCutsceneFacts"/>). So it changes the problems of these scripts.
+    /// </summary>
+    /// <param name="cutscenes">The install paths of the cutscenes.</param>
+    public IReadOnlyList<string> ScriptsThatPlay(IEnumerable<string> cutscenes) =>
+        cutscenes.SelectMany(session.CutsceneUsedBy).Where(Thn.ThnReferences.IsSpace)
+            .Select(r => VfsPath.Normalize(r.File) ?? r.File).Distinct(VfsPath.Comparer).ToList();
+
+    /// <summary>
+    /// Notes each mission script that plays a cutscene in space, with its problems now, before a step of an open batch
+    /// changes the cutscene. The commit check of the batch then gives the line problems that the step adds and removes,
+    /// as the save gate gives them. An example is a delete of the MONITOR of the script. A script that a mission command
+    /// of the batch touched before keeps its problems before the batch.
+    /// </summary>
+    /// <remarks>The step does not change the lines. So a new problem of such a script does not refuse the batch in strict
+    /// mode, as an edit of a cutscene applies with its problems. When a mission command of the batch changes the script
+    /// too, strict mode reads each new problem of the script.</remarks>
+    /// <param name="batch">The open batch of the step.</param>
+    /// <param name="cutscene">The install path of the cutscene.</param>
+    internal void BeforeCutscene(EditBatch batch, string cutscene)
+    {
+        if (ScriptsThatPlay([cutscene]) is { Count: > 0 } players)
+            CheckOf(batch).AddPlayers(players);
+    }
+
     /// <summary>True for a document that is a mission script now, or that was one in this session. A new script has
     /// no sections after an undo of its create or after its delete, but its version still changes.</summary>
     private bool IsScript(EditDocument document) => document.HoldsScript || versions.ContainsKey(document.Path);
@@ -319,6 +346,11 @@ public sealed partial class MissionEditor
         private readonly HashSet<string> gone = new(StringComparer.OrdinalIgnoreCase);
         private MissionEditOptions options = MissionEditOptions.Default;
 
+        /// <summary>The scripts that the check reads only because they play a cutscene that the batch changes (see
+        /// <see cref="AddPlayers"/>). No mission command of the batch changes them, so strict mode skips their
+        /// problems.</summary>
+        private readonly HashSet<string> played = new(VfsPath.Comparer);
+
         /// <summary>The state before the batch of each mission file that is not a script, for example the ship build
         /// file of a script. The problems of a script before the batch read these states (final finding 14 of
         /// MCP1-3).</summary>
@@ -342,6 +374,7 @@ public sealed partial class MissionEditor
             foreach (var (path, state) in draft.Before)
             {
                 var document = draft.Touched[path];
+                played.Remove(path);
                 if (!editor.IsScript(document) || scripts.ContainsKey(path))
                     continue;
                 var old = state.Exists ? editor.ModelOf(document, state, before, modText, others).Problems : [];
@@ -376,6 +409,22 @@ public sealed partial class MissionEditor
                 }
             }
             gone.UnionWith(draft.GoneNames);
+        }
+
+        /// <summary>Notes each mission script that plays a cutscene that the batch changes, with its problems now, when
+        /// the check did not note it before (see <see cref="MissionEditor.BeforeCutscene"/>).</summary>
+        /// <param name="paths">The install paths of the scripts, in normal form.</param>
+        public void AddPlayers(IEnumerable<string> paths)
+        {
+            foreach (var path in paths)
+            {
+                if (scripts.ContainsKey(path) || editor.session.OpenDocument(path) is not { State.Exists: true } document ||
+                    !editor.IsScript(document))
+                    continue;
+                scripts[document.Path] = (document, document.State,
+                    editor.ModelOf(document, document.State, before).Problems);
+                played.Add(document.Path);
+            }
         }
 
         public EditResult Check(EditBatch batch) => Check();
@@ -414,7 +463,7 @@ public sealed partial class MissionEditor
         {
             var refuses = problem.Severity == DiagnosticSeverity.Error && options.RejectNewErrors ||
                           problem.Severity == DiagnosticSeverity.Warning && options.RejectNewWarnings;
-            if (!refuses)
+            if (!refuses || played.Contains(path))
                 return false;
             // A "Missing" line of a delete or a rename is a line that was there before the batch and that names a name
             // that the batch took away (decision D81). A new line that names such a name counts.

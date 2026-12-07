@@ -832,9 +832,11 @@ internal static class EditTools
 /// list checks of the sections that the commands name, before and after the batch. The problems of the sections that
 /// the checks link to these sections count too (see <see cref="AgentRows.LinkedOf"/>, #97). An example is the partner
 /// of a gate whose lock a command changes. A cutscene that a command changes
-/// gives the errors of its cutscene checks before and after the batch (see <see cref="EditSession.CutsceneErrors"/>,
-/// section 12.6 of the MCP1 design). An INI edit can break a template. So a batch that changes an INI file also gives
-/// the errors of each cutscene that the save gate checks before or after the batch. These cutscenes include each
+/// gives the problems of the save gate for the cutscene before and after the batch: the errors of its cutscene checks
+/// and the problems of its space checks (see <see cref="EditSession.CutsceneGateProblems"/>, section 12.6 of the MCP1
+/// design). The mission scripts that play the cutscene in space give the problems of their lines too (see
+/// <see cref="MissionEditor.BeforeCutscene"/>). An INI edit can break a template. So a batch that changes an INI file
+/// also gives the problems of each cutscene that the save gate checks before or after the batch. These cutscenes include each
 /// cutscene of the edit view that names an item that the batch removes or breaks (#81). An example is a retail
 /// cutscene that the batch and the active mod do not change. A batch that changes only cutscenes reads no other
 /// cutscene. The problems are data, not errors. So the edit applies, as an edit of the user applies.
@@ -859,8 +861,8 @@ internal sealed class EditChecks(EditSession session, EditBatch batch, int secti
     /// <summary>The touched sections that a plan names, adds, selects or renames (see <see cref="Touch"/>).</summary>
     private readonly HashSet<SectionRef> named = [];
 
-    /// <summary>The errors of the cutscene checks of each touched cutscene before the batch, in the order of the first
-    /// touch. A new cutscene of the batch had no errors.</summary>
+    /// <summary>The problems of the save gate for each touched cutscene before the batch, in the order of the first
+    /// touch. A new cutscene of the batch had no problems.</summary>
     private readonly List<(string Path, IReadOnlyList<Diagnostic> Errors)> cutscenesBefore = [];
 
     /// <summary>True after <see cref="BeforeIniEdit"/> noted the cutscenes of the save gate, before the first plan of
@@ -868,19 +870,30 @@ internal sealed class EditChecks(EditSession session, EditBatch batch, int secti
     private bool gateCutscenesNoted;
 
     /// <summary>
-    /// Notes a cutscene that a plan changes at the first touch, with its errors before the batch. Before the first INI
-    /// edit of the batch, these are the errors of its cutscene checks now. After it, an INI edit of the batch can
-    /// already have changed them. So a cutscene that <see cref="BeforeIniEdit"/> did not note gets no errors, as in
-    /// <see cref="NewGateCutscenes"/>.
+    /// Notes a cutscene that a plan changes, before the plan runs. The mission editor notes the problems now of each
+    /// mission script that plays the cutscene in space (see <see cref="MissionEditor.BeforeCutscene"/>). So the result
+    /// gives a line problem that the edit of the cutscene adds or removes, for example a script without a MONITOR.
     /// </summary>
     public void BeforeCutscene(string path)
     {
-        if (!cutscenesBefore.Any(c => OpenLancer.Data.IO.VfsPath.Comparer.Equals(c.Path, path)))
-            cutscenesBefore.Add((path, gateCutscenesNoted ? [] : session.CutsceneErrors(path)));
+        NoteCutscene(path);
+        session.Missions.BeforeCutscene(batch, path);
     }
 
     /// <summary>
-    /// Notes each cutscene that the save gate checks, and its errors now, before the first plan of the batch that
+    /// Notes a cutscene at the first touch, with its problems of the save gate before the batch (see
+    /// <see cref="EditSession.CutsceneGateProblems"/>). Before the first INI edit of the batch, these are the problems
+    /// now. After it, an INI edit of the batch can already have changed them. So a cutscene that
+    /// <see cref="BeforeIniEdit"/> did not note gets no problems, as in <see cref="NewGateCutscenes"/>.
+    /// </summary>
+    private void NoteCutscene(string path)
+    {
+        if (!cutscenesBefore.Any(c => OpenLancer.Data.IO.VfsPath.Comparer.Equals(c.Path, path)))
+            cutscenesBefore.Add((path, gateCutscenesNoted ? [] : session.CutsceneGateProblems(path)));
+    }
+
+    /// <summary>
+    /// Notes each cutscene that the save gate checks, and its problems now, before the first plan of the batch that
     /// changes an INI file. An INI edit can break the template of a cutscene that the batch does not change, for example
     /// with the removal of the <c>DA_archetype</c> line of an equipment. So the result gives such a problem at once, as
     /// the save gate does. The edit that mends the problem gives it as fixed. A cutscene that the gate did not check
@@ -892,8 +905,8 @@ internal sealed class EditChecks(EditSession session, EditBatch batch, int secti
         if (gateCutscenesNoted)
             return;
         foreach (var path in session.GateCutscenes())
-            BeforeCutscene(path);
-        // Set after the loop, so that BeforeCutscene notes the errors of these cutscenes now.
+            NoteCutscene(path);
+        // Set after the loop, so that NoteCutscene notes the problems of these cutscenes now.
         gateCutscenesNoted = true;
     }
 
@@ -987,7 +1000,7 @@ internal sealed class EditChecks(EditSession session, EditBatch batch, int secti
         // compare across adds and deletes of other elements (see ThnChecks.Errors).
         foreach (var (path, was) in cutscenesBefore.Concat(NewGateCutscenes()))
         {
-            var now = session.CutsceneErrors(path);
+            var now = session.CutsceneGateProblems(path);
             var left = was.Select(Key).ToList();
             foreach (var problem in now.Where(p => !left.Remove(Key(p))))
                 newProblems.Add(AgentRows.ProblemOf(session, problem));

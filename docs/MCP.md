@@ -1460,7 +1460,7 @@ When the event at the index has another type or time, the call gives `stale_revi
 
 The result gives each new and changed item as it is after the call. So an event reference in `adds` or `changes` has the index after the call. A deleted event has its index before the call, because the script does not have the event after the call. A new script is one add, and `select` names the last new item. A shot of `cutscene_add_shot` selects its camera. The follow mode of the editor selects the new events of a shot, as a Timeline edit does. Each step of `edit_batch` gives its references as they are after that step.
 
-The result also gives the problems of the cutscene checks that the call adds and removes, in `new_problems` and `fixed_problems`. The save stops for each such problem. The game crashes when it plays a cutscene with an error. The message of an error starts with "The game crashes when it plays this cutscene."
+The result also gives the problems of the cutscene checks that the call adds and removes, in `new_problems` and `fixed_problems`. The save stops for each error. The game crashes when it plays a cutscene with an error. The message of an error starts with "The game crashes when it plays this cutscene." The problems of the space checks of the script come in the same lists, as the save gate gives them. A mission line that plays the script in space gives its new problems too. An example is a script without a MONITOR.
 
 A template that names no item of the data lists is a problem too. An example is a costume or an effect that the game data does not have. The message of a template that does not crash the game tells what the scene does without the item. When the lists have the name but the game cannot use the item, the message tells why.
 

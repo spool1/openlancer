@@ -436,4 +436,39 @@ public sealed partial class AgentMissionToolTests
         Assert.True(HasSection(session, "Trigger", $"{FirstId}_play"));
         Assert.Equal($"Act_ActTrig = {FirstId}_play", SectionLines(session, "Trigger", "t1")[^1]);
     }
+
+    /// <summary>
+    /// A delete of the MONITOR of a new space script that a mission line plays gives the error of the space checks
+    /// in <c>new_problems</c>: the problem of the script and the problem of the line that plays it, as the save gate
+    /// gives them. The edit applies, because the problems are data. A new MONITOR gives both problems in
+    /// <c>fixed_problems</c>.
+    /// </summary>
+    [Fact]
+    public void AMonitorDeleteOfALinkedSpaceScriptGivesTheSpaceErrorInTheResult()
+    {
+        var (ws, session, host) = OpenSpace();
+        using var _ = ws;
+        const string flyby = @"DATA\MODS\act\CUTSCENES\flyby.thn";
+        Ok(host, "edit_batch", $$"""
+            { "steps": [
+                { "tool": "cutscene_create", "arguments": { "name": "flyby", "kind": "space" } },
+                { "tool": "mission_add_space_cutscene", "arguments": {{Link(OneLine, flyby)}} }
+            ] }
+            """);
+        Assert.Empty(session.SpaceGateProblems(flyby));
+
+        var deleted = Ok(host, "delete_items", $$"""{ "refs": [ {{Json("thn:" + flyby + "#entity/Monitor")}} ], "confirm": true }""");
+
+        Assert.Equal("applied", (string?)deleted["status"]);
+        Assert.Equal(["SC01"], session.SpaceGateProblems(flyby).Select(p => p.Rule));
+        var added = deleted["new_problems"]!.AsArray();
+        Assert.Contains(added, p => (string?)p!["rule"] == "SC01" && ((string?)p["ref"])!.StartsWith("thn:"));
+        Assert.Contains(added, p => (string?)p!["rule"] == "SC01" && ((string?)p["ref"])!.StartsWith("line:"));
+
+        var made = Ok(host, "cutscene_add_entity",
+            $$"""{ "cutscene": {{Json("thn:" + flyby)}}, "type": "MONITOR", "name": "Monitor" }""");
+
+        Assert.Empty(session.SpaceGateProblems(flyby));
+        Assert.Equal(2, made["fixed_problems"]!.AsArray().Count(p => (string?)p!["rule"] == "SC01"));
+    }
 }

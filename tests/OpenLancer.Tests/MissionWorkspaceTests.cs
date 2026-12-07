@@ -111,14 +111,14 @@ public sealed class MissionWorkspaceTests
         ws.WriteBase(@"DATA\SCRIPTS\GenericScripts.ini",
             "[GenericScripts]\nset_segment = fidget\nscript = missions\\mx01\\flyby.thn\n");
         var session = ws.Session("act");
-        Assert.Empty(MissionWorkspace.ScriptsThatPlay(session, [flyby]));
+        Assert.Empty(session.Missions.ScriptsThatPlay([flyby]));
 
         session.Execute(Raw(EditCommand.SetLinesFromText(
             new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t1")), "Act_CallThorn",
             [@"missions\mx01\flyby.thn"])));
 
-        Assert.Equal([SpaceScenesTests.MissionPath], MissionWorkspace.ScriptsThatPlay(session, [flyby, flyby]));
-        Assert.Empty(MissionWorkspace.ScriptsThatPlay(session, [@"DATA\MISSIONS\MX01\other.thn"]));
+        Assert.Equal([SpaceScenesTests.MissionPath], session.Missions.ScriptsThatPlay([flyby, flyby]));
+        Assert.Empty(session.Missions.ScriptsThatPlay([@"DATA\MISSIONS\MX01\other.thn"]));
     }
 
     /// <summary>
