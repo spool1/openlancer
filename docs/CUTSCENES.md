@@ -73,6 +73,8 @@ To play the cutscene in a room, give a room line its INI value: copy it with **C
 
 To play a space cutscene, give an `Act_CallThorn` line of a mission trigger its INI value. The line can name the script before the save, because the mission checks find the new file at once. After an undo of New cutscene, the line names a file that does not exist, and the check of the line gives an error.
 
+The mission checks also check the script on each line that plays it, when the active mod adds or changes the script. A script without a MONITOR, a CAMERA or a cut at 0 s gives an error on the line. The save gate then stops the line, and the agent tools refuse it. Two or more MONITOR entities give a warning on the line. When only mission lines play the script, its SOUND, PSYS and DEFORMABLE entities also give a warning. An edit of the script runs these checks again, also before the save.
+
 The Console and the engine log get one line for each open, with the counts of the Timeline, for example "2 monitor lanes, 35 cuts (13 on the main monitor)", and the cameras that only an ignored monitor uses.
 
 ## The Cutscene tab
