@@ -34,14 +34,18 @@ public static class MissionChecks
     /// example. P01, P02 and P03 are the warnings of the linked prefab instances (section 6.10 of the M6b design). The
     /// graph file of the mod gives them, so <see cref="Prefabs.PrefabLinks"/> adds them, not <see cref="Run"/>. V09, V10
     /// and V14 are the voice rules of the comm lines (see <see cref="SpeakerVoices"/>). SC01, SC02 and SC05 are the
-    /// script checks of a cutscene that a line plays in space (see <see cref="SpaceCutsceneChecks"/>).</summary>
+    /// script checks of a cutscene that a line plays in space (see <see cref="SpaceCutsceneChecks"/>). SC03, SC04 and
+    /// G07 are the checks of the line in its mission: the anchor, its spawn and the end of the camera.</summary>
     public static readonly IReadOnlyList<string> Rules =
     [
         "M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "M11", "M12", "M13", "M14", "M15", "M16",
         "M17", "M18", "M19", "M20", "M21", "M22", "M23", "M24", "M25", "M26", "M27", "M28", "G01", "G02", "G03", "G04",
-        "G05", "G06", "P01", "P02", "P03", "V09", "V10", "V14", SpaceCutsceneChecks.NoViewRule,
-        SpaceCutsceneChecks.MonitorsRule, SpaceCutsceneChecks.StandInsRule,
+        "G05", "G06", "G07", "P01", "P02", "P03", "V09", "V10", "V14", SpaceCutsceneChecks.NoViewRule,
+        SpaceCutsceneChecks.MonitorsRule, "SC03", "SC04", SpaceCutsceneChecks.StandInsRule,
     ];
+
+    /// <summary>The action that plays a cutscene in space.</summary>
+    private const string CallThornKey = "Act_CallThorn";
 
     /// <summary>The rules whose problems are errors for a line of the active mod. The others are warnings.</summary>
     private static readonly HashSet<string> ErrorRules =
@@ -73,6 +77,7 @@ public static class MissionChecks
         context.Voices();
         context.Lint();
         context.Graph();
+        context.CutsceneLines();
         context.SpaceScripts();
         context.OpenLancer(options);
         return result;
@@ -554,7 +559,7 @@ public static class MissionChecks
             }
             foreach (var trigger in triggers)
             {
-                foreach (var call in trigger.ActionsOf("Act_CallThorn"))
+                foreach (var call in trigger.ActionsOf(CallThornKey))
                 {
                     if (index.CameraComesBack(trigger, call))
                         continue;
@@ -565,6 +570,81 @@ public static class MissionChecks
                 }
             }
         }
+
+        /// <summary>
+        /// Rules SC03, SC04 and G07: the checks of each <c>Act_CallThorn</c> line in its mission (section D of the space
+        /// cutscene design). They run on each line, also on a line that names a script of the base game. SC03 and G07
+        /// read the facts of the script in the world (see <see cref="MissionWorld.CutsceneOf"/>), so a script that the
+        /// world does not know gives neither. SC04 reads only the script of the mission.
+        /// </summary>
+        public void CutsceneLines()
+        {
+            foreach (var trigger in index.Triggers.Where(t => !t.IsDuplicate))
+            {
+                foreach (var call in trigger.ActionsOf(CallThornKey))
+                {
+                    var file = call.Value(0) ?? "";
+                    var path = ThnReferences.PathOf(file);
+                    var facts = path != null ? index.World.CutsceneOf(path) : null;
+                    var name = path != null ? PointRefs.CutsceneName(path) : file;
+                    var subject = $"{trigger.Nickname}|{file}";
+                    if (AnchorOf(call) is { } anchor)
+                    {
+                        if (facts is { MainObject: false })
+                            Add("SC03", trigger.Section, call.Entry,
+                                $"Trigger '{trigger.Nickname}' plays cutscene '{name}' with the anchor '{anchor}', but no " +
+                                "entity of the cutscene has the user property main_object. Nothing in the cutscene " +
+                                $"follows '{anchor}'. Add the property to a MARKER, or place the cameras at system " +
+                                "positions only.", subject);
+                        if (!index.InSpaceWhen(trigger, anchor))
+                            Add("SC04", trigger.Section, call.Entry,
+                                $"Trigger '{trigger.Nickname}' plays cutscene '{name}' with the anchor '{anchor}', but no " +
+                                $"trigger before it spawns '{anchor}'. When the anchor is not in space, the game shows no " +
+                                $"cutscene. Spawn '{anchor}' in '{trigger.Nickname}' or in a trigger that starts it.",
+                                subject);
+                    }
+                    if (facts is { Duration: > 0 })
+                        CameraEnds(trigger, call, name, facts.Duration, subject);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Rule G07: a trigger that ends the camera of a cutscene line before the end of the shot (see
+        /// <see cref="MissionIndex.CameraEnds"/>). A wait shorter than <see cref="SpaceCutsceneChecks.RevertWait"/> gives
+        /// the timer form. An end on a comm line always gives the line form, because the voice facts hold no lengths of
+        /// the lines.
+        /// </summary>
+        private void CameraEnds(MissionTrigger trigger, MissionLine call, string name, float duration, string subject)
+        {
+            var wait = SpaceCutsceneChecks.RevertWait(duration);
+            var length = MissionIndex.Number(duration);
+            foreach (var end in index.CameraEnds(trigger, call))
+            {
+                if (end.ConditionIs("Cnd_Timer") && end.Condition!.Value(0) is { } text &&
+                    double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) &&
+                    seconds < wait)
+                    Add("G07", trigger.Section, call.Entry,
+                        $"The camera of cutscene '{name}' comes back {MissionIndex.Number(seconds)} s after trigger " +
+                        $"'{trigger.Nickname}' starts, but the cutscene is {length} s long. The clock of a cutscene runs " +
+                        "slower than real time, so the game can cut the end of the shot. Make the wait of " +
+                        $"'{end.Nickname}' at least {MissionIndex.Number(wait)} s.", $"{subject}|{end.Nickname}");
+                else if (end.ConditionIs("Cnd_CommComplete"))
+                    Add("G07", trigger.Section, call.Entry,
+                        $"The camera of cutscene '{name}' comes back when comm line '{end.Condition!.Value(0) ?? ""}' " +
+                        $"ends. The editor does not know the length of the line. If the line ends before {length} s, " +
+                        $"the game cuts the shot. To end the camera after the shot, make '{end.Nickname}' wait " +
+                        $"{MissionIndex.Number(wait)} s.", $"{subject}|{end.Nickname}");
+            }
+        }
+
+        /// <summary>The anchor of an <c>Act_CallThorn</c> line, as the game reads the line, or null for
+        /// <c>Player</c>. With value 2, the line gives a position, and the anchor is <c>Player</c>. Else value 1 is the
+        /// anchor, and without it the anchor is <c>Player</c>.</summary>
+        private static string? AnchorOf(MissionLine call) =>
+            call.Value(2) == null && call.Value(1) is { } anchor && !MissionIndex.Is(anchor, SpaceUse.Player)
+                ? anchor
+                : null;
 
         /// <summary>
         /// Rules SC01, SC02 and SC05: the script checks of the cutscene that each <c>Act_CallThorn</c> line plays in
@@ -578,7 +658,7 @@ public static class MissionChecks
         {
             foreach (var trigger in index.Triggers.Where(t => !t.IsDuplicate))
             {
-                foreach (var call in trigger.ActionsOf("Act_CallThorn"))
+                foreach (var call in trigger.ActionsOf(CallThornKey))
                 {
                     if (call.Value(0) is not { } file || ThnReferences.PathOf(file) is not { } path ||
                         index.World.CutsceneOf(path) is not { OwnLayer: true } facts)

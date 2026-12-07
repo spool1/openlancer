@@ -95,6 +95,15 @@ public static class SpaceCutsceneChecks
         return problems;
     }
 
+    /// <summary>
+    /// The shortest wait in whole seconds of a trigger that ends the camera of a space cutscene after its shot: the
+    /// length of the script times 1.15, rounded up. The view comes back by itself at the end of the script, and an
+    /// earlier end of the camera cuts the shot. The clock of a cutscene runs slower than real time at a high frame
+    /// rate, so the factor gives a margin. It is a rule of thumb, not a limit.
+    /// </summary>
+    /// <param name="duration">The length of the script in seconds.</param>
+    internal static double RevertWait(float duration) => Math.Ceiling(Math.Round(duration * 1.15, 4));
+
     /// <summary>The severity of a rule of the script checks: <see cref="NoViewRule"/> is an error, the others are
     /// warnings.</summary>
     internal static DiagnosticSeverity SeverityOf(string rule) =>

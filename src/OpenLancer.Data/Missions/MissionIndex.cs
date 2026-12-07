@@ -730,6 +730,73 @@ public sealed class MissionIndex
         RunsAfter(trigger).Any(t => t.ActionsOf(RevertCamKey).Any());
 
     /// <summary>
+    /// The triggers that end the camera of a cutscene line and whose wait starts with the line (rule G07): each trigger
+    /// with an <c>Act_RevertCam</c> line that the trigger of the line starts, or that a trigger that starts it starts.
+    /// Retail starts the trigger that ends the camera in one of these two ways. The wait of a trigger further along the
+    /// walk of <see cref="CameraComesBack"/> starts later, so it is not here. Empty when an <c>Act_RevertCam</c> line
+    /// follows the cutscene line in its trigger, because then the camera comes back at once.
+    /// </summary>
+    /// <param name="trigger">The trigger of the cutscene line.</param>
+    /// <param name="call">The <c>Act_CallThorn</c> line.</param>
+    public IReadOnlyList<MissionTrigger> CameraEnds(MissionTrigger trigger, MissionLine call)
+    {
+        if (trigger.ActionsOf(RevertCamKey).Any(a => a.Entry > call.Entry))
+            return [];
+        var starters = StartsOf(trigger).Select(l => l.Source).Append(trigger).ToHashSet();
+        return links.Where(l => l.Kind == MissionLinkKind.Start && starters.Contains(l.Source) && l.Target != null &&
+                                l.Target != trigger && l.Target.ActionsOf(RevertCamKey).Any())
+            .Select(l => l.Target!).Distinct().ToList();
+    }
+
+    /// <summary>The triggers that start a trigger, and the triggers that start them, nearest first, each once. The
+    /// trigger itself is not one of them.</summary>
+    public IEnumerable<MissionTrigger> StartersOf(MissionTrigger trigger)
+    {
+        var seen = new HashSet<MissionTrigger> { trigger };
+        var queue = new Queue<MissionTrigger>(StartsOf(trigger).Select(l => l.Source));
+        while (queue.TryDequeue(out var next))
+        {
+            if (!seen.Add(next))
+                continue;
+            yield return next;
+            foreach (var link in StartsOf(next))
+                queue.Enqueue(link.Source);
+        }
+    }
+
+    /// <summary>
+    /// True when the object of a name can be in space when a trigger runs (rule SC04). The spawn rules are the rules of
+    /// the start pose of a space line (see <see cref="Thn.SpaceScenes"/>). An item or a label of the script is in space
+    /// only when a spawn line of the trigger or of a trigger before it spawns it (see <see cref="StartersOf"/>). A ship
+    /// is in space also when such a line spawns its formation, and a label when such a line spawns one of its members.
+    /// <c>Player</c> and a system object give true. A name that the index does not know gives true too, because rule
+    /// M06 tells about it.
+    /// </summary>
+    /// <param name="trigger">The trigger that runs.</param>
+    /// <param name="name">The name of the object, for example the anchor of an <c>Act_CallThorn</c> line.</param>
+    public bool InSpaceWhen(MissionTrigger trigger, string name)
+    {
+        IReadOnlyList<MissionSection> items;
+        if (FindScriptItem(MissionValueKind.Object, name) is { } item)
+            items = [item];
+        else if (labels.TryGetValue(name.Trim(), out var members))
+            items = members;
+        else
+            return true;
+
+        var spawned = new[] { trigger }.Concat(StartersOf(trigger))
+            .SelectMany(t => t.Actions.Where(a => a.Key.StartsWith(SpawnPrefix, StringComparison.OrdinalIgnoreCase)))
+            .SelectMany(a => a.References.Where(r => r.ValueIndex == 0 && r.Section != null).Select(r => r.Section!))
+            .ToHashSet();
+        return items.Any(i => spawned.Contains(i) || i.Nickname != null &&
+            takenBy.TryGetValue(i.Nickname, out var group) && spawned.Contains(group));
+    }
+
+    /// <summary>The start of the keys of the actions that spawn an item of the script, for example
+    /// <c>Act_SpawnShip</c>.</summary>
+    private const string SpawnPrefix = "Act_Spawn";
+
+    /// <summary>
     /// The triggers that can run after a trigger, in the order of a walk over the Start links: the triggers that it
     /// starts, the triggers that a trigger that starts it starts, and then the triggers that those triggers start.
     /// Retail often starts the trigger that ends the camera together with the trigger of the cutscene. The walk never
@@ -774,7 +841,7 @@ public sealed class MissionIndex
         {
             foreach (var line in trigger.Actions)
             {
-                if (!line.Key.StartsWith("Act_Spawn", StringComparison.OrdinalIgnoreCase) &&
+                if (!line.Key.StartsWith(SpawnPrefix, StringComparison.OrdinalIgnoreCase) &&
                     !Is(line.Key, "Act_RelocateShip"))
                     continue;
                 foreach (var reference in line.References.Where(r => r.ValueIndex == 0 && r.Section != null))
