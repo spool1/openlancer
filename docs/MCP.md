@@ -408,7 +408,7 @@ The space context comes from a mission line, or from a script and a system, as i
 
 In space, the image shows the system, the objects of the scripts and stand-ins of the mission objects. The stand-ins are at their start poses, as in the Cutscene tab. `script_objects` and `mission_objects` show or hide these objects, as the toggles **Script objects** and **Mission objects** do. The toggles of the Cutscene tab do not change the image. The game takes only the pose of the camera in space. So the image uses the lens of the space camera of the game: `fovh` 35 and the planes 3 and 250,000.
 
-`anchor_at` puts the anchor at a point for this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose of the mission. To make the two poses the same, give `anchor_pose` in `mission_add_space_cutscene`. It adds an `Act_RelocateShip` line to the play trigger.
+`anchor_at` puts the anchor at a point for this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose of the mission. To make the two poses the same for a line that exists, add an `Act_RelocateShip` line to the trigger of the line with `mission_add_action`. For a new line, give `anchor_pose` in `mission_add_space_cutscene`. It adds an `Act_RelocateShip` line to the play trigger.
 
 The result gives `context`, the nickname of the `system` that the image shows, and `notes`. `system` is null when the image shows no system. A note tells what the image shows in another way than the game. For example, the mission objects stand still, but in the game they fly their orders. A note also names each mission object without a stand-in and the reason.
 
