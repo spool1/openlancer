@@ -130,6 +130,26 @@ public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The checks of the anchor and of the end of the camera on the 70 retail <c>Act_CallThorn</c> lines (tests H.2
+    /// items 2 and 5 of the space cutscene design). They run on each line of the base game, and each problem is a
+    /// warning of the base game. The test prints the count of each rule as the baseline. The retail games play each
+    /// line, so no anchor is outside space: a trigger that can run before each line spawns its anchor.
+    /// </summary>
+    [Fact]
+    public void TheLineChecksGiveOnlyWarningsOfTheBaseGameOnTheRetailLines()
+    {
+        var problems = RetailMissions.Run().Problems.Where(p => p.Rule is "SC03" or "SC04" or "G07").ToList();
+
+        foreach (var rule in problems.GroupBy(p => p.Rule).OrderBy(g => g.Key, StringComparer.Ordinal))
+            output.WriteLine($"{rule.Key}: {rule.Count()} problems on the lines.");
+        foreach (var problem in problems)
+            output.WriteLine($"{problem.Target?.Path} {problem.Subject}");
+        Assert.All(problems, p => Assert.Equal(DiagnosticSeverity.Warning, p.Severity));
+        Assert.All(problems, p => Assert.True(p.Origin!.IsBaseGame, p.Message));
+        Assert.DoesNotContain(problems, p => p.Rule == "SC04");
+    }
+
+    /// <summary>
     /// A follow shot on the retail flyby in a test mod attaches its camera to the main_object entity with the bits of
     /// each retail attach to that entity in the script. The headless player then binds the main_object entity to a
     /// moving anchor.

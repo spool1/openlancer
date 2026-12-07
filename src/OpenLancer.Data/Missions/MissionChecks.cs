@@ -600,8 +600,8 @@ public static class MissionChecks
                             Add("SC04", trigger.Section, call.Entry,
                                 $"Trigger '{trigger.Nickname}' plays cutscene '{name}' with the anchor '{anchor}', but no " +
                                 $"trigger before it spawns '{anchor}'. When the anchor is not in space, the game shows no " +
-                                $"cutscene. Spawn '{anchor}' in '{trigger.Nickname}' or in a trigger that starts it.",
-                                subject);
+                                $"cutscene. Spawn '{anchor}' in '{trigger.Nickname}' or in a trigger that runs before " +
+                                "it.", subject);
                     }
                     if (facts is { Duration: > 0 })
                         CameraEnds(trigger, call, name, facts.Duration, subject);

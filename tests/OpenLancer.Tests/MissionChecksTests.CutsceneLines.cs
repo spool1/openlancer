@@ -96,13 +96,38 @@ public sealed partial class MissionChecksTests
         Assert.Equal($"SC04|t2|{FlybyLine}", problem.Subject);
         Assert.Equal("Trigger 't2' plays cutscene 'flyby' with the anchor 'zz_pirate', but no trigger before it spawns " +
                      "'zz_pirate'. When the anchor is not in space, the game shows no cutscene. Spawn 'zz_pirate' in " +
-                     "'t2' or in a trigger that starts it.", problem.Message);
+                     "'t2' or in a trigger that runs before it.", problem.Message);
         Assert.Equal("SC04", Assert.Single(CheckLines(Play(", zz_pirate"))).Rule);
     }
 
+    /// <summary>A spawn line in a trigger that only the trigger of the line starts, directly or through another
+    /// trigger, runs after the line. So the anchor is not in space when the line plays.</summary>
+    [Fact]
+    public void SC04ASpawnOnlyAfterTheLineGivesAWarning()
+    {
+        const string later = """
+            [Trigger]
+            nickname = t_next
+            Cnd_True = no_params
+            Act_ActTrig = t_late
+
+            [Trigger]
+            nickname = t_late
+            Cnd_Timer = 2
+            Act_SpawnShip = zz_pirate
+
+            """;
+
+        var problems = CheckLines(Play(", zz_pirate") + "Act_ActTrig = t_next\n\n" + later, Unchanged);
+
+        Assert.Equal("SC04", Assert.Single(problems).Rule);
+    }
+
     /// <summary>A spawn line of the trigger, of a trigger two steps before it, or of the formation that takes the ship
-    /// puts the anchor in space. So do a system object and a label with a spawned member. A spawn line of a trigger that
-    /// does not start the trigger of the line does not count.</summary>
+    /// puts the anchor in space. So does a spawn line of a trigger that the trigger of the line does not start, because
+    /// that trigger can run before the line. A system object and a label with a spawned member are in space too. A
+    /// trigger that starts the trigger of the line counts also when the line starts it again on a loop. The game finds
+    /// the anchor by its name, so a spawned solar with the name of the ship counts too.</summary>
     [Fact]
     public void SC04ASpawnBeforeTheLineOrAnObjectOfTheSystemGivesNoWarning()
     {
@@ -127,7 +152,11 @@ public sealed partial class MissionChecksTests
         Assert.Empty(CheckLines(group + Play(", zz_pirate"), Unchanged));
         Assert.Empty(CheckLines(Play(", zz01_station"), Unchanged));
         Assert.Empty(CheckLines(Play(", zz_wing"), Unchanged));
-        Assert.Equal("SC04", Assert.Single(CheckLines(other + Play(", zz_pirate"), Unchanged)).Rule);
+        Assert.Empty(CheckLines(other + Play(", zz_pirate"), Unchanged));
+        Assert.Empty(CheckLines(chain + Play(", zz_pirate") + "Act_ActTrig = t_a\n", Unchanged));
+        const string solar = "[MsnSolar]\nnickname = zz_pirate\n\n[Trigger]\nnickname = t_s\nCnd_True = no_params\n" +
+                             "Act_SpawnSolar = zz_pirate\n\n";
+        Assert.Empty(CheckLines(solar + Play(", zz_pirate"), Unchanged));
     }
 
     /// <summary>

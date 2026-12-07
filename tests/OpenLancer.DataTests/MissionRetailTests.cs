@@ -77,7 +77,10 @@ public sealed class MissionRetailTests(ITestOutputHelper output)
         var run = Run();
         var problems = run.Problems.ToList();
 
-        Assert.Equal(640, problems.Count);
+        Assert.Equal(653, problems.Count);
+        // The checks of the space cutscene lines give 8 warnings of a camera that comes back early and 5 warnings of an
+        // anchor that no entity of the cutscene follows. They are warnings of the base game too.
+        Assert.Equal((8, 5), (problems.Count(p => p.Rule == "G07"), problems.Count(p => p.Rule == "SC03")));
         // Five lines play a comm line that is not in their voice. Four are rows of a conversation of mission 2 that no
         // trigger starts. The fifth is a Send comm line with a face of mission 4 whose line is in another voice.
         Assert.Equal(5, problems.Count(p => p.Rule == "V09"));
@@ -90,7 +93,7 @@ public sealed class MissionRetailTests(ITestOutputHelper output)
         Assert.All(problems, p => Assert.True(p.Origin!.IsBaseGame, p.Message));
         Assert.DoesNotContain(problems, p => p.Severity == DiagnosticSeverity.Error);
         Assert.All(MissionSummary.Rows(run, showBaseGame: false), r => Assert.Equal((0, 0), (r.Errors, r.Warnings)));
-        Assert.Equal(640, MissionSummary.Rows(run, showBaseGame: false).Sum(r => r.Hidden));
+        Assert.Equal(653, MissionSummary.Rows(run, showBaseGame: false).Sum(r => r.Hidden));
     }
 
     /// <summary>The checks on the retail lines as lines of the active mod, without a base-game run, prove that the rules
@@ -104,8 +107,9 @@ public sealed class MissionRetailTests(ITestOutputHelper output)
         // game does nothing for such a line.
         Assert.Equal(new Dictionary<string, int>
         {
-            ["G05"] = 355, ["G06"] = 11, ["M03"] = 1, ["M04"] = 118, ["M05"] = 36, ["M06"] = 89, ["M07"] = 3, ["M08"] = 2,
-            ["M12"] = 10, ["M23"] = 2, ["M24"] = 1, ["M25"] = 1, ["M26"] = 5, ["V09"] = 5,
+            ["G05"] = 355, ["G06"] = 11, ["G07"] = 8, ["M03"] = 1, ["M04"] = 118, ["M05"] = 36, ["M06"] = 89,
+            ["M07"] = 3, ["M08"] = 2, ["M12"] = 10, ["M23"] = 2, ["M24"] = 1, ["M25"] = 1, ["M26"] = 5, ["SC03"] = 5,
+            ["V09"] = 5,
         }, problems.GroupBy(p => p.Rule!).ToDictionary(g => g.Key, g => g.Count()));
         Assert.All(problems.Where(p => p.Rule == "M26"), p => Assert.Equal("Act_LockDock", p.Key));
     }

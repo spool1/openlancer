@@ -748,48 +748,55 @@ public sealed class MissionIndex
             .Select(l => l.Target!).Distinct().ToList();
     }
 
-    /// <summary>The triggers that start a trigger, and the triggers that start them, nearest first, each once. The
-    /// trigger itself is not one of them.</summary>
-    public IEnumerable<MissionTrigger> StartersOf(MissionTrigger trigger)
-    {
-        var seen = new HashSet<MissionTrigger> { trigger };
-        var queue = new Queue<MissionTrigger>(StartsOf(trigger).Select(l => l.Source));
-        while (queue.TryDequeue(out var next))
-        {
-            if (!seen.Add(next))
-                continue;
-            yield return next;
-            foreach (var link in StartsOf(next))
-                queue.Enqueue(link.Source);
-        }
-    }
-
     /// <summary>
     /// True when the object of a name can be in space when a trigger runs (rule SC04). The spawn rules are the rules of
     /// the start pose of a space line (see <see cref="Thn.SpaceScenes"/>). An item or a label of the script is in space
-    /// only when a spawn line of the trigger or of a trigger before it spawns it (see <see cref="StartersOf"/>). A ship
-    /// is in space also when such a line spawns its formation, and a label when such a line spawns one of its members.
-    /// <c>Player</c> and a system object give true. A name that the index does not know gives true too, because rule
-    /// M06 tells about it.
+    /// only when a spawn line spawns it on a trigger that can run before the trigger: the trigger itself, a trigger that
+    /// starts it, or a trigger that it does not start. A trigger that only the trigger starts, directly or through other
+    /// triggers, runs after it. The game finds the object by its name, so each item of the name counts, for example a
+    /// solar with the name of a ship. A ship is in space also when such a line spawns its formation, and a label when
+    /// such a line spawns one of its members. <c>Player</c> and a system object give true. A name that the index does
+    /// not know gives true too, because rule M06 tells about it.
     /// </summary>
     /// <param name="trigger">The trigger that runs.</param>
     /// <param name="name">The name of the object, for example the anchor of an <c>Act_CallThorn</c> line.</param>
     public bool InSpaceWhen(MissionTrigger trigger, string name)
     {
-        IReadOnlyList<MissionSection> items;
-        if (FindScriptItem(MissionValueKind.Object, name) is { } item)
-            items = [item];
-        else if (labels.TryGetValue(name.Trim(), out var members))
-            items = members;
-        else
+        name = name.Trim();
+        var members = labels.GetValueOrDefault(name);
+        if (FindScriptItem(MissionValueKind.Object, name) == null && members == null)
             return true;
 
-        var spawned = new[] { trigger }.Concat(StartersOf(trigger))
+        var after = Started(trigger, l => l.Source, l => l.Target);
+        after.ExceptWith(Started(trigger, l => l.Target, l => l.Source));
+        after.Remove(trigger);
+        var spawned = triggers.Where(t => !t.IsDuplicate && !after.Contains(t))
             .SelectMany(t => t.Actions.Where(a => a.Key.StartsWith(SpawnPrefix, StringComparison.OrdinalIgnoreCase)))
             .SelectMany(a => a.References.Where(r => r.ValueIndex == 0 && r.Section != null).Select(r => r.Section!))
             .ToHashSet();
-        return items.Any(i => spawned.Contains(i) || i.Nickname != null &&
-            takenBy.TryGetValue(i.Nickname, out var group) && spawned.Contains(group));
+        bool Spawned(string? nickname) => nickname != null &&
+            (spawned.Any(s => Is(s.Nickname, nickname)) ||
+             takenBy.TryGetValue(nickname, out var group) && spawned.Contains(group));
+        return Spawned(name) || members != null && members.Any(m => Spawned(m.Nickname));
+    }
+
+    /// <summary>The triggers that a walk over the Start links reaches from a trigger, in one direction: forward gives the
+    /// triggers that the trigger starts, and the triggers that they start. Backward gives the triggers that start it,
+    /// and the triggers that start them. The trigger itself is in the set only on a loop.</summary>
+    /// <param name="from">The end of a link that the walk comes from.</param>
+    /// <param name="to">The end of a link that the walk goes to.</param>
+    private HashSet<MissionTrigger> Started(MissionTrigger trigger, Func<MissionLink, MissionTrigger?> from,
+        Func<MissionLink, MissionTrigger?> to)
+    {
+        var next = links.Where(l => l.Kind == MissionLinkKind.Start && l.Target != null).ToLookup(from);
+        var found = new HashSet<MissionTrigger>();
+        var queue = new Queue<MissionTrigger>([trigger]);
+        while (queue.TryDequeue(out var current))
+        {
+            foreach (var reached in next[current].Select(to).OfType<MissionTrigger>().Where(found.Add))
+                queue.Enqueue(reached);
+        }
+        return found;
     }
 
     /// <summary>The start of the keys of the actions that spawn an item of the script, for example
