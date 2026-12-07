@@ -28,6 +28,7 @@ internal sealed class KeysWindow
     public const string SceneMouse = "Scene camera and mouse";
     public const string Hierarchy = "Hierarchy";
     public const string Preview = "Cutscene preview";
+    public const string CutsceneList = "Cutscenes tab";
 
     private const string Title = "Keys";
     private static readonly Vector2 DefaultSize = new(680, 640);
@@ -123,6 +124,7 @@ internal sealed class KeysWindow
         rows.AddRange(SceneView.MouseControls.Select(c => new KeyRow(SceneMouse, c.Input, c.Action + ".")));
         rows.AddRange(EditorKeys.Hierarchy.Select(k => new KeyRow(Hierarchy, k.Chord.Text, k.Action)));
         rows.AddRange(PreviewKeys.Table.Select(k => new KeyRow(Preview, k.Chord.Text, k.Action)));
+        rows.AddRange(EditorKeys.CutsceneList.Select(k => new KeyRow(CutsceneList, k.Chord.Text, k.Action)));
         return rows;
     }
 }

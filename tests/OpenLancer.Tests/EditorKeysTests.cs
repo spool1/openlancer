@@ -41,6 +41,8 @@ public sealed class EditorKeysTests
         { nameof(EditorKeys.SelectBelow), (int)ImGuiKey.DownArrow },
         { nameof(EditorKeys.FrameFromHierarchy), (int)ImGuiKey.Enter },
         { nameof(EditorKeys.CopyName), (int)(Ctrl | ImGuiKey.C) },
+        { nameof(EditorKeys.RenameCutscene), (int)ImGuiKey.F2 },
+        { nameof(EditorKeys.DeleteCutscene), (int)ImGuiKey.Delete },
     };
 
     [Theory]
@@ -57,8 +59,12 @@ public sealed class EditorKeysTests
 
         Assert.Equal(Chords.Count, keys.Count);
         Assert.Equal(keys.OrderBy(k => k.Chord.Text),
-            EditorKeys.Global.Concat(EditorKeys.Scene).Concat(EditorKeys.Hierarchy).OrderBy(k => k.Chord.Text));
-        Assert.Equal(keys.Count, keys.Select(k => k.Chord).Distinct().Count());
+            EditorKeys.Global.Concat(EditorKeys.Scene).Concat(EditorKeys.Hierarchy).Concat(EditorKeys.CutsceneList)
+                .OrderBy(k => k.Chord.Text));
+        // The keys of the Cutscenes tab act only while its list has the focus, so they use the chords of the Scene keys.
+        var panels = EditorKeys.Global.Concat(EditorKeys.Scene).Concat(EditorKeys.Hierarchy).ToList();
+        Assert.Equal(panels.Count, panels.Select(k => k.Chord).Distinct().Count());
+        Assert.Equal(EditorKeys.CutsceneList.Length, EditorKeys.CutsceneList.Select(k => k.Chord).Distinct().Count());
         Assert.All(keys, k => Assert.EndsWith(".", k.Action));
     }
 

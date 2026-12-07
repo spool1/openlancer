@@ -81,6 +81,12 @@ internal static class EditorKeys
     public static readonly EditorKey CopyName = new(new KeyChord(ImGuiKey.C, Ctrl: true),
         "Copy the nickname of the selected item. For a cutscene file, copy its path.");
 
+    public static readonly EditorKey RenameCutscene = new(Rename.Chord,
+        "Rename the selected cutscene. Only a new cutscene of the active mod has a rename.");
+
+    public static readonly EditorKey DeleteCutscene = new(Delete.Chord,
+        "Delete the selected cutscene. Only a new cutscene of the active mod has a delete.");
+
     /// <summary>The keys that work in each panel. Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z and the F5 keys wait while a text field
     /// is active, a field edit is open or a dialog shows.</summary>
     public static readonly EditorKey[] Global = [Save, Undo, Redo, RedoShift, Play, PlayInGame, Stop];
@@ -92,4 +98,8 @@ internal static class EditorKeys
     /// <summary>The keys of the rows of the Hierarchy. They work while the Hierarchy has the focus and no text field is
     /// active.</summary>
     public static readonly EditorKey[] Hierarchy = [SelectAbove, SelectBelow, FrameFromHierarchy, CopyName];
+
+    /// <summary>The keys of the rows of the Cutscenes tab. They act on the selected cutscene while the list has the
+    /// focus and no text field is active, as in the Project window of Unity.</summary>
+    public static readonly EditorKey[] CutsceneList = [RenameCutscene, DeleteCutscene];
 }

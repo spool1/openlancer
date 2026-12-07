@@ -393,6 +393,8 @@ public sealed class HelpMenuTests : IDisposable
             Assert.Contains(new KeyRow(KeysWindow.SceneMouse, input, action + "."), rows);
         foreach (var key in EditorKeys.Hierarchy)
             Assert.Contains(new KeyRow(KeysWindow.Hierarchy, key.Chord.Text, key.Action), rows);
+        Assert.Equal(["F2", "Delete"],
+            rows.Where(r => r.Group == KeysWindow.CutsceneList).Select(r => r.Keys));
         foreach (var command in Enum.GetValues<PreviewKey>().Where(k => k != PreviewKey.None))
         {
             var (_, chord, action) = PreviewKeys.Table.Single(r => r.Command == command);
@@ -400,10 +402,12 @@ public sealed class HelpMenuTests : IDisposable
         }
 
         Assert.Equal(EditorKeys.Global.Length + EditorKeys.Scene.Length + GizmoInput.KeyRows.Length +
-                     SceneView.MouseControls.Length + EditorKeys.Hierarchy.Length + PreviewKeys.Table.Length,
+                     SceneView.MouseControls.Length + EditorKeys.Hierarchy.Length + PreviewKeys.Table.Length +
+                     EditorKeys.CutsceneList.Length,
             rows.Count);
         Assert.Equal(
-            [KeysWindow.Global, KeysWindow.Scene, KeysWindow.SceneMouse, KeysWindow.Hierarchy, KeysWindow.Preview],
+            [KeysWindow.Global, KeysWindow.Scene, KeysWindow.SceneMouse, KeysWindow.Hierarchy, KeysWindow.Preview,
+                KeysWindow.CutsceneList],
             rows.Select(r => r.Group).Distinct());
     }
 
@@ -414,7 +418,7 @@ public sealed class HelpMenuTests : IDisposable
         [
             "Ctrl+S", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z", "F5", "Ctrl+F5", "Shift+F5", "F2", "Ctrl+D", "Delete", "F", "W",
             "E", "R", "X", "Ctrl, while dragging a handle", "Esc", "Up arrow", "Down arrow", "Enter", "Ctrl+C", "Space",
-            "Home", "End", "Left arrow", "Right arrow", "Shift+Left arrow", "Shift+Right arrow",
+            "Home", "End", "Left arrow", "Right arrow", "Shift+Left arrow", "Shift+Right arrow", "F2", "Delete",
         ];
 
         Assert.Equal(expected.Order(),

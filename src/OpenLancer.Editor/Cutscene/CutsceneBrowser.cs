@@ -489,8 +489,8 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
             return;
         }
 
-        var renameKey = ImGui.IsKeyPressed(EditorKeys.Rename.Chord.Key, false);
-        var deleteKey = !renameKey && ImGui.IsKeyPressed(EditorKeys.Delete.Chord.Key, false);
+        var renameKey = ImGui.IsKeyPressed(EditorKeys.RenameCutscene.Chord.Key, false);
+        var deleteKey = !renameKey && ImGui.IsKeyPressed(EditorKeys.DeleteCutscene.Chord.Key, false);
         if (!renameKey && !deleteKey || !shown.Any(e => VfsPath.Comparer.Equals(e.Path, path)) ||
             !HasFileItems(Source(path)) || FileProblem(path) != null)
         {
@@ -880,12 +880,12 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         if (HasFileItems(Source(entry.Path)))
         {
             var locked = FileProblem(entry.Path);
-            if (MenuItems.Item(EditorIcons.Pen, "Rename", locked, RenameTip, EditorKeys.Rename.Chord.Text))
+            if (MenuItems.Item(EditorIcons.Pen, "Rename", locked, RenameTip, EditorKeys.RenameCutscene.Chord.Text))
             {
                 StartRename(entry.Path);
             }
 
-            if (MenuItems.Item(EditorIcons.TrashAlt, "Delete", locked, DeleteTip, EditorKeys.Delete.Chord.Text))
+            if (MenuItems.Item(EditorIcons.TrashAlt, "Delete", locked, DeleteTip, EditorKeys.DeleteCutscene.Chord.Text))
             {
                 Delete(entry.Path);
             }
