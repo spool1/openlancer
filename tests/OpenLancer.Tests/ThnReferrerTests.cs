@@ -411,7 +411,10 @@ public sealed class ThnReferrerTests
         Assert.Equal(0, session.Uses.LastBuild.Runs);
         session.Execute(ThnEdits.AddEntity(ThnDataWorkspace.SpaceScript,
             ThnTemplates.NewEntity("DEFORMABLE", "Pilot", "trent", null, null)));
-        AssertSaved(session.Save());
+        var saved = session.Save();
+        // The game makes no DEFORMABLE of a script that plays only in space, so the save warns. It still writes the file.
+        Assert.True(saved.Saved, string.Join("\n", saved.Problems));
+        Assert.Contains("has DEFORMABLE entities", Assert.Single(saved.Problems).Message);
 
         Assert.Equal(1, session.Uses.LastBuild.Runs);
         session.Execute(EditCommand.DeleteSection(ThnDataWorkspace.Costume("trent")));
