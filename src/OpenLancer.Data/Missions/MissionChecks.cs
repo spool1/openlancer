@@ -604,7 +604,7 @@ public static class MissionChecks
                                 "it.", subject);
                     }
                     if (facts is { Duration: > 0 })
-                        CameraEnds(trigger, call, name, facts.Duration, subject);
+                        EarlyCameraEnds(trigger, call, name, facts.Duration, subject);
                 }
             }
         }
@@ -615,7 +615,8 @@ public static class MissionChecks
         /// the timer form. An end on a comm line always gives the line form, because the voice facts hold no lengths of
         /// the lines.
         /// </summary>
-        private void CameraEnds(MissionTrigger trigger, MissionLine call, string name, float duration, string subject)
+        private void EarlyCameraEnds(MissionTrigger trigger, MissionLine call, string name, float duration,
+            string subject)
         {
             var wait = SpaceCutsceneChecks.RevertWait(duration);
             var length = MissionIndex.Number(duration);
