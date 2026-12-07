@@ -357,6 +357,41 @@ public static class ThnEdits
         return new NewCutsceneCommand(path, globals);
     }
 
+    /// <summary>
+    /// Moves a new cutscene of the active mod to another install path, as a rename of a file in Unity does: W of the
+    /// old path goes to a new cutscene at the new path, and the old cutscene stops to exist. A save writes the new file
+    /// and deletes the file of an earlier save at the old path. An undo takes the move back.
+    /// </summary>
+    /// <remarks>The command throws an <see cref="InvalidOperationException"/> when it runs on a cutscene that is not
+    /// new here (see <see cref="ThnFileKind.NewHere"/>), or when a cutscene exists at the new path. The elements get new
+    /// ids in the new cutscene.</remarks>
+    /// <param name="path">The install path of the cutscene.</param>
+    /// <param name="newPath">The install path after the move, for example a path of
+    /// <see cref="EditSession.NewCutscenePath"/>.</param>
+    public static EditCommand MoveCutscene(string path, string newPath)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(newPath);
+        return new MoveCutsceneCommand(path, newPath);
+    }
+
+    /// <summary>
+    /// Deletes a new cutscene of the active mod. The cutscene stops to exist, and a save deletes the file of an earlier
+    /// save. An undo gives the cutscene back.
+    /// </summary>
+    /// <remarks>The command throws an <see cref="InvalidOperationException"/> when it runs on a cutscene that is not
+    /// new here (see <see cref="ThnFileKind.NewHere"/>). A patch or a whole file over a lower cutscene cannot go this
+    /// way, because the lower cutscene stays (see <see cref="Revert"/>).</remarks>
+    /// <param name="path">The install path of the cutscene.</param>
+    public static EditCommand DeleteCutscene(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return new DeleteCutsceneCommand(path);
+    }
+
+    /// <summary>The refusal of a move or a delete of a cutscene that the active mod does not add.</summary>
+    internal const string NotNewHere = "Only a new cutscene of the active mod can move or go.";
+
     /// <summary>Why the path is not a path of a new cutscene of a mod, or null: the path and the name rules of
     /// <see cref="NewCutsceneRefusal"/>. The restore of the recovery file uses them too.</summary>
     /// <remarks>The name is the text after the folder. A name with a folder separator, for example a name that starts
@@ -742,6 +777,35 @@ public static class ThnEdits
             var working = ThnDocument.WithoutOrigins(ThnScriptModel.From(globals, document.NewId));
             document.Restore(document.State with { Working = working, Exists = true });
         }
+    }
+
+    private sealed class MoveCutsceneCommand(string path, string newPath)
+        : EditCommand($"Move cutscene to {System.IO.Path.GetFileNameWithoutExtension(newPath)}")
+    {
+        internal override void Run(EditSession.CommandScope scope)
+        {
+            var from = NewHere(scope, path);
+            var to = scope.NewCutscene(newPath);
+            // The elements get the ids of the new document, so a later new element gets an id that W does not have.
+            var working = ThnDocument.WithoutOrigins(ThnScriptModel.From(from.Working.ToGlobals(), to.NewId));
+            to.Restore(to.State with { Working = working, Exists = true });
+            from.Restore(ThnDocumentState.Absent);
+        }
+    }
+
+    private sealed class DeleteCutsceneCommand(string path)
+        : EditCommand($"Delete cutscene {System.IO.Path.GetFileNameWithoutExtension(path)}")
+    {
+        internal override void Run(EditSession.CommandScope scope) => NewHere(scope, path).Restore(ThnDocumentState.Absent);
+    }
+
+    /// <summary>The document of a new cutscene of the active mod, to move or delete it.</summary>
+    /// <exception cref="InvalidOperationException">The cutscene is not new here, or the session or the cutscene is
+    /// read-only.</exception>
+    private static ThnDocument NewHere(EditSession.CommandScope scope, string path)
+    {
+        var document = scope.Cutscene(path);
+        return document.Kind == ThnFileKind.NewHere ? document : throw new InvalidOperationException(NotNewHere);
     }
 
     private sealed class DurationCommand(string path, float seconds) : EditCommand("Set duration")

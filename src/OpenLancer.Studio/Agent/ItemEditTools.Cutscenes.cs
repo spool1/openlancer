@@ -87,6 +87,19 @@ internal static partial class ItemEditTools
         return ItemRefs.ResolveCutsceneElement(call.Session, reference, guard?.Type, guard?.Time);
     }
 
+    /// <summary>
+    /// The script of a <c>thn:</c> reference without an element, for <c>rename_item</c> and <c>delete_items</c> (section
+    /// E.7 of the space cutscene design). A script of the hidden group Cutscenes gives <c>not_available</c> (decision
+    /// D725). The plans of <see cref="CutsceneFiles"/> refuse a script that the active mod does not add.
+    /// </summary>
+    /// <exception cref="EditException">The group is hidden, or the edit view has no such script.</exception>
+    private static string ScriptTarget(ToolCall call, ItemReference reference, string text)
+    {
+        if (call.Host.HiddenGroups.Contains(ToolGroup.Cutscenes))
+            throw new EditException(AgentTools.GroupHidden(ToolGroup.Cutscenes) with { Target = text });
+        return ItemRefs.ResolveCutscene(call.Session, reference);
+    }
+
     /// <summary>The refusal of guards for a reference that is not a cutscene event.</summary>
     private static EditException GuardRefusal(EventGuard guard, string text) =>
         new(new EditError(EditErrorKind.InvalidArgument, ItemRefs.BadReference,
@@ -336,6 +349,30 @@ internal static partial class ItemEditTools
             error => error.Detail is MissionErrors.NameTaken or MissionErrors.NameInvalid ? "new_name" : "ref");
     }
 
+    /// <summary>
+    /// Gives a new cutscene script of the active mod a new file name with <see cref="CutsceneFiles.Rename"/>. The lines
+    /// of the active mod that name the script get the new path in the same Undo step. A line that keeps the old path
+    /// shows "Missing", so the call then needs <c>confirm: true</c>. The result gives the old and the new <c>thn:</c>
+    /// reference, and the sections of the changed lines.
+    /// </summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.Refused"/> with <see cref="CutsceneFiles.NotNewCutscene"/>
+    /// for a script that the active mod does not add. <see cref="EditErrorKind.InvalidValue"/> for a name that is not
+    /// valid or a path that is too long, and <see cref="EditErrorKind.NameTaken"/> for a path in use.</exception>
+    private static void RenameCutsceneFile(EditScope scope, string path, string name)
+    {
+        var plan = CutsceneFiles.Rename(scope.Session, path, name);
+        UniverseTools.Run(scope, plan, error => error.Detail switch
+        {
+            MissionErrors.NameInvalid or CutsceneCommands.PathLength => (EditErrorKind.InvalidValue, "new_name"),
+            MissionErrors.PathInUse => (EditErrorKind.NameTaken, "new_name"),
+            _ => (error.Kind, "ref"),
+        });
+        scope.Report(new EditResult(EditStatus.Applied)
+        {
+            Renames = [new ResultRename(CutsceneQueries.Ref(plan.Scripts[0]), CutsceneQueries.Ref(plan.NewPath!))],
+        });
+    }
+
     // ---- delete_items ----
 
     /// <summary>
@@ -355,6 +392,34 @@ internal static partial class ItemEditTools
             foreach (var (index, entity) in script.Where(t => t.Element.Kind == ThnElementKind.Entity).DistinctBy(t => t.Element))
                 Run(scope, CutsceneCommands.DeleteEntity(session, entity), _ => $"refs[{index}]");
         }
+    }
+
+    /// <summary>
+    /// Deletes new cutscene scripts of the active mod in one plan with <see cref="CutsceneFiles.Delete"/>. The lines
+    /// that name them show "Missing", so the call then needs <c>confirm: true</c>. The result gives the <c>thn:</c>
+    /// reference of each script in its deletes. A refusal names the reference of its script in the argument
+    /// <c>refs</c>.
+    /// </summary>
+    /// <param name="scripts">The scripts with the place of their reference in <c>refs</c>.</param>
+    /// <exception cref="EditException"><see cref="EditErrorKind.Refused"/> with <see cref="CutsceneFiles.NotNewCutscene"/>
+    /// for a script that the active mod does not add.</exception>
+    private static void DeleteCutsceneFiles(EditScope scope, IReadOnlyList<(int Index, string Path)> scripts)
+    {
+        var session = scope.Session;
+        foreach (var (index, path) in scripts)
+        {
+            if (CutsceneFiles.Lock(session, path) is { } locked)
+            {
+                throw new EditException(new EditError(EditErrorKind.Refused, locked.Detail ?? EditPlan.PlanRefused,
+                    locked.Message) { Field = $"refs[{index}]", Target = CutsceneQueries.Ref(path) });
+            }
+        }
+        var plan = CutsceneFiles.Delete(session, scripts.Select(s => s.Path).ToList());
+        scope.Run(plan);
+        scope.Report(new EditResult(EditStatus.Applied)
+        {
+            Deletes = plan.Scripts.Select(p => new ResultDelete(CutsceneQueries.Ref(p), DeleteReason.Target, null)).ToList(),
+        });
     }
 
     // ---- duplicate_items ----

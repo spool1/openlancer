@@ -16,9 +16,12 @@ using OpenLancer.Data.Thn;
 namespace OpenLancer.Studio.Agent;
 
 /// <summary>An item that a generic edit tool names (see <see cref="ItemEditTools.Target"/>): a section of an INI file
-/// that is not a mission file, an item of a mission file, or an entity or an event of a cutscene. Exactly one of the
-/// three is not null.</summary>
-internal sealed record ItemTarget(SectionRef? Section, MissionTarget? Mission, ThnRef? Cutscene = null);
+/// that is not a mission file, an item of a mission file, an entity or an event of a cutscene, or a cutscene script.
+/// Exactly one of the four is not null.</summary>
+/// <param name="Script">The install path of a cutscene script, in the form that the session stores. Only
+/// <c>rename_item</c> and <c>delete_items</c> take a script.</param>
+internal sealed record ItemTarget(SectionRef? Section, MissionTarget? Mission, ThnRef? Cutscene = null,
+    string? Script = null);
 
 /// <summary>
 /// An item of a mission file that a generic edit tool names (section 7.2 and the first item of section 7.4 of the MCP1
@@ -58,7 +61,8 @@ internal static partial class ItemEditTools
     /// <c>sec:</c> or <c>line:</c> reference can name the template of a prefab. The mission command then finds the
     /// item and gives its error. Each tool takes some of these kinds and refuses the others with the detail
     /// <see cref="EditTools.MissionItem"/>. A <c>thn:</c> reference names an entity or an event of a cutscene (see
-    /// <see cref="CutsceneTarget"/>).
+    /// <see cref="CutsceneTarget"/>). For <c>rename_item</c> and <c>delete_items</c>, a <c>thn:</c> reference without an
+    /// element names a cutscene script (see <see cref="ScriptTarget"/>).
     /// </summary>
     /// <remarks>A section of another file under <c>DATA\MISSIONS</c>, for example a pilot file, is a section of an INI
     /// file: the tools change it with the commands of the Inspector, as the user does (section 8.1 of the MCP1 design,
@@ -77,6 +81,8 @@ internal static partial class ItemEditTools
         var reference = ItemRefs.Parse(text);
         if (guard != null && reference.Kind != ItemRefKind.CutsceneEvent)
             throw GuardRefusal(guard, text);
+        if (reference.Kind == ItemRefKind.Cutscene && call.Tool is "rename_item" or "delete_items")
+            return new ItemTarget(null, null, Script: ScriptTarget(call, reference, text));
         if (EditTools.IsCutscene(reference.Kind))
             return new ItemTarget(null, null, CutsceneTarget(call, reference, text, guard));
         if (!EditTools.IsMission(reference))

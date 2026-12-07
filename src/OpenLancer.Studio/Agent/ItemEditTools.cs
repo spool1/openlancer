@@ -115,8 +115,8 @@ internal static partial class ItemEditTools
     /// and moves its files. A voice, a comm line or a sound calls the rename of the voice plans (see
     /// <see cref="RenameVoiceItem"/>), which changes only an item of the active mod and moves its audio. A base scene calls
     /// the rename of the base scenes (see <see cref="RenameBaseScene"/>), which moves only a file of the active mod and
-    /// changes the mission lines that name it. Another item
-    /// calls the rename of the Database, which changes only an item that the active mod adds (review finding R4 of
+    /// changes the mission lines that name it. A new cutscene script of the active mod calls the rename of
+    /// <see cref="CutsceneFiles"/> (see <see cref="RenameCutsceneFile"/>). Another item calls the rename of the Database, which changes only an item that the active mod adds (review finding R4 of
     /// MCP1-2). The result gives the old and the new reference.
     /// </summary>
     public static ToolStep RenameItem(ToolCall call) => EditTools.Apply(call, scope =>
@@ -127,6 +127,11 @@ internal static partial class ItemEditTools
         if (target.Cutscene is { } entity)
         {
             RenameCutsceneEntity(scope, entity, name);
+            return;
+        }
+        if (target.Script is { } script)
+        {
+            RenameCutsceneFile(scope, script, name);
             return;
         }
         if (target.Mission is { } mission)
@@ -185,12 +190,13 @@ internal static partial class ItemEditTools
     /// plans do not take the items that went with a deleted system. The editor has no delete of a data item, so such a
     /// reference refuses (review finding R4 of MCP1-2). Mission items go with the deletes of the mission studio (see
     /// <see cref="DeleteMissionItems"/>). A delete of a nebula or an asteroid field adds the notes of section C.4 of the
-    /// fields design (see <see cref="VolumeTools.DeleteNotes"/>).
+    /// fields design (see <see cref="VolumeTools.DeleteNotes"/>). The new cutscene scripts of the active mod go last, in
+    /// one plan (see <see cref="DeleteCutsceneFiles"/>).
     /// </summary>
     public static ToolStep DeleteItems(ToolCall call) => EditTools.Apply(call, scope =>
     {
         var session = scope.Session;
-        var (scene, missions, cutscene) = Split(call, scope, "Delete");
+        var (scene, missions, cutscene, scripts) = Split(call, scope, "Delete");
         foreach (var system in scene.Where(session.IsSystemSection))
             scope.Run(SystemPlans.Delete(session, system.Id.Key!), [system]);
         var bases = scene.Where(s => session.IsBaseSection(s) && session.Get(s) != null).ToList();
@@ -218,6 +224,8 @@ internal static partial class ItemEditTools
             DeleteMissionItems(call, scope, missions);
         if (cutscene.Count > 0)
             DeleteCutsceneItems(scope, cutscene);
+        if (scripts.Count > 0)
+            DeleteCutsceneFiles(scope, scripts);
     });
 
     /// <summary>
@@ -238,7 +246,7 @@ internal static partial class ItemEditTools
     /// </summary>
     public static ToolStep DuplicateItems(ToolCall call) => EditTools.Apply(call, scope =>
     {
-        var (scene, missions, cutscene) = Split(call, scope, "Duplicate");
+        var (scene, missions, cutscene, _) = Split(call, scope, "Duplicate");
         // A copy of a [Base] would have no base file, rooms or bar data of its own (section E.5 of the bases design).
         if (scene.FirstOrDefault(scope.Session.IsBaseSection) is { } entry)
         {
@@ -356,15 +364,16 @@ internal static partial class ItemEditTools
 
     /// <summary>
     /// The items of the argument <c>refs</c> of <c>delete_items</c> and <c>duplicate_items</c>, each one time: the
-    /// sections of INI files that are not mission files, and the mission items and the cutscene elements with the place
-    /// of their reference in the list. The rows of <c>expect_events</c> guard the cutscene events. A call that runs
+    /// sections of INI files that are not mission files, and the mission items, the cutscene elements and the cutscene
+    /// scripts with the place of their reference in the list. Only <c>delete_items</c> takes a script. The rows of <c>expect_events</c> guard the cutscene events. A call that runs
     /// more than one plan gets the label "{verb} {count} items": a call with items of more than one kind, a call with
     /// items of two cutscenes, and a delete of a cutscene entity with other cutscene items.
     /// </summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.Limit"/> above the item limit, or the error of a
     /// reference with the place of the reference in the list as the field.</exception>
     private static (IReadOnlyList<SectionRef> Scene, IReadOnlyList<(int Index, MissionTarget Item)> Missions,
-        IReadOnlyList<(int Index, ThnRef Element)> Cutscene) Split(ToolCall call, EditScope scope, string verb)
+        IReadOnlyList<(int Index, ThnRef Element)> Cutscene, IReadOnlyList<(int Index, string Path)> Scripts)
+        Split(ToolCall call, EditScope scope, string verb)
     {
         var targets = Refs(call).Select((r, i) => (Index: i, Target: Target(call, r, $"refs[{i}]"))).ToList();
         var scene = targets.Select(t => t.Target.Section).OfType<SectionRef>().Distinct().ToList();
@@ -372,6 +381,8 @@ internal static partial class ItemEditTools
             .DistinctBy(t => t.Item.Key).ToList();
         var cutscene = targets.Where(t => t.Target.Cutscene != null).Select(t => (t.Index, Element: t.Target.Cutscene!))
             .DistinctBy(t => t.Element).ToList();
+        var scripts = targets.Where(t => t.Target.Script != null).Select(t => (t.Index, Path: t.Target.Script!))
+            .DistinctBy(t => t.Path, OpenLancer.Data.IO.VfsPath.Comparer).ToList();
         CheckGuards(call, cutscene);
         var cutscenePlans = cutscene.GroupBy(t => t.Element.Path, OpenLancer.Data.IO.VfsPath.Comparer)
             .Sum(g => verb == "Delete"
@@ -383,9 +394,9 @@ internal static partial class ItemEditTools
         var scenePlans = verb == "Delete"
             ? scene.Select(s => PlanOf(call.Session, s)).GroupBy(k => k).Sum(g => g.Key == DeletePlan.System ? g.Count() : 1)
             : scene.Count > 0 ? 1 : 0;
-        if (scenePlans + (missions.Count > 0 ? 1 : 0) + cutscenePlans > 1)
-            scope.Batch.Label ??= $"{verb} {scene.Count + missions.Count + cutscene.Count} items";
-        return (scene, missions, cutscene);
+        if (scenePlans + (missions.Count > 0 ? 1 : 0) + cutscenePlans + (scripts.Count > 0 ? 1 : 0) > 1)
+            scope.Batch.Label ??= $"{verb} {scene.Count + missions.Count + cutscene.Count + scripts.Count} items";
+        return (scene, missions, cutscene, scripts);
     }
 
     /// <summary>The sections of the argument <c>refs</c> of a tool that changes only sections of INI files that are not
