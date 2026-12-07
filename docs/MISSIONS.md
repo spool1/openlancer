@@ -601,7 +601,7 @@ The page menu "Overrides ({n})" lists each override with Revert and Apply. It al
 
 A trigger of a linked instance takes no line edits, because the prefab gives its lines. Change a field of the instance, open the prefab, or unpack the instance. The Raw INI view shows its lines dim. Hover a line to see its prefab. An edit of such a line stops, and the Console names the line.
 
-A rename of an item that a field of the instance names, for example a cutscene file, a system or an object, changes that field. The instance then compiles again and stays linked. When the prefab itself writes the name, the rename stops.
+A rename of an item that a field of the instance names, for example a cutscene file, a system or an object, changes that field. The instance then compiles again and stays linked. When the prefab itself writes the name, the rename stops. A default value of the prefab is a name that the prefab writes. The rename also stops at an instance with a hand edit, because a compile removes the hand edit.
 
 A delete of such a trigger is allowed. The section "Triggers in this prefab" of the instance page then shows the trigger as "Removed", with the violet bar. The other triggers of the instance lose each line that names it, as Unity sets a reference to a removed child to None. Revert adds the trigger again. "Apply to prefab" removes it from the prefab and from each instance.
 

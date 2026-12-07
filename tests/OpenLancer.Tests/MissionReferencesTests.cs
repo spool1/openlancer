@@ -153,6 +153,117 @@ public sealed class MissionReferencesTests
         return document.Working[MissionDraftLines.TriggerIndex(document, trigger)].Select(MissionEdits.Line).ToList();
     }
 
+    /// <summary>
+    /// The built-in prefab spaceCutsceneDialog names Li01_01 in two fields: the anchor and the speaker column of the
+    /// list field of the lines. So two member lines name the object. A rename of the object changes both fields, and
+    /// the instance compiles again once. The second member line already has the new name, so it changes no field.
+    /// </summary>
+    [Fact]
+    public void ARenameOfAnObjectThatTwoFieldsOfAnInstanceNameChangesBothFields()
+    {
+        using var ws = Story();
+        var session = ws.Session("act");
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new PlacePrefabInstance(new ScriptRef(StoryScript),
+            PrefabRef.BuiltinOf(SpaceCutscenePrefabs.WithLines))
+        {
+            Id = "fly",
+            Values =
+            [
+                new PrefabFieldInput("file", [@"MODS\act\CUTSCENES\fly.thn"]), new PrefabFieldInput("anchor", ["Li01_01"]),
+                new PrefabFieldInput("system", ["Li01"]), new PrefabFieldInput("lines", ["Li01_01, Player, ol_hi"]),
+            ],
+        }).Status);
+
+        session.Execute(ScenePlans.Rename(session, SceneWorkspace.Object("Li01_01"), "Li01_station").Command!);
+
+        var record = session.Missions.Graph(StoryScript).Instance("fly")!;
+        Assert.Equal(["Li01_station"], Field(session, "anchor"));
+        Assert.Equal(["Li01_station, Player, ol_hi"], record.Values.Single(v => v.Field == "lines").Rows);
+        Assert.Contains(@"Act_CallThorn = MODS\act\CUTSCENES\fly.thn, Li01_station", Lines(session, "fly_play"));
+        Assert.DoesNotContain(session.Missions.Model(StoryScript).Problems, p => p.Rule == "P01");
+    }
+
+    /// <summary>A mod prefab whose trigger fixed names Li01_dock with no field, and whose field anchor has the default
+    /// Li01_01.</summary>
+    private const string FixedNames = PrefabTemplate.Header + """
+
+        [Prefab]
+        id = ol_fixed
+        name = Fixed names
+        kind = beat
+        format = 1
+
+        [Field]
+        id = anchor
+        label = Anchor
+        kind = object
+        default = Li01_01
+
+        [Trigger]
+        role = play
+        nickname = {instance}_play
+        Cnd_True = no_params
+        Act_CallThorn = MODS\act\CUTSCENES\fly.thn, {anchor}
+
+        [Trigger]
+        role = fixed
+        nickname = {instance}_fixed
+        Cnd_True = no_params
+        Act_CallThorn = MODS\act\CUTSCENES\fly.thn, Li01_dock
+
+        """;
+
+    /// <summary>
+    /// A rename stops with <c>PrefabMember</c> when the prefab writes the name. The template can write it in a line, or
+    /// a default of a field can hold it. No own field of the instance holds the name, so a compile would keep the old
+    /// name. Nothing changes.
+    /// </summary>
+    [Theory]
+    [InlineData("Li01_dock", "fly_fixed")]
+    [InlineData("Li01_01", "fly_play")]
+    public void ARenameStopsWhenThePrefabWritesTheName(string item, string trigger)
+    {
+        using var ws = Story(new() { [@"prefabs\missions\ol_fixed.ini"] = FixedNames });
+        var session = ws.Session("act");
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new PlacePrefabInstance(new ScriptRef(StoryScript),
+            PrefabRef.ModOf("ol_fixed")) { Id = "fly" }).Status);
+        var before = Lines(session, trigger);
+        var revision = session.Revision;
+
+        var error = Assert.Throws<EditException>(() =>
+            session.Execute(ScenePlans.Rename(session, SceneWorkspace.Object(item), "Li01_station").Command!));
+
+        Assert.Equal(MissionErrors.PrefabMember, error.Error.Detail);
+        Assert.Equal(before, Lines(session, trigger));
+        Assert.Equal(revision, session.Revision);
+        Assert.Empty(session.Missions.Graph(StoryScript).Instance("fly")!.Overrides);
+    }
+
+    /// <summary>A rename stops with <c>PrefabMember</c> at an instance with a hand edit (rule P01), because a compile
+    /// would remove the hand edit. Nothing changes.</summary>
+    [Fact]
+    public void ARenameStopsAtAnInstanceWithAHandEdit()
+    {
+        using var ws = Story();
+        var session = ws.Session("act");
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new PlacePrefabInstance(new ScriptRef(StoryScript),
+            PrefabRef.BuiltinOf(SpaceCutscenePrefabs.Plain))
+        {
+            Id = "fly", Values = [new PrefabFieldInput("file", [@"MODS\act\CUTSCENES\fly.thn"]), new PrefabFieldInput("anchor", ["Li01_01"])],
+        }).Status);
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(StoryScript, new SectionIdentity("Trigger", "fly_play")), "Act_PlayMusic", ["none, none, none, music_hand"])));
+        Assert.Contains(session.Missions.Model(StoryScript).Problems, p => p.Rule == "P01");
+        var before = Lines(session, "fly_play");
+
+        var error = Assert.Throws<EditException>(() =>
+            session.Execute(ScenePlans.Rename(session, SceneWorkspace.Object("Li01_01"), "Li01_station").Command!));
+
+        Assert.Equal(MissionErrors.PrefabMember, error.Error.Detail);
+        Assert.Equal(before, Lines(session, "fly_play"));
+        Assert.Equal(["Li01_01"], Field(session, "anchor"));
+    }
+
     [Fact]
     public void AnM3DeleteLeavesMissingMissionLines()
     {
@@ -366,9 +477,10 @@ public sealed class MissionReferencesTests
     private const string StoryScript = @"DATA\MISSIONS\OL_REF\ol_ref.ini";
 
     /// <summary>The scene workspace with a script whose lines name objects of Li01.</summary>
-    private static TestWorkspace Story()
+    /// <param name="activeFiles">The files of the active mod, or null for none.</param>
+    private static TestWorkspace Story(Dictionary<string, string>? activeFiles = null)
     {
-        var ws = SceneWorkspace.Create();
+        var ws = SceneWorkspace.Create(activeFiles: activeFiles);
         ws.WriteBase(StoryScript, """
             [Mission]
 
