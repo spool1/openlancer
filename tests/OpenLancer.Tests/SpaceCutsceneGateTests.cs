@@ -145,6 +145,33 @@ public sealed class SpaceCutsceneGateTests
     }
 
     /// <summary>
+    /// A problem that B has too is a base-game warning only when no lower mod adds or changes the script. Here a lower
+    /// mod replaces the script with a whole file without a MONITOR, so B has the problem too. After an edit of the
+    /// active mod, the problem stays an error of the active mod. A save gate error of a section that a lower mod
+    /// changes stays an error too.
+    /// </summary>
+    [Fact]
+    public void AProblemOfAScriptThatALowerModChangesStaysAnErrorOfTheActiveMod()
+    {
+        const string old = @"DATA\MISSIONS\MX01\old.thn";
+        using var ws = SpaceScenesTests.Install(Trigger + "Act_CallThorn = missions\\mx01\\old.thn\n");
+        ws.WriteBase(old, Text("""{ entity_name = "Monitor", type = MONITOR },""" + "\n" +
+                               """{ entity_name = "Cam", type = CAMERA }"""));
+        ws.Mod("low", new Dictionary<string, string> { [@"files\" + old] = Text("""{ entity_name = "Cam", type = CAMERA }""") });
+        ws.WriteProfile("low", "act");
+        var session = ws.Session("act");
+        Assert.Empty(SpaceProblems(session));
+
+        session.Execute(ThnEdits.SetDuration(old, 12));
+
+        var error = Assert.Single(SpaceProblems(session));
+        Assert.Equal((SpaceCutsceneChecks.NoViewRule, DiagnosticSeverity.Error, "act"),
+            (error.Rule, error.Severity, error.Origin!.ModId));
+        Assert.DoesNotContain(EditSession.BaseGameSaveSuffix, error.Message);
+        Assert.False(session.Save().Saved);
+    }
+
+    /// <summary>
     /// A line of the active mod makes a room script of the base game play only in space. B does not play in space,
     /// because the lines of the lower layer do not name it in space. So after an edit of the active mod, the warning of
     /// its SOUND is a warning of the active mod, not of the base game.
