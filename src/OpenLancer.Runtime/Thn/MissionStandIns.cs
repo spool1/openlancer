@@ -54,9 +54,9 @@ public sealed record StandInNote(string Nickname, StandInGap Gap, string? Archet
 public sealed record StandInPlan(IReadOnlyList<StandIn> StandIns, IReadOnlyList<StandInNote> Notes);
 
 /// <summary>
-/// The stand-ins of the mission objects of a space cutscene (section E.8 of the space cutscene design): models of the
-/// ships and the solars of the mission at their start poses in the world of a stage. The Cutscene tab and the tool
-/// <c>render_cutscene</c> show them. The stand-ins stand still: in the game, the ships fly their orders. The class has
+/// The stand-ins of the mission objects of a space cutscene (section E.8 of the space cutscene design). A stand-in is
+/// the model of a ship or a solar of the mission at its start pose in the world of a stage. The Cutscene tab and the
+/// tool <c>render_cutscene</c> show them. The stand-ins stand still: in the game, the ships fly their orders. The class has
 /// two parts. <see cref="Plan(IReadOnlyList{SpaceMissionObject}, string, SpacePose, Func{StandInKind, string, bool})"/>
 /// reads the facts of the mission objects. <see cref="Make"/> adds the objects of a plan to a world, and
 /// <see cref="Dispose"/> removes them. The stand-ins never change the other objects of the world.

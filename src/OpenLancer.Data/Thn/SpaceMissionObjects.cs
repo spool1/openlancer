@@ -39,9 +39,9 @@ public sealed record SpaceMissionObject(string Nickname, string Ref, SpaceMissio
     SpacePose? Start, SpaceStartRule? StartRule, bool Moves, string? Voice);
 
 /// <summary>
-/// The mission objects of a mission file of W with a system and the trigger of a mission line: the facts that the tool
-/// <c>get_space_context</c> and the stand-ins of a space cutscene read (sections E.4 and E.8 of the space cutscene
-/// design). The facts read W, so an unsaved mission line and an unsaved object count at once. The start rules are the
+/// The mission objects of a mission file of W in a system, with the trigger of a mission line. The tool
+/// <c>get_space_context</c> and the stand-ins of a space cutscene read these facts (sections E.4 and E.8 of the space
+/// cutscene design). The facts read W, so an unsaved mission line and an unsaved object count at once. The start rules are the
 /// rules of <see cref="SpaceScenes"/>, and the voices are the speaker voices of the mission. A mission file that is
 /// not a script of the edit view has no objects. Read the facts again after each change of W.
 /// </summary>

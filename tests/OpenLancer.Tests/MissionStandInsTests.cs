@@ -18,10 +18,10 @@ using Xunit;
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The mission objects of a space use and their stand-ins (step 1 of content phase C11, section E.8 of the space
-/// cutscene design): the facts of <see cref="SpaceMissionObjects"/>, the plan of <see cref="MissionStandIns"/> with its
-/// notes and the anchor pose, an unsaved line of W, and the objects of a plan in a world without a renderer. The mission
-/// is the mission of <see cref="AgentSpaceContextTests"/>. The names are synthetic. A world logs to the global engine
+/// The mission objects of a space use and their stand-ins (content phase C11, section E.8 of the space cutscene design).
+/// The tests cover the facts of <see cref="SpaceMissionObjects"/> and the plan of <see cref="MissionStandIns"/> with its
+/// notes and the anchor pose. They also cover an unsaved line of W and the objects of a plan in a world without a
+/// renderer. The mission is the mission of <see cref="AgentSpaceContextTests"/>. The names are synthetic. A world logs to the global engine
 /// log, so the class runs in the collection of the tests that capture it.
 /// </summary>
 [Collection(nameof(EngineLogCollection))]
@@ -48,8 +48,8 @@ public sealed class MissionStandInsTests
         false, null);
 
     /// <summary>
-    /// The facts of the mission objects in the system of a use: the reference, the kind, the archetype of the ship
-    /// build or of the solar, the start pose with its rule, the moves and the voice. A ship of another system is not in
+    /// The facts of the mission objects in the system of a use. Each fact has the reference, the kind and the archetype
+    /// of the ship build or of the solar. It also has the start pose with its rule, the moves and the voice. A ship of another system is not in
     /// the system, but <see cref="SpaceMissionObjects.Find"/> finds it.
     /// </summary>
     [Fact]
@@ -118,8 +118,8 @@ public sealed class MissionStandInsTests
     }
 
     /// <summary>
-    /// An object without an archetype, with an archetype that the game data does not have (for example a ship build of
-    /// a new ship that is not saved yet), or without a start pose gets a note and no stand-in.
+    /// An object without an archetype gets a note and no stand-in. So does an object without a start pose, and an
+    /// object with an archetype that the game data does not have, for example a new ship that is not saved yet.
     /// </summary>
     [Fact]
     public void EachObjectThatThePlanLeavesOutGetsANote()
@@ -182,7 +182,7 @@ public sealed class MissionStandInsTests
 
     /// <summary>
     /// <see cref="MissionStandIns.Make"/> adds an object for each stand-in to a world without a renderer and without
-    /// physics, at its pose, with the model of its archetype. A stand-in whose model does not load gets a note. The
+    /// physics. The object has the pose of the stand-in and the model of its archetype. A stand-in whose model does not load gets a note. The
     /// other objects of the world do not change. <see cref="MissionStandIns.Dispose"/> removes only the stand-ins, and a
     /// second call does nothing.
     /// </summary>
