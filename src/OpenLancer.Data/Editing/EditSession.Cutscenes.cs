@@ -54,6 +54,18 @@ public sealed partial class EditSession
         cutscenes.Values.Where(d => d is { Kind: ThnFileKind.NewHere, State.Exists: true }).Select(d => d.Path).ToList();
 
     /// <summary>
+    /// The install paths of the new cutscenes of the active mod that have a saved file and that W deleted or moved (see
+    /// <see cref="ThnEdits.DeleteCutscene"/> and <see cref="ThnEdits.MoveCutscene"/>). The game data still has their
+    /// files until the next save deletes them. So a list of the cutscenes of the game data leaves them out, as Unity
+    /// removes a deleted asset from its list at once.
+    /// </summary>
+    public IReadOnlyList<string> GoneCutscenes =>
+        ActiveMod is not { } mod
+            ? []
+            : cutscenes.Values.Where(d => d is { Kind: ThnFileKind.NewHere, State.Exists: false } &&
+                                          mod.Files.ContainsKey(d.Path)).Select(d => d.Path).ToList();
+
+    /// <summary>
     /// W of a cutscene script (<c>.thn</c>): the cutscene of the lower layer with the patch of the active mod and the
     /// edits, or the whole file of the active mod with the edits. The session opens the cutscene at the first use. The
     /// edit view stays as the files on disk give it.

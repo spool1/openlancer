@@ -163,7 +163,8 @@ internal static class CutsceneQueries
     private static readonly ConditionalWeakTable<ModOverlay, IReadOnlyList<string>> Paths = new();
 
     /// <summary>
-    /// Lists the cutscene scripts of the edit view and the new scripts of the session. The input <c>system</c> keeps
+    /// Lists the cutscene scripts of the edit view and the new scripts of the session, without the saved new scripts that
+    /// W deleted or moved (see <see cref="EditSession.GoneCutscenes"/>). The input <c>system</c> keeps
     /// only the scripts that a mission line of W plays in that system (see <see cref="EditSession.SpaceScenes"/>). The
     /// kind of each script comes only for the rows of the page.
     /// </summary>
@@ -175,7 +176,9 @@ internal static class CutsceneQueries
         var system = call.Args.Text("system") is { } given ? SceneQueries.System(session, given).Nickname : null;
         var files = Paths.GetValue(session.EditView,
             view => VfsFiles.Find(view.CreateFileSystem(), ".thn").Select(p => VfsPath.Normalize(p) ?? p).ToList());
-        var rows = files.Concat(session.NewCutscenes).Distinct(VfsPath.Comparer)
+        // A saved new cutscene that W deleted or moved is still a file of the edit view until the save.
+        var rows = files.Except(session.GoneCutscenes, VfsPath.Comparer).Concat(session.NewCutscenes)
+            .Distinct(VfsPath.Comparer)
             .Where(p => category == null || AgentTools.Snake(CutsceneCatalog.FolderOf(p).ToString()) == category)
             .Where(p => ToolCall.Matches(text, p))
             .Where(p => system == null || PlaysInSystem(session, p, system))

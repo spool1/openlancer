@@ -10,6 +10,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
+using OpenLancer.Editor.Dialogs;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Runtime.Thn;
@@ -21,7 +22,8 @@ namespace OpenLancer.Editor.Cutscene;
 /// The Cutscenes tab (section 7.2 of the M8 design): each cutscene script of the edit view, with its folder, its
 /// duration, its entity and event counts, the INI lines that use it and its state for the active mod. The counts come
 /// from a scan that reads each script once. The commands are New cutscene, Open, Revert, Copy path and Copy INI value.
-/// A new cutscene shows at once, with its counts from W (section 5.4 of the M8b design). The group menu shows one
+/// The row of a new cutscene of the active mod also has Rename and Delete (see <see cref="HasFileItems"/>). A new
+/// cutscene shows at once, with its counts from W (section 5.4 of the M8b design). The group menu shows one
 /// category or group of the cutscene list of the Cutscene toolbar (section 6 of the cutscene categories design).
 /// </summary>
 internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace workspace)
@@ -99,6 +101,17 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
     private string newName = DefaultName;
     private ThnScriptKind newKind = ThnScriptKind.Room;
 
+    // F2 and Rename of a new cutscene, and the dialog of a rename or a delete that asks first or refuses.
+    private readonly RenamePopup renamePopup = new("##cutscene-rename");
+    private readonly PlanDialog dialog = new();
+    private string? renaming;
+
+    /// <summary>True while the dialog of a rename or a delete of a cutscene file shows.</summary>
+    public bool DialogOpen => dialog.IsOpen;
+
+    /// <summary>True while the popup of a rename of a cutscene file is open. An agent call waits for it.</summary>
+    public bool Renaming => renamePopup.IsOpen;
+
     /// <summary>Forgets the list of the game data. Call it when the profile closes.</summary>
     public void Reset()
     {
@@ -110,6 +123,7 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         unsavedVersion = null;
         selected = null;
         choice = null;
+        renaming = null;
     }
 
     /// <summary>The filter, the group menu, the count and the commands of the selected row.</summary>
@@ -164,7 +178,7 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         ImGui.AlignTextToFramePadding();
         if (catalog != null)
         {
-            var total = catalog.Entries.Count + catalog.Unsaved.Count;
+            var total = catalog.Count;
             var count = $"{shown.Count.ToString("N0", CultureInfo.InvariantCulture)} of " +
                         $"{total.ToString("N0", CultureInfo.InvariantCulture)} cutscenes";
             ImGui.TextDisabled(catalog.Done
@@ -176,6 +190,7 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
     /// <summary>Draws the table, and runs a part of the scan.</summary>
     public void Draw()
     {
+        FilePopups();
         var data = window.Session?.GameData;
         if (data == null)
         {
@@ -202,7 +217,8 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         {
             unsavedVersion = version;
             var edits = window.Session.Edits;
-            catalog.SetUnsaved(edits.NewCutscenes.Select(p => (p, edits.Cutscene(p)!)), data.Items.VFS.FileExists);
+            catalog.SetUnsaved(edits.NewCutscenes.Select(p => (p, edits.Cutscene(p)!)), data.Items.VFS.FileExists,
+                edits.GoneCutscenes);
             sources.Clear();
         }
 
@@ -445,6 +461,137 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
     }
 
     /// <summary>
+    /// True when the row of a cutscene has Rename and Delete, and when F2 and Delete act on it: only for a new cutscene of
+    /// the active mod (section 2.2 rule 11 of the 1.0 content plan). Other data and the lower mods can name a retail
+    /// script, a patched script, a replaced script or a script of a lower mod, so the editor keeps its name and its file.
+    /// </summary>
+    internal static bool HasFileItems(ThnFileSource source) => source.Kind == ThnFileKind.NewHere;
+
+    private const string RenameTip = "Give the new cutscene a new file name in its folder. Each line of the active mod " +
+                                     "that names the cutscene gets the new path. A line of a lower mod shows Missing.";
+
+    private const string DeleteTip = "Delete the new cutscene. The next save deletes its file. Each line that names the " +
+                                     "cutscene keeps the path and shows Missing.";
+
+    /// <summary>Why Rename and Delete of a new cutscene cannot run now, or null (see
+    /// <see cref="CutsceneFiles.Lock"/>).</summary>
+    private string? FileProblem(string path) => window.Session is not { } session
+        ? MenuItems.NoProfile
+        : session.NoEditReason ?? CutsceneFiles.Lock(session.Edits, path)?.Message;
+
+    /// <summary>F2 and Delete act on the selected row, as in the Project window of Unity. They work while the list has
+    /// the focus and no text field is active, and only for a shown row that has Rename and Delete.</summary>
+    private void Keys()
+    {
+        var io = ImGui.GetIO();
+        if (selected is not { } path || io.WantTextInput || io.KeyCtrl || io.KeyAlt)
+        {
+            return;
+        }
+
+        var renameKey = ImGui.IsKeyPressed(EditorKeys.Rename.Chord.Key, false);
+        var deleteKey = !renameKey && ImGui.IsKeyPressed(EditorKeys.Delete.Chord.Key, false);
+        if (!renameKey && !deleteKey || !shown.Any(e => VfsPath.Comparer.Equals(e.Path, path)) ||
+            !HasFileItems(Source(path)) || FileProblem(path) != null)
+        {
+            return;
+        }
+
+        if (renameKey)
+        {
+            StartRename(path);
+        }
+        else
+        {
+            Delete(path);
+        }
+    }
+
+    /// <summary>Opens the popup of a rename with the file name of the script.</summary>
+    private void StartRename(string path)
+    {
+        renaming = path;
+        renamePopup.Open(System.IO.Path.GetFileNameWithoutExtension(path));
+    }
+
+    /// <summary>The rename popup and the dialog of a rename or a delete. They draw in the id scope of the tab, also when
+    /// a row menu opened them.</summary>
+    private void FilePopups()
+    {
+        if (renamePopup.Draw() is { } name && renaming is { } path)
+        {
+            renaming = null;
+            Rename(path, name);
+        }
+
+        dialog.Draw();
+    }
+
+    /// <summary>
+    /// Renames a new cutscene with <see cref="CutsceneFiles.Rename"/>, as <c>rename_item</c> does. A rename that leaves
+    /// lines with "Missing" asks first, and the dialog tells why a rename cannot run. The row selection follows the new
+    /// path. When the Cutscene tab shows the script, it opens the script at the new path.
+    /// </summary>
+    private void Rename(string path, string text)
+    {
+        var name = text.Trim();
+        if (window.Session is not { } session || name.Length == 0 ||
+            name == System.IO.Path.GetFileNameWithoutExtension(path))
+        {
+            return;
+        }
+
+        var plan = CutsceneFiles.Rename(session.Edits, path, name);
+        Ask(plan, rename: true, () =>
+        {
+            var open = workspace.Path is { } shownPath && plan.Scripts.Contains(shownPath, VfsPath.Comparer);
+            if (window.Commands.Run(plan).Status != EditStatus.Applied || plan.NewPath is not { } newPath)
+            {
+                return;
+            }
+
+            selected = newPath;
+            if (open)
+            {
+                workspace.OpenOrWarn(newPath);
+            }
+        });
+    }
+
+    /// <summary>Deletes a new cutscene with <see cref="CutsceneFiles.Delete"/>, as <c>delete_items</c> does. A delete
+    /// that leaves lines with "Missing" asks first. As in Unity, the delete clears the row selection.</summary>
+    private void Delete(string path)
+    {
+        if (window.Session is not { } session)
+        {
+            return;
+        }
+
+        var plan = CutsceneFiles.Delete(session.Edits, [path]);
+        Ask(plan, rename: false, () =>
+        {
+            if (window.Commands.Run(plan).Status == EditStatus.Applied)
+            {
+                selected = null;
+            }
+        });
+    }
+
+    /// <summary>Runs a plan at once, or shows the dialog first when the plan refuses or needs a confirmation (see
+    /// <see cref="PlanDialog"/>). The dialog lists the lines that show "Missing" after the edit.</summary>
+    private void Ask(EditPlan plan, bool rename, Action run)
+    {
+        if (!plan.CanRun || plan.NeedsConfirmation)
+        {
+            dialog.Show(plan, rename, run);
+        }
+        else
+        {
+            run();
+        }
+    }
+
+    /// <summary>
     /// The group menu: "All cutscenes", then each category with its groups indented below it, each with its count. The
     /// categories are the categories of the cutscene list of the Cutscene toolbar (decision D614).
     /// </summary>
@@ -590,6 +737,10 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
 
         clipper.End();
         ImGui.EndTable();
+        if (focused)
+        {
+            Keys();
+        }
     }
 
     private void Row(CutsceneEntry entry, int index, bool focused)
@@ -724,6 +875,20 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         if (MenuItems.Item(EditorIcons.Undo, "Revert", RevertProblem(entry.Path), RevertTip))
         {
             Revert(entry.Path);
+        }
+
+        if (HasFileItems(Source(entry.Path)))
+        {
+            var locked = FileProblem(entry.Path);
+            if (MenuItems.Item(EditorIcons.Pen, "Rename", locked, RenameTip, EditorKeys.Rename.Chord.Text))
+            {
+                StartRename(entry.Path);
+            }
+
+            if (MenuItems.Item(EditorIcons.TrashAlt, "Delete", locked, DeleteTip, EditorKeys.Delete.Chord.Text))
+            {
+                Delete(entry.Path);
+            }
         }
 
         if (Theme.IconMenuItem(EditorIcons.Copy, "Copy path", true))

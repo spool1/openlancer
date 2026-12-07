@@ -593,7 +593,7 @@ internal sealed partial class EditorWindow : IClosePromptHost, ISaveCommandHost,
     internal bool DialogOpen => Choice.IsOpen || newModDialog.IsOpen || newProfileDialog.IsOpen || Missions.DialogOpen ||
                                 templateDialog.IsOpen || SceneEdits.IsOpen || closeDialog.IsOpen || closePrompt.Waits ||
                                 exportDialog?.IsOpen == true || Mods.DialogOpen || agentMenu.DialogOpen ||
-                                helpMenu.DialogOpen;
+                                helpMenu.DialogOpen || cutsceneBrowser.DialogOpen;
 
     /// <summary>
     /// The keys of the editor. Ctrl+S (File > Save) also works while a text field has the keyboard or a field edit is

@@ -101,7 +101,8 @@ internal sealed partial class EditorWindow : IAgentEditor, IFollowView
         new MissionGestures(hierarchy.MissionRenaming, missionView.Graph.InGesture, MissionDrag.IsDragging,
             inspector.InMissionGesture, Assets.PrefabRenaming).AddTo(new EditorActivity(IsEditing || AssetDrag.IsDragging,
             DialogOpen, Session?.IsBusy == true,
-            Session?.Edits is { } edits && (edits.OpenBatch != null || edits.InTransaction), SceneEdits.Renaming != null));
+            Session?.Edits is { } edits && (edits.OpenBatch != null || edits.InTransaction),
+            SceneEdits.Renaming != null || cutsceneBrowser.Renaming));
 
     EditSession? IAgentEditor.Edits => Session?.Edits;
 

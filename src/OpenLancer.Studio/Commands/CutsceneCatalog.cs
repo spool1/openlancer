@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
 
@@ -52,6 +53,10 @@ internal sealed class CutsceneCatalog
     private readonly List<CutsceneEntry> entries;
     private int next;
 
+    // The saved new cutscenes that W deleted or moved, and the number of rows of the data that they hide.
+    private HashSet<string> gone = new(VfsPath.Comparer);
+    private int goneRows;
+
     /// <param name="paths">The install paths of the scripts.</param>
     public CutsceneCatalog(IEnumerable<string> paths) =>
         entries = paths.Select(p => new CutsceneEntry(VfsPath.Normalize(p) ?? p)).ToList();
@@ -64,19 +69,34 @@ internal sealed class CutsceneCatalog
     /// the game data, their rows come from the data.</summary>
     public IReadOnlyList<CutsceneEntry> Unsaved { get; private set; } = [];
 
-    /// <summary>All rows: the scripts of the data, then the unsaved new cutscenes.</summary>
-    public IEnumerable<CutsceneEntry> All => entries.Concat(Unsaved);
+    /// <summary>All rows: the scripts of the data without the scripts that W deleted or moved, then the unsaved new
+    /// cutscenes.</summary>
+    public IEnumerable<CutsceneEntry> All => gone.Count == 0 ? entries.Concat(Unsaved)
+        : entries.Where(e => !gone.Contains(e.Path)).Concat(Unsaved);
 
-    /// <summary>Takes the new cutscenes of W (see <see cref="Unsaved"/>).</summary>
+    /// <summary>The number of rows of <see cref="All"/>.</summary>
+    public int Count => entries.Count - goneRows + Unsaved.Count;
+
+    /// <summary>
+    /// Takes the unsaved cutscene files of W: the new cutscenes (see <see cref="Unsaved"/>), and the saved new
+    /// cutscenes that W deleted or moved (see <see cref="EditSession.GoneCutscenes"/>). The game data still has the files
+    /// of the second group until the save, but <see cref="All"/> leaves them out.
+    /// </summary>
     /// <param name="cutscenes">The install path and W of each new cutscene of the session.</param>
     /// <param name="inData">True for an install path that the loaded game data has.</param>
-    public void SetUnsaved(IEnumerable<(string Path, ThnScriptModel Working)> cutscenes, Func<string, bool> inData) =>
+    /// <param name="deleted">The install paths of the saved new cutscenes that W deleted or moved.</param>
+    public void SetUnsaved(IEnumerable<(string Path, ThnScriptModel Working)> cutscenes, Func<string, bool> inData,
+        IEnumerable<string> deleted)
+    {
         Unsaved = cutscenes.Where(c => !inData(c.Path))
             .Select(c => new CutsceneEntry(VfsPath.Normalize(c.Path) ?? c.Path)
             {
                 Counts = new CutsceneCounts(c.Working.Duration, c.Working.Entities.Count, c.Working.Events.Count, null),
             })
             .ToList();
+        gone = new HashSet<string>(deleted.Select(p => VfsPath.Normalize(p) ?? p), VfsPath.Comparer);
+        goneRows = gone.Count == 0 ? 0 : entries.Count(e => gone.Contains(e.Path));
+    }
 
     /// <summary>The number of scripts that the scan read.</summary>
     public int Scanned => next;
