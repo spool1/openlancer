@@ -1278,8 +1278,8 @@ This call plays a flyby with one comm line after the trigger `my_arrive`. The es
 
 ```json
 {
-  "script": "msn:DATA\MISSIONS\M01A\m01a.ini",
-  "cutscene": "thn:DATA\MODS\my_mod\CUTSCENES\my_flyby.thn",
+  "script": "msn:DATA\\MISSIONS\\M01A\\m01a.ini",
+  "cutscene": "thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_flyby.thn",
   "anchor": "my_escort",
   "system": "my_system",
   "after": "my_arrive",
