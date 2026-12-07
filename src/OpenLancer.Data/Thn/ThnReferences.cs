@@ -305,7 +305,8 @@ public sealed class ThnReferences
     /// room can play it too.</summary>
     public bool PlaysInSpace(string thnPath) => UsedBy(thnPath).Any(IsSpace);
 
-    private static bool IsSpace(ThnReference reference) => Same(reference.Key, SpaceKey);
+    /// <summary>True for an <c>Act_CallThorn</c> value, so a mission plays the script in space.</summary>
+    public static bool IsSpace(ThnReference reference) => Same(reference.Key, SpaceKey);
 
     /// <summary>
     /// True when the game plays the script as a fidget: <c>[MRoom] fixture</c>, <c>[Char] fidget</c>, or a script of

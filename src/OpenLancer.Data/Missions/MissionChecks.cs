@@ -5,6 +5,8 @@ using System.Linq;
 using LibreLancer.Data;
 using OpenLancer.Data.Audio;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Scene;
+using OpenLancer.Data.Thn;
 
 namespace OpenLancer.Data.Missions;
 
@@ -31,19 +33,21 @@ public static class MissionChecks
     /// from section 6.10 of the M6b design: two triggers with the same game id, and a name with no retail
     /// example. P01, P02 and P03 are the warnings of the linked prefab instances (section 6.10 of the M6b design). The
     /// graph file of the mod gives them, so <see cref="Prefabs.PrefabLinks"/> adds them, not <see cref="Run"/>. V09, V10
-    /// and V14 are the voice rules of the comm lines (see <see cref="SpeakerVoices"/>).</summary>
+    /// and V14 are the voice rules of the comm lines (see <see cref="SpeakerVoices"/>). SC01, SC02 and SC05 are the
+    /// script checks of a cutscene that a line plays in space (see <see cref="SpaceCutsceneChecks"/>).</summary>
     public static readonly IReadOnlyList<string> Rules =
     [
         "M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "M11", "M12", "M13", "M14", "M15", "M16",
         "M17", "M18", "M19", "M20", "M21", "M22", "M23", "M24", "M25", "M26", "M27", "M28", "G01", "G02", "G03", "G04",
-        "G05", "G06", "P01", "P02", "P03", "V09", "V10", "V14",
+        "G05", "G06", "P01", "P02", "P03", "V09", "V10", "V14", SpaceCutsceneChecks.NoViewRule,
+        SpaceCutsceneChecks.MonitorsRule, SpaceCutsceneChecks.StandInsRule,
     ];
 
     /// <summary>The rules whose problems are errors for a line of the active mod. The others are warnings.</summary>
     private static readonly HashSet<string> ErrorRules =
     [
         "M01", "M02", "M05", "M06", "M07", "M08", "M09", "M11", "M12", "M13", "M16", "M17", "M18", "M21", "M22", "M23",
-        "M27", "V09",
+        "M27", "V09", SpaceCutsceneChecks.NoViewRule,
     ];
 
     /// <summary>True for a rule that reads the voice data outside the script: V09 and V14. A mod that changes the voice
@@ -69,6 +73,7 @@ public static class MissionChecks
         context.Voices();
         context.Lint();
         context.Graph();
+        context.SpaceScripts();
         context.OpenLancer(options);
         return result;
     }
@@ -557,6 +562,29 @@ public static class MissionChecks
                     Add("G06", trigger.Section, call.Entry,
                         $"No trigger after '{trigger.Nickname}' ends the camera of cutscene '{file}'. The camera does not " +
                         "come back to the player. Add \"End camera\" to a later trigger.", $"{trigger.Nickname}|{file}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Rules SC01, SC02 and SC05: the script checks of the cutscene that each <c>Act_CallThorn</c> line plays in
+        /// space, on the line (see <see cref="SpaceCutsceneChecks.Problems"/>). The checks read the facts of the script
+        /// in the world (see <see cref="MissionWorld.CutsceneOf"/>). Only a script that the active mod adds or changes
+        /// gives problems. A script of the base game or of a lower mod gives none, and a script that the world does not
+        /// know gives none. The origin rule makes the problem of a line that the active mod does not add or change a
+        /// warning.
+        /// </summary>
+        public void SpaceScripts()
+        {
+            foreach (var trigger in index.Triggers.Where(t => !t.IsDuplicate))
+            {
+                foreach (var call in trigger.ActionsOf("Act_CallThorn"))
+                {
+                    if (call.Value(0) is not { } file || ThnReferences.PathOf(file) is not { } path ||
+                        index.World.CutsceneOf(path) is not { OwnLayer: true } facts)
+                        continue;
+                    foreach (var problem in SpaceCutsceneChecks.Problems(PointRefs.CutsceneName(path), facts))
+                        Add(problem.Rule, trigger.Section, call.Entry, problem.Message, $"{trigger.Nickname}|{file}");
                 }
             }
         }

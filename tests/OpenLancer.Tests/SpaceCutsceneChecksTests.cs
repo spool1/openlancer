@@ -3,6 +3,7 @@ using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Missions;
 using OpenLancer.Data.Thn;
 using Xunit;
 using static OpenLancer.Tests.ThnScripts;
@@ -145,6 +146,55 @@ public sealed class SpaceCutsceneChecksTests
         Assert.Equal([SpaceCutsceneChecks.NoViewRule], Rules(session.SpaceScriptProblems(@"DATA\MISSIONS\MX01\used.thn")));
         Assert.Equal(ThnScriptKind.Space, session.CutsceneScriptKind(@"DATA\MISSIONS\MX01\used.thn"));
     }
+
+    /// <summary>
+    /// The script checks have one source of texts. The problems of the facts of a script are the problems of the
+    /// script, with the same rules, severities and texts. The mission checks give each rule with the same severity.
+    /// </summary>
+    [Fact]
+    public void TheFactsOfAScriptGiveTheTextsAndTheSeveritiesOfTheScriptChecks()
+    {
+        var globals = Evaluate(Text(
+            $"{Monitor},\n" + """{ entity_name = "Mon_2", type = MONITOR },""" + "\n" +
+            """{ entity_name = "Boom", type = SOUND }""", ""));
+        var script = ThnScriptModel.From(globals, ThnElementId.Counter());
+
+        var problems = SpaceCutsceneChecks.Check(Script, script, Evaluator.Symbols, onlyInSpace: true);
+        var fromFacts = SpaceCutsceneChecks.Problems("flyby",
+            SpaceScriptFacts.Of(script, Evaluator.Symbols) with { OnlyInSpace = true });
+
+        Assert.Equal([SpaceCutsceneChecks.NoViewRule, SpaceCutsceneChecks.MonitorsRule, SpaceCutsceneChecks.StandInsRule],
+            Rules(problems));
+        Assert.Equal(problems.Select(p => (p.Rule, p.Severity, p.Message)),
+            fromFacts.Select(p => ((string?)p.Rule, p.Severity, p.Message)));
+        Assert.All(fromFacts, p => Assert.Equal(p.Severity, MissionChecks.SeverityOf(p.Rule)));
+        Assert.All(fromFacts, p => Assert.Contains(p.Rule, MissionChecks.Rules));
+    }
+
+    /// <summary>The facts of a script read its parts, and two facts compare by value. A change of one fact makes them
+    /// differ.</summary>
+    [Fact]
+    public void TheFactsOfAScriptReadItsPartsAndCompareByValue()
+    {
+        const string marker = """{ entity_name = "Mk", type = MARKER, userprops = { main_object = "main_object" } }""";
+        const string effect = """{ entity_name = "Fx", type = PSYS, template_name = "fx1" }""";
+        var globals = Evaluate(Text($"{Monitor},\n{Camera},\n{marker},\n{effect}", Cut).Replace("duration = 10", "duration = 12"));
+        var script = ThnScriptModel.From(globals, ThnElementId.Counter());
+
+        var facts = SpaceScriptFacts.Of(script, Evaluator.Symbols);
+
+        Assert.Equal((1, "Monitor", 1, true, true, 12f, true, false, false),
+            (facts.Monitors, facts.LastMonitor, facts.Cameras, facts.StartCut, facts.MainObject, facts.Duration,
+                facts.RoomTemplates, facts.OnlyInSpace, facts.OwnLayer));
+        Assert.Equal(["PSYS"], facts.StandIns);
+        Assert.Equal(facts, SpaceScriptFacts.Of(script, Evaluator.Symbols));
+        Assert.Equal(facts.GetHashCode(), SpaceScriptFacts.Of(script, Evaluator.Symbols).GetHashCode());
+        Assert.NotEqual(facts, facts with { StandIns = ["PSYS", "SOUND"] });
+        Assert.NotEqual(facts, facts with { OwnLayer = true });
+        Assert.False(SpaceScriptFacts.Of(ThnScriptModel.From(Evaluate(Text(Monitor, "")), ThnElementId.Counter()),
+            Evaluator.Symbols).RoomTemplates);
+    }
+
 
     private static string Text(string entities, string events) =>
         $"duration = 10\nentities = {{\n{entities}\n}}\nevents = {{\n{events}\n}}\n";

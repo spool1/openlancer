@@ -10,6 +10,7 @@ using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
+using OpenLancer.Data.Missions;
 using OpenLancer.Data.Thn;
 using OpenLancer.Runtime.Thn;
 using OpenLancer.Studio.Commands;
@@ -99,6 +100,33 @@ public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
         output.WriteLine($"{problems.Count} problems in {scripts.Count} space scripts.");
         Assert.DoesNotContain(problems, p => p.Rule == SpaceCutsceneChecks.NoViewRule);
         Assert.All(problems, p => Assert.Equal(DiagnosticSeverity.Warning, p.Severity));
+    }
+
+    /// <summary>
+    /// The script checks of the mission lines give no error of a space script without a view on the 70 retail
+    /// <c>Act_CallThorn</c> lines (test H.2 item 2 of the space cutscene design). The session has the facts of the 60
+    /// retail space scripts, each of the base game. The run counts each script as a script of the active mod, so the
+    /// checks run on each line. The test prints the count of each warning rule as the baseline.
+    /// </summary>
+    [Fact]
+    public void TheRetailLinesGiveNoErrorOfASpaceScriptWithoutAView()
+    {
+        using var ws = new RetailWorkspace(GameDataPaths.RequireBase(), "spacelines");
+        var session = ws.Open();
+        var facts = session.MissionCutsceneFacts;
+        var owned = facts.ToDictionary(p => p.Key, p => p.Value with { OwnLayer = true }, VfsPath.Comparer);
+        var inputs = session.Missions.RunInputs();
+
+        var problems = MissionRun.Execute(inputs with { World = inputs.World.WithCutscenes(owned) }).Problems
+            .Where(p => p.Rule is SpaceCutsceneChecks.NoViewRule or SpaceCutsceneChecks.MonitorsRule or
+                SpaceCutsceneChecks.StandInsRule).ToList();
+
+        Assert.Equal(70, session.CutsceneReferences.All.Count(ThnReferences.IsSpace));
+        Assert.Equal(60, facts.Count);
+        Assert.All(facts.Values, f => Assert.False(f.OwnLayer));
+        foreach (var rule in problems.GroupBy(p => p.Rule).OrderBy(g => g.Key, StringComparer.Ordinal))
+            output.WriteLine($"{rule.Key}: {rule.Count()} problems on the lines.");
+        Assert.DoesNotContain(problems, p => p.Rule == SpaceCutsceneChecks.NoViewRule);
     }
 
     /// <summary>

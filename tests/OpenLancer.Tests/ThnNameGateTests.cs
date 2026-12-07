@@ -14,7 +14,8 @@ namespace OpenLancer.Tests;
 /// A synthetic profile with the game data of the cutscene templates (section 12.1 of the M8b design): solar
 /// archetypes with and without a model file, a ship, equipment of four section types, an asteroid and a mine, body
 /// parts and costumes, effects, sounds, and two petalDB files. The script has an entity of each kind of template, and a
-/// retail-like ship that the lists do not have.
+/// retail-like ship that the lists do not have. It also has a MONITOR and a CAMERA, so a mission line can play it in
+/// space without the error of a script without a view.
 /// </summary>
 internal static class ThnDataWorkspace
 {
@@ -41,7 +42,8 @@ internal static class ThnDataWorkspace
             { entity_name = "Vis", type = PSYS, template_name = "visfx1" },
             { entity_name = "Engines", type = PSYS, template_name = "PlayerShipEngines" },
             { entity_name = "Voice", type = SOUND, template_name = "voice_line_01" },
-            { entity_name = "Cam", type = CAMERA, cameraprops = { fovh = 10 } }
+            { entity_name = "Cam", type = CAMERA, cameraprops = { fovh = 10 } },
+            { entity_name = "Monitor", type = MONITOR }
         }
         events = {}
         """;

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using OpenLancer.Data.Audio;
+using OpenLancer.Data.IO;
+using OpenLancer.Data.Thn;
 
 namespace OpenLancer.Data.Missions;
 
@@ -24,11 +26,16 @@ public sealed record WorldObject(string Nickname, string System, Vector3 Positio
 /// in a script that no mod changes.</remarks>
 public sealed class MissionWorld
 {
+    // Before Empty: the static fields start in the order of the text, and Empty reads this field.
+    private static readonly IReadOnlyDictionary<string, SpaceScriptFacts> NoCutscenes =
+        new Dictionary<string, SpaceScriptFacts>(VfsPath.Comparer);
+
     private readonly Dictionary<MissionValueKind, HashSet<string>> names = [];
     private readonly Dictionary<MissionValueKind, Dictionary<string, string>> removed = [];
     private readonly Func<string, bool>? fileExists;
     private readonly Places places;
     private readonly VoiceFacts? voices;
+    private readonly IReadOnlyDictionary<string, SpaceScriptFacts> cutscenes = NoCutscenes;
 
     /// <summary>A world without names and files. The checks of names outside the script then find nothing.</summary>
     public static readonly MissionWorld Empty = new(new Dictionary<MissionValueKind, IEnumerable<string>>(), null);
@@ -56,6 +63,7 @@ public sealed class MissionWorld
         fileExists = world.fileExists;
         places = world.places;
         voices = world.voices;
+        cutscenes = world.cutscenes;
         // The names compare without letter case, as the engine hash does.
         foreach (var (kind, map) in removed.Where(p => p.Value.Count > 0))
         {
@@ -71,6 +79,7 @@ public sealed class MissionWorld
     {
         places = world.places;
         voices = world.voices;
+        cutscenes = world.cutscenes;
     }
 
     private MissionWorld(MissionWorld world, Func<string, bool> fileExists)
@@ -79,6 +88,7 @@ public sealed class MissionWorld
         removed = world.removed;
         places = world.places;
         voices = world.voices;
+        cutscenes = world.cutscenes;
         this.fileExists = fileExists;
     }
 
@@ -101,8 +111,34 @@ public sealed class MissionWorld
         removed = world.removed;
         places = world.places;
         fileExists = world.fileExists;
+        cutscenes = world.cutscenes;
         this.voices = voices;
     }
+
+    private MissionWorld(MissionWorld world, IReadOnlyDictionary<string, SpaceScriptFacts> cutscenes)
+    {
+        names = world.names;
+        removed = world.removed;
+        places = world.places;
+        fileExists = world.fileExists;
+        voices = world.voices;
+        this.cutscenes = cutscenes;
+    }
+
+    /// <summary>The facts of each cutscene script that an <c>Act_CallThorn</c> line can play in space, by install path
+    /// (see <see cref="CutsceneOf"/>). The script checks of a line read them, so the worker does not read the session.
+    /// The world of the edit view has the facts of W. A copy of the world, for example the world of the base-game runs,
+    /// keeps them.</summary>
+    internal IReadOnlyDictionary<string, SpaceScriptFacts> Cutscenes => cutscenes;
+
+    /// <summary>The world with other facts of the cutscene scripts (see <see cref="Cutscenes"/>).</summary>
+    /// <param name="facts">The facts by install path, with <see cref="VfsPath.Comparer"/> as the comparer.</param>
+    internal MissionWorld WithCutscenes(IReadOnlyDictionary<string, SpaceScriptFacts> facts) => new(this, facts);
+
+    /// <summary>The facts of a cutscene script by its install path, or null when the world does not know the script.
+    /// Then the script checks of a line that names it find nothing.</summary>
+    public SpaceScriptFacts? CutsceneOf(string path) =>
+        VfsPath.Normalize(path) is { } normal ? cutscenes.GetValueOrDefault(normal) : null;
 
     /// <summary>The world with another check of the files, for example a check that sees the files of W (section 7 of
     /// the M6b design). A world that does not know the files stays as it is.</summary>

@@ -7,7 +7,9 @@ namespace OpenLancer.Data.Thn;
 
 /// <summary>
 /// The script checks of a cutscene that plays in space (section D of the space cutscene design). They are a pure
-/// function of one script. In space, the game binds only two entities of the script: the last MONITOR drives the view,
+/// function of the facts of one script (see <see cref="SpaceScriptFacts"/>). They run on the script, and in the mission
+/// checks on each <c>Act_CallThorn</c> line that names the script. In space, the game binds only two entities of the
+/// script: the last MONITOR drives the view,
 /// and the entity with the user property <c>main_object</c> takes the pose of the anchor. The game makes no object of
 /// the other entities.
 /// </summary>
@@ -52,39 +54,56 @@ public static class SpaceCutsceneChecks
     /// <param name="onlyInSpace">True when the game plays the script only in space. Only then does
     /// <see cref="StandInsRule"/> apply.</param>
     public static IReadOnlyList<Diagnostic> Check(string path, ThnScriptModel script,
-        IReadOnlyDictionary<string, ThnSymbolInfo> symbols, bool onlyInSpace)
-    {
-        var name = PointRefs.CutsceneName(path);
-        var view = ViewOf(script, symbols);
-        var monitors = view.Monitors;
+        IReadOnlyDictionary<string, ThnSymbolInfo> symbols, bool onlyInSpace) =>
+        Problems(PointRefs.CutsceneName(path), SpaceScriptFacts.Of(script, symbols) with { OnlyInSpace = onlyInSpace })
+            .Select(p => new Diagnostic(p.Severity, path, p.Message) { Cutscene = new ThnLocation(path), Rule = p.Rule })
+            .ToList();
 
-        var problems = new List<Diagnostic>();
-        if (!view.HasMonitorAndCamera || !view.StartCut)
+    /// <summary>
+    /// The problems of the facts of a script that plays in space. This is the one source of the texts: the cutscene
+    /// gives them about the whole script (see <see cref="Check"/>), and the mission checks give them on each
+    /// <c>Act_CallThorn</c> line that names the script. The layer of the script does not change them.
+    /// </summary>
+    /// <param name="name">The name of the cutscene in the texts: the file name without the extension.</param>
+    /// <param name="facts">The facts of the script.</param>
+    public static IReadOnlyList<SpaceScriptProblem> Problems(string name, SpaceScriptFacts facts)
+    {
+        var problems = new List<SpaceScriptProblem>();
+        if (facts.Monitors == 0 || facts.Cameras == 0 || !facts.StartCut)
         {
-            problems.Add(Problem(DiagnosticSeverity.Error, path, NoViewRule,
+            problems.Add(new SpaceScriptProblem(NoViewRule, SeverityOf(NoViewRule),
                 $"Cutscene '{name}' plays in space, but it has no MONITOR, no CAMERA or no cut at 0 s. In space, the " +
                 "game shows the view of the MONITOR, and a SET_CAMERA moves the MONITOR to a camera. Without them, the " +
                 "retail games show an undefined view, and OpenLancer can stop the cutscene. Add a MONITOR, a CAMERA " +
                 "and a SET_CAMERA at 0 s."));
         }
-        if (monitors.Count > 1)
+        if (facts.Monitors > 1)
         {
-            var last = ThnScriptModel.NameOf(monitors[^1].Table) ?? "";
-            problems.Add(Problem(DiagnosticSeverity.Warning, path, MonitorsRule,
-                $"Cutscene '{name}' plays in space and has {monitors.Count} MONITOR entities. The retail games use only " +
+            var last = facts.LastMonitor ?? "";
+            problems.Add(new SpaceScriptProblem(MonitorsRule, SeverityOf(MonitorsRule),
+                $"Cutscene '{name}' plays in space and has {facts.Monitors} MONITOR entities. The retail games use only " +
                 $"the last one, '{last}'. OpenLancer uses another one, so F5 shows another view. Remove the other " +
                 $"monitors, or move their cuts to '{last}'."));
         }
-        var notMade = NotMadeInSpace.Where(view.Types.Contains).ToList();
-        if (onlyInSpace && notMade.Count > 0)
+        if (facts.OnlyInSpace && facts.StandIns.Count > 0)
         {
-            problems.Add(Problem(DiagnosticSeverity.Warning, path, StandInsRule,
-                $"Cutscene '{name}' plays only in space and has {Join(notMade)} entities. The retail games make no " +
-                "SOUND, PSYS or DEFORMABLE object of a space cutscene. OpenLancer still makes them, so F5 differs from " +
-                "the retail games. Play a voice line with a mission comm line."));
+            problems.Add(new SpaceScriptProblem(StandInsRule, SeverityOf(StandInsRule),
+                $"Cutscene '{name}' plays only in space and has {Join(facts.StandIns)} entities. The retail games make " +
+                "no SOUND, PSYS or DEFORMABLE object of a space cutscene. OpenLancer still makes them, so F5 differs " +
+                "from the retail games. Play a voice line with a mission comm line."));
         }
         return problems;
     }
+
+    /// <summary>The severity of a rule of the script checks: <see cref="NoViewRule"/> is an error, the others are
+    /// warnings.</summary>
+    public static DiagnosticSeverity SeverityOf(string rule) =>
+        rule == NoViewRule ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning;
+
+    /// <summary>The entity types of a script that the retail games do not make in space, in the order of the
+    /// texts.</summary>
+    internal static IReadOnlyList<string> StandInsOf(IReadOnlySet<string> types) =>
+        NotMadeInSpace.Where(types.Contains).ToList();
 
     /// <summary>
     /// The parts of a script that give the view in space (rule <see cref="NoViewRule"/>). The completeness of a space
@@ -104,9 +123,6 @@ public static class SpaceCutsceneChecks
             entities.Select(e => e.Type).OfType<string>().ToHashSet(StringComparer.Ordinal));
     }
 
-    private static Diagnostic Problem(DiagnosticSeverity severity, string path, string rule, string message) =>
-        new(severity, path, message) { Cutscene = new ThnLocation(path), Rule = rule };
-
     /// <summary>The words joined with ", " and a last "and", for example "SOUND and PSYS".</summary>
     private static string Join(IReadOnlyList<string> words) =>
         words.Count == 1 ? words[0] : string.Join(", ", words.Take(words.Count - 1)) + " and " + words[^1];
@@ -122,4 +138,86 @@ internal sealed record SpaceView(IReadOnlyList<ThnElement> Monitors, int Cameras
 {
     /// <summary>True when the script has a MONITOR and a CAMERA.</summary>
     public bool HasMonitorAndCamera => Monitors.Count > 0 && Cameras > 0;
+}
+
+/// <summary>A problem of the script checks of a space cutscene (see <see cref="SpaceCutsceneChecks.Problems"/>).</summary>
+/// <param name="Rule">The rule, for example <see cref="SpaceCutsceneChecks.NoViewRule"/>.</param>
+/// <param name="Severity">The severity of the rule.</param>
+/// <param name="Message">The text: what is wrong, what the games do, and the fix.</param>
+public readonly record struct SpaceScriptProblem(string Rule, DiagnosticSeverity Severity, string Message);
+
+/// <summary>
+/// The plain facts of a cutscene script that a mission line can play in space (section D of the space cutscene
+/// design). The UI thread makes them from W, and the worker of the mission checks reads only them (see
+/// <see cref="Missions.MissionWorld.CutsceneOf"/>). Two facts compare by value, so the mission world stays the same
+/// when an edit of the script does not change them.
+/// </summary>
+public sealed record SpaceScriptFacts
+{
+    /// <summary>The number of MONITOR entities.</summary>
+    public int Monitors { get; init; }
+
+    /// <summary>The name of the last MONITOR, which the retail games use, or null without a MONITOR.</summary>
+    public string? LastMonitor { get; init; }
+
+    /// <summary>The number of CAMERA entities.</summary>
+    public int Cameras { get; init; }
+
+    /// <summary>True when a SET_CAMERA starts at 0 s, or when the THN loader of the game adds that cut: the script has
+    /// exactly one MONITOR, one CAMERA and no SET_CAMERA.</summary>
+    public bool StartCut { get; init; }
+
+    /// <summary>The entity types of the script that the retail games do not make in space: SOUND, PSYS and
+    /// DEFORMABLE, in that order.</summary>
+    public IReadOnlyList<string> StandIns { get; init; } = [];
+
+    /// <summary>True when an entity has the user property <c>main_object</c>, so it follows the anchor of the
+    /// line.</summary>
+    public bool MainObject { get; init; }
+
+    /// <summary>The length of the script in seconds.</summary>
+    public float Duration { get; init; }
+
+    /// <summary>True when an entity has a template (<c>template_name</c>). In space, the game makes no object of a
+    /// template. Only a room does.</summary>
+    public bool RoomTemplates { get; init; }
+
+    /// <summary>True when the game plays the script only in space: each INI line that names it is an
+    /// <c>Act_CallThorn</c> line (see <see cref="ThnReferences.OnlyInSpace(IEnumerable{ThnReference})"/>).</summary>
+    public bool OnlyInSpace { get; init; }
+
+    /// <summary>True when the active mod adds or changes the script in W: a new script, a whole file, a patch or an
+    /// unsaved edit. False for a script of the base game or of a lower mod. The mission checks give the script problems
+    /// only for a script of the active mod.</summary>
+    public bool OwnLayer { get; init; }
+
+    /// <summary>The facts of the parts of a script, without <see cref="OnlyInSpace"/> and
+    /// <see cref="OwnLayer"/>.</summary>
+    /// <param name="symbols">The THN names, to read a type that the script gives as a number.</param>
+    public static SpaceScriptFacts Of(ThnScriptModel script, IReadOnlyDictionary<string, ThnSymbolInfo> symbols)
+    {
+        var view = SpaceCutsceneChecks.ViewOf(script, symbols);
+        return new SpaceScriptFacts
+        {
+            Monitors = view.Monitors.Count,
+            LastMonitor = view.Monitors.Count > 0 ? ThnScriptModel.NameOf(view.Monitors[^1].Table) ?? "" : null,
+            Cameras = view.Cameras,
+            StartCut = view.StartCut,
+            StandIns = SpaceCutsceneChecks.StandInsOf(view.Types),
+            MainObject = ThnTemplates.HasMainObject(script),
+            Duration = script.Duration,
+            RoomTemplates = script.Entities.Any(e => e.Table["template_name"] is ThnText { Value.Length: > 0 }),
+        };
+    }
+
+    public bool Equals(SpaceScriptFacts? other) =>
+        other is not null && (ReferenceEquals(this, other) ||
+                              Monitors == other.Monitors && LastMonitor == other.LastMonitor &&
+                              Cameras == other.Cameras && StartCut == other.StartCut &&
+                              StandIns.SequenceEqual(other.StandIns) && MainObject == other.MainObject &&
+                              Duration.Equals(other.Duration) && RoomTemplates == other.RoomTemplates &&
+                              OnlyInSpace == other.OnlyInSpace && OwnLayer == other.OwnLayer);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(Monitors, LastMonitor, Cameras, StartCut, MainObject, Duration, OnlyInSpace, OwnLayer);
 }

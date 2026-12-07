@@ -2,11 +2,13 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Mods;
+using OpenLancer.Data.Thn;
 using Xunit;
 using static OpenLancer.Tests.MissionEdits;
 
@@ -44,6 +46,42 @@ public sealed class MissionSaveGateTests
         var problem = Assert.Single(m.Missions.Model(Script).Problems, p => p.Rule == "M01");
         Assert.Equal((DiagnosticSeverity.Warning, MessageOrigin.BaseGame), (problem.Severity, problem.Origin));
         Assert.DoesNotContain(m.Session.SaveProblems(), p => p.Severity == DiagnosticSeverity.Error);
+        Assert.True(m.Session.Save().Saved);
+    }
+
+    /// <summary>
+    /// A new line that plays a new cutscene of the active mod without a view in space blocks Save with the error of the
+    /// space checks. Strict mode refuses the line with the same text. After the edits of the script that give it a view,
+    /// the warnings of two monitors and of a sound stay on the line, and Save writes the files.
+    /// </summary>
+    [Fact]
+    public void ANewLineThatPlaysAScriptWithoutAViewBlocksSaveAndItsWarningsDoNot()
+    {
+        const string path = @"DATA\MODS\act\CUTSCENES\ol_fly.thn";
+        using var m = Create();
+        m.Session.Execute(ThnEdits.NewCutscene(path,
+            ThnScripts.Evaluate("duration = 10\nentities = {\n{ entity_name = \"Cam\", type = CAMERA }\n}\nevents = {}\n")));
+        var line = new AddAction(T("ol_wave"), LineSpec.Raw("Act_CallThorn", @"mods\act\cutscenes\ol_fly.thn"));
+
+        var strict = m.Missions.Apply(line, MissionEditOptions.Strict);
+        m.Apply(line);
+        var refused = m.Session.Save();
+
+        Assert.Equal(EditStatus.Refused, strict.Status);
+        Assert.Contains("Cutscene 'ol_fly' plays in space, but it has no MONITOR", Assert.Single(strict.Errors).Message);
+        Assert.False(refused.Saved);
+        var error = Assert.Single(refused.Problems, p => p.Rule == SpaceCutsceneChecks.NoViewRule);
+        Assert.Equal((DiagnosticSeverity.Error, "act"), (error.Severity, error.Origin!.ModId));
+
+        m.Session.Execute(ThnEdits.AddEntity(path, ThnTemplates.NewEntity("MONITOR", "Monitor", null, null, null)));
+        m.Session.Execute(ThnEdits.AddEntity(path, ThnTemplates.NewEntity("MONITOR", "Mon_2", null, null, null)));
+        m.Session.Execute(ThnEdits.AddEntity(path, ThnTemplates.NewEntity("SOUND", "Boom", null, null, null)));
+        m.Session.Execute(ThnEdits.AddEvent(path, ThnTemplates.NewEvent("SET_CAMERA", 0, "Mon_2", "Cam")));
+
+        var warnings = m.Missions.Model(Script).Problems
+            .Where(p => p.Rule is SpaceCutsceneChecks.MonitorsRule or SpaceCutsceneChecks.StandInsRule).ToList();
+        Assert.Equal([SpaceCutsceneChecks.MonitorsRule, SpaceCutsceneChecks.StandInsRule], warnings.Select(w => w.Rule));
+        Assert.All(warnings, w => Assert.Equal(DiagnosticSeverity.Warning, w.Severity));
         Assert.True(m.Session.Save().Saved);
     }
 

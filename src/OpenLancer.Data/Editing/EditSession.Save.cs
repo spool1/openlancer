@@ -201,7 +201,9 @@ public sealed partial class EditSession
     /// See <see cref="DataLists.ReferrerErrors"/>.</item>
     /// <item>The mission errors of the active mod (section 6.10 of the M6b design): the errors of each script that it
     /// changes, and of each script that names a name that it removes or renames. When it changes the voice data that the
-    /// comm lines read, also the errors of each other script. A mission problem of a lower mod or of the base game is a
+    /// comm lines read, also the errors of each other script. An <c>Act_CallThorn</c> line that plays a cutscene of the
+    /// active mod in space also gets the script checks of the cutscene, so a script without a view in space is an error
+    /// of the line (see <see cref="Thn.SpaceCutsceneChecks"/>). A mission problem of a lower mod or of the base game is a
     /// warning by the origin rule (decision D551), so it does not block. The Console shows the warnings of the
     /// scripts.</item>
     /// <item>The errors of the format checks and of the content checks that the active mod adds (milestone M11, see

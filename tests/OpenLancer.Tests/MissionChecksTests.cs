@@ -11,7 +11,7 @@ namespace OpenLancer.Tests;
 /// The mission checks (sections 12 and 13.6 of the M6a design): each rule fires on a synthetic script and gives its
 /// message and its severity.
 /// </summary>
-public sealed class MissionChecksTests
+public sealed partial class MissionChecksTests
 {
     private static string With(string text) => Story + "\n" + text;
 
@@ -325,7 +325,10 @@ public sealed class MissionChecksTests
         Assert.Equal(DiagnosticSeverity.Error, MissionChecks.SeverityOf("V09"));
         Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("V10"));
         Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("V14"));
-        Assert.Equal(40, MissionChecks.Rules.Count);
+        Assert.Equal(DiagnosticSeverity.Error, MissionChecks.SeverityOf("SC01"));
+        Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("SC02"));
+        Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("SC05"));
+        Assert.Equal(43, MissionChecks.Rules.Count);
     }
 
     [Fact]

@@ -95,6 +95,29 @@ public sealed class MissionWorkspaceTests
         Assert.Null(added);
     }
 
+    /// <summary>
+    /// An edit of a cutscene gives its model again to each mission file whose <c>Act_CallThorn</c> line plays the
+    /// cutscene, because the line has the checks of the script. An unsaved line counts at once. A fidget line of the
+    /// script does not play it in space, and a script that no line names gives no file.
+    /// </summary>
+    [Fact]
+    public void AnEditOfACutsceneGivesTheScriptsThatPlayItInSpace()
+    {
+        const string flyby = @"DATA\MISSIONS\MX01\flyby.thn";
+        using var ws = SpaceScenesTests.Install("[Trigger]\nnickname = t1\nsystem = Zz02\nCnd_True = no_params\n");
+        ws.WriteBase(@"DATA\SCRIPTS\GenericScripts.ini",
+            "[GenericScripts]\nset_segment = fidget\nscript = missions\\mx01\\flyby.thn\n");
+        var session = ws.Session("act");
+        Assert.Empty(MissionWorkspace.ScriptsThatPlay(session, [flyby]));
+
+        session.Execute(Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t1")), "Act_CallThorn",
+            [@"missions\mx01\flyby.thn"])));
+
+        Assert.Equal([SpaceScenesTests.MissionPath], MissionWorkspace.ScriptsThatPlay(session, [flyby, flyby]));
+        Assert.Empty(MissionWorkspace.ScriptsThatPlay(session, [@"DATA\MISSIONS\MX01\other.thn"]));
+    }
+
     /// <summary>The raw block of each file and the raw view of a script give one Console text for a refused edit, with
     /// the whole text of the user (decision D114).</summary>
     [Fact]

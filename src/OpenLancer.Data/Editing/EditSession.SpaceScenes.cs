@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.IO;
+using OpenLancer.Data.Missions;
+using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Overlay;
 using OpenLancer.Data.Thn;
 
@@ -17,6 +19,15 @@ public sealed partial class EditSession
     /// <summary>The space lines of <see cref="SpaceScenes"/>, for the edit view and the <see cref="CacheRevision"/>
     /// that gave them.</summary>
     private (ModOverlay View, int Revision, SpaceScenes Scenes)? spaceScenes;
+
+    /// <summary>The facts of <see cref="MissionCutsceneFacts"/>, for the edit view and the <see cref="CacheRevision"/>
+    /// that gave them.</summary>
+    private (ModOverlay View, int Revision, IReadOnlyDictionary<string, SpaceScriptFacts> Facts)? missionCutsceneFacts;
+
+    /// <summary>The facts of the parts of each script, for the W that gave them. So an edit of one script does not read
+    /// the other scripts again.</summary>
+    private readonly Dictionary<string, (ThnScriptModel Script, SpaceScriptFacts Facts)> scriptFacts =
+        new(VfsPath.Comparer);
 
     /// <summary>
     /// The INI lines of W that name cutscenes: the lines of the edit view (<see cref="EditViewReferences"/>), with the
@@ -78,6 +89,43 @@ public sealed partial class EditSession
         var uses = CutsceneUsedBy(path);
         return SpaceCutsceneChecks.Check(path, script, ThnSymbols, uses.Count == 0 || ThnReferences.OnlyInSpace(uses));
     }
+
+    /// <summary>
+    /// The facts of each cutscene script that an <c>Act_CallThorn</c> line of W names, by install path, for the script
+    /// checks of the mission lines (see <see cref="MissionWorld.CutsceneOf"/>). The lines come from
+    /// <see cref="CutsceneReferences"/>, so an unsaved line counts at once. The scripts come from W, so a new cutscene
+    /// before its save and an unsaved edit of a script count too. A script that the edit view does not have gets no
+    /// facts. The session makes the facts once for each <see cref="CacheRevision"/>. It gives the same instance while
+    /// the facts stay the same, so the mission world stays (see <see cref="SessionMissionWorld"/>). An edit that changes
+    /// the facts gives a new mission world, so the mission checks run again.
+    /// </summary>
+    internal IReadOnlyDictionary<string, SpaceScriptFacts> MissionCutsceneFacts
+    {
+        get
+        {
+            var view = EditView;
+            if (missionCutsceneFacts is { } known && known.Revision == CacheRevision && ReferenceEquals(known.View, view))
+                return known.Facts;
+            var references = CutsceneReferences;
+            var own = ActiveMod is { } active ? ChangedCutscenePaths(active).ToHashSet(VfsPath.Comparer) : [];
+            var facts = new Dictionary<string, SpaceScriptFacts>(VfsPath.Comparer);
+            foreach (var path in references.Paths.Where(references.PlaysInSpace))
+            {
+                if (Cutscene(path) is not { } script)
+                    continue;
+                if (!scriptFacts.TryGetValue(path, out var parts) || !ReferenceEquals(parts.Script, script))
+                    scriptFacts[path] = parts = (script, SpaceScriptFacts.Of(script, ThnSymbols));
+                facts[path] = parts.Facts with { OnlyInSpace = references.OnlyInSpace(path), OwnLayer = own.Contains(path) };
+            }
+            IReadOnlyDictionary<string, SpaceScriptFacts> kept =
+                missionCutsceneFacts is { } old && SameFacts(old.Facts, facts) ? old.Facts : facts;
+            missionCutsceneFacts = (view, CacheRevision, kept);
+            return kept;
+        }
+    }
+
+    private static bool SameFacts(IReadOnlyDictionary<string, SpaceScriptFacts> a, IReadOnlyDictionary<string, SpaceScriptFacts> b) =>
+        a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var facts) && facts.Equals(p.Value));
 
     /// <summary>
     /// The space lines of W (see <see cref="Thn.SpaceScenes"/>). The lines come from <see cref="CutsceneReferences"/>,

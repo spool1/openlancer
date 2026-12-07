@@ -12,6 +12,7 @@ using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Data.Missions.Run;
+using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Play;
 using OpenLancer.Editor.Ui;
@@ -630,7 +631,9 @@ internal sealed class MissionWorkspace
 
     /// <summary>Starts a run after a change of a ship build file, because the run reads the ship builds of all
     /// scripts. A change of a graph file or of a prefab asset links the prefab instances of each script again, and the
-    /// Console gets the warnings P01 to P03 again (section 5 of the M6b design).</summary>
+    /// Console gets the warnings P01 to P03 again (section 5 of the M6b design). A change of a cutscene that a mission
+    /// line plays in space gives each script with such a line its model again, because the line has the checks of the
+    /// script.</summary>
     private void FilesChanged(EditChange change)
     {
         if (followed is not { } edits)
@@ -644,12 +647,39 @@ internal sealed class MissionWorkspace
             return;
         }
 
+        if (ScriptsThatPlay(edits, change.Cutscenes) is { Count: > 0 } players)
+        {
+            changedDuringRun.UnionWith(players);
+            if (Result is { } current)
+            {
+                if (WithNewerModels(current, players, edits.Missions.ScriptPaths(), p => edits.Missions.Model(p).Analysis)
+                    is not { } newer)
+                {
+                    Run();
+                    return;
+                }
+
+                // The model of a script stays the same when the edit does not change the facts that its lines read.
+                if (players.Any(p => !ReferenceEquals(newer.Of(p), current.Of(p))))
+                {
+                    Result = newer;
+                    window.Log.ReplaceSet(MissionChecks.Source, Result.Problems.ToList());
+                }
+            }
+        }
+
         if (RelinksPrefabs(change) && Result is { } result)
         {
             Result = Linked(result, edits.Missions);
             window.Log.ReplaceSet(MissionChecks.Source, Result.Problems.ToList());
         }
     }
+
+    /// <summary>The mission files with an <c>Act_CallThorn</c> line that names one of the cutscenes, in normal form. Each
+    /// file comes one time.</summary>
+    internal static IReadOnlyList<string> ScriptsThatPlay(EditSession edits, IEnumerable<string> cutscenes) =>
+        cutscenes.SelectMany(edits.CutsceneUsedBy).Where(ThnReferences.IsSpace)
+            .Select(r => VfsPath.Normalize(r.File) ?? r.File).Distinct(VfsPath.Comparer).ToList();
 
     /// <summary>True when a change of the editor files of the active mod changes the links of the prefab instances: a
     /// change of a graph file or of a mission prefab. The editor file of the voice lines does not change them.</summary>

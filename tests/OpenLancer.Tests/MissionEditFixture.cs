@@ -241,20 +241,23 @@ internal sealed class MissionEdits : IDisposable
 }
 
 /// <summary>A world source of a test: the names of the data lists of the session, with more names that the test data
-/// does not have as data lists.</summary>
+/// does not have as data lists. A new world comes at the same changes as in the world source of the session, also when
+/// the facts of a cutscene that a mission line plays in space change.</summary>
 internal sealed class TestMissionWorld(EditSession session, IReadOnlyDictionary<MissionValueKind, string[]> names)
     : IMissionWorldSource
 {
-    private (object View, long World, MissionInputs Inputs)? last;
+    private (object View, long World, object Cutscenes, MissionInputs Inputs)? last;
 
     public MissionInputs Inputs()
     {
-        if (last is var (view, world, inputs) && ReferenceEquals(view, session.EditView) && world == session.WorldRevision)
+        var facts = session.MissionCutsceneFacts;
+        if (last is var (view, world, cutscenes, inputs) && ReferenceEquals(view, session.EditView) &&
+            world == session.WorldRevision && ReferenceEquals(cutscenes, facts))
             return inputs;
         var more = names.ToDictionary(p => p.Key, p => (IEnumerable<string>)p.Value);
         var made = session.MissionWorldInputs(FullCoverage.Instance);
         made = made with { World = made.World.WithNames(more), BaseWorld = made.BaseWorld?.WithNames(more) };
-        last = (session.EditView, session.WorldRevision, made);
+        last = (session.EditView, session.WorldRevision, facts, made);
         return made;
     }
 }

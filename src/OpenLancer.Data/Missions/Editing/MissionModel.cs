@@ -55,22 +55,25 @@ public interface IMissionWorldSource
 /// <summary>
 /// The world source of an edit session: the snapshot of the session (see <see cref="EditSession.MissionInputs"/>). A
 /// new snapshot comes when the edit view changes, for example after a save, and when W of a file outside the mission
-/// scripts changes, for example a new ship build or a renamed object (section 7 of the M6b design).
+/// scripts changes, for example a new ship build or a renamed object (section 7 of the M6b design). It also comes when
+/// the facts of a cutscene that a mission line plays in space change, for example after an edit of the script (see
+/// <see cref="EditSession.MissionCutsceneFacts"/>).
 /// </summary>
 internal sealed class SessionMissionWorld(EditSession session) : IMissionWorldSource
 {
-    private (object View, long World, IEngineCoverage Coverage, MissionInputs Inputs)? last;
+    private (object View, long World, object Cutscenes, IEngineCoverage Coverage, MissionInputs Inputs)? last;
 
     /// <summary>The OpenLancer marks of the checks. The editor gives the marks of the engine.</summary>
     public IEngineCoverage Coverage { get; set; } = FullCoverage.Instance;
 
     public MissionInputs Inputs()
     {
-        if (last is var (view, world, coverage, inputs) && ReferenceEquals(view, session.EditView) &&
-            world == session.WorldRevision && ReferenceEquals(coverage, Coverage))
+        var facts = session.MissionCutsceneFacts;
+        if (last is var (view, world, cutscenes, coverage, inputs) && ReferenceEquals(view, session.EditView) &&
+            world == session.WorldRevision && ReferenceEquals(cutscenes, facts) && ReferenceEquals(coverage, Coverage))
             return inputs;
         var made = session.MissionWorldInputs(Coverage);
-        last = (session.EditView, session.WorldRevision, Coverage, made);
+        last = (session.EditView, session.WorldRevision, facts, Coverage, made);
         return made;
     }
 }

@@ -54,8 +54,9 @@ public sealed partial class EditSession
     public MissionInputs MissionInputs(IEngineCoverage coverage) =>
         (MissionWorldInputs(coverage) with { Generation = ++missionGeneration }).WithOverlay(MissionOverlay());
 
-    /// <summary>The snapshot of the names of the game data for the mission checks, with the voice data of W, without an
-    /// overlay and without a new generation. The mission editor keeps it until the names change.</summary>
+    /// <summary>The snapshot of the names of the game data for the mission checks, with the voice data of W and the
+    /// facts of the cutscenes that the mission lines play in space (see <see cref="MissionCutsceneFacts"/>), without an
+    /// overlay and without a new generation. The mission editor keeps it until the names or the facts change.</summary>
     internal MissionInputs MissionWorldInputs(IEngineCoverage coverage)
     {
         var files = EditView.CreateFileSystem();
@@ -72,7 +73,8 @@ public sealed partial class EditSession
                     DataPaths.Resolve(ini, relative) is { } path &&
                     (cutsceneFiles.TryGetValue(path, out var exists) ? exists : files.FileExists(path)),
                 BaseSystems(), objects)
-            .WithVoices(facts);
+            .WithVoices(facts)
+            .WithCutscenes(MissionCutsceneFacts);
         var modOf = FileMods();
         var removed = RemovedNames(baseFiles, world, modOf);
         var baseWorld = removed.Count > 0 ? world.WithRemoved(removed) : null;
