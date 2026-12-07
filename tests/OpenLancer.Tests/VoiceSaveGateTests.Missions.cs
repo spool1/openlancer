@@ -166,6 +166,62 @@ public sealed partial class VoiceSaveGateTests
         Assert.Contains(result.Problems, p => p.Rule == "V09");
     }
 
+    /// <summary>
+    /// A hand-written "Play space cutscene with lines" has no record. So only its Start conversation line reaches
+    /// the [Dialog]. A row that is not in the voice of its speaker makes the step "Comm lines" missing. A row with an
+    /// unknown speaker has its error on the [Dialog], and that error does not make the step "Anchor" missing.
+    /// </summary>
+    [Fact]
+    public void TheConversationOfAMatchedSpaceCutsceneWithLinesCountsOnlyForTheStepCommLines()
+    {
+        const string text = """
+            [Mission]
+
+            [NPC]
+            nickname = ol_npc_1
+            voice = ol_voice
+
+            [MsnShip]
+            nickname = ol_ship_1
+            system = ol_system
+            npc = ol_npc_1
+
+            [Dialog]
+            nickname = ol_clip_dialog
+            system = ol_system
+            line = ol_ship_1, Player, ol_other_line
+            line = ol_typo_speaker, Player, ol_hello
+
+            [Trigger]
+            nickname = ol_clip_play
+            InitState = ACTIVE
+            system = ol_system
+            Cnd_True = no_params
+            Act_CallThorn = missions\ol_voice\ol_clip.thn, ol_ship_1
+            Act_ActTrig = ol_clip_lines
+            Act_ActTrig = ol_clip_revert
+
+            [Trigger]
+            nickname = ol_clip_lines
+            Cnd_Timer = 1
+            Act_StartDialog = ol_clip_dialog
+
+            [Trigger]
+            nickname = ol_clip_revert
+            Cnd_Timer = 12
+            Act_RevertCam = no_params
+            """;
+        using var m = VoiceMission(modFiles: new() { [@"files\" + ModScript] = text });
+
+        var analysis = m.Missions.AnalysisOf(ModScript)!;
+        Assert.Contains(analysis.Problems, p => p.Rule == "V09" && p.Target!.Id.Type == "Dialog");
+        Assert.Contains(analysis.Problems, p => p.Rule == "M06" && p.Target!.Id.Type == "Dialog");
+        var instance = analysis.Prefabs!.Instances.Single(i => i.Definition.Id == SpaceCutscenePrefabs.WithLines);
+        Assert.Null(instance.Linked);
+        var steps = MissionCompleteness.OfInstance(analysis, instance).Steps.ToDictionary(s => s.Name, s => s.State);
+        Assert.Equal((CompletenessState.Missing, CompletenessState.Done), (steps["Comm lines"], steps["Anchor"]));
+    }
+
     /// <summary>A Send comm line with a voice value and no head, or the head NO_HEAD, uses the voice of its sender. A
     /// speaker without a voice plays no sound. Both give a warning only.</summary>
     [Fact]

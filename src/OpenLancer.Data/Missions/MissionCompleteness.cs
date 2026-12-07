@@ -184,7 +184,13 @@ public static class MissionCompleteness
     /// <summary>The completeness of a prefab instance: the steps of its prefab.</summary>
     public static CompletenessReport OfInstance(MissionAnalysis analysis, MissionPrefabInstance instance)
     {
-        var sections = InstanceSections(analysis.Index, instance).Select(s => s.Ref).ToHashSet();
+        var sections = instance.Triggers.Select(t => t.Section).Append(instance.CoreSection).OfType<MissionSection>()
+            .Select(s => s.Ref).ToHashSet();
+        var conversations = instance.Definition.Steps.Any(s => s.Conversations)
+            ? StartedConversations(analysis.Index, instance).Select(s => s.Ref).ToHashSet()
+            : [];
+        bool On(SectionRef? target, bool withConversations) =>
+            target != null && (sections.Contains(target) || withConversations && conversations.Contains(target));
         var baseInstance = analysis.BasePrefabs?.Instances.FirstOrDefault(i => i.Key == instance.Key);
         var steps = new List<CompletenessStep>();
         foreach (var step in instance.Definition.Steps)
@@ -192,7 +198,7 @@ public static class MissionCompleteness
             if (step.Rules.Count > 0)
             {
                 var problems = analysis.Problems.Where(p => p.Rule != null && step.Rules.Contains(p.Rule) &&
-                                                            p.Target != null && sections.Contains(p.Target)).ToList();
+                                                            On(p.Target, step.Conversations)).ToList();
                 var ruleStep = RuleStep(step.Name, step.Reason, problems);
                 if (ruleStep.State != CompletenessState.Done || step.Requires == null && step.Check == null)
                 {
@@ -220,21 +226,19 @@ public static class MissionCompleteness
         }
         return new CompletenessReport(instance.Definition.Name, steps)
         {
-            HiddenMessages = BaseGameMessages.Count(analysis.Problems.Where(p => p.Target != null && sections.Contains(p.Target))),
+            HiddenMessages = BaseGameMessages.Count(analysis.Problems.Where(p => On(p.Target, withConversations: true))),
         };
     }
 
     /// <summary>
-    /// The sections whose problems count for an instance: its triggers, its core section, the other member sections of a
-    /// linked instance, and the conversations that its triggers start. So the comm lines of a <c>[Dialog]</c> of the
-    /// instance count for its steps.
+    /// The <c>[Dialog]</c> sections that the triggers of an instance start with <c>Act_StartDialog</c>. A step with
+    /// <see cref="PrefabStep.Conversations"/> also reads their problems, so the comm lines of a conversation count only
+    /// for the steps about comm lines.
     /// </summary>
-    private static IEnumerable<MissionSection> InstanceSections(MissionIndex index, MissionPrefabInstance instance) =>
-        instance.Triggers.Select(t => t.Section)
-            .Append(instance.CoreSection).OfType<MissionSection>()
-            .Concat(instance.Linked?.Sections.Values ?? [])
-            .Concat(instance.Triggers.SelectMany(t => t.ActionsOf("Act_StartDialog")).Select(a => a.Value(0)).OfType<string>()
-                .SelectMany(name => index.Items(MissionSectionKind.Conversation, name)))
+    private static IEnumerable<MissionSection> StartedConversations(MissionIndex index,
+        MissionPrefabInstance instance) =>
+        instance.Triggers.SelectMany(t => t.ActionsOf("Act_StartDialog")).Select(a => a.Value(0)).OfType<string>()
+            .SelectMany(name => index.Items(MissionSectionKind.Conversation, name))
             .Distinct();
 
     /// <summary>A step whose state comes from the problems of its rules (decision D551). The step is done without a

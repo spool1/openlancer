@@ -64,7 +64,7 @@
       "steps": [
         { "id": "file", "name": "Cutscene file", "rules": ["M22", "M12"], "reason": "The game plays nothing without the file." },
         { "id": "anchor", "name": "Anchor", "rules": ["M06"], "reason": "The camera of the cutscene moves with the anchor ship." },
-        { "id": "commLines", "name": "Comm lines", "rules": ["M21", "V09"], "reason": "The game plays nothing for a comm line that is missing or that is not in the voice of its speaker." },
+        { "id": "commLines", "name": "Comm lines", "rules": ["M21", "V09"], "conversations": true, "reason": "The game plays nothing for a comm line that is missing or that is not in the voice of its speaker." },
         { "id": "cameraBack", "name": "Camera back", "rules": ["G06"], "reason": "Without \"End camera\", the camera does not come back to the player." }
       ] },
     { "id": "spaceCutscene", "name": "Play space cutscene", "coreLabel": "Play", "kind": "beat", "order": 4,

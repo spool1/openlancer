@@ -152,8 +152,10 @@ public sealed record PrefabField(string Id, string Label, PrefabSource From, Pre
 /// <param name="Requires">A role that must have a trigger, or null.</param>
 /// <param name="Rules">The check rules whose shown problems make the step missing.</param>
 /// <param name="Check">A fixed check of <see cref="MissionCompleteness"/>, or null.</param>
+/// <param name="Conversations">True when the rules of the step also read the <c>[Dialog]</c> sections that the triggers
+/// of the instance start. The other steps read only the triggers of the instance.</param>
 public sealed record PrefabStep(string Id, string Name, string? Requires, IReadOnlyList<string> Rules, string? Check,
-    string Reason);
+    string Reason, bool Conversations);
 
 /// <summary>One behavior prefab of the catalog (section 8.2 of the M6a design).</summary>
 /// <param name="Order">The place of a beat prefab in the order of the matcher, or 0 for an order prefab.</param>
@@ -731,7 +733,8 @@ public sealed class MissionPrefabs
                 Text(m, "rule"), Bool(m, "shared"), m.TryGetProperty("maxLinks", out var links) ? links.GetInt32() : 6)).ToList(),
             e.GetProperty("fields").EnumerateArray().Select(ReadField).ToList(),
             e.GetProperty("steps").EnumerateArray().Select(s => new PrefabStep(Text(s, "id"), Text(s, "name"),
-                Optional(s, "requires"), Strings(s, "rules"), Optional(s, "check"), Text(s, "reason"))).ToList(),
+                Optional(s, "requires"), Strings(s, "rules"), Optional(s, "check"), Text(s, "reason"),
+                Bool(s, "conversations"))).ToList(),
             !e.TryGetProperty("claimsCore", out var claims) || claims.GetBoolean(), Text(e, "coreLabel"));
     }
 
