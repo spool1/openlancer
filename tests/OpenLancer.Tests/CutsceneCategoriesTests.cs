@@ -10,6 +10,7 @@ using LibreLancer.Data.IO;
 using LibreLancer.Data.Schema;
 using LibreLancer.Data.Schema.GCS;
 using LibreLancer.Data.Schema.Storyline;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Cutscene;
 using OpenLancer.Editor.Hierarchy;
@@ -477,8 +478,8 @@ public sealed class CutsceneCategoriesTests
 
     /// <summary>
     /// The cache of the workspace (section 4.5 and decision D615). For the same data and edit version, it does not read
-    /// the new unsaved cutscenes. For another version with the same set, it keeps the categories. Another set or other
-    /// data builds again.
+    /// the unsaved cutscene files. For another version with the same sets, it keeps the categories. Another set of new
+    /// cutscenes, another set of deleted saved cutscenes or other data builds again.
     /// </summary>
     [Fact]
     public void TheCacheBuildsAgainOnlyForOtherDataOrAnotherSetOfNewCutscenes()
@@ -488,6 +489,7 @@ public sealed class CutsceneCategoriesTests
         var cache = new CutsceneWorkspace.CategoriesCache();
         var data = new object();
         string[] unsaved = [];
+        string[] gone = [];
         var (reads, builds) = (0, 0);
 
         CutsceneCategories Get(object of, int version) => cache.Get(of, version,
@@ -496,10 +498,12 @@ public sealed class CutsceneCategoriesTests
                 reads++;
                 return unsaved;
             },
-            paths =>
+            () => gone,
+            (paths, deleted) =>
             {
                 builds++;
-                return CutsceneCategories.Build([Bases("zz_room_a")], facts with { Unsaved = paths.ToHashSet() });
+                return CutsceneCategories.Build(new[] { Bases("zz_room_a") }.Except(deleted, VfsPath.Comparer),
+                    facts with { Unsaved = paths.ToHashSet() });
             });
 
         var first = Get(data, 1);
@@ -522,6 +526,14 @@ public sealed class CutsceneCategoriesTests
         cache.Reset();
         Get(data, 4);
         Assert.Equal(4, builds);
+
+        // A deleted saved cutscene builds again, and its row goes.
+        gone = [Bases("zz_room_a").ToLowerInvariant()];
+        var withoutRoom = Get(data, 5);
+        Assert.Equal(5, builds);
+        Assert.Null(withoutRoom.RowOf(Bases("zz_room_a")));
+        Assert.Same(withoutRoom, Get(data, 6));
+        Assert.Equal(5, builds);
     }
 
     /// <summary>

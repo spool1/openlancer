@@ -1096,8 +1096,9 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
 
     /// <summary>
     /// The categories of the scripts of the loaded game data and of the new unsaved cutscenes of the session. Section
-    /// 4.5 of the cutscene categories design tells how they build. They build again for new game data and for another
-    /// set of new unsaved cutscenes. The first call after a load needs the references, so it can start their scan.
+    /// 4.5 of the cutscene categories design tells how they build. A saved new cutscene that W deleted or moved is not in
+    /// them (see <see cref="EditSession.GoneCutscenes"/>). They build again for new game data and for another set of
+    /// unsaved cutscene files. The first call after a load needs the references, so it can start their scan.
     /// </summary>
     public CutsceneCategories Categories()
     {
@@ -1110,7 +1111,8 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
 
         return categories.Get(data, current.Version,
             () => current.Edits.NewCutscenes.Where(p => !data.Items.VFS.FileExists(p)),
-            unsaved => CutsceneCategories.Build(Scripts(),
+            () => current.Edits.GoneCutscenes,
+            (unsaved, gone) => CutsceneCategories.Build(gone.Length == 0 ? Scripts() : Scripts().Except(gone, VfsPath.Comparer),
                 CutsceneFacts.From(data.Items, References(), current.Name, ModName, unsaved) with
                 {
                     ModScript = current.Edits.Cutscene,
@@ -1184,20 +1186,24 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
 
     /// <summary>
     /// The categories of one load of the game data (section 4.5 of the cutscene categories design). They build again
-    /// for other game data and for another set of new unsaved cutscenes. Only an edit, an undo or a redo changes that
-    /// set, and each one changes the edit version. So the cache reads the set only for another version.
+    /// for other game data and for another set of unsaved cutscene files: the new unsaved cutscenes, and the saved new
+    /// cutscenes that W deleted or moved. Only an edit, an undo or a redo changes these sets, and each one changes the
+    /// edit version. So the cache reads the sets only for another version.
     /// </summary>
     internal sealed class CategoriesCache
     {
-        private (object? Data, int Version, string[] Unsaved, CutsceneCategories? Model) state = (null, 0, [], null);
+        private (object? Data, int Version, string[] Unsaved, string[] Gone, CutsceneCategories? Model) state =
+            (null, 0, [], [], null);
 
         /// <summary>The categories of the data, from the cache or from a new build.</summary>
         /// <param name="data">The loaded game data. Other data builds again.</param>
         /// <param name="version">The edit version of the session.</param>
         /// <param name="unsaved">Gives the install paths of the new unsaved cutscenes.</param>
-        /// <param name="build">Builds the categories with the new unsaved cutscenes, in normal form.</param>
+        /// <param name="gone">Gives the install paths of the saved new cutscenes that W deleted or moved.</param>
+        /// <param name="build">Builds the categories with the new unsaved cutscenes and without the gone cutscenes. It
+        /// gets both sets in normal form.</param>
         public CutsceneCategories Get(object data, int version, Func<IEnumerable<string>> unsaved,
-            Func<string[], CutsceneCategories> build)
+            Func<IEnumerable<string>> gone, Func<string[], string[], CutsceneCategories> build)
         {
             var sameData = state.Model != null && ReferenceEquals(state.Data, data);
             if (sameData && state.Version == version)
@@ -1206,13 +1212,17 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
             }
 
             var paths = unsaved().Select(p => VfsPath.Normalize(p) ?? p).ToArray();
-            var model = sameData && paths.SequenceEqual(state.Unsaved, VfsPath.Comparer) ? state.Model! : build(paths);
-            state = (data, version, paths, model);
+            var goneNow = gone().Select(p => VfsPath.Normalize(p) ?? p).ToArray();
+            var model = sameData && paths.SequenceEqual(state.Unsaved, VfsPath.Comparer) &&
+                        goneNow.SequenceEqual(state.Gone, VfsPath.Comparer)
+                ? state.Model!
+                : build(paths, goneNow);
+            state = (data, version, paths, goneNow, model);
             return model;
         }
 
         /// <summary>Forgets the categories, for example when the profile closes.</summary>
-        public void Reset() => state = (null, 0, [], null);
+        public void Reset() => state = (null, 0, [], [], null);
     }
 
     /// <summary>Closes the open cutscene.</summary>
