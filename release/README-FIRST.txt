@@ -189,8 +189,11 @@ WHAT WORKS IN THIS VERSION
 - The agent also makes space cutscenes. The tool cutscene_create with
   the kind space makes the script, and cutscene_add_shot adds a camera
   shot. The tool get_space_context gives the mission lines, the anchor
-  and the objects near it. In the editor, New cutscene has a Kind field,
-  and the Inspector shows the completeness of a space cutscene.
+  and the objects near it. The tool mission_add_space_cutscene plays the
+  script in a mission, with comm lines. The prompt space_cutscene gives
+  an agent the steps of a space cutscene. In the editor, New cutscene
+  has a Kind field, and the Inspector shows the completeness of a space
+  cutscene.
 - The Database has a Voices category. The Inspector shows a page for each
   voice, comm line, sound and base scene. The voice page has
   "Import audio...", and each comm line has a Play button.
