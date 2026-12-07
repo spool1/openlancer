@@ -4,8 +4,10 @@ using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Missions.Prefabs;
 using Xunit;
 using static OpenLancer.Tests.MissionEdits;
 
@@ -129,6 +131,39 @@ public sealed partial class VoiceSaveGateTests
         var result = m.Session.Save();
         Assert.False(result.Saved);
         Assert.Equal(5, result.Problems.Count(p => p.Rule == "V09"));
+    }
+
+    /// <summary>A placed "Play space cutscene with lines" whose row plays a comm line that is not in the voice of its
+    /// speaker gets the error on its [Dialog] row. The step "Comm lines" of the instance is missing, and the save
+    /// stops.</summary>
+    [Fact]
+    public void ARowOfASpaceCutsceneWithLinesThatIsNotInTheVoiceOfItsSpeakerStopsTheSave()
+    {
+        using var m = VoiceMission();
+
+        m.Apply(new PlacePrefabInstance(TestScript, PrefabRef.BuiltinOf(SpaceCutscenePrefabs.WithLines))
+        {
+            Id = "ol_c",
+            Values =
+            [
+                new PrefabFieldInput("file", [@"missions\\ol_test\\ol_c.thn"]),
+                new PrefabFieldInput("anchor", ["ol_ship_1"]),
+                new PrefabFieldInput("system", ["ol_system"]),
+                new PrefabFieldInput("lines", ["ol_ship_1, Player, ol_other_line"]),
+            ],
+        });
+
+        var error = Assert.Single(VoiceProblems(m, Script), p => p.Rule == "V09");
+        Assert.Equal((DiagnosticSeverity.Error, "Dialog", "line"), (error.Severity, error.Target!.Id.Type, error.Key));
+        Assert.Equal($"ol_ship_1 talks with the voice ol_voice, and that voice has no comm line ol_other_line. {Stops}",
+            error.Message);
+        var analysis = m.Missions.AnalysisOf(Script)!;
+        var instance = analysis.Prefabs!.Instances.Single(i => i.Linked?.Record.Id == "ol_c");
+        var step = MissionCompleteness.OfInstance(analysis, instance).Steps.Single(s => s.Name == "Comm lines");
+        Assert.Equal((CompletenessState.Missing, true), (step.State, step.IsError));
+        var result = m.Session.Save();
+        Assert.False(result.Saved);
+        Assert.Contains(result.Problems, p => p.Rule == "V09");
     }
 
     /// <summary>A Send comm line with a voice value and no head, or the head NO_HEAD, uses the voice of its sender. A

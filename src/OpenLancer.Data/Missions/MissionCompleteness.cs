@@ -184,8 +184,7 @@ public static class MissionCompleteness
     /// <summary>The completeness of a prefab instance: the steps of its prefab.</summary>
     public static CompletenessReport OfInstance(MissionAnalysis analysis, MissionPrefabInstance instance)
     {
-        var sections = instance.Triggers.Select(t => t.Section).Append(instance.CoreSection).OfType<MissionSection>()
-            .Select(s => s.Ref).ToHashSet();
+        var sections = InstanceSections(analysis.Index, instance).Select(s => s.Ref).ToHashSet();
         var baseInstance = analysis.BasePrefabs?.Instances.FirstOrDefault(i => i.Key == instance.Key);
         var steps = new List<CompletenessStep>();
         foreach (var step in instance.Definition.Steps)
@@ -224,6 +223,19 @@ public static class MissionCompleteness
             HiddenMessages = BaseGameMessages.Count(analysis.Problems.Where(p => p.Target != null && sections.Contains(p.Target))),
         };
     }
+
+    /// <summary>
+    /// The sections whose problems count for an instance: its triggers, its core section, the other member sections of a
+    /// linked instance, and the conversations that its triggers start. So the comm lines of a <c>[Dialog]</c> of the
+    /// instance count for its steps.
+    /// </summary>
+    private static IEnumerable<MissionSection> InstanceSections(MissionIndex index, MissionPrefabInstance instance) =>
+        instance.Triggers.Select(t => t.Section)
+            .Append(instance.CoreSection).OfType<MissionSection>()
+            .Concat(instance.Linked?.Sections.Values ?? [])
+            .Concat(instance.Triggers.SelectMany(t => t.ActionsOf("Act_StartDialog")).Select(a => a.Value(0)).OfType<string>()
+                .SelectMany(name => index.Items(MissionSectionKind.Conversation, name)))
+            .Distinct();
 
     /// <summary>A step whose state comes from the problems of its rules (decision D551). The step is done without a
     /// problem, and missing with a problem that shows. It is hidden when each problem is a base-game problem.</summary>
