@@ -3013,7 +3013,7 @@
     "SpaceUseView.main_object": "The anchor of the line: a mission object, a system object or Player.",
     "SpaceUseView.start": "The start pose of the anchor, or none when no rule finds it.",
     "SpaceUseView.start_rule": "What gave the start pose: player_position, relocate, spawn, mission_object, formation or system_object. none without a start pose.",
-    "SpaceUseView.start_exact": "True when the anchor is at the start pose when the line plays. A relocate or a spawn at a position in the trigger of the line, or in a trigger that starts it, gives true.",
+    "SpaceUseView.start_exact": "True when the anchor is at the start pose when the line plays. A relocate, a spawn or an Act_MovePlayer line in the trigger of the line, or in a trigger that starts it, gives true. A solar and a system object give true.",
     "SpaceUseView.ends": "The trigger that ends the cutscene with Act_RevertCam, or none. The tool looks only at the triggers that the trigger of the line starts.",
     "SpaceUseView.problem": "What is wrong with the data of the line, or none.",
     "SpaceEndView.trigger": "The trg: reference of the trigger with Act_RevertCam.",

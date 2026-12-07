@@ -120,7 +120,7 @@ public sealed class AgentSpaceContextTests
             Row(Assert.Single(a["uses"]!.AsArray()), keys));
         Assert.Equal($"{Trg("t2")}|Zz02|trigger_key|zz_escort|1,2,3/0,90,0|mission_object|false|-",
             Row(Assert.Single(b["uses"]!.AsArray()), keys));
-        Assert.Equal($"{Trg("t3")}|Zz02|trigger_key|zz02_ring_1|100,200,300/0,90,0|system_object|false|-",
+        Assert.Equal($"{Trg("t3")}|Zz02|trigger_key|zz02_ring_1|100,200,300/0,90,0|system_object|true|-",
             Row(Assert.Single(c["uses"]!.AsArray()), keys));
         Assert.Equal($"{Trg("t1_end")}|Cnd_Timer|12.5", Row(a["uses"]![0]!["ends"], "trigger", "condition", "wait"));
         Assert.Equal($"{Trg("t2_end")}|Cnd_CommComplete|-", Row(b["uses"]![0]!["ends"], "trigger", "condition", "wait"));

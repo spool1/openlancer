@@ -203,8 +203,8 @@ public static class PointRefs
 
     /// <summary>
     /// The start pose of the anchor of the space line of a script: the first use with a start pose. The point warns
-    /// when the anchor can move before the line plays (see <see cref="SpaceUse.StartExact"/>). A system object does not
-    /// move, so it gives no warning.
+    /// when the anchor can move before the line plays (see <see cref="SpaceUse.StartExact"/>). A solar and a system
+    /// object do not move, so their start is exact and gives no warning.
     /// </summary>
     private static SpacePose AnchorPose(EditSession session, string script, List<Problem> warnings)
     {
@@ -227,7 +227,7 @@ public static class PointRefs
                 Target = Anchor,
             });
         }
-        if (!use.StartExact && use.StartRule != SpaceStartRule.SystemObject)
+        if (!use.StartExact)
         {
             var move = use.MainObject.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase)
                 ? "an Act_MovePlayer line"

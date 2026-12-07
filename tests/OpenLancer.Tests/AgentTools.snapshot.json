@@ -8814,7 +8814,7 @@
                 },
                 "start_exact": {
                   "type": "boolean",
-                  "description": "True when the anchor is at the start pose when the line plays. A relocate or a spawn at a position in the trigger of the line, or in a trigger that starts it, gives true."
+                  "description": "True when the anchor is at the start pose when the line plays. A relocate, a spawn or an Act_MovePlayer line in the trigger of the line, or in a trigger that starts it, gives true. A solar and a system object give true."
                 },
                 "ends": {
                   "type": [

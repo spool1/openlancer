@@ -137,7 +137,8 @@ public sealed class PointRefsTests : IDisposable
     }
 
     /// <summary>The anchor is the start pose of the main object of the space line. A relocate in the play trigger
-    /// gives no warning, a mission ship without one gives MovingAnchor, and a system object does not move.</summary>
+    /// gives no warning, a mission ship without one gives MovingAnchor, and a system object and a solar do not
+    /// move.</summary>
     [Fact]
     public void TheAnchorWarnsOnlyWhenItCanMoveBeforeTheLinePlays()
     {
@@ -155,6 +156,13 @@ public sealed class PointRefsTests : IDisposable
                      "line with mission_add_action.", warning.Message);
         AgentSpaceContextTests.AssertNamesOnlyTools(warning.Message);
         Assert.Equal((new Vector3(100, 200, 300), 0), (ring, still.Count));
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t3")), "Act_CallThorn",
+            [@"missions\mx01\c.thn, zz02_ring_1", @"missions\mx01\d.thn, zz_buoy"])));
+        var (buoy, solar) = Resolve("anchor", script: ScriptD);
+
+        Assert.Equal((new Vector3(4, 5, 6), 0), (buoy, solar.Count));
     }
 
     /// <summary>An item that W does not have gives not_found with the detail PointRef. Another reference and an entity

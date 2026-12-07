@@ -1309,7 +1309,7 @@ The start pose of a mission object and of the anchor comes from the rules of the
 The result warns about a point that can be at the wrong place when the cutscene plays:
 
 - `MovingShip`: the point names a mission ship or a formation. The ship moves in the game, and only the anchor moves with the cutscene.
-- `MovingAnchor`: the point names the anchor, and the anchor can move before the line plays. The pose of the anchor is exact only when an `Act_RelocateShip` line or a spawn at a position puts it there. That line must be in the trigger of the mission line or in a trigger that activates it. A system object does not move, so it gives no warning.
+- `MovingAnchor`: the point names the anchor, and the anchor can move before the line plays. The pose of the anchor is exact when an `Act_RelocateShip` line, a spawn line or an `Act_MovePlayer` line puts it there. That line must be in the trigger of the mission line or in a trigger that activates it. A solar and a system object do not move, so they give no warning.
 
 An item that the data does not have gives `not_found` with the detail `PointRef`. Another kind of reference, and an entity of another cutscene, give `invalid_argument`. `anchor` gives `refused` with the detail `NoAnchorPose` when no mission line plays the cutscene, or when no rule finds the start pose of the anchor. A mission object without a start pose gives `refused` with the detail `NoStartPose`.
 
@@ -1472,7 +1472,7 @@ The start pose of an object is its pose at the start of the mission, or the pose
 | `formation` | The position of the `[MsnFormation]` of the ship. |
 | `system_object` | The position of the object in its system file. |
 
-`start_exact` is true when the anchor is at the start pose when the line plays. A relocate or a spawn at a position in the trigger of the line, or in a trigger that starts it, gives true. Else the anchor can be far from its start pose. A point form `anchor` then gets the warning `MovingAnchor`. A shot of frame `anchor` moves with the anchor, so it is a better choice.
+`start_exact` is true when the anchor is at the start pose when the line plays. A relocate, a spawn or an `Act_MovePlayer` line in the trigger of the line, or in a trigger that starts it, gives true. A solar and a system object do not move, so they give true too. Else the anchor can be far from its start pose. A point form `anchor` then gets the warning `MovingAnchor`. A shot of frame `anchor` moves with the anchor, so it is a better choice.
 
 The voice of an object is the voice that the game uses when the object speaks in the mission. A ship talks with the voice of its `[NPC]`, and a formation with the voice of its first ship. A solar and a system object talk with their own voice, and the player with the voice of the player. `moves` is true for the player, and for a ship or a formation that an `Act_GiveObjList` line gives an order list. The positions are in meters. The orientations are three angles in degrees, as `cutscene_add_entity` takes them.
 

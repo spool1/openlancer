@@ -85,7 +85,9 @@ public sealed partial class EditSession
     /// <see cref="SpaceFacts.From(EditSession)"/>). So an unsaved line, a new system, a new base and an unsaved object
     /// of a new system file count at once. <c>SpaceScenes.Of(path)</c> gives the space uses of a script. The session
     /// makes the space lines once for each <see cref="CacheRevision"/>, and they read each mission file and each script
-    /// once.
+    /// once. A caller must not keep the object across a change of W. The object keeps the references of the line, but
+    /// it reads a mission file at its first use, so after a change the old place of a line can point to another line.
+    /// Read this property again after each change.
     /// </summary>
     public SpaceScenes SpaceScenes
     {

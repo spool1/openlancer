@@ -127,10 +127,11 @@ public sealed record SpacePose(Vector3 Position, Quaternion Orientation);
 public sealed record SpaceStart(SpacePose Pose, SpaceStartRule Rule, string Source)
 {
     /// <summary>
-    /// True when the pose is the place of the main object when the line plays: the rule is
-    /// <see cref="SpaceStartRule.Relocate"/> or <see cref="SpaceStartRule.Spawn"/>, and the line of the rule is in the
-    /// trigger that plays the line or in a trigger that activates it. Else the main object can move between the start
-    /// of the mission and the line. The point forms of the agent tools warn about such an anchor.
+    /// True when the pose is the place of the main object when the line plays. A line that relocates or spawns the main
+    /// object, or that moves the player with <c>Act_MovePlayer</c>, gives true when it is in the trigger that plays the
+    /// line or in a trigger that activates it. A <c>[MsnSolar]</c> and a system object do not move, so they give true
+    /// too. Else the main object can move between the start of the mission and the line. The point forms of the agent
+    /// tools warn about such an anchor.
     /// </summary>
     public bool Exact { get; init; }
 }
@@ -296,7 +297,7 @@ public sealed class SpaceScenes
 
         return systems.Select(s =>
         {
-            var start = FindStart(file, section, trigger, main, s.System);
+            var start = FindStart(file, section, trigger, main, s.System, formationByName: false);
             return new SpaceUse(line, trigger, s.System, s.Rule, s.Source, main, start?.Pose, start?.Rule,
                 start?.Source, position, problem) { StartExact = start?.Exact == true };
         }).ToList();
@@ -305,7 +306,9 @@ public sealed class SpaceScenes
     /// <summary>
     /// The start pose of an object of a mission file, by the rules that <see cref="Of"/> uses for a main object (decision
     /// D644). The object is a <c>[MsnShip]</c>, a <c>[MsnSolar]</c>, a <c>[MsnFormation]</c> or a ship that a formation
-    /// lists, a system object, or <c>Player</c>. The rules of <see cref="SpaceStartRule.PlayerPosition"/> and
+    /// lists, a system object, or <c>Player</c>. Only here does the nickname of a <c>[MsnFormation]</c> find the
+    /// formation. The game cannot find a formation as the main object of a line, so <see cref="Of"/> gives such a line no
+    /// start. The rules of <see cref="SpaceStartRule.PlayerPosition"/> and
     /// <see cref="SpaceStartRule.Relocate"/> read only a trigger and the triggers that activate it. So without a trigger,
     /// they give nothing. Null when no rule gives a pose, or when the file cannot be read.
     /// </summary>
@@ -320,7 +323,8 @@ public sealed class SpaceScenes
         if (file.Problem != null)
             return null;
         var section = trigger != null ? file.Triggers.GetValueOrDefault(trigger) : null;
-        return FindStart(file, section, section != null ? file.Spelling(trigger!) : "", name, system);
+        return FindStart(file, section, section != null ? file.Spelling(trigger!) : "", name, system,
+            formationByName: true);
     }
 
     private static SpaceUse Bad(ThnReference line, string trigger, string problem) =>
@@ -382,7 +386,10 @@ public sealed class SpaceScenes
     /// <param name="section">The trigger of the line, or null for none. Without a trigger, rules a and b do not
     /// apply.</param>
     /// <param name="system">The system of the line, or null for the system of the system object.</param>
-    private SpaceStart? FindStart(MissionFile file, Section? section, string trigger, string main, string? system)
+    /// <param name="formationByName">True when the nickname of a <c>[MsnFormation]</c> finds that formation (see
+    /// <see cref="StartOf"/>). Else only a ship finds the formation that lists it.</param>
+    private SpaceStart? FindStart(MissionFile file, Section? section, string trigger, string main, string? system,
+        bool formationByName)
     {
         var player = main.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase);
         var chain = section == null
@@ -397,18 +404,13 @@ public sealed class SpaceScenes
                 if (player && Is(key, "Act_SetInitialPlayerPos") && Pose(entry, 0, 3) is { } initial)
                     return new SpaceStart(initial, SpaceStartRule.PlayerPosition, name);
                 if (player && Is(key, "Act_MovePlayer") && Pose(entry, 0, null) is { } moved)
-                    return new SpaceStart(moved, SpaceStartRule.PlayerPosition, name);
+                    return new SpaceStart(moved, SpaceStartRule.PlayerPosition, name) { Exact = true };
                 if (Is(key, "Act_RelocateShip") && entry.Count > 0 &&
                     string.Equals(entry[0].ToString(), main, StringComparison.OrdinalIgnoreCase) &&
                     Pose(entry, 1, 4) is { } relocated)
                     return new SpaceStart(relocated, SpaceStartRule.Relocate, name) { Exact = true };
-                if (!player && SpawnOf(file, entry, main) is { } spawn)
-                {
-                    return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? name)
-                    {
-                        Exact = spawn.Rule == SpaceStartRule.Spawn,
-                    };
-                }
+                if (!player && SpawnOf(file, entry, main, formationByName) is { } spawn)
+                    return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? name) { Exact = true };
             }
         }
 
@@ -417,18 +419,29 @@ public sealed class SpaceScenes
         {
             foreach (var (lines, entry) in file.Spawns)
             {
-                if (SpawnOf(file, entry, main) is { } spawn)
+                if (SpawnOf(file, entry, main, formationByName) is { } spawn)
                     return new SpaceStart(spawn.Pose, spawn.Rule, spawn.Source ?? Value(lines, "nickname") ?? "");
             }
         }
 
         if (file.Objects.TryGetValue(main, out var mission) && Pose(mission, "position", "orientation") is { } placed)
-            return new SpaceStart(placed, SpaceStartRule.MissionObject, Value(mission, "nickname") ?? main);
-        if (file.FormationOf(main) is { } formation && Pose(formation, "position", "orientation") is { } grouped)
+        {
+            return new SpaceStart(placed, SpaceStartRule.MissionObject, Value(mission, "nickname") ?? main)
+            {
+                Exact = mission.Name.Equals("MsnSolar", StringComparison.OrdinalIgnoreCase),
+            };
+        }
+        if (file.FormationOf(main, formationByName) is { } formation &&
+            Pose(formation, "position", "orientation") is { } grouped)
             return new SpaceStart(grouped, SpaceStartRule.Formation, Value(formation, "nickname") ?? main);
         if (facts.Objects.TryGetValue(main, out var obj) &&
             (system == null || obj.System.Equals(system, StringComparison.OrdinalIgnoreCase)))
-            return new SpaceStart(new SpacePose(obj.Position, obj.Orientation), SpaceStartRule.SystemObject, obj.Nickname);
+        {
+            return new SpaceStart(new SpacePose(obj.Position, obj.Orientation), SpaceStartRule.SystemObject, obj.Nickname)
+            {
+                Exact = true,
+            };
+        }
         return null;
     }
 
@@ -440,7 +453,7 @@ public sealed class SpaceScenes
     /// position.
     /// </summary>
     private static (SpacePose Pose, SpaceStartRule Rule, string? Source)? SpawnOf(MissionFile file, Entry entry,
-        string main)
+        string main, bool formationByName)
     {
         if (entry.Count == 0 || !Is(entry.Name, SpawnKeys) || entry[0].ToString() is not { } name)
             return null;
@@ -450,7 +463,7 @@ public sealed class SpaceScenes
         SpaceStartRule rule;
         if (Is(entry.Name, "Act_SpawnShip") && name.Equals(main, StringComparison.OrdinalIgnoreCase))
             (section, at, rule) = (file.Objects.GetValueOrDefault(main), 2, SpaceStartRule.MissionObject);
-        else if (Is(entry.Name, "Act_SpawnFormation") && file.FormationOf(main) is { } formation &&
+        else if (Is(entry.Name, "Act_SpawnFormation") && file.FormationOf(main, formationByName) is { } formation &&
                  name.Equals(Value(formation, "nickname"), StringComparison.OrdinalIgnoreCase))
             (section, at, rule) = (formation, 1, SpaceStartRule.Formation);
         else
@@ -587,10 +600,10 @@ public sealed class SpaceScenes
 
         public Dictionary<string, Section> Formations { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>The <c>[MsnFormation]</c> that lists a ship, else the <c>[MsnFormation]</c> of the nickname, or
-        /// null.</summary>
-        public Section? FormationOf(string name) =>
-            Formations.GetValueOrDefault(name) ?? namedFormations.GetValueOrDefault(name);
+        /// <summary>The <c>[MsnFormation]</c> that lists a ship, else, when <paramref name="byName"/> is true, the
+        /// <c>[MsnFormation]</c> of the nickname, or null.</summary>
+        public Section? FormationOf(string name, bool byName) =>
+            Formations.GetValueOrDefault(name) ?? (byName ? namedFormations.GetValueOrDefault(name) : null);
 
         /// <summary>The triggers that activate a trigger, in file order.</summary>
         public List<string> ParentsOf(string trigger) => parents.TryGetValue(trigger, out var list) ? list : [];
