@@ -537,6 +537,21 @@ public sealed class CutsceneViewerTests
         Assert.Equal(LensCamera.DefaultFovH, LensCamera.FovHOf(null, inSpace: false));
     }
 
+    /// <summary>In the star system of a space script, the frustum of a camera shows the lens of the space camera of the
+    /// game, as the shot does. In a room, the frustum keeps the field of view of the camera.</summary>
+    [Fact]
+    public void AFrustumInSpaceShowsTheLensOfTheSpaceCamera()
+    {
+        const float screen = 16 / 9f, viewport = 16 / 9f;
+        var space = CutsceneOverlay.FrustumSpread(20, inSpace: true, screen, viewport);
+        var room = CutsceneOverlay.FrustumSpread(20, inSpace: false, screen, viewport);
+
+        Assert.Equal(CutsceneOverlay.FrustumSpread(35, inSpace: false, screen, viewport), space);
+        var tan20 = MathF.Tan(LibreLancer.MathHelper.DegreesToRadians(LibreLancer.Render.FOVUtil.CalcFovx(20, screen)));
+        Assert.Equal(new Vector2(tan20, tan20 / viewport), room);
+        Assert.True(room.X < space.X);
+    }
+
     /// <summary>A wider field of view or a wider screen widens the lens, as the THN camera widens the
     /// shot.</summary>
     [Fact]

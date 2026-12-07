@@ -42,6 +42,9 @@ internal sealed class CutsceneOverlay
     private readonly List<(PreviewObject Object, ThnRef Entity, ObjectKind Kind)> objects = [];
     private readonly Dictionary<ThnRef, PreviewObject> byEntity = [];
 
+    /// <summary>True when the last update showed the script in its star system.</summary>
+    private bool inSpace;
+
     /// <summary>The markers of this frame. A click finds the entity under the mouse in them.</summary>
     public SceneMarkers Markers { get; } = new();
 
@@ -54,6 +57,7 @@ internal sealed class CutsceneOverlay
     {
         objects.Clear();
         byEntity.Clear();
+        inSpace = player.InHostWorld;
         foreach (var group in timeline.Groups)
         {
             foreach (var row in group.Rows)
@@ -108,7 +112,8 @@ internal sealed class CutsceneOverlay
             {
                 var active = string.Equals(obj.Name, activeCamera, StringComparison.OrdinalIgnoreCase);
                 var color = selected ? BrightColor : active ? ActiveCameraColor : kind.Abgr;
-                Frustum(drawList, projection, obj.Pose, fovH, screenAspect, viewportRatio, color, thickness);
+                Frustum(drawList, projection, obj.Pose, FrustumSpread(fovH, inSpace, screenAspect, viewportRatio),
+                    color, thickness);
             }
         }
 
@@ -138,19 +143,34 @@ internal sealed class CutsceneOverlay
     }
 
     /// <summary>
-    /// The frustum of a cutscene camera: the lines from the lens to the corners of the view and the rectangle of the
-    /// view, with a small triangle on the top edge. The width follows the field of view of the camera and the screen
-    /// ratio, as the shot has it (ThnCamera.cs:68-75).
+    /// The spread of the frustum of a camera: the tangents of half the horizontal and half the vertical angle of the
+    /// shot. The width follows the field of view and the screen ratio, as the shot has it (ThnCamera.cs:68-75). In the
+    /// star system of a space script, the shot shows the lens of the space camera of the game
+    /// (<see cref="LensCamera.FovHOf"/>), so the frustum shows that lens too.
     /// </summary>
-    private static void Frustum(ImDrawListPtr drawList, SceneProjection projection, Transform3D pose, float fovH,
-        float screenAspect, float viewportRatio, uint color, float thickness)
+    /// <param name="cameraFovH">The field of view of the CAMERA entity.</param>
+    /// <param name="inSpace">True when the view shows the script in its star system.</param>
+    /// <param name="screenAspect">The screen ratio of the shot, for the width.</param>
+    /// <param name="viewportRatio">The ratio of the shot viewport, for the height.</param>
+    internal static Vector2 FrustumSpread(float cameraFovH, bool inSpace, float screenAspect, float viewportRatio)
+    {
+        var fovH = LensCamera.FovHOf(cameraFovH, inSpace);
+        var tanX = MathF.Tan(MathHelper.DegreesToRadians(FOVUtil.CalcFovx(fovH, screenAspect)));
+        return new Vector2(tanX, tanX / viewportRatio);
+    }
+
+    /// <summary>
+    /// The frustum of a cutscene camera: the lines from the lens to the corners of the view and the rectangle of the
+    /// view, with a small triangle on the top edge.
+    /// </summary>
+    /// <param name="spread">The spread of the frustum (see <see cref="FrustumSpread"/>).</param>
+    private static void Frustum(ImDrawListPtr drawList, SceneProjection projection, Transform3D pose, Vector2 spread,
+        uint color, float thickness)
     {
         var length = Math.Clamp(FrustumScale * Vector3.Distance(projection.Eye, pose.Position), MinFrustum, MaxFrustum);
-        var tanX = MathF.Tan(MathHelper.DegreesToRadians(FOVUtil.CalcFovx(fovH, screenAspect)));
-        var tanY = tanX / viewportRatio;
         var forward = Vector3.Transform(-Vector3.UnitZ, pose.Orientation) * length;
-        var right = Vector3.Transform(Vector3.UnitX, pose.Orientation) * length * tanX;
-        var up = Vector3.Transform(Vector3.UnitY, pose.Orientation) * length * tanY;
+        var right = Vector3.Transform(Vector3.UnitX, pose.Orientation) * length * spread.X;
+        var up = Vector3.Transform(Vector3.UnitY, pose.Orientation) * length * spread.Y;
         var apex = pose.Position;
         Span<Vector3> corners =
         [
