@@ -77,7 +77,8 @@ public sealed class MissionStandIns : IDisposable
     public const string StandStillNote =
         "The mission objects stand still at their start poses. In the game, they fly their orders.";
 
-    /// <summary>The objects of the stand-ins in the world, in the order of the plan. Empty after
+    /// <summary>The objects of the stand-ins in the world, in the order of the plan. Each object has the nickname of
+    /// its mission object. A stand-in whose model does not load has no object. Empty after
     /// <see cref="Dispose"/>.</summary>
     public IReadOnlyList<GameObject> Objects => objects;
 
@@ -151,8 +152,13 @@ public sealed class MissionStandIns : IDisposable
                 notes.Add(new StandInNote(standIn.Nickname, StandInGap.NoModel, standIn.Archetype));
                 continue;
             }
+            // The object has the nickname of its mission object, so a caller finds the object of a mission object.
+            obj.Nickname = standIn.Nickname;
+            obj.Name = new ObjectName(standIn.Nickname);
             obj.SetTransform(new Transform3D(standIn.Pose.Position, standIn.Pose.Orientation));
+            // The add and the register are a pair, as Dispose removes and unregisters the object.
             world.AddObject(obj);
+            obj.Register(world);
             made.Add(obj);
         }
         return new MissionStandIns(world, made, notes);

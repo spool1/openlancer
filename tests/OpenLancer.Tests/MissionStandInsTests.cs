@@ -118,7 +118,7 @@ public sealed class MissionStandInsTests
     }
 
     /// <summary>
-    /// An object without an archetype gets a note and no stand-in. So does an object without a start pose, and an
+    /// An object without an archetype gets a note and no stand-in. So does an object without a start pose. So does an
     /// object with an archetype that the game data does not have, for example a new ship that is not saved yet.
     /// </summary>
     [Fact]
@@ -182,8 +182,9 @@ public sealed class MissionStandInsTests
 
     /// <summary>
     /// <see cref="MissionStandIns.Make"/> adds an object for each stand-in to a world without a renderer and without
-    /// physics. The object has the pose of the stand-in and the model of its archetype. A stand-in whose model does not load gets a note. The
-    /// other objects of the world do not change. <see cref="MissionStandIns.Dispose"/> removes only the stand-ins, and a
+    /// physics. The object has the pose of the stand-in, the model of its archetype and the nickname of its mission
+    /// object, and it exists in the world. A stand-in whose model does not load gets a note. The other objects of the
+    /// world do not change. <see cref="MissionStandIns.Dispose"/> removes and unregisters only the stand-ins, and a
     /// second call does nothing.
     /// </summary>
     [Fact]
@@ -215,12 +216,17 @@ public sealed class MissionStandInsTests
         Assert.All(standIns.Objects, o => Assert.NotNull(o.Model));
         Assert.All(standIns.Objects, o => Assert.Null(o.PhysicsComponent));
         Assert.Equal(["zz_broken|NoModel|zz_broken"], standIns.Notes.Select(Row));
+        Assert.Equal(plan.StandIns.Take(3).Select(s => s.Nickname), standIns.Objects.Select(o => o.Nickname));
+        Assert.All(standIns.Objects, o => Assert.NotNull(o.Name));
+        Assert.All(standIns.Objects, o => Assert.True(o.Flags.HasFlag(GameObjectFlags.Exists)));
+        var made = standIns.Objects.ToList();
 
         standIns.Dispose();
         standIns.Dispose();
 
         Assert.Equal([systemObject], world.Objects.ToList());
         Assert.Empty(standIns.Objects);
+        Assert.All(made, o => Assert.False(o.Flags.HasFlag(GameObjectFlags.Exists)));
     }
 
     /// <summary>A game data object with the ship <see cref="Fighter"/>, the solar <see cref="Buoy"/> and a ship without a
