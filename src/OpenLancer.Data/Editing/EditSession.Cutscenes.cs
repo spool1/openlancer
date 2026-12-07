@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
 using OpenLancer.Data.Editing.Commands;
@@ -26,8 +27,8 @@ public sealed partial class EditSession
     /// <summary>The files of the lower layer, made at the first use.</summary>
     private FileSystem? lowerFiles;
 
-    /// <summary>The INI lines of the edit view that name cutscenes, for the edit view that gave them.</summary>
-    private (ModOverlay View, ThnReferences References)? editViewReferences;
+    /// <summary>The scan of the INI lines of the edit view that name cutscenes, for the edit view of the scan.</summary>
+    private (ModOverlay View, Task<ThnReferences> Scan)? editViewReferences;
 
     /// <summary>The items of <see cref="BrokenCutsceneItems"/>, for the <see cref="CacheRevision"/> that gave
     /// them.</summary>
@@ -291,18 +292,26 @@ public sealed partial class EditSession
     }
 
     /// <summary>The INI lines of the edit view that name cutscenes. The scan reads each INI file of the edit view, so it
-    /// runs once for each edit view, when a check first needs it. The edit view changes only with a save.</summary>
-    internal ThnReferences EditViewReferences
+    /// runs once for each edit view, when a check first needs it or when <see cref="StartEditViewScan"/> starts it. The
+    /// edit view changes only with a save. Waits for the scan when it runs.</summary>
+    internal ThnReferences EditViewReferences => StartEditViewScan().GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Starts the scan of <see cref="EditViewReferences"/> in a worker task, when it did not start for the edit view.
+    /// The scan reads only the files of the edit view, with its own file system, as <see cref="CutsceneUses"/> does. The
+    /// mission world starts it before it reads the names of the game data, so the scan runs during that read (see
+    /// <see cref="MissionWorldInputs"/>).
+    /// </summary>
+    internal Task<ThnReferences> StartEditViewScan()
     {
-        get
+        var view = EditView;
+        if (editViewReferences is not { } known || !ReferenceEquals(known.View, view))
         {
-            if (editViewReferences is not { } known || !ReferenceEquals(known.View, EditView))
-            {
-                known = (EditView, ThnReferences.Scan(EditView.CreateFileSystem()));
-                editViewReferences = known;
-            }
-            return known.References;
+            var files = view.CreateFileSystem();
+            known = (view, Task.Run(() => ThnReferences.Scan(files)));
+            editViewReferences = known;
         }
+        return known.Scan;
     }
 
     /// <summary>

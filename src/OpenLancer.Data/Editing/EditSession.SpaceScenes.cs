@@ -53,7 +53,9 @@ public sealed partial class EditSession
     /// </summary>
     /// <remarks>The rooms join again over the changed files (see <see cref="ThnReferences.With"/>). So a new
     /// <c>[Base]</c>, base file or room file gives the rooms of its scripts at once. The session makes the references
-    /// once for each <see cref="CacheRevision"/>.</remarks>
+    /// once for each <see cref="CacheRevision"/>. When the changed files give the same lines as at the revision before,
+    /// the session keeps the references of that revision. So a mission edit that names no script reads only the
+    /// changed files again.</remarks>
     public ThnReferences CutsceneReferences
     {
         get
@@ -63,10 +65,12 @@ public sealed partial class EditSession
             {
                 var files = touched.Concat(OpenPaths).Where(p => p.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
                     .Distinct(VfsPath.Comparer).Order(StringComparer.OrdinalIgnoreCase);
+                // An edit that changes no line that names a script keeps the references of the revision before it.
+                var previous = cutsceneReferences is { } old && ReferenceEquals(old.View, view) ? old.References : null;
                 var references = EditViewReferences.With(files.Select(file =>
                     (file, documents.GetValueOrDefault(file) is { State.Exists: true } document
                         ? document.Working
-                        : (IReadOnlyList<Section>)[])));
+                        : (IReadOnlyList<Section>)[])), previous);
                 known = (view, CacheRevision, references);
                 cutsceneReferences = known;
             }

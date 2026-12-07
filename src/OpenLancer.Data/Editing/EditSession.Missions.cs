@@ -59,6 +59,8 @@ public sealed partial class EditSession
     /// overlay and without a new generation. The mission editor keeps it until the names or the facts change.</summary>
     internal MissionInputs MissionWorldInputs(IEngineCoverage coverage)
     {
+        // The facts need the scan of the cutscene lines. It runs while the names of the game data load.
+        StartEditViewScan();
         var files = EditView.CreateFileSystem();
         var baseFiles = EditView.Base.OpenFileSystem();
         var names = WorldLists.ToDictionary(l => l.Kind, l => (IEnumerable<string>)ListNames(l.List));

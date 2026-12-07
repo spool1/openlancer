@@ -255,7 +255,12 @@ public sealed class ThnReferences
     /// parameter. The rooms join again, so a changed base file or room file changes the rooms of the scripts. The copy
     /// does not have the problems of a replaced file. Without files, the result is these references.
     /// </summary>
-    public ThnReferences With(IEnumerable<(string File, IReadOnlyList<Section> Sections)> changed)
+    /// <param name="changed">The INI files and their sections.</param>
+    /// <param name="previous">An earlier result of this method on these references, or null. When it gives the same
+    /// lines and problems as the new copy, the result is that earlier result. So an edit that changes no line that
+    /// names a script does not join the lines of all files again.</param>
+    public ThnReferences With(IEnumerable<(string File, IReadOnlyList<Section> Sections)> changed,
+        ThnReferences? previous = null)
     {
         var given = new Dictionary<string, FileLines>(VfsPath.Comparer);
         var order = new List<string>();
@@ -268,10 +273,38 @@ public sealed class ThnReferences
         if (given.Count == 0)
             return this;
 
-        var merged = files.Select(f => given.GetValueOrDefault(f.File) ?? f).ToList();
         var known = files.Select(f => f.File).ToHashSet(VfsPath.Comparer);
-        merged.AddRange(order.Where(f => !known.Contains(f)).Select(f => given[f]));
-        return new ThnReferences(merged, Problems.Where(p => !given.ContainsKey(p.Source)).ToList());
+        var added = order.Where(f => !known.Contains(f)).ToList();
+        var problems = Problems.Where(p => !given.ContainsKey(p.Source)).ToList();
+        if (previous != null && Gives(previous, given, added, problems))
+            return previous;
+        var merged = files.Select(f => given.GetValueOrDefault(f.File) ?? f).ToList();
+        merged.AddRange(added.Select(f => given[f]));
+        return new ThnReferences(merged, problems);
+    }
+
+    /// <summary>
+    /// True when an earlier result of <see cref="With"/> on these references gives the same lines as a new copy. Each
+    /// file of the new copy has the same lines in the earlier result, the earlier result adds the same files in the
+    /// same order, and it has the same problems.
+    /// </summary>
+    /// <param name="previous">The earlier result.</param>
+    /// <param name="given">The lines of the changed files of the new copy.</param>
+    /// <param name="added">The changed files that these references do not have, in their order.</param>
+    /// <param name="problems">The problems of the new copy.</param>
+    private bool Gives(ThnReferences previous, Dictionary<string, FileLines> given, List<string> added,
+        List<Diagnostic> problems)
+    {
+        if (previous.files.Count != files.Count + added.Count || !previous.Problems.SequenceEqual(problems))
+            return false;
+        for (var i = 0; i < previous.files.Count; i++)
+        {
+            var had = previous.files[i];
+            var now = i < files.Count ? given.GetValueOrDefault(files[i].File) ?? files[i] : given[added[i - files.Count]];
+            if (!VfsPath.Comparer.Equals(had.File, now.File) || !had.SameAs(now))
+                return false;
+        }
+        return true;
     }
 
     /// <summary>The values that name a script, in scan order. Empty when no value names it.</summary>
@@ -443,6 +476,14 @@ public sealed class ThnReferences
 
         /// <summary>The stand markers of the fixtures.</summary>
         public List<(string Base, string Room, ThnReference Spot)> FixtureSpots { get; } = [];
+
+        /// <summary>True when the other lines have the same values, rooms, fidgets and names as these lines.</summary>
+        public bool SameAs(FileLines other) =>
+            ReferenceEquals(this, other) ||
+            Values.SequenceEqual(other.Values) && RtcLines.SequenceEqual(other.RtcLines) &&
+            Fidgets.SequenceEqual(other.Fidgets) && BaseFiles.SequenceEqual(other.BaseFiles) &&
+            RoomFiles.SequenceEqual(other.RoomFiles) && Uses.SequenceEqual(other.Uses) &&
+            RoomNames.SequenceEqual(other.RoomNames) && FixtureSpots.SequenceEqual(other.FixtureSpots);
 
         private void Add(ThnReference reference, Section section, Entry entry, string? segment, string? mbase)
         {

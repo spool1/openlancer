@@ -68,12 +68,15 @@ internal sealed class SessionMissionWorld(EditSession session) : IMissionWorldSo
 
     public MissionInputs Inputs()
     {
-        var facts = session.MissionCutsceneFacts;
+        // The facts come last, so a new snapshot reads the names of the game data while the scan of the cutscene lines
+        // runs (see EditSession.StartEditViewScan).
         if (last is var (view, world, cutscenes, coverage, inputs) && ReferenceEquals(view, session.EditView) &&
-            world == session.WorldRevision && ReferenceEquals(cutscenes, facts) && ReferenceEquals(coverage, Coverage))
+            world == session.WorldRevision && ReferenceEquals(coverage, Coverage) &&
+            ReferenceEquals(cutscenes, session.MissionCutsceneFacts))
             return inputs;
         var made = session.MissionWorldInputs(Coverage);
-        last = (session.EditView, session.WorldRevision, facts, Coverage, made);
+        // The same instance as in the snapshot: the session keeps the facts for its cache revision.
+        last = (session.EditView, session.WorldRevision, session.MissionCutsceneFacts, Coverage, made);
         return made;
     }
 }

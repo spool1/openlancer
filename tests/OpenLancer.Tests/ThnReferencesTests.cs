@@ -250,4 +250,33 @@ public sealed class ThnReferencesTests
         static System.Collections.Generic.IReadOnlyList<LibreLancer.Data.Ini.Section> Sections(string text) =>
             OpenLancer.Data.Ini.IniDocument.Parse("x.ini", System.Text.Encoding.ASCII.GetBytes(text)).Sections;
     }
+
+    /// <summary>
+    /// A copy that gives the same lines as an earlier copy is that earlier copy, so an edit that names no script does
+    /// not join the lines of all files again. A new line that names a script, a new file, a removed file and a file of
+    /// the earlier copy that the new copy does not replace each give a new copy.
+    /// </summary>
+    [Fact]
+    public void WithKeepsAnEarlierCopyThatGivesTheSameLines()
+    {
+        using var ws = new TestWorkspace();
+        const string Mission = @"DATA\MISSIONS\MX01\mx01.ini";
+        const string Other = @"DATA\MISSIONS\MX02\mx02.ini";
+        const string Line = "[Trigger]\nnickname = t1\nAct_CallThorn = missions\\mx01\\a.thn\n";
+        ws.WriteBase(Mission, Line);
+        var saved = ThnReferences.Scan(FileSystem.FromPath(ws.Base));
+        var first = saved.With([(Mission, Sections(Line + "Act_ActTrig = t2\n"))]);
+
+        Assert.Same(first, saved.With([(Mission, Sections(Line + "Act_ActTrig = t3\n"))], first));
+        Assert.NotSame(first, saved.With([(Mission, Sections(Line)), (Other, Sections("[Trigger]\nnickname = t2\n"))], first));
+        Assert.NotSame(first, saved.With([(Mission, Sections(Line + "Act_CallThorn = missions\\mx01\\b.thn\n"))], first));
+        Assert.NotSame(first, saved.With([(Mission, Sections(Line)), (Other, Sections(Line))], first));
+        Assert.NotSame(first, saved.With([(Mission, [])], first));
+        var withOther = saved.With([(Mission, Sections(Line)), (Other, Sections(Line))]);
+        Assert.NotSame(withOther, saved.With([(Mission, Sections(Line))], withOther));
+        Assert.Equal(2, saved.With([(Mission, Sections(Line + Line))], first).UsedBy(@"DATA\MISSIONS\MX01\a.thn").Count);
+
+        static System.Collections.Generic.IReadOnlyList<LibreLancer.Data.Ini.Section> Sections(string text) =>
+            OpenLancer.Data.Ini.IniDocument.Parse("x.ini", System.Text.Encoding.ASCII.GetBytes(text)).Sections;
+    }
 }
