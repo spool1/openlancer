@@ -66,9 +66,8 @@ public sealed record CharacterModels(DfmFile Body, DfmFile? Head, DfmFile? LeftH
             : null;
 }
 
-/// <summary>The pose and the lens of the active THN camera, as <c>ThnCamera</c> reads them (ThnCamera.cs:85).</summary>
-/// <param name="FovH">Half the horizontal angle for a 4:3 screen, in degrees.</param>
-public readonly record struct ShotPose(Vector3 Position, Quaternion Orientation, float FovH);
+/// <summary>The pose of the active THN camera, as <c>ThnCamera</c> reads it (ThnCamera.cs:85).</summary>
+public readonly record struct ShotPose(Vector3 Position, Quaternion Orientation);
 
 /// <summary>
 /// The player of the editor's preview: one engine <see cref="Cutscene"/>, built from a <see cref="PreviewPlan"/> as the
@@ -301,13 +300,13 @@ public sealed class CutscenePlayer : ICutscenePlayer
         meter?.Add(Stopwatch.GetElapsedTime(start));
     }
 
-    /// <summary>The pose and the lens of the active THN camera, as the THN camera reads them, or null when no scene
-    /// object is the camera.</summary>
-    public ShotPose? ShotLens()
+    /// <summary>The pose of the active THN camera, as the THN camera reads it, or null when no scene object is the
+    /// camera.</summary>
+    public ShotPose? CameraPose()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        return CameraName != null && cutscene.CameraHandle is ThnCamera { Object: { Camera: { } lens } camera }
-            ? new ShotPose(camera.Translate, camera.Rotate, lens.FovH)
+        return CameraName != null && cutscene.CameraHandle is ThnCamera { Object: { Camera: not null } camera }
+            ? new ShotPose(camera.Translate, camera.Rotate)
             : null;
     }
 

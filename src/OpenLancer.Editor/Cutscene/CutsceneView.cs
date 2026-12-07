@@ -414,13 +414,14 @@ internal sealed class CutsceneView
             : new ThnGizmoKey(subject);
     }
 
-    /// <summary>Align view to camera: Free mode with the pose and the field of view of a camera (decision D73).</summary>
+    /// <summary>Align view to camera: Free mode with the pose and the field of view of a camera (decision D73). In the
+    /// star system of a space script, the field of view is the one of the space camera of the game.</summary>
     private void Align(PreviewObject camera)
     {
         mode = CutsceneViewMode.Free;
         placedFor = workspace.Path;
         freeCamera.SetPose(camera.Pose.Position, camera.Pose.Orientation);
-        fovH = camera.FovH ?? LensCamera.DefaultFovH;
+        fovH = LensCamera.FovHOf(camera.FovH, workspace.Visible is { InHostWorld: true });
     }
 
     /// <summary>
@@ -780,9 +781,9 @@ internal sealed class CutsceneView
 
     /// <summary>
     /// Draws a space script in its system (decision D643): the player updates the THN camera, and the stage draws the
-    /// system, the objects of the player and the stand-ins of the mission objects. Shot mode uses the pose and the field
-    /// of view of the THN camera with the planes of the space camera. Free mode uses the free camera. The starsphere
-    /// draws with a sky camera with the pose of the view.
+    /// system, the objects of the player and the stand-ins of the mission objects. Shot mode uses the pose of the THN
+    /// camera with the lens of the space camera. Free mode uses the free camera. The starsphere draws with a sky camera
+    /// with the pose of the view.
     /// </summary>
     /// <param name="free">The free camera, or null for the THN camera of the shot.</param>
     private void DrawStage(SpaceStage stage, CutscenePlayer player, Rectangle viewport, float screenAspect,

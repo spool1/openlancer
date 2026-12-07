@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using LibreLancer;
 using LibreLancer.Data.GameData.World;
 using LibreLancer.Render;
 using LibreLancer.Resources;
+using LibreLancer.Thn;
 using LibreLancer.World;
 using OpenLancer.Editor.Scene;
 using OpenLancer.Runtime.Thn;
@@ -138,24 +140,36 @@ internal sealed class SpaceStage : IDisposable
     }
 
     /// <summary>
-    /// Aims the cameras of a shot of a space script through the THN camera of a player. The shot camera has the pose and
-    /// the field of view of the THN camera with the planes of the space camera. The sky camera has the same pose with the
-    /// planes of the starsphere. The Cutscene tab and the images of the agent use the same lens.
+    /// Aims the cameras of a shot of a space script through the THN camera of a player (see
+    /// <see cref="AimShot(ShotPose, LensCamera, LensCamera, Rectangle, float)"/>).
     /// </summary>
     /// <returns>False when the player shows no THN camera. The cameras then do not change.</returns>
     public static bool AimShot(CutscenePlayer player, LensCamera shot, LensCamera sky, Rectangle viewport,
         float screenAspect)
     {
-        if (player.ShotLens() is not { } lens)
+        if (player.CameraPose() is not { } pose)
         {
             return false;
         }
 
-        shot.Update(viewport.Width, viewport.Height, lens.Position, lens.Orientation, lens.FovH, screenAspect,
-            LensCamera.SpaceShotRange);
-        sky.Update(viewport.Width, viewport.Height, lens.Position, lens.Orientation, lens.FovH, screenAspect,
-            StarspherePass.SkyRange);
+        AimShot(pose, shot, sky, viewport, screenAspect);
         return true;
+    }
+
+    /// <summary>
+    /// Aims the cameras of a shot of a space script at the pose of its THN camera. The game takes only that pose in
+    /// space, so the shot camera has the space lens of the game (<see cref="ThnLens.Space"/>). The sky camera has the
+    /// same pose and field of view with the planes of the starsphere. The Cutscene tab and the images of the agent use
+    /// the same lens.
+    /// </summary>
+    internal static void AimShot(ShotPose pose, LensCamera shot, LensCamera sky, Rectangle viewport,
+        float screenAspect)
+    {
+        var lens = ThnLens.Space;
+        shot.Update(viewport.Width, viewport.Height, pose.Position, pose.Orientation, lens.FovH, screenAspect,
+            new Vector2(lens.Znear, lens.Zfar));
+        sky.Update(viewport.Width, viewport.Height, pose.Position, pose.Orientation, lens.FovH, screenAspect,
+            StarspherePass.SkyRange);
     }
 
     /// <summary>The starsphere at the place of the engine starsphere pass (see <see cref="StarspherePass"/>).</summary>

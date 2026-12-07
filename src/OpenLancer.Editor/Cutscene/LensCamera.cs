@@ -1,6 +1,7 @@
 using System.Numerics;
 using LibreLancer;
 using LibreLancer.Render;
+using LibreLancer.Thn;
 
 namespace OpenLancer.Editor.Cutscene;
 
@@ -18,11 +19,13 @@ internal sealed class LensCamera : ICamera
     public const float DefaultFovH = 35;
 
     /// <summary>
-    /// The near and far planes of a space script in Shot mode. The game shows a space script through the space camera:
-    /// the CAMERA entity gives the pose, and the space camera keeps its own planes, 3 and 250,000. The planes of the
-    /// CAMERA entity do not apply in space.
+    /// The field of view that a view through a camera shows. The game shows a space script through the space camera:
+    /// the CAMERA entity gives only the pose, and the space camera keeps its own lens (<see cref="ThnLens.Space"/>).
     /// </summary>
-    public static readonly Vector2 SpaceShotRange = new(3, 250_000);
+    /// <param name="cameraFovH">The field of view of the CAMERA entity, or null when the entity has none.</param>
+    /// <param name="inSpace">True when the view shows the script in its star system.</param>
+    public static float FovHOf(float? cameraFovH, bool inSpace) =>
+        inSpace ? ThnLens.Space.FovH : cameraFovH ?? DefaultFovH;
 
     private BoundingFrustum frustum = new(Matrix4x4.Identity);
 

@@ -13,6 +13,7 @@ using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Cutscene;
 using OpenLancer.Editor.Scene;
 using OpenLancer.Editor.Ui;
+using OpenLancer.Runtime.Thn;
 using OpenLancer.Runtime.Validation;
 using OpenLancer.Studio.Commands;
 using Xunit;
@@ -501,19 +502,39 @@ public sealed class CutsceneViewerTests
         Assert.Equal(scene.View, lens.View);
     }
 
-    /// <summary>A space script in Shot mode uses the planes of the space camera of the game: 3 and 250,000.</summary>
+    /// <summary>A space script in Shot mode takes only the pose of its THN camera, as the game does (OL-0099). The view
+    /// uses the lens of the space camera of the game: half angle 35 and the planes 3 and 250,000. The sky camera has the
+    /// same pose and field of view.</summary>
     [Fact]
-    public void TheSpaceShotLensHasThePlanesOfTheSpaceCamera()
+    public void TheSpaceShotLensIsTheLensOfTheSpaceCamera()
     {
-        var lens = new LensCamera();
+        var shot = new LensCamera();
+        var sky = new LensCamera();
+        var expected = new LensCamera();
+        var pose = new ShotPose(new Vector3(1, 2, 3), Quaternion.CreateFromYawPitchRoll(0.5f, 0.1f, 0));
 
-        lens.Update(1600, 900, Vector3.Zero, Quaternion.Identity, LensCamera.DefaultFovH, 16 / 9f,
-            LensCamera.SpaceShotRange);
+        SpaceStage.AimShot(pose, shot, sky, new LibreLancer.Rectangle(0, 0, 1600, 900), 16 / 9f);
 
+        expected.Update(1600, 900, pose.Position, pose.Orientation, 35, 16 / 9f, new Vector2(3, 250_000));
+        Assert.Equal(expected.Projection, shot.Projection);
+        Assert.Equal(expected.View, shot.View);
         // A perspective projection keeps near * far / (near - far) in M43 and far / (near - far) in M33.
-        var projection = lens.Projection;
+        var projection = shot.Projection;
         Assert.InRange(projection.M43 / projection.M33, 2.99f, 3.01f);
         Assert.InRange(projection.M43 / (projection.M33 + 1), 245_000f, 255_000f);
+        expected.Update(1600, 900, pose.Position, pose.Orientation, 35, 16 / 9f, StarspherePass.SkyRange);
+        Assert.Equal(expected.ViewProjection, sky.ViewProjection);
+    }
+
+    /// <summary>Align view to camera gives the free camera the field of view of the camera. In the star system of a space
+    /// script, the field of view is the one of the space camera of the game.</summary>
+    [Fact]
+    public void AlignViewToCameraInSpaceUsesTheFieldOfViewOfTheSpaceCamera()
+    {
+        Assert.Equal(35, LensCamera.FovHOf(20, inSpace: true));
+        Assert.Equal(35, LensCamera.FovHOf(null, inSpace: true));
+        Assert.Equal(20, LensCamera.FovHOf(20, inSpace: false));
+        Assert.Equal(LensCamera.DefaultFovH, LensCamera.FovHOf(null, inSpace: false));
     }
 
     /// <summary>A wider field of view or a wider screen widens the lens, as the THN camera widens the
