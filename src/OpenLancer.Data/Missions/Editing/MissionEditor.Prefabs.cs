@@ -127,13 +127,9 @@ public sealed partial class MissionEditor
     /// example in a link from another trigger, gives the place this id.
     /// </summary>
     /// <param name="script">The install path of the script, in any letter case.</param>
-    public string FreeInstanceId(string script, PrefabTemplate template)
-    {
-        var graph = Graph(script);
-        var document = InstallPaths.TryParse(script) is { } path ? session.OpenDocument(path) : null;
-        return PrefabCompiler.NewInstanceId(template, id => graph.Instance(id) != null,
-            (type, name) => document != null && MissionDraft.NameProblem(document, -1, type, name) != null);
-    }
+    public string FreeInstanceId(string script, PrefabTemplate template) =>
+        MissionDraft.NewInstanceId(Graph(script),
+            InstallPaths.TryParse(script) is { } path ? session.OpenDocument(path) : null, template);
 
     /// <summary>The ids of the assets of a lower mod: the files of its folder <c>prefabs\missions</c>.</summary>
     private static IEnumerable<string> LowerIds(Mods.Mod mod)

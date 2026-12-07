@@ -56,7 +56,7 @@ public sealed record PlacePrefabInstance(ScriptRef Script, PrefabRef Prefab) : M
         var asset = d.Prefab(Prefab);
         var template = d.TemplateOf(asset);
         var graph = d.Graph(document);
-        var id = Id?.Trim() ?? d.NewInstanceId(document, template);
+        var id = Id?.Trim() ?? MissionDraft.NewInstanceId(graph, document, template);
         if (!MissionNames.FormOk(id, MissionNames.MaxName))
             throw d.Refuse(MissionErrors.NameInvalidError(id, MissionNames.MaxName));
         if (graph.Instance(id) != null)
@@ -601,12 +601,11 @@ internal sealed partial class MissionDraft
 
     /// <summary>A made id of a new instance: the id of the prefab in lowercase and a number, free in the records of the
     /// script, with free names for its members.</summary>
-    public string NewInstanceId(EditDocument script, PrefabTemplate template)
-    {
-        var graph = Graph(script);
-        return PrefabCompiler.NewInstanceId(template, id => graph.Instance(id) != null,
-            (type, name) => NameProblem(script, -1, type, name) != null);
-    }
+    /// <param name="graph">The graph file of the script, with the records of its instances.</param>
+    /// <param name="script">The script, or null when the edit view cannot open it. Then each member name is free.</param>
+    internal static string NewInstanceId(GraphFile graph, EditDocument? script, PrefabTemplate template) =>
+        PrefabCompiler.NewInstanceId(template, id => graph.Instance(id) != null,
+            (type, name) => script != null && NameProblem(script, -1, type, name) != null);
 
     /// <summary>
     /// Removes a linked instance: its member sections, its record, and the node places and the act places of its member
