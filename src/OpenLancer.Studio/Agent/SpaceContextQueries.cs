@@ -303,56 +303,38 @@ internal static class SpaceContextQueries
                 PoseView.Of(pose.Position, pose.Rotation));
         }).ToList();
 
-    /// <summary>The mission of a space context with its system: the objects, the voices and the start rules. A mission
-    /// file that is not a script of the edit view has no objects.</summary>
+    /// <summary>The mission of a space context with its system: the mission objects with their voices and start rules
+    /// (see <see cref="SpaceMissionObjects"/>), and the nav points. A mission file that is not a script of the edit view
+    /// has no objects.</summary>
     /// <param name="trigger">The trigger of the mission line, or null. It gives the start rules that read a trigger (see
     /// <see cref="SpaceScenes.StartOf"/>).</param>
     private sealed class Context(EditSession session, string mission, string? system, string? trigger)
     {
-        private static readonly MissionSectionKind[] ObjectKinds =
-            [MissionSectionKind.Ship, MissionSectionKind.Formation, MissionSectionKind.Solar];
-
+        private readonly SpaceMissionObjects objects = new(session, mission, system, trigger);
         private readonly MissionAnalysis? analysis = session.Missions.AnalysisOf(mission);
-        private HashSet<string>? ordered;
 
         /// <summary>The start pose of an object by the rules of <see cref="SpaceScenes.StartOf"/>.</summary>
         public (SpacePose? Start, SpaceStartRule? Rule) StartOf(string name) =>
-            session.SpaceScenes.StartOf(mission, name, system, trigger) is { } start
-                ? (start.Pose, start.Rule)
-                : (null, null);
+            objects.StartOf(name) is { } start ? (start.Pose, start.Rule) : (null, null);
 
         public SpaceAnchorView Anchor(string name, SpacePose? start, SpaceStartRule? rule)
         {
             var pose = start != null ? PoseView.Of(start.Position, start.Orientation) : null;
             if (name.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase))
-                return new SpaceAnchorView(SpaceUse.Player, null, SpaceObjectKind.Player, pose, rule, Voice(name), true);
-            if (Item(name) is { } item)
-            {
-                return new SpaceAnchorView(name, ItemRefs.Canonical(session, item.Ref), KindOf(item), pose, rule,
-                    Voice(name), Moves(item));
-            }
+                return new SpaceAnchorView(SpaceUse.Player, null, SpaceObjectKind.Player, pose, rule, objects.Voice(name), true);
+            if (objects.Find(name) is { } item)
+                return new SpaceAnchorView(name, item.Ref, KindOf(item.Kind), pose, rule, objects.Voice(name), item.Moves);
             var found = session.Nicknames.Find(name, zone: false);
             return new SpaceAnchorView(name, found != null ? ItemRefs.Canonical(session, found.Section) : null,
-                found != null ? SpaceObjectKind.Object : null, pose, rule, Voice(name), false);
+                found != null ? SpaceObjectKind.Object : null, pose, rule, objects.Voice(name), false);
         }
 
-        /// <summary>The <c>[MsnShip]</c>, <c>[MsnSolar]</c> and <c>[MsnFormation]</c> sections of the mission in the
-        /// system, in file order. A ship of a formation without its own system has the system of the formation.</summary>
-        public IReadOnlyList<MissionObjectView> MissionObjects()
-        {
-            if (analysis is not { Index: var index } || system == null)
-                return [];
-            return analysis.Document.Sections
-                .Where(s => ObjectKinds.Contains(s.Kind) && s.Nickname is { } nickname &&
-                            ReferenceEquals(index.Item(s.Kind, nickname), s) && MissionIndex.Is(SystemOf(s), system))
-                .Select(s =>
-                {
-                    var (start, rule) = StartOf(s.Nickname!);
-                    return new MissionObjectView(ItemRefs.Canonical(session, s.Ref), KindOf(s), Archetype(s),
-                        start != null ? PoseView.Of(start.Position, start.Orientation) : null, rule, Moves(s),
-                        Voice(s.Nickname!));
-                }).ToList();
-        }
+        /// <summary>The mission objects in the system (see <see cref="SpaceMissionObjects.InSystem"/>).</summary>
+        public IReadOnlyList<MissionObjectView> MissionObjects() => objects.InSystem()
+            .Select(o => new MissionObjectView(o.Ref, KindOf(o.Kind), o.Archetype,
+                o.Start != null ? PoseView.Of(o.Start.Position, o.Start.Orientation) : null, o.StartRule, o.Moves,
+                o.Voice))
+            .ToList();
 
         /// <summary>The objectives of the mission with a nav marker in the system (see
         /// <see cref="MissionPlacements.Markers"/>).</summary>
@@ -362,75 +344,12 @@ internal static class SpaceContextQueries
                 .Select(m => new NavPointView(ItemRefs.Canonical(session, m.Section.Ref), AgentRows.Vector(m.Position)))
                 .ToList();
 
-        /// <summary>The voice of a speaker of the mission, as the game finds it (see
-        /// <see cref="VoiceIndex.SpeakerVoice"/>), or null.</summary>
-        private string? Voice(string name) =>
-            analysis != null ? session.Voices.SpeakerVoice(analysis.Document, name) : null;
-
-        /// <summary>The mission object of a nickname: a ship, a formation or a solar, or null.</summary>
-        private MissionSection? Item(string name) => analysis == null
-            ? null
-            : ObjectKinds.Select(k => analysis.Index.Item(k, name)).FirstOrDefault(s => s != null);
-
-        private SpaceObjectKind KindOf(MissionSection item) => item.Kind switch
+        private static SpaceObjectKind KindOf(SpaceMissionObjectKind kind) => kind switch
         {
-            MissionSectionKind.Ship => analysis!.Index.TakenShips.ContainsKey(item.Nickname!.Trim())
-                ? SpaceObjectKind.FormationMember
-                : SpaceObjectKind.Ship,
-            MissionSectionKind.Formation => SpaceObjectKind.Formation,
+            SpaceMissionObjectKind.Ship => SpaceObjectKind.Ship,
+            SpaceMissionObjectKind.FormationMember => SpaceObjectKind.FormationMember,
+            SpaceMissionObjectKind.Formation => SpaceObjectKind.Formation,
             _ => SpaceObjectKind.Solar,
         };
-
-        /// <summary>The system of a mission object (see <see cref="MissionIndex.SystemOf"/>). A ship of a formation
-        /// without its own system has the system of the formation.</summary>
-        private string? SystemOf(MissionSection item)
-        {
-            var index = analysis!.Index;
-            return index.SystemOf(item) ??
-                   (item.Kind == MissionSectionKind.Ship &&
-                    index.TakenShips.TryGetValue(item.Nickname!.Trim(), out var formation)
-                       ? index.SystemOf(formation)
-                       : null);
-        }
-
-        /// <summary>True for a ship that a mission line gives an order list (<c>Act_GiveObjList</c>) by its nickname or
-        /// by one of its labels, and for a formation with such a ship or with such a line of its own.</summary>
-        private bool Moves(MissionSection item)
-        {
-            var index = analysis!.Index;
-            ordered ??= index.Triggers.Where(t => !t.IsDuplicate).SelectMany(t => t.ActionsOf("Act_GiveObjList"))
-                .Select(l => l.Value(0)?.Trim()).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bool Ordered(MissionSection s) => ordered.Contains(s.Nickname?.Trim() ?? "") ||
-                                              ordered.Any(n => index.Labels.TryGetValue(n, out var members) &&
-                                                               members.Contains(s));
-            return item.Kind switch
-            {
-                MissionSectionKind.Ship => Ordered(item),
-                MissionSectionKind.Formation => Ordered(item) || item.Section
-                    .Where(e => MissionIndex.Is(e.Name, "ship") && e.Count > 0)
-                    .Any(e => index.Item(MissionSectionKind.Ship, MissionIndex.Text(e[0])) is { } ship && Ordered(ship)),
-                _ => false,
-            };
-        }
-
-        /// <summary>The archetype of a solar, or the ship archetype of the ship build that the <c>[NPC]</c> of a ship
-        /// names. Null for a formation, and when W has no such build.</summary>
-        private string? Archetype(MissionSection item)
-        {
-            var index = analysis!.Index;
-            if (item.Kind == MissionSectionKind.Solar)
-                return Value(item, "archetype");
-            if (item.Kind != MissionSectionKind.Ship || MissionCompleteness.NpcOf(index, item) is not { } npc ||
-                Value(npc, "npc_ship_arch") is not { } build ||
-                session.Lists.List("npc_ship_arch")?.Find(build)?.Section is not { } section ||
-                session.Get(section) is not { } view)
-                return null;
-            return SceneSections.Last(view, "ship_archetype");
-        }
-
-        private static string? Value(MissionSection section, string key) =>
-            section.Section.FirstOrDefault(e => MissionIndex.Is(e.Name, key) && e.Count > 0) is { } entry
-                ? MissionIndex.Text(entry[0])
-                : null;
     }
 }
