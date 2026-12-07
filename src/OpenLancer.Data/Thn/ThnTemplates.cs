@@ -234,8 +234,9 @@ public static class ThnTemplates
     private const float MedianFarPlane = 4000;
 
     /// <summary>The lens of a CAMERA of a space script: the lens of the space camera of the game. The THN field of view
-    /// is a half angle, so the horizontal field of view of 70 degrees gives 35. Most retail space cameras have
-    /// it.</summary>
+    /// is a half angle, so the horizontal field of view of 70 degrees gives 35. Most retail space cameras have it. This
+    /// project cannot read the engine, so the field of view and the planes are a copy of <c>ThnLens.Space</c>. A test
+    /// makes sure that the two copies agree.</summary>
     private const float SpaceFovH = 35;
     private const float SpaceHvAspect = 1.333f;
     private const float SpaceNearPlane = 3;

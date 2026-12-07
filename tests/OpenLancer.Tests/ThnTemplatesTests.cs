@@ -164,6 +164,18 @@ public sealed class ThnTemplatesTests
             ThnWriter.Write(ThnTemplates.NewSpaceScript()));
     }
 
+    /// <summary>A new CAMERA of a space script has the space lens of the game, which a space cutscene shows in the game
+    /// and in the Cutscene view. The data project cannot read the engine type, so this test ties the two
+    /// copies.</summary>
+    [Fact]
+    public void TheSpaceCameraHasTheSpaceLensOfTheGame()
+    {
+        var lens = (ThnTable)ThnTemplates.NewEntity("CAMERA", "cam", null, null, null, ThnScriptKind.Space)["cameraprops"]!;
+
+        Assert.Equal([ThnLens.Space.FovH, ThnLens.Space.Znear, ThnLens.Space.Zfar],
+            new[] { "fovh", "nearplane", "farplane" }.Select(k => ((ThnNumber)lens[k]!).Value));
+    }
+
     /// <summary>A new CAMERA of a space script gets the lens of the camera of the space template. A new CAMERA of a room
     /// script keeps the lens of the room template.</summary>
     [Fact]
