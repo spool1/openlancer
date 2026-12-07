@@ -166,6 +166,53 @@ public sealed class PrefabInstanceTests
         m.Refuse(new PlacePrefabInstance(TestScript, PrefabRef.ModOf("ol_none")), MissionErrors.PrefabNotFound);
     }
 
+    /// <summary>"Play space cutscene with lines" places its three triggers, its conversation and its record. Each field
+    /// reads back from the record, and the instance has the steps of its prefab. A second place with the same id
+    /// refuses.</summary>
+    [Fact]
+    public void ASpaceCutsceneWithLinesPlacesItsRecordAndASecondPlaceWithItsIdRefuses()
+    {
+        using var m = Create();
+        var prefab = PrefabRef.BuiltinOf(SpaceCutscenePrefabs.WithLines);
+
+        m.Apply(new PlacePrefabInstance(TestScript, prefab)
+        {
+            Id = "ol_c",
+            Values =
+            [
+                new PrefabFieldInput("file", [@"missions\\ol_test\\ol_c.thn"]),
+                new PrefabFieldInput("anchor", ["ol_ship_1"]),
+                new PrefabFieldInput("system", ["ol_system"]),
+                new PrefabFieldInput("lines", ["ol_ship_1, Player, ol_line_1", "Player, ol_ship_1, ol_line_2"]),
+                new PrefabFieldInput("anchorPose", ["Act_RelocateShip = ol_ship_1, 10, 0, -50"]),
+            ],
+        });
+
+        var record = Record(m, "ol_c");
+        Assert.Equal([new InstanceMember("play", "ol_c_play"), new InstanceMember("lines", "ol_c_lines"),
+            new InstanceMember("dialog", "ol_c_dialog"), new InstanceMember("revert", "ol_c_revert")], record.Members);
+        Assert.Equal(["nickname = ol_c_play", "system = ol_system", "Cnd_True = no_params", "Act_RelocateShip = ol_ship_1, 10, 0, -50",
+            @"Act_CallThorn = missions\\ol_test\\ol_c.thn, ol_ship_1", "Act_ActTrig = ol_c_lines", "Act_ActTrig = ol_c_revert"],
+            m.Lines("ol_c_play"));
+        Assert.Equal(["nickname = ol_c_dialog", "system = ol_system", "line = ol_ship_1, Player, ol_line_1",
+            "line = Player, ol_ship_1, ol_line_2"], m.Lines(Item("Dialog", "ol_c_dialog")));
+        var instance = Instance(m, "ol_c");
+        Assert.Equal((SpaceCutscenePrefabs.WithLines, "ol_c_play"), (instance.Definition.Id, instance.Core!.Nickname));
+        Assert.Equal("ol_c_lines", Assert.Single(instance.Role("lines")).Nickname);
+        Assert.Equal("ol_c_revert", Assert.Single(instance.Role("revert")).Nickname);
+        Assert.Equal(new Dictionary<string, string>
+        {
+            ["file"] = @"missions\\ol_test\\ol_c.thn", ["anchor"] = "ol_ship_1", ["system"] = "ol_system",
+            ["startsWhen"] = "Cnd_True = no_params", ["linesDelay"] = "1",
+            ["lines"] = "ol_ship_1, Player, ol_line_1; Player, ol_ship_1, ol_line_2",
+            ["anchorPose"] = "Act_RelocateShip = ol_ship_1, 10, 0, -50", ["endsWhen"] = "Cnd_Timer = 12",
+        }, instance.Linked!.Fields.ToDictionary(f => f.Field.Id, f => f.Text));
+        Assert.Equal(["Cutscene file", "Anchor", "Comm lines", "Camera back", PrefabLinks.StepName],
+            MissionCompleteness.OfInstance(m.Missions.AnalysisOf(Script)!, instance).Steps.Select(s => s.Name));
+
+        m.Refuse(new PlacePrefabInstance(TestScript, prefab) { Id = "ol_c" }, MissionErrors.NameTaken);
+    }
+
     /// <summary>A prefab does not go into a prefab: the template of a prefab of the mod and of a built-in prefab refuse
     /// a place, and nothing changes. A template has no graph file for the record of an instance.</summary>
     [Fact]

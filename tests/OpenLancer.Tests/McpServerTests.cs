@@ -349,7 +349,7 @@ public sealed class McpServerTests
             var client = await connection.Client();
             var catalog = await ReadJson(client, "openlancer://catalog/prefabs");
 
-            Assert.Equal(17, catalog["prefabs"]!.AsArray().Count);
+            Assert.Equal(18, catalog["prefabs"]!.AsArray().Count);
             Assert.All(catalog["prefabs"]!.AsArray(), p => Assert.StartsWith("prefab:builtin:", (string?)p!["ref"]));
             Assert.Empty(catalog["prop_groups"]!.AsArray());
             AssertRuleData(catalog);

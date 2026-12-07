@@ -43,7 +43,31 @@
         { "id": "accept", "name": "Accept trigger", "requires": "core", "reason": "Without it, nothing happens when the player accepts." },
         { "id": "decline", "name": "Decline trigger", "requires": "decline", "reason": "Without it, the player cannot get the offer again after a decline." }
       ] },
-    { "id": "spaceCutscene", "name": "Play space cutscene", "coreLabel": "Play", "kind": "beat", "order": 3,
+    { "id": "spaceCutsceneDialog", "name": "Play space cutscene with lines", "coreLabel": "Play", "kind": "beat", "order": 3,
+      "help": { "title": "Play space cutscene with lines", "whatItIs": "A space cutscene with comm lines. Its triggers play the cutscene on an anchor, start the conversation of the lines and give the camera back.", "whatItWrites": "An Act_CallThorn line, a trigger that it starts with Act_StartDialog, and a later Act_RevertCam line." },
+      "core": { "anyAction": ["Act_CallThorn"], "requires": ["lines", "revert"] },
+      "members": [
+        { "role": "lines", "label": "Lines", "rule": "conversationStarts" },
+        { "role": "revert", "label": "Camera back", "rule": "firstRevertOnPath", "maxLinks": 6 }
+      ],
+      "fields": [
+        { "id": "file", "write": "value", "label": "Cutscene file", "from": { "role": "core", "actions": ["Act_CallThorn"], "value": 0 }, "help": "The space cutscene that the trigger plays." },
+        { "id": "anchor", "write": "value", "label": "Anchor", "from": { "role": "core", "actions": ["Act_CallThorn"], "value": 1 }, "help": "The ship that the camera of the cutscene moves with. Without it, the anchor is the player." },
+        { "id": "system", "write": "key", "label": "System", "from": { "role": "core", "key": "system" }, "help": "The system where the cutscene plays. The trigger runs only in this system." },
+        { "id": "startsWhen", "write": "condition", "label": "Starts when", "from": { "role": "core", "condition": true }, "help": "The event that the trigger with the cutscene waits for." },
+        { "id": "anchorPose", "write": "value", "label": "Exact start of the anchor", "from": { "role": "core", "actions": ["Act_RelocateShip"], "value": 0 }, "list": { "codec": "lines", "items": "move lines" }, "help": "The move lines that put the anchor at its start pose when the cutscene starts." },
+        { "id": "linesStartWhen", "write": "condition", "label": "Lines start when", "from": { "role": "lines", "condition": true }, "help": "The event that the trigger with the comm lines waits for, for example a time after the cutscene starts." },
+        { "id": "conversation", "write": "value", "label": "Conversation", "from": { "role": "lines", "actions": ["Act_StartDialog"], "value": 0 }, "help": "The conversation of comm lines that plays during the cutscene." },
+        { "id": "endsWhen", "write": "condition", "label": "Ends when", "from": { "role": "revert", "condition": true }, "help": "The event that the trigger with \"End camera\" waits for." },
+        { "id": "cameraBack", "label": "Camera back", "from": { "role": "revert", "trigger": true }, "help": "The trigger that gives the camera back to the player." }
+      ],
+      "steps": [
+        { "id": "file", "name": "Cutscene file", "rules": ["M22", "M12"], "reason": "The game plays nothing without the file." },
+        { "id": "anchor", "name": "Anchor", "rules": ["M06"], "reason": "The camera of the cutscene moves with the anchor ship." },
+        { "id": "commLines", "name": "Comm lines", "rules": ["M21", "V09"], "reason": "The game plays nothing for a comm line that is missing or that is not in the voice of its speaker." },
+        { "id": "cameraBack", "name": "Camera back", "rules": ["G06"], "reason": "Without \"End camera\", the camera does not come back to the player." }
+      ] },
+    { "id": "spaceCutscene", "name": "Play space cutscene", "coreLabel": "Play", "kind": "beat", "order": 4,
       "help": { "title": "Play space cutscene", "whatItIs": "A space cutscene: the trigger that starts it on an anchor ship, and the trigger that gives the camera back.", "whatItWrites": "An Act_CallThorn line and a later Act_RevertCam line." },
       "core": { "anyAction": ["Act_CallThorn"] },
       "members": [ { "role": "revert", "label": "Camera back", "rule": "firstRevertOnPath", "maxLinks": 6 } ],
@@ -58,7 +82,7 @@
         { "id": "anchor", "name": "Anchor", "rules": ["M06"], "reason": "The camera of the cutscene moves with the anchor ship." },
         { "id": "cameraBack", "name": "Camera back", "rules": ["G06"], "reason": "Without \"End camera\", the camera does not come back to the player." }
       ] },
-    { "id": "branch", "name": "Branch", "coreLabel": "Tested trigger", "kind": "beat", "order": 4, "claimsCore": false,
+    { "id": "branch", "name": "Branch", "coreLabel": "Tested trigger", "kind": "beat", "order": 5, "claimsCore": false,
       "help": { "title": "Branch", "whatItIs": "An if and an else on the state of a trigger. Some watchers run when the trigger is active. The others run when it is not active.", "whatItWrites": "[Trigger] sections with Cnd_WatchTrigger, ON and OFF." },
       "core": { "watchedTarget": true },
       "members": [
@@ -74,7 +98,7 @@
         { "id": "bothPaths", "name": "Both paths", "check": "bothPaths", "reason": "A branch needs both paths." },
         { "id": "stopEachOther", "name": "Watchers stop each other", "check": "watchersStopEachOther", "reason": "Without it, both paths can run one after the other." }
       ] },
-    { "id": "ambush", "name": "Ambush", "coreLabel": "Encounter", "kind": "beat", "order": 5,
+    { "id": "ambush", "name": "Ambush", "coreLabel": "Encounter", "kind": "beat", "order": 6,
       "help": { "title": "Ambush", "whatItIs": "Attackers that the mission spawns at a time or a place, and the reaction when they come.", "whatItWrites": "A [MsnRandEnc] section, Act_EnableEnc lines and a [Trigger] section with Cnd_EncLaunched." },
       "core": { "section": "MsnRandEnc" },
       "members": [
@@ -92,7 +116,7 @@
         { "id": "armed", "name": "Armed by a trigger", "requires": "armedBy", "reason": "The encounter never spawns until a trigger arms it." },
         { "id": "reaction", "name": "Reaction trigger", "requires": "onSpawn", "reason": "Without it, the attackers keep the attitudes of their faction." }
       ] },
-    { "id": "spawnWave", "name": "Spawn wave", "coreLabel": "Spawn", "kind": "beat", "order": 6,
+    { "id": "spawnWave", "name": "Spawn wave", "coreLabel": "Spawn", "kind": "beat", "order": 7,
       "help": { "title": "Spawn wave", "whatItIs": "A group of ships that spawns and gets orders and sides, and the triggers that wait until the ships are destroyed.", "whatItWrites": "A [Trigger] section with spawn lines, and [Trigger] sections with Cnd_Destroyed." },
       "core": { "anyAction": ["Act_SpawnShip", "Act_SpawnFormation"] },
       "members": [ { "role": "end", "label": "End", "rule": "destroyedWatchersOfSpawned", "shared": true } ],
@@ -108,7 +132,7 @@
         { "id": "sides", "name": "Sides", "check": "sidesOfSpawned", "reason": "Without attitude lines, the ships keep the attitudes of their faction." },
         { "id": "end", "name": "End trigger", "requires": "end", "reason": "Without it, nothing happens after the ships are destroyed." }
       ] },
-    { "id": "destroyTargets", "name": "Destroy targets", "coreLabel": "Mark", "kind": "beat", "order": 7,
+    { "id": "destroyTargets", "name": "Destroy targets", "coreLabel": "Mark", "kind": "beat", "order": 8,
       "help": { "title": "Destroy targets", "whatItIs": "Objects that the player must destroy. Marks show them on the screen. A trigger waits until they are destroyed.", "whatItWrites": "Act_MarkObj lines and [Trigger] sections with Cnd_Destroyed." },
       "core": { "anyAction": ["Act_MarkObj"], "noAction": ["Act_SpawnShip", "Act_SpawnFormation", "Act_SpawnSolar", "Act_SpawnLoot", "Act_SpawnShipRel"] },
       "members": [ { "role": "done", "label": "Done", "rule": "destroyedWatchersOfMarked" } ],
@@ -120,7 +144,7 @@
         { "id": "marked", "name": "Targets marked", "check": "targetsMarked", "reason": "The player finds the targets by their marks." },
         { "id": "done", "name": "Done trigger", "requires": "done", "reason": "Without it, nothing happens after the targets are destroyed." }
       ] },
-    { "id": "conversation", "name": "Conversation", "coreLabel": "First line", "kind": "beat", "order": 8,
+    { "id": "conversation", "name": "Conversation", "coreLabel": "First line", "kind": "beat", "order": 9,
       "help": { "title": "Conversation", "whatItIs": "A chain of comm lines. Each line waits for the line before it.", "whatItWrites": "A chain of [Trigger] sections with comm lines and Cnd_CommComplete." },
       "core": { "chain": "comms" },
       "members": [ { "role": "chain", "label": "Line", "rule": "linearChain" } ],
@@ -131,7 +155,7 @@
       "steps": [
         { "id": "commLines", "name": "Comm lines exist", "rules": ["M21"], "reason": "The game plays no sound for a missing comm line." }
       ] },
-    { "id": "success", "name": "Mission success", "coreLabel": "Success", "kind": "beat", "order": 9,
+    { "id": "success", "name": "Mission success", "coreLabel": "Success", "kind": "beat", "order": 10,
       "help": { "title": "Mission success", "whatItIs": "The end of the mission with success: the reward, the reputation changes, the log text and the end scene.", "whatItWrites": "A [Trigger] section with Act_ChangeState = SUCCEED." },
       "core": { "actionValue": { "action": "Act_ChangeState", "value": "SUCCEED" } },
       "members": [],
@@ -142,7 +166,7 @@
         { "id": "endScene", "write": "value", "label": "End scene", "from": { "role": "core", "actions": ["Act_AddRTC"], "value": 0 }, "help": "The base scene that the success adds." }
       ],
       "steps": [] },
-    { "id": "fail", "name": "Mission fail", "coreLabel": "Fail", "kind": "beat", "order": 10,
+    { "id": "fail", "name": "Mission fail", "coreLabel": "Fail", "kind": "beat", "order": 11,
       "help": { "title": "Mission fail", "whatItIs": "The end of the mission with fail, and the text that tells the player why.", "whatItWrites": "A [Trigger] section with Act_ChangeState = FAIL and a text id." },
       "core": { "actionValue": { "action": "Act_ChangeState", "value": "FAIL" } },
       "members": [],
@@ -152,13 +176,13 @@
       "steps": [
         { "id": "failText", "name": "Fail text", "rules": ["G04"], "reason": "The game shows this text when the mission fails." }
       ] },
-    { "id": "keepApplying", "name": "Keep applying", "coreLabel": "Rule", "kind": "beat", "order": 11,
+    { "id": "keepApplying", "name": "Keep applying", "coreLabel": "Rule", "kind": "beat", "order": 12,
       "help": { "title": "Keep applying", "whatItIs": "A rule that the game applies again and again while the trigger is active, for example \"always friendly\".", "whatItWrites": "A [Trigger] section with repeatable = true and Cnd_True." },
       "core": { "repeatable": true, "condition": "Cnd_True" },
       "members": [],
       "fields": [ { "id": "applies", "write": "lines", "label": "Applies", "from": { "role": "core", "allActions": true }, "list": { "codec": "lines", "items": "actions" }, "help": "The actions that the game runs again at each update while the trigger is active." } ],
       "steps": [] },
-    { "id": "setReputation", "name": "Set reputation", "coreLabel": "Sides", "kind": "beat", "order": 12,
+    { "id": "setReputation", "name": "Set reputation", "coreLabel": "Sides", "kind": "beat", "order": 13,
       "help": { "title": "Set reputation", "whatItIs": "A trigger that only changes attitudes and reputations.", "whatItWrites": "A [Trigger] section with Act_SetVibe or Act_SetRep lines." },
       "core": { "allNonFlowInGroup": "sides" },
       "members": [],
@@ -167,13 +191,13 @@
         { "id": "reputation", "write": "value", "label": "Reputation", "from": { "role": "core", "actions": ["Act_SetRep"], "value": 1 }, "list": { "codec": "lines", "items": "reputation lines" }, "help": "The reputation lines of the trigger." }
       ],
       "steps": [] },
-    { "id": "lockGate", "name": "Lock or unlock gate", "coreLabel": "Lock", "kind": "beat", "order": 13,
+    { "id": "lockGate", "name": "Lock or unlock gate", "coreLabel": "Lock", "kind": "beat", "order": 14,
       "help": { "title": "Lock or unlock gate", "whatItIs": "A trigger that only locks or unlocks docks and gates, for the player or for other ships.", "whatItWrites": "A [Trigger] section with Act_LockDock lines." },
       "core": { "allNonFlowActions": ["Act_LockDock"] },
       "members": [],
       "fields": [ { "id": "docks", "write": "value", "label": "Docks", "from": { "role": "core", "actions": ["Act_LockDock"], "value": 1 }, "list": { "codec": "lines", "items": "docks" }, "help": "The docks, gates and jump holes that the trigger locks or unlocks." } ],
       "steps": [] },
-    { "id": "objective", "name": "Objective", "coreLabel": "Objective", "kind": "beat", "order": 14,
+    { "id": "objective", "name": "Objective", "coreLabel": "Objective", "kind": "beat", "order": 15,
       "help": { "title": "Objective", "whatItIs": "A trigger that only sets the objective and its texts.", "whatItWrites": "A [Trigger] section with objective and text lines." },
       "core": { "allNonFlowInGroup": "objective" },
       "members": [],
@@ -184,7 +208,7 @@
         { "id": "log", "write": "value", "label": "Log text", "from": { "role": "core", "actions": ["Act_NNIds"], "value": 0 }, "list": { "codec": "lines", "items": "log lines" }, "help": "The log texts that the trigger adds." }
       ],
       "steps": [] },
-    { "id": "watchedState", "name": "Watched state", "coreLabel": "Watched trigger", "kind": "beat", "order": 15,
+    { "id": "watchedState", "name": "Watched state", "coreLabel": "Watched trigger", "kind": "beat", "order": 16,
       "help": { "title": "Watched state", "whatItIs": "A trigger with a condition and no actions. Other triggers watch its state.", "whatItWrites": "A [Trigger] section with one Cnd_ line and no Act_ lines." },
       "core": { "noActions": true },
       "members": [],

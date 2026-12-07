@@ -1584,7 +1584,7 @@ internal sealed partial record MissionPageModel
         var schema = MissionSchema.Retail;
         var script = analysis.Script.Path;
         var file = line.Value(0) ?? "";
-        var instance = analysis.Prefabs?.Instances.FirstOrDefault(i => i.Definition.Id == "spaceCutscene" && i.Core == trigger);
+        var instance = analysis.Prefabs?.Instances.FirstOrDefault(i => SpaceCutscenePrefabs.Is(i.Definition.Id) && i.Core == trigger);
         var revert = instance?.Role("revert").FirstOrDefault();
         var fields = new List<PageField> { new("Cutscene file", file, line.Name?.Value("file")?.Help, new CutsceneLink(file)) };
         if (line.Name?.Value("anchor") is { } anchorSpec && line.ValueOf(anchorSpec) != null)

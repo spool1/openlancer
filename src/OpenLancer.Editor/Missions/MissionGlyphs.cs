@@ -1,4 +1,5 @@
 using OpenLancer.Data.Missions;
+using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Editor.Ui;
 
 namespace OpenLancer.Editor.Missions;
@@ -50,7 +51,7 @@ internal static class MissionGlyphs
     {
         "checkpoint" => EditorIcons.Save,
         "offer" => EditorIcons.Store,
-        "spaceCutscene" => EditorIcons.Film,
+        _ when SpaceCutscenePrefabs.Is(id) => EditorIcons.Film,
         "branch" => EditorIcons.CodeBranch,
         "ambush" => EditorIcons.Crosshairs,
         "spawnWave" => EditorIcons.SpaceShuttle,

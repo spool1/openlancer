@@ -13,7 +13,7 @@ namespace OpenLancer.Tests;
 /// <summary>
 /// The template format of the behavior prefabs and its compile (sections 5.3 and 5.4 of the M6b design): the problems
 /// of the format check, the compile that gives the same lines each time, the lines that repeat for list rows and ports,
-/// and the 17 built-in templates. All names are invented.
+/// and the 18 built-in templates. All names are invented.
 /// </summary>
 public sealed class PrefabTemplateTests
 {
@@ -359,6 +359,7 @@ public sealed class PrefabTemplateTests
         {
             "Act_SetRep" => PrefabRow.Line("Act_SetRep", "Player", "ol_faction", "0.5"),
             "Act_LockDock" => PrefabRow.Line("Act_LockDock", "Player", "ol_ship_1", "lock"),
+            "Act_RelocateShip" => PrefabRow.Line("Act_RelocateShip", "ol_ship_1", "10", "0", "-50"),
             var key => PrefabRow.Line(key, "ol_ship_1", "Player", "-0.9"),
         }],
         PrefabFieldKind.List => [new PrefabRow(null, field.Columns.SelectMany(c => Synthetic(c.Kind).Texts).ToList())],
@@ -367,9 +368,9 @@ public sealed class PrefabTemplateTests
     };
 
     [Fact]
-    public void TheSeventeenBuiltInTemplatesLoad()
+    public void TheEighteenBuiltInTemplatesLoad()
     {
-        Assert.Equal(17, BuiltinPrefabs.Ids.Count);
+        Assert.Equal(18, BuiltinPrefabs.Ids.Count);
         Assert.Equal(MissionPrefabs.Retail.Definitions.Select(d => d.Id), BuiltinPrefabs.Ids);
         foreach (var id in BuiltinPrefabs.Ids)
         {
@@ -412,5 +413,35 @@ public sealed class PrefabTemplateTests
     {
         foreach (var id in BuiltinPrefabs.Ids)
             Assert.NotEmpty(PrefabCompiler.Compile(BuiltinPrefabs.Template(id)!, new PrefabInput("ol_x")));
+    }
+
+    /// <summary>
+    /// "Play space cutscene with lines" writes its four sections. The move line comes before the cutscene line, so the
+    /// anchor stands at its pose when the cut starts. The play trigger has the system and starts the two other triggers.
+    /// The conversation has one line for each row, and the defaults give the waits.
+    /// </summary>
+    [Fact]
+    public void TheSpaceCutsceneWithLinesWritesItsFourSections()
+    {
+        var compiled = PrefabCompiler.Compile(BuiltinPrefabs.Template(SpaceCutscenePrefabs.WithLines)!, new PrefabInput("ol_c")
+        {
+            Values = new Dictionary<string, IReadOnlyList<PrefabRow>>
+            {
+                ["file"] = [PrefabRow.Of(@"missions\\ol\\ol_c.thn")],
+                ["anchor"] = [PrefabRow.Of("ol_ship_1")],
+                ["system"] = [PrefabRow.Of("ol_sys")],
+                ["lines"] = [PrefabRow.Of("ol_ship_1", "Player", "ol_line_1"), PrefabRow.Of("Player", "ol_ship_1", "ol_line_2")],
+                ["anchorPose"] = [PrefabRow.Line("Act_RelocateShip", "ol_ship_1", "10", "0", "-50")],
+            },
+        });
+
+        Assert.Equal([("play", "Trigger"), ("lines", "Trigger"), ("dialog", "Dialog"), ("revert", "Trigger")],
+            compiled.Select(c => (c.Role, c.Type)));
+        Assert.Equal(["nickname = ol_c_play", "system = ol_sys", "Cnd_True = no_params", "Act_RelocateShip = ol_ship_1, 10, 0, -50",
+            @"Act_CallThorn = missions\\ol\\ol_c.thn, ol_ship_1", "Act_ActTrig = ol_c_lines", "Act_ActTrig = ol_c_revert"], Lines(compiled[0]));
+        Assert.Equal(["nickname = ol_c_lines", "Cnd_Timer = 1", "Act_StartDialog = ol_c_dialog"], Lines(compiled[1]));
+        Assert.Equal(["nickname = ol_c_dialog", "system = ol_sys", "line = ol_ship_1, Player, ol_line_1",
+            "line = Player, ol_ship_1, ol_line_2"], Lines(compiled[2]));
+        Assert.Equal(["nickname = ol_c_revert", "Cnd_Timer = 12", "Act_RevertCam = no_params"], Lines(compiled[3]));
     }
 }

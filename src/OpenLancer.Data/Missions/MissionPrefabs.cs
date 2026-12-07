@@ -53,6 +53,9 @@ public sealed record PrefabCore
     /// <summary>The action group of a chain of triggers, for example <c>comms</c>, or null.</summary>
     public string? Chain { get; init; }
 
+    /// <summary>The member roles that must have a trigger. Without such a trigger, the core does not match.</summary>
+    public IReadOnlyList<string> Requires { get; init; } = [];
+
     public IReadOnlyList<string> AnyKey { get; init; } = [];
 
     public (IReadOnlyList<string> Keys, int Count)? MinKeys { get; init; }
@@ -384,6 +387,8 @@ public sealed class MissionPrefabs
                     throw new FormatException($"A field of the prefab {definition.Id} reads the unknown role '{field.From.Role}'.");
                 foreach (var step in definition.Steps.Where(s => s.Requires != null && !roles.Contains(s.Requires)))
                     throw new FormatException($"A step of the prefab {definition.Id} requires the unknown role '{step.Requires}'.");
+                foreach (var role in definition.Core.Requires.Where(r => definition.Members.All(m => m.Role != r)))
+                    throw new FormatException($"The core of the prefab {definition.Id} requires the unknown member role '{role}'.");
                 foreach (var field in definition.Fields.Where(f => !WriteFits(f)))
                     throw new FormatException($"The write rule of field {field.Id} of the prefab {definition.Id} does not fit its source.");
             }
@@ -413,7 +418,7 @@ public sealed class MissionPrefabs
     [
         "saveTarget", "msnResponseTriggers", "offerSceneTriggers", "firstRevertOnPath", "watchersOn", "watchersOff",
         "encounterArmers", "encounterReactions", "destroyedWatchersOfSpawned", "destroyedWatchersOfMarked", "linearChain",
-        "ordersGivers",
+        "ordersGivers", "conversationStarts",
     ];
 
     /// <summary>Finds the instances of the prefabs in the index of a script.</summary>
@@ -451,6 +456,8 @@ public sealed class MissionPrefabs
                     (members.GetValueOrDefault("on") is not { Count: > 0 } || members.GetValueOrDefault("off") is not { Count: > 0 }))
                     continue;
                 if (definition.Core.Chain != null && members.GetValueOrDefault("chain") is not { Count: > 0 })
+                    continue;
+                if (definition.Core.Requires.Any(role => members.GetValueOrDefault(role) is not { Count: > 0 }))
                     continue;
                 var instance = new MissionPrefabInstance(definition, trigger, null, members,
                     Claim(definition, trigger, members, claims));
@@ -531,6 +538,14 @@ public sealed class MissionPrefabs
     private static bool OnlyGroup(MissionTrigger trigger, string group) =>
         trigger.Actions.Any(a => a.Name?.Group == group) &&
         trigger.Actions.All(a => a.Name != null && (a.Name.Group == group || FlowGroups.Contains(a.Name.Group)));
+
+    /// <summary>True when each action of a trigger other than a start or stop line starts a conversation, and one
+    /// does.</summary>
+    private static bool OnlyStartsConversations(MissionTrigger trigger)
+    {
+        var work = trigger.Actions.Where(a => a.Name == null || !FlowGroups.Contains(a.Name.Group)).ToList();
+        return work.Count > 0 && work.All(a => MissionIndex.Is(a.Key, "Act_StartDialog"));
+    }
 
     /// <summary>The only trigger that a trigger starts, when it has no other source, or null.</summary>
     private static MissionTrigger? OnlyNext(MissionIndex index, MissionTrigger trigger)
@@ -614,6 +629,13 @@ public sealed class MissionPrefabs
                 return section?.Nickname is { } list
                     ? triggers.Where(t => t.ActionsOf("Act_GiveObjList").Any(a => MissionIndex.Is(a.Value(1), list)))
                     : [];
+            case "conversationStarts":
+                // The triggers that the core starts directly and whose only work is to start conversations.
+                return core == null
+                    ? []
+                    : index.Links.Where(l => l.Source == core && l.Kind == MissionLinkKind.Start && l.Target is { } target &&
+                                             target != core && OnlyStartsConversations(target))
+                        .Select(l => l.Target!).OrderBy(t => t.Section.Index);
             default:
                 return [];
         }
@@ -727,6 +749,7 @@ public sealed class MissionPrefabs
         AllNonFlowActions = Strings(e, "allNonFlowActions"),
         ActionValue = e.TryGetProperty("actionValue", out var av) ? (Text(av, "action"), Text(av, "value")) : null,
         Chain = Optional(e, "chain"),
+        Requires = Strings(e, "requires"),
         AnyKey = Strings(e, "anyKey"),
         MinKeys = e.TryGetProperty("minKeys", out var mk) ? (Strings(mk, "keys"), mk.GetProperty("count").GetInt32()) : null,
         NoKey = Strings(e, "noKey"),

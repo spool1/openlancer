@@ -115,7 +115,9 @@ public sealed class MissionRetailTests(ITestOutputHelper output)
     }
 
     /// <summary>The prefab instances of the retail scripts (section 8.2 of the M6a design). The claim rule gives a trigger
-    /// to the first prefab that matches it, so Mission success and Watched state count fewer than the patterns.</summary>
+    /// to the first prefab that matches it, so Mission success and Watched state count fewer than the patterns. "Play
+    /// space cutscene with lines" matches no retail trigger. No retail cutscene trigger starts a trigger that only starts
+    /// a conversation and also has a trigger that ends the camera.</summary>
     [Fact]
     public void ThePrefabCountsOfTheRetailScripts()
     {

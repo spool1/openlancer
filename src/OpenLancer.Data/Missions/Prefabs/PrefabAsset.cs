@@ -828,7 +828,7 @@ internal sealed class TemplateReader(string text)
 
 /// <summary>
 /// The built-in behavior prefabs (section 5.2 of the M6b design, decision D672): one template for each of the 17 prefabs
-/// of M6a, embedded in the data assembly. They use the ids of <c>mission-prefabs.json</c>, so the matcher and the
+/// of M6a and for "Play space cutscene with lines", embedded in the data assembly. They use the ids of <c>mission-prefabs.json</c>, so the matcher and the
 /// compiler share one definition. They are read-only, as the prefabs of a Unity package are.
 /// </summary>
 public static class BuiltinPrefabs

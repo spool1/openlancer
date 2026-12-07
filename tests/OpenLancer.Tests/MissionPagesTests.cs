@@ -3,6 +3,7 @@ using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
+using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Editor.Missions;
 using OpenLancer.Studio.Agent;
 using OpenLancer.Studio.Commands;
@@ -222,6 +223,55 @@ public sealed class MissionPagesTests
         Assert.Equal(["Cutscene file", "Anchor", "Camera back"], page.Completeness!.Steps.Select(s => s.Name));
         Assert.Contains("Anchor", Labels(page, "cutscene"));
         Assert.IsType<CutsceneLink>(page.Section("cutscene")!.Fields.Last().Link);
+    }
+
+    /// <summary>The cutscene line of "Play space cutscene with lines" has the cutscene link page. The page names the
+    /// trigger of the instance that gives the camera back, and its condition.</summary>
+    [Fact]
+    public void TheCutsceneLineOfASpaceCutsceneWithLinesNamesTheTriggerThatGivesTheCameraBack()
+    {
+        const string script = @"DATA\MISSIONS\M01B\m01b.ini";
+        using var folder = new MissionFolder();
+        folder.Write(script, """
+            [Mission]
+
+            [Dialog]
+            nickname = c_dialog
+            system = sys_a
+            line = Player, Player, comm_a
+
+            [Trigger]
+            nickname = c_play
+            InitState = ACTIVE
+            system = sys_a
+            Cnd_True = no_params
+            Act_CallThorn = scripts\c.thn, Player
+            Act_ActTrig = c_lines
+            Act_ActTrig = c_revert
+
+            [Trigger]
+            nickname = c_lines
+            Cnd_Timer = 1
+            Act_StartDialog = c_dialog
+
+            [Trigger]
+            nickname = c_revert
+            Cnd_Timer = 12
+            Act_RevertCam = no_params
+            """);
+        var result = MissionRun.Execute(folder.Inputs());
+        var analysis = result.Of(script)!;
+        var trigger = analysis.Index.Trigger("c_play")!;
+        var call = trigger.ActionsOf("Act_CallThorn").Single();
+
+        var page = MissionPageModel.For(new PageContext(result, analysis, false, false),
+            new MissionRef(script, MissionItemKind.Row, trigger.Section.Ref, Row: call.Entry));
+
+        Assert.Equal(SpaceCutscenePrefabs.WithLines, Assert.Single(analysis.Prefabs!.Instances, i => i.Core == trigger).Definition.Id);
+        Assert.Equal("Cutscene link", page.Kind);
+        var fields = page.Section("cutscene")!.Fields;
+        Assert.Equal("c_revert", fields.Single(f => f.Label == "Camera back").Value);
+        Assert.Equal("Starts 12 s after it becomes active.", fields.Single(f => f.Label == "Ends when").Value);
     }
 
     [Fact]

@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
+using OpenLancer.Data.Missions.Prefabs;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
 
@@ -19,7 +21,7 @@ public sealed class MissionPrefabsTests
     {
         var names = MissionPrefabs.Retail.Definitions.Select(d => d.Name).ToList();
 
-        Assert.Equal(["Checkpoint", "Offer mission", "Play space cutscene", "Branch", "Ambush", "Spawn wave",
+        Assert.Equal(["Checkpoint", "Offer mission", "Play space cutscene with lines", "Play space cutscene", "Branch", "Ambush", "Spawn wave",
             "Destroy targets", "Conversation", "Mission success", "Mission fail", "Keep applying", "Set reputation",
             "Lock or unlock gate", "Objective", "Watched state", "Escort", "Patrol"], names);
         Assert.Equal(10, MissionPrefabs.Retail.Events.Count);
@@ -259,6 +261,121 @@ public sealed class MissionPrefabsTests
         Assert.Equal(["ship1", "form1"], wave.Values(ships).Select(v => v.Text));
         var when = wave.Definition.Fields.Single(f => f.Id == "spawnWhen");
         Assert.Equal("Starts 5 s after it becomes active.", Assert.Single(wave.Values(when)).Text);
+    }
+
+    /// <summary>
+    /// The compiled lines of "Play space cutscene with lines" match that prefab, and each field reads its value. A
+    /// cutscene trigger stays "Play space cutscene" when it starts no conversation, when it starts a conversation through
+    /// another trigger, when the trigger that starts the conversation does more work, or when no trigger ends the camera.
+    /// </summary>
+    [Fact]
+    public void TheLinesOfASpaceCutsceneWithLinesMatchThatPrefabAndEachFieldReadsItsValue()
+    {
+        var compiled = PrefabCompiler.Compile(BuiltinPrefabs.Template(SpaceCutscenePrefabs.WithLines)!, new PrefabInput("ol_clip")
+        {
+            Values = new Dictionary<string, IReadOnlyList<PrefabRow>>
+            {
+                ["file"] = [PrefabRow.Of(@"missions\\ol\\ol_clip.thn")],
+                ["anchor"] = [PrefabRow.Of("ol_ship")],
+                ["system"] = [PrefabRow.Of("ol_sys")],
+                ["linesDelay"] = [PrefabRow.Of("2")],
+                ["lines"] = [PrefabRow.Of("ol_ship", "Player", "ol_line_1")],
+                ["anchorPose"] = [PrefabRow.Line("Act_RelocateShip", "ol_ship", "10", "0", "-50")],
+                ["endsWhen"] = [PrefabRow.Line("Cnd_Timer", "9")],
+            },
+        });
+        var text = string.Join("\n", compiled.Select(c => $"[{c.Type}]\n" + string.Join("\n", c.Entries.Select(e => e.ToString())) + "\n")) + """
+
+            [Trigger]
+            nickname = ol_plain
+            Cnd_True = no_params
+            Act_CallThorn = missions\\ol\\ol_plain.thn
+            Act_ActTrig = ol_plain_end
+
+            [Trigger]
+            nickname = ol_plain_end
+            Cnd_Timer = 3
+            Act_RevertCam = no_params
+
+            [Trigger]
+            nickname = ol_far
+            Cnd_True = no_params
+            Act_CallThorn = missions\\ol\\ol_far.thn
+            Act_ActTrig = ol_far_wait
+
+            [Trigger]
+            nickname = ol_far_wait
+            Cnd_Timer = 1
+            Act_ActTrig = ol_far_talk
+
+            [Trigger]
+            nickname = ol_far_talk
+            Cnd_True = no_params
+            Act_StartDialog = ol_clip_dialog
+
+            [Trigger]
+            nickname = ol_busy
+            Cnd_True = no_params
+            Act_CallThorn = missions\\ol\\ol_busy.thn
+            Act_ActTrig = ol_busy_talk
+            Act_ActTrig = ol_busy_end
+
+            [Trigger]
+            nickname = ol_busy_talk
+            Cnd_Timer = 1
+            Act_StartDialog = ol_clip_dialog
+            Act_SpawnShip = ol_ship
+
+            [Trigger]
+            nickname = ol_busy_end
+            Cnd_Timer = 5
+            Act_RevertCam = no_params
+
+            [Trigger]
+            nickname = ol_open
+            Cnd_True = no_params
+            Act_CallThorn = missions\\ol\\ol_open.thn
+            Act_ActTrig = ol_open_talk
+
+            [Trigger]
+            nickname = ol_open_talk
+            Cnd_Timer = 1
+            Act_StartDialog = ol_clip_dialog
+            """;
+
+        var result = Match(text);
+
+        var clip = Assert.Single(result.OfPrefab(SpaceCutscenePrefabs.WithLines));
+        Assert.Equal("ol_clip_play", clip.Core!.Nickname);
+        Assert.Equal("ol_clip_lines", Assert.Single(clip.Role("lines")).Nickname);
+        Assert.Equal("ol_clip_revert", Assert.Single(clip.Role("revert")).Nickname);
+        string[] Values(string id) => clip.Values(clip.Definition.Fields.Single(f => f.Id == id)).Select(v => v.Text).ToArray();
+        Assert.EndsWith("ol_clip.thn", Assert.Single(Values("file")));
+        Assert.Equal(["ol_ship"], Values("anchor"));
+        Assert.Equal(["ol_sys"], Values("system"));
+        Assert.Single(Values("startsWhen"));
+        Assert.Equal(["ol_ship"], Values("anchorPose"));
+        Assert.Equal(["Starts 2 s after it becomes active."], Values("linesStartWhen"));
+        Assert.Equal(["ol_clip_dialog"], Values("conversation"));
+        Assert.Equal(["Starts 9 s after it becomes active."], Values("endsWhen"));
+        Assert.Equal(["ol_clip_revert"], Values("cameraBack"));
+        Assert.Equal(["ol_plain", "ol_far", "ol_busy", "ol_open"],
+            result.OfPrefab(SpaceCutscenePrefabs.Plain).Select(i => i.Core!.Nickname));
+    }
+
+    [Fact]
+    public void ACoreThatRequiresAnUnknownMemberRoleIsNotValid()
+    {
+        const string json = """
+            { "events": [], "prefabs": [ { "id": "ol_x", "name": "X", "coreLabel": "X", "kind": "beat", "order": 1,
+              "help": { "title": "X", "whatItIs": "X.", "whatItWrites": "X." },
+              "core": { "anyAction": ["Act_CallThorn"], "requires": ["lines"] },
+              "members": [], "fields": [], "steps": [] } ] }
+            """;
+
+        var error = Assert.Throws<System.IO.InvalidDataException>(() => MissionPrefabs.Parse(json));
+
+        Assert.Contains("requires the unknown member role 'lines'", error.Message);
     }
 
     [Fact]
