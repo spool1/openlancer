@@ -1627,6 +1627,8 @@ A delete of an entity that events name needs `confirm: true`, as the editor asks
 - `rename_item` moves the script to the file name of `new_name` in its folder. Give the name without `.thn`. Each line of the active mod that names the script gets the new path in the same Undo step. These are the mission lines, for example `Act_CallThorn`, and the room lines. A line of the lower layer and a line that the editor cannot change keep the old path and show "Missing". Then the call needs `confirm: true`. The result gives the old and the new `thn:` reference in `renames` and the sections of the changed lines in `changes`. It gives the lines that keep the old path in `missing`.
 - `delete_items` deletes the script. The save deletes its file. Each line that names the script keeps the path and shows "Missing", and the save stops at such a line of the active mod. When a line names the script, the call needs `confirm: true`. The result gives the `thn:` reference in `deletes` and the lines in `missing`.
 - One undo takes back the file and the lines.
+- After a rename or a delete, `list_cutscenes` does not give the old path, also before the save deletes the file.
+- In the editor, **Rename** and **Delete** in the row menu of the Cutscenes tab make the same edits. See "The Cutscenes tab" in [CUTSCENES.md](CUTSCENES.md).
 
 The new name must give a path of a new cutscene. A name with other characters, or the same name in another letter case, gives `invalid_value` with the detail `NameInvalid`. A path that a cutscene has gives `name_taken` with `PathInUse`. A space cutscene must fit the path buffer of a mission line. A longer path gives `invalid_value` with `PathLength`. These errors name `new_name` in `field`.
 

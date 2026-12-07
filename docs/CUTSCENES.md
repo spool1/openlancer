@@ -44,6 +44,11 @@ Filter the list by name or path, or by a category or group of the group menu. Th
 - **New cutscene** (the plus button of the toolbar) makes a new script in the active mod (see "Make a new cutscene").
 - **Open** (or a double-click) opens the script in the Cutscene tab and in the Timeline. One cutscene is open at a time.
 - **Revert** puts back the script as the mods before the active mod leave it. The next save then deletes the patch of the active mod. Revert is one entry of the edit history. It is not available for a whole file of the active mod, and not when the active mod does not change the script.
+- **Rename** (F2) and **Delete** (the Delete key) are only in the menu of a row with the state New here. They act on a new cutscene of the active mod, as `rename_item` and `delete_items` do (see "Rename and delete a cutscene file" in [MCP.md](MCP.md)). As in the Unity Project window, the keys act on the selected row while the list has the focus.
+  - **Rename** opens the field "New name" with the file name. Type the new name without `.thn`, and push Enter. The script moves to the new name in its folder. Each line of the active mod that names the script gets the new path, for example an `Act_CallThorn` line or a room line. When the Cutscene tab shows the script, it opens the script at the new path.
+  - **Delete** removes the script and its row at once. The next save deletes its file. Each line that names the script keeps the path and shows "Missing". The save stops at such a line of the active mod.
+  - A line of a lower mod, and a line that the editor cannot change, keep the old path after a rename and show "Missing". When an edit leaves a line with "Missing", a dialog lists these lines first. Then click **Rename** or **Delete**, or **Cancel**. When the new name is not valid or a cutscene has the path, the dialog tells why.
+  - One undo takes back the file and the lines.
 - **Copy path** copies the install path, for example `DATA\Scripts\Story\s002xe_nrml_sinclair_li_01_Cityscape_01.thn`.
 - **Copy INI value** copies the path below `DATA`, for example `Scripts\Story\s002xe_nrml_sinclair_li_01_Cityscape_01.thn`. An INI line, for example `start_script`, names a cutscene in this form.
 
@@ -319,6 +324,7 @@ An event reference has the index of the event, so the agent gives the type and t
 | F | Timeline | Show the selected events. |
 | F | Cutscene tab, Free mode | Frame the selected entity. |
 | Delete, Ctrl+C, Ctrl+V, Ctrl+D | Timeline | Delete, copy, paste at the playhead, and duplicate the selected events. |
+| F2, Delete | Cutscenes tab | Rename or delete the selected new cutscene of the active mod. |
 | Ctrl+wheel, Shift+wheel | Timeline | Zoom, and move in time. |
 | Esc | During a drag on the Timeline or of the gizmo | Cancel the drag. |
 | Drag a label, with Shift or Ctrl | X, Y or Z label of a row of the Inspector | Change the value: normal, fine or large steps. Esc or the right mouse button cancels the drag. |
