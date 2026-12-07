@@ -109,6 +109,11 @@ internal sealed record CutsceneElementView(string Ref, ThnElementKind Element, s
     /// <summary>Why the edit tools do not change this entity, or null. A later entity with the same name hides it, so
     /// its reference names the later entity, and its fields are empty.</summary>
     public string? ReadOnlyReason { get; init; }
+
+    /// <summary>The notes of an element of a space script, as the Inspector shows them (see
+    /// <see cref="SpaceCutsceneChecks.NotesOf"/>). They are info, not problems. Empty for an element of a room
+    /// script.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
 }
 
 /// <summary>A cutscene with its problems and one page of its entities and events (tool <c>get_cutscene</c>).</summary>
@@ -268,6 +273,9 @@ internal static class CutsceneQueries
         var type = ThnSchema.TypeOf(element.Kind, table, session.ThnSymbols);
         var reference = ItemRefs.Of(session, element);
         var symbols = session.ThnSymbols;
+        IReadOnlyList<string> notes = session.CutsceneScriptKind(element.Path) == ThnScriptKind.Space
+            ? SpaceCutsceneChecks.NotesOf(element.Kind, type)
+            : [];
         if (element.Kind == ThnElementKind.Entity)
         {
             var name = ThnScriptModel.NameOf(table);
@@ -282,6 +290,7 @@ internal static class CutsceneQueries
                 Flags = FlagsOf(table, symbols),
                 Fields = hidden ? new Dictionary<string, JsonNode>() : Fields(session, ThnElementKind.Entity, type, table),
                 ReadOnlyReason = hidden ? AgentTexts.Error("cutscene_entity_hidden") : null,
+                Notes = notes,
             };
         }
         var props = table.List.Length > 3 ? table.List[3] as ThnTable : null;
@@ -291,6 +300,7 @@ internal static class CutsceneQueries
             Length = props?["duration"] is ThnNumber length ? length.Value : null,
             Targets = table.List.Length > 2 ? Targets(table.List[2]) : [],
             Fields = Fields(session, ThnElementKind.Event, type, table),
+            Notes = notes,
         };
     }
 

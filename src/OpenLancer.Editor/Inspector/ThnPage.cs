@@ -64,6 +64,10 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
     /// has no report.</summary>
     private (EditSession Edits, long Revision, string Path, CompletenessReport? Report)? completeness;
 
+    /// <summary>The kind of the open cutscene, for the edit view and the revision that gave it: true for a script of the
+    /// kind space (see <see cref="EditSession.CutsceneScriptKind"/>).</summary>
+    private (EditSession Edits, long Revision, string Path, bool Space)? scriptKind;
+
     /// <summary>True while a drag of a curve point is open.</summary>
     public bool IsDragging => curves.IsDragging;
 
@@ -93,9 +97,19 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
     internal static string ProblemText(Diagnostic problem) =>
         Crashes(problem) ? problem.Message[EditSession.CutsceneCrash.Length..].TrimStart() : problem.Message;
 
-    /// <summary>The label of a problem in the Problems section: "Crash" for an error that crashes the game, and "Name
-    /// problem" for a template or a clip that names no item. So the row tells which problems crash the game.</summary>
-    internal static string ProblemLabel(Diagnostic problem) => Crashes(problem) ? "Crash" : "Name problem";
+    /// <summary>The label of a problem in the Problems section: "Crash" for an error that crashes the game, "Name
+    /// problem" for a template or a clip that names no item, and "Space view" or "Space warning" for a problem of the
+    /// space checks (see <see cref="EditSession.SpaceGateProblems"/>). So the row tells which problems crash the
+    /// game.</summary>
+    internal static string ProblemLabel(Diagnostic problem) =>
+        IsSpaceProblem(problem) ? problem.Severity == DiagnosticSeverity.Error ? "Space view" : "Space warning"
+        : Crashes(problem) ? "Crash"
+        : "Name problem";
+
+    /// <summary>True for a problem of the space checks of a script (see <see cref="SpaceCutsceneChecks"/>).</summary>
+    private static bool IsSpaceProblem(Diagnostic problem) =>
+        problem.Rule is SpaceCutsceneChecks.NoViewRule or SpaceCutsceneChecks.MonitorsRule or
+            SpaceCutsceneChecks.StandInsRule;
 
     private static bool Crashes(Diagnostic problem) =>
         problem.Message.StartsWith(EditSession.CutsceneCrash, StringComparison.Ordinal);
@@ -104,6 +118,9 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
     /// <see cref="ProblemTooltip"/>).</summary>
     internal const string GateStopsText = "The save and Play stop until you correct this.";
 
+    /// <summary>What the save gate does with a warning of a cutscene (see <see cref="ProblemTooltip"/>).</summary>
+    internal const string GateWarnsText = "The save continues with this warning.";
+
     /// <summary>What the save gate does with a problem of a cutscene that the editor cannot change (see
     /// <see cref="ProblemTooltip"/>).</summary>
     internal const string NotCheckedText =
@@ -111,15 +128,16 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
 
     /// <summary>
     /// The tooltip of a problem in the Problems section: the message, what the save gate does with it, and the click.
-    /// The save gate does not check a cutscene that the editor cannot change. So for such a cutscene, the tooltip tells
-    /// this with the reason.
+    /// The save gate stops at an error and continues with a warning. It does not check a cutscene that the editor
+    /// cannot change. So for such a cutscene, the tooltip tells this with the reason.
     /// </summary>
     /// <param name="problem">The problem.</param>
     /// <param name="readOnlyReason">Why the editor cannot change the cutscene, or null (see
     /// <see cref="EditSession.CutsceneReadOnlyReason(string)"/>).</param>
     internal static string ProblemTooltip(Diagnostic problem, string? readOnlyReason) =>
-        $"{problem.Message}\n\n{(readOnlyReason == null ? GateStopsText : $"{NotCheckedText} {readOnlyReason}")} " +
-        "Click to select the element.";
+        $"{problem.Message}\n\n{(readOnlyReason != null ? $"{NotCheckedText} {readOnlyReason}"
+            : problem.Severity == DiagnosticSeverity.Error ? GateStopsText
+            : GateWarnsText)} Click to select the element.";
 
     public void Draw(object item)
     {
@@ -193,8 +211,9 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
         // data (decision D137 and section 12.1 of the M8b design). They block the save and Play, so the page shows them
         // above the other sections. A change of the active mod in the game data can break a cutscene that the active
         // mod does not change. The save gate also checks such a cutscene, and a note tells the cause. The gate does not
-        // check a cutscene that the editor cannot change, so the tooltip of each problem then tells this.
-        var errors = edits.CutsceneErrors(path);
+        // check a cutscene that the editor cannot change, so the tooltip of each problem then tells this. The problems
+        // of the space checks follow, with the texts of the save gate.
+        var errors = edits.CutsceneGateProblems(path);
         var notChecked = errors.Count > 0 ? edits.CutsceneReadOnlyReason(path) : null;
         if (errors.Count > 0 &&
             grid.BeginSection("Thn.Problems", EditorIcons.ExclamationTriangle, $"Problems ({errors.Count})"))
@@ -409,6 +428,11 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
         {
             Name(workspace, entity, table, row?.Mark);
             grid.Text("Type", table["type"] is { } typeValue ? ThnWriter.Value(typeValue) : null);
+            if (SpaceCutsceneChecks.IsStandIn(type) && InSpace(entity.Path))
+            {
+                grid.NoteRow(SpaceCutsceneChecks.StandInNote);
+            }
+
             if (lane != null)
             {
                 grid.SetNextNote(lane.Note);
@@ -652,10 +676,20 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
                 continue;
             }
 
-            // The keys of a motion path have their own editor after the section of the other keys of the record.
+            // The keys of a motion path have their own editor after the section of the other keys of the record. The
+            // game does not use the lens values of a space script, so they go into the closed section "Advanced" (UI
+            // rule 4).
             var data = children.FirstOrDefault(r => r.Kind == ThnKeyKind.PathData);
-            if (grid.BeginSection($"{section}.{record.Path}", EditorIcons.Table, record.Label))
+            var advanced = InAdvanced(kind, record.Path.Text, target.Path);
+            if (advanced
+                    ? grid.BeginSection($"{section}.{record.Path}.Advanced", EditorIcons.Cog, AdvancedTitle, false)
+                    : grid.BeginSection($"{section}.{record.Path}", EditorIcons.Table, record.Label))
             {
+                if (advanced)
+                {
+                    grid.NoteRow(SpaceCutsceneChecks.LensNote);
+                }
+
                 foreach (var child in children.Where(r => r != data))
                 {
                     Row(workspace, target, kind, table, child);
@@ -669,6 +703,33 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
                 pathKeys.Draw(target, workspace.Field(target, data.Path, data.Kind) with { Evidence = data.Evidence });
             }
         }
+    }
+
+    /// <summary>The title of the closed section of the lens values of a space script.</summary>
+    internal const string AdvancedTitle = "Advanced";
+
+    /// <summary>True when a record of an element shows in the closed section "Advanced": the lens values of a script of
+    /// the kind space (see <see cref="SpaceCutsceneChecks.IsLensRecord"/>).</summary>
+    private bool InAdvanced(ThnElementKind kind, string record, string path) =>
+        SpaceCutsceneChecks.IsLensRecord(kind, record) && InSpace(path);
+
+    /// <summary>True when the script is of the kind space (see <see cref="EditSession.CutsceneScriptKind"/>). The page
+    /// keeps the answer for each revision of the session.</summary>
+    private bool InSpace(string path)
+    {
+        if (window.Session?.Edits is not { } edits)
+        {
+            return false;
+        }
+
+        if (scriptKind is not { } known || !ReferenceEquals(known.Edits, edits) || known.Revision != edits.Revision ||
+            !VfsPath.Comparer.Equals(known.Path, path))
+        {
+            known = (edits, edits.Revision, path, edits.CutsceneScriptKind(path) == ThnScriptKind.Space);
+            scriptKind = known;
+        }
+
+        return known.Space;
     }
 
     /// <summary>The keys of the element that the schema does not know, as Lua value text.</summary>

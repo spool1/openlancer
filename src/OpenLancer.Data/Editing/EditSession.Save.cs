@@ -241,13 +241,18 @@ public sealed partial class EditSession
     /// the origin base game.</item>
     /// <item>An error for each <c>[Data]</c> line of the active mod whose file W does not have, for example after the
     /// delete of the file (see <see cref="FreelancerIniData"/>). The merge refuses such a line at the next load.</item>
+    /// <item>The problems of the space checks of each cutscene that the active mod changes and that plays in space (see
+    /// <see cref="SpaceGateProblems"/>). A script without a MONITOR, a CAMERA or a cut at 0 s is an error, because the
+    /// view of the game is not defined. More than one MONITOR and entities that the game does not make in space give
+    /// warnings. A problem that the base game has too is a warning with the origin base game.</item>
     /// </list>
     /// <para>Each list error tells what the game does with the data, for example "The game stops loading with this
     /// value."</para>
     /// <para>A field-check error or a missing required key that the base game has too does not block the save. The list
     /// has it as a warning with the origin base game (the key rule, decision D508 of the console filter design, see
     /// <see cref="IsBaseGameProblem(Diagnostic)"/>). The voice checks and the base scene checks apply the same key rule
-    /// (see <see cref="IsBaseGameKey"/>), and the mission checks apply the origin rule. All other errors block.</para>
+    /// (see <see cref="IsBaseGameKey"/>), and the mission checks apply the origin rule. The space checks of a cutscene
+    /// compare the script with B. All other errors block.</para>
     /// </remarks>
     public IReadOnlyList<Diagnostic> SaveProblems()
     {
@@ -362,6 +367,15 @@ public sealed partial class EditSession
         }
         foreach (var problem in DataLineErrors())
             Add(problem);
+        // The space cutscene checks are the last layer. A problem is about the whole script, so its place is the
+        // script.
+        foreach (var problem in SpaceCutsceneGateProblems(active))
+        {
+            if (problem.Severity == DiagnosticSeverity.Error)
+                Add(problem);
+            else if (seen.Add((null, null, problem.Message, problem.Cutscene)))
+                problems.Add(problem);
+        }
         foreach (var warning in VolumeChecks.UnusedFiles(this))
         {
             if (seen.Add((warning.Target, null, warning.Message, null)))

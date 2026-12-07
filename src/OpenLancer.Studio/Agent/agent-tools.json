@@ -3110,6 +3110,7 @@
     "CutsceneElementView.targets": "The names of the entities that an event targets.",
     "CutsceneElementView.fields": "The value of each key that set_fields sets, by its THN path, for example props.duration or spatialprops.pos. A record gives the keys in it. Each value goes back into set_fields as it is.",
     "CutsceneElementView.read_only_reason": "Why the edit tools do not change this entity, or none. Then its fields are empty.",
+    "CutsceneElementView.notes": "Notes about the element in a space cutscene, for example that the game does not show the entity in space, or that the game does not use the lens values in space. They are info, not problems. Empty for a room cutscene.",
     "MissionsView.scripts": "The mission scripts: the story slots, then the other scripts.",
     "MissionListRow.ref": "The msn: reference of the script.",
     "MissionListRow.slot": "The story slot that loads the script, for example M02, or none.",

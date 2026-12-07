@@ -26,6 +26,8 @@ namespace OpenLancer.Data.Thn;
 /// entities. The retail games and OpenLancer make none of them in space.</item>
 /// </list>
 /// <para>The checks count each entity of a type, as the THN loader of the game does.</para>
+/// <para>The notes of the elements of a space script are info, not problems (see <see cref="NotesOf"/>). The Inspector
+/// and the tool <c>get_item</c> show them.</para>
 /// </remarks>
 public static class SpaceCutsceneChecks
 {
@@ -44,6 +46,60 @@ public static class SpaceCutsceneChecks
 
     /// <summary>The entity types that the retail games do not make in space, in the order of the texts.</summary>
     private static readonly string[] NotMadeInSpace = ["SOUND", "PSYS", "DEFORMABLE"];
+
+    /// <summary>The entity types of the stand-in note: the game makes no object of them in space.</summary>
+    private static readonly string[] StandInTypes = ["COMPOUND", "DEFORMABLE", "LIGHT", "PSYS", "SOUND"];
+
+    /// <summary>The path of the lens record of a CAMERA entity.</summary>
+    private const string EntityLensRecord = "cameraprops";
+
+    /// <summary>The path of the lens record of a START_CAMERA_PROP_ANIM event.</summary>
+    private const string EventLensRecord = "props.cameraprops";
+
+    private const string CameraAnimType = "START_CAMERA_PROP_ANIM";
+
+    /// <summary>The note of an entity of a space script that the game does not make in space: a COMPOUND, a
+    /// DEFORMABLE, a LIGHT, a PSYS or a SOUND. Such an entity helps to place the shot in the editor.</summary>
+    public const string StandInNote = "Stand-in: in space, the game makes no object of this entity. So the game does " +
+                                      "not show or play it. Only the editor preview uses it.";
+
+    /// <summary>The note of the lens values of a space script: the field of view, the aspect and the planes of a CAMERA
+    /// or of a START_CAMERA_PROP_ANIM event.</summary>
+    public const string LensNote = "The game does not use these values in space. In space, the game uses the lens of " +
+                                   "its space camera. The Shot mode of the editor does the same.";
+
+    /// <summary>
+    /// The notes of an element of a space script: <see cref="StandInNote"/> for an entity that the game makes no
+    /// object of in space, and <see cref="LensNote"/> for a CAMERA and a START_CAMERA_PROP_ANIM event. They are info,
+    /// not problems, so the save gate does not give them. Empty for another element. The caller checks that the script
+    /// is of the kind space (see <see cref="ThnTemplates.KindOf"/>).
+    /// </summary>
+    /// <param name="kind">The kind of the element.</param>
+    /// <param name="type">The THN name of the type of the element, or null.</param>
+    public static IReadOnlyList<string> NotesOf(ThnElementKind kind, string? type) => kind switch
+    {
+        ThnElementKind.Entity when type == CameraType => [LensNote],
+        ThnElementKind.Entity when IsStandIn(type) => [StandInNote],
+        ThnElementKind.Event when type == CameraAnimType => [LensNote],
+        _ => [],
+    };
+
+    /// <summary>True for an entity type that the game makes no object of in space: COMPOUND, DEFORMABLE, LIGHT, PSYS
+    /// and SOUND. In a space script, such an entity gets <see cref="StandInNote"/>.</summary>
+    /// <param name="type">The THN name of the type of the entity, or null.</param>
+    public static bool IsStandIn(string? type) => type != null && StandInTypes.Contains(type);
+
+    /// <summary>True for the record of the lens values of an element: <c>cameraprops</c> of an entity and
+    /// <c>props.cameraprops</c> of an event. In a space script, the Inspector shows it in the closed section
+    /// "Advanced" with <see cref="LensNote"/>.</summary>
+    /// <param name="kind">The kind of the element.</param>
+    /// <param name="path">The path of the record in the element.</param>
+    public static bool IsLensRecord(ThnElementKind kind, string path) => kind switch
+    {
+        ThnElementKind.Entity => path == EntityLensRecord,
+        ThnElementKind.Event => path == EventLensRecord,
+        _ => false,
+    };
 
     /// <summary>
     /// The problems of a script that plays in space, each about the whole script.

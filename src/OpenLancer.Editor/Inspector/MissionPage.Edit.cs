@@ -287,7 +287,8 @@ internal sealed partial class MissionPage
 
     /// <summary>
     /// The rows of the picker of a field. The comm line picker shows the lines of the voice of the line first, and the
-    /// voice picker gives the face and the comm lines of each voice (section F.1 of the dialogue design).
+    /// voice picker gives the face and the comm lines of each voice (section F.1 of the dialogue design). The picker of
+    /// a space cutscene shows the space scripts first (see <see cref="SpaceCutscenePicker"/>).
     /// </summary>
     private ListPickerModel PickerModel(FieldEdit edit)
     {
@@ -307,6 +308,12 @@ internal sealed partial class MissionPage
             {
                 return new ListPickerModel(Entries(edit), none, edit.Value,
                     note: entry => CommLinePicker.VoiceNote(audio.FaceAndLines(entry.Value)));
+            }
+
+            if (edit.Spec?.Kind == MissionValueKind.SpaceCutscene)
+            {
+                return new ListPickerModel(SpaceCutscenePicker.Rows(Entries(edit),
+                    SpaceCutscenePicker.SpaceTest(session.Edits)), edit.Value.Trim(), none);
             }
         }
 

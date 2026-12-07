@@ -24,6 +24,11 @@ public sealed partial class EditSession
     /// that gave them.</summary>
     private (ModOverlay View, int Revision, IReadOnlyDictionary<string, SpaceScriptFacts> Facts)? missionCutsceneFacts;
 
+    /// <summary>The problems of <see cref="SpaceGateProblems"/> of each script, with the edit view, the
+    /// <see cref="CacheRevision"/> and the W and B that gave them.</summary>
+    private readonly Dictionary<string, (ModOverlay View, int Revision, ThnScriptModel Working, ThnScriptModel? Base,
+        IReadOnlyList<Diagnostic> Problems)> spaceGateProblems = new(VfsPath.Comparer);
+
     /// <summary>The facts of the parts of each script, for the W that gave them. So an edit of one script does not read
     /// the other scripts again.</summary>
     private readonly Dictionary<string, (ThnScriptModel Script, SpaceScriptFacts Facts)> scriptFacts =
@@ -82,10 +87,72 @@ public sealed partial class EditSession
     /// line exists. Empty for a room script, and for a script that the editor cannot read.
     /// </summary>
     /// <param name="path">The install path of the script.</param>
-    public IReadOnlyList<Diagnostic> SpaceScriptProblems(string path)
+    public IReadOnlyList<Diagnostic> SpaceScriptProblems(string path) =>
+        Cutscene(path) is { } script && ThnTemplates.KindOf(script, PlaysInSpace(path)) == ThnScriptKind.Space
+            ? SpaceChecksOf(path, script)
+            : [];
+
+    /// <summary>
+    /// The problems of the space checks of a script that the save gate gives (rule 7 of the shared rules of the 1.0
+    /// content scope): the problems of <see cref="SpaceScriptProblems"/> of a script that the active mod adds or
+    /// changes. The gate gives them after the voice checks, as its last layer. <see cref="SpaceCutsceneChecks.NoViewRule"/>
+    /// is an error, so it stops the save. The other rules are warnings.
+    /// </summary>
+    /// <remarks>
+    /// <para>The active mod changes a script with a new script, a whole file, a patch or an edit (see
+    /// <see cref="ChangedCutscenePaths"/>). A script of the lower layer gives no problem here, and neither does a
+    /// script that the editor cannot change. The mission checks give the same texts on each <c>Act_CallThorn</c> line
+    /// that names a script of the active mod.</para>
+    /// <para>A problem that B has too, with the same rule and text, is a problem of the base game when no lower mod
+    /// adds or changes the script. It becomes a warning with the origin base game (see <see cref="BaseGameWarning"/>).
+    /// B reads the INI lines of W, so B plays in space when W does.</para>
+    /// <para>The Problems section of the Cutscene page reads the problems in each frame (see
+    /// <see cref="CutsceneGateProblems"/>). So the session keeps them for each <see cref="CacheRevision"/>.</para>
+    /// </remarks>
+    /// <param name="path">The install path of the script.</param>
+    public IReadOnlyList<Diagnostic> SpaceGateProblems(string path)
     {
-        if (Cutscene(path) is not { } script || ThnTemplates.KindOf(script, PlaysInSpace(path)) != ThnScriptKind.Space)
+        if (ActiveMod is not { } active || !TryCutscene(path, out var document) ||
+            document is not { ReadOnlyReason: null, State.Exists: true })
             return [];
+        var view = EditView;
+        if (spaceGateProblems.GetValueOrDefault(document.Path) is var (knownView, revision, working, lowerScript, known) &&
+            ReferenceEquals(knownView, view) && revision == CacheRevision && ReferenceEquals(working, document.Working) &&
+            ReferenceEquals(lowerScript, document.Base))
+            return known;
+        var problems = ChangedCutscenePaths(active).Contains(document.Path, VfsPath.Comparer)
+            ? SpaceScriptProblems(document.Path)
+            : [];
+        if (problems.Count > 0 && document.Base is { } lower && !CutsceneSource(document.Path).ChangedByLowerMod)
+        {
+            var baseGame = SpaceChecksOf(document.Path, lower).Select(p => (p.Rule, p.Message)).ToList();
+            problems = problems.Select(p => baseGame.Remove((p.Rule, p.Message)) ? BaseGameWarning(p) : p).ToList();
+        }
+        spaceGateProblems[document.Path] = (view, CacheRevision, document.Working, document.Base, problems);
+        return problems;
+    }
+
+    /// <summary>
+    /// The problems of a cutscene that the save gate gives: the errors of <see cref="CutsceneErrors"/>, then the
+    /// problems of <see cref="SpaceGateProblems"/>. The Problems section of the Cutscene page and the tool
+    /// <c>check</c> with the scope cutscene read them, so they show the texts of the gate. Empty when the session has no
+    /// W of the cutscene.
+    /// </summary>
+    /// <param name="path">The install path of the cutscene.</param>
+    public IReadOnlyList<Diagnostic> CutsceneGateProblems(string path)
+    {
+        var errors = CutsceneErrors(path);
+        var space = SpaceGateProblems(path);
+        return space.Count == 0 ? errors : [.. errors, .. space];
+    }
+
+    /// <summary>The problems of the space checks of a script of the kind space (see
+    /// <see cref="SpaceCutsceneChecks.Check"/>). The script plays only in space when no INI line of W names it, other
+    /// than an <c>Act_CallThorn</c> line.</summary>
+    /// <param name="path">The install path of the script.</param>
+    /// <param name="script">W or B of the script.</param>
+    private IReadOnlyList<Diagnostic> SpaceChecksOf(string path, ThnScriptModel script)
+    {
         var uses = CutsceneUsedBy(path);
         return SpaceCutsceneChecks.Check(path, script, ThnSymbols, uses.Count == 0 || ThnReferences.OnlyInSpace(uses));
     }

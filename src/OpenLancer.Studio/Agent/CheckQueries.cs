@@ -130,7 +130,7 @@ internal static class CheckQueries
     private static IReadOnlyList<Problem> Cutscene(EditSession session, string reference)
     {
         var path = ItemRefs.ResolveCutscene(session, ItemRefs.Parse(reference));
-        return session.CutsceneErrors(path).Select(d => AgentRows.ProblemOf(session, d)).ToList();
+        return session.CutsceneGateProblems(path).Select(d => AgentRows.ProblemOf(session, d)).ToList();
     }
 }
 
