@@ -280,24 +280,35 @@ public sealed class AgentToolTableTests
             "voice_add_line", "mission_start_plan", "edit_batch"], voiced.Tools);
         Assert.Equal(["mission_play", "save"], voiced.OptionalTools);
         Assert.Equal(["script", "system", "trigger"], voiced.Arguments.Select(a => a.Name));
-        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced], AgentPrompts.All);
-        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced], AgentPrompts.For(AgentTools.All));
-        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced], AgentPrompts.For(AgentTools.All.Where(t =>
-            !HeadlessHost.SaveTools.Contains(t.Name) && t.Name is not ("render_cutscene" or "render_scene" or "mission_play"))));
+        // The space cutscene of the space cutscene design (section E.10): the context, the script with its mission line in
+        // one batch, the shots and the checks. The images, the save and the play in the game are optional, so the host
+        // without a window lists it.
+        var space = Assert.Single(AgentPrompts.All, p => p.Name == "space_cutscene");
+        Assert.Equal(["studio_status", "get_mission", "get_space_context", "check", "mission_add_space_cutscene",
+            "cutscene_create", "cutscene_add_shot", "edit_batch"], space.Tools);
+        Assert.Equal(["render_cutscene", "save", "mission_play", "play_capture", "play_stop"], space.OptionalTools);
+        Assert.Equal(["script", "anchor", "name"], space.Arguments.Select(a => a.Name));
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced, space], AgentPrompts.All);
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced, space], AgentPrompts.For(AgentTools.All));
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced, space], AgentPrompts.For(AgentTools.All.Where(t =>
+            !HeadlessHost.SaveTools.Contains(t.Name) && t.Name is not ("render_cutscene" or "render_scene" or "mission_play" or
+                "play_capture" or "play_stop"))));
         Assert.Equal([mission, system, outpost, wreck, nebula, voiced],
             AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("cutscene_"))));
-        Assert.Equal([mission, cutscene, outpost, wreck, nebula, voiced],
+        Assert.Equal([mission, cutscene, outpost, wreck, nebula, voiced, space],
             AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("trade_lane_"))));
-        Assert.Equal([mission, cutscene, outpost, wreck, nebula, voiced],
+        Assert.Equal([mission, cutscene, outpost, wreck, nebula, voiced, space],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "system_create")));
-        Assert.Equal([mission, cutscene, system, wreck, nebula, voiced],
+        Assert.Equal([mission, cutscene, system, wreck, nebula, voiced, space],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "base_set_market")));
-        Assert.Equal([mission, cutscene, system, outpost, nebula, voiced],
+        Assert.Equal([mission, cutscene, system, outpost, nebula, voiced, space],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "scene_place_wreck")));
-        Assert.Equal([mission, cutscene, system, outpost, wreck, voiced],
+        Assert.Equal([mission, cutscene, system, outpost, wreck, voiced, space],
             AgentPrompts.For(AgentTools.All.Where(t => t.Name != "scene_cut_hole")));
-        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula],
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, space],
             AgentPrompts.For(AgentTools.All.Where(t => !t.Name.StartsWith("voice_"))));
+        Assert.Equal([mission, cutscene, system, outpost, wreck, nebula, voiced],
+            AgentPrompts.For(AgentTools.All.Where(t => t.Name != "mission_add_space_cutscene")));
         Assert.Empty(AgentPrompts.For(AgentTools.ReadOnly));
         Assert.Contains(@"msn:DATA\MISSIONS\my_mission.ini 1", mission.Text(new Dictionary<string, string>
         {

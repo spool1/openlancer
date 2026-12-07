@@ -268,6 +268,18 @@ public sealed class McpServerTests
         Assert.Contains("Other bases use the same room file, so do not change a shared room file.", rule);
         Assert.Contains("base_create gives both one name key.", rule);
         Assert.Contains("The game data gets a new base only after the save.", rule);
+        // The rules of the space cutscenes (section E.10 of the space cutscene design) name the view of the MONITOR, the
+        // main_object entity, the objects that the game does not make, the comm lines, the end of the view and the path
+        // limit.
+        Assert.Contains("Rules of the space cutscenes:", rule);
+        Assert.Contains("1. In space, the game shows only the view of the MONITOR.", rule);
+        Assert.Contains("The entity with the user property main_object follows the anchor of the mission line in each frame.",
+            rule);
+        Assert.Contains("In space, the game makes no ship, effect, character, light or sound of the script.", rule);
+        Assert.Contains("A voice line of a space cutscene is a comm line of the mission.", rule);
+        Assert.Contains("The view comes back to the player by itself at the end of the script.", rule);
+        Assert.Contains("Until then, the player cannot fly it, and it takes no damage.", rule);
+        Assert.Contains("A mission line holds at most 47 characters of the INI value of a script", rule);
         await Assert.ThrowsAsync<McpProtocolException>(() => client.ReadResourceAsync("openlancer://none", cancellationToken: Token).AsTask());
     }
 
@@ -464,7 +476,7 @@ public sealed class McpServerTests
             new Dictionary<string, object?> { ["script"] = script }, cancellationToken: Token);
 
         Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
-            "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
+            "patrol_and_wreck", "nebula_with_holes", "voiced_conversation", "space_cutscene"],
             prompts.Select(p => p.Name));
         var prompt = prompts[0].ProtocolPrompt;
         Assert.Equal(("two_trigger_mission", AgentTexts.Prompts["two_trigger_mission"].Title), (prompt.Name, prompt.Title));
@@ -572,7 +584,7 @@ public sealed class McpServerTests
                 new Dictionary<string, object?> { ["name"] = "my_intro" }, cancellationToken: Token);
 
             Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
-                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
+                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation", "space_cutscene"],
             prompts.Select(p => p.Name));
             var argument = Assert.Single(prompts[1].ProtocolPrompt.Arguments!);
             Assert.Equal(("name", true), (argument.Name, argument.Required));
@@ -594,7 +606,7 @@ public sealed class McpServerTests
             await using var connection = new Connection(host);
             var client = await connection.Client();
             Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
-                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
+                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation", "space_cutscene"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
         }
     }
@@ -943,6 +955,97 @@ public sealed class McpServerTests
         Assert.DoesNotContain("{trigger}", text);
     }
 
+    /// <summary>
+    /// The prompt space_cutscene (section E.10 of the space cutscene design) gives the steps of a space cutscene with its
+    /// three arguments. The images, the save and the play in the game are optional tools. So the editor host, the host
+    /// without a window and a host without these tools list it. A host without mission_add_space_cutscene does not list
+    /// it. The steps name only tools of this build and their arguments.
+    /// </summary>
+    [Fact]
+    public async Task ThePromptOfASpaceCutsceneGivesItsStepsInBothHosts()
+    {
+        using var ws = SceneWorkspace.Create();
+        using var other = SceneWorkspace.Create();
+        const string script = @"msn:DATA\MISSIONS\my_mission.ini";
+        var values = new Dictionary<string, object?> { ["script"] = script, ["anchor"] = "my_escort", ["name"] = "flyby" };
+        var hosts = new AgentHost[]
+        {
+            new OpenLancer.Editor.Agent.EditorAgentHost(new FakeAgentEditor()),
+            HeadlessHost.Open(ws.ProfilePath, "act", new HeadlessOptions { WritesRecovery = false }),
+            HeadlessHost.Open(other.ProfilePath, "act", new HeadlessOptions { WritesRecovery = false, NoSave = true }),
+            new TestAgentHost(null)
+            {
+                TestTools = [.. AgentTools.All.Where(t => t.Name is not ("render_cutscene" or "save" or "mission_play" or
+                    "play_capture" or "play_stop"))],
+            },
+        };
+        var texts = new List<string>();
+        // Each connection closes its host at its end.
+        foreach (var host in hosts)
+        {
+            await using var connection = new Connection(host);
+            var client = await connection.Client();
+
+            var prompts = await client.ListPromptsAsync(cancellationToken: Token);
+            var result = await client.GetPromptAsync("space_cutscene", values, cancellationToken: Token);
+
+            var prompt = Assert.Single(prompts, p => p.Name == "space_cutscene").ProtocolPrompt;
+            Assert.Equal(AgentTexts.Prompts["space_cutscene"].Title, prompt.Title);
+            Assert.Equal([("script", true), ("anchor", true), ("name", true)],
+                prompt.Arguments!.Select(a => (a.Name, a.Required)));
+            Assert.Equal(AgentTexts.Prompts["space_cutscene"].Description, result.Description);
+            texts.Add(Assert.IsType<TextContentBlock>(Assert.Single(result.Messages).Content).Text);
+            await Assert.ThrowsAsync<McpProtocolException>(() => client.GetPromptAsync("space_cutscene",
+                new Dictionary<string, object?> { ["script"] = script, ["anchor"] = "my_escort" },
+                cancellationToken: Token).AsTask());
+        }
+        var noLink = new TestAgentHost(null)
+        {
+            TestTools = [.. AgentTools.All.Where(t => t.Name != "mission_add_space_cutscene")],
+        };
+        await using (var connection = new Connection(noLink))
+        {
+            var client = await connection.Client();
+            Assert.DoesNotContain(await client.ListPromptsAsync(cancellationToken: Token), p => p.Name == "space_cutscene");
+            await Assert.ThrowsAsync<McpProtocolException>(() =>
+                client.GetPromptAsync("space_cutscene", values, cancellationToken: Token).AsTask());
+        }
+
+        Assert.Single(texts.Distinct());
+        var text = texts[0];
+        Assert.StartsWith($"Make a space cutscene with the name flyby that the mission script {script} plays.", text);
+        string[] steps =
+        [
+            "The resource openlancer://guide/rules gives the rules of a space cutscene.", "1. Call studio_status.",
+            @"The INI value MODS\<mod id>\CUTSCENES\flyby.thn can have at most 47 characters.",
+            $"2. Call get_mission with the script {script}. Find my_escort in the cast and read its system.",
+            $"3. Call get_space_context with the script {script}, the system and the anchor my_escort.",
+            "4. Call edit_batch with the label \"Add the space cutscene\" and these two steps:",
+            "- cutscene_create with the name flyby, the kind space and the duration 12.",
+            @"- mission_add_space_cutscene with the cutscene thn:DATA\MODS\<mod id>\CUTSCENES\flyby.thn and the anchor my_escort.",
+            "Give the id flyby, so that the first trigger of the cutscene is flyby_play.",
+            "Each line must be in the voice of its speaker.", "give anchor_pose with position and look_at.",
+            "One Undo removes both steps.", "5. Call cutscene_add_shot two or three times with the cutscene.",
+            "Use the frame anchor for a shot of the anchor, so that the camera moves with it.",
+            "6. Call render_cutscene with the cutscene and the context space at three times",
+            "If render_cutscene gives an error, tell the user the reason. Then go to the next step.",
+            "7. Call check with the scope cutscene and the ref of the cutscene.",
+            $"Then call check with the scope mission and the ref {script}.",
+            "8. Tell the user what you added. Do not call save until the user asks for it.",
+            $"9. Call mission_play with the script {script}. Give the start with the trg: reference of the trigger flyby_play.",
+            "If mission_play gives an error, tell the user the reason. Then go to step 11.",
+            "10. Call play_capture with the delay 2.", "Then call play_stop.", "11. Tell the user what you saw.",
+        ];
+        var places = steps.Select(s => text.IndexOf(s, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, places);
+        Assert.Equal(places.Order(), places);
+        Assert.DoesNotContain("{script}", text);
+        Assert.DoesNotContain("{anchor}", text);
+        Assert.DoesNotContain("{name}", text);
+        // The steps do not send the agent to a tool or an argument that this build does not have.
+        AgentSpaceContextTests.AssertNamesOnlyTools(string.Join("\n", AgentTexts.Prompts["space_cutscene"].Text));
+    }
+
     /// <summary>A host lists a prompt only when it has each tool that the steps need (#70). A host without
     /// base_set_market does not list build_outpost, and a get of it is a protocol error. A host without save,
     /// render_scene and trade_lane_create lists it, because the steps tell what to do without them.</summary>
@@ -962,7 +1065,7 @@ public sealed class McpServerTests
         {
             var client = await connection.Client();
             Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system",
-                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
+                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation", "space_cutscene"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
             await Assert.ThrowsAsync<McpProtocolException>(() => client.GetPromptAsync("build_outpost",
                 new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token).AsTask());
@@ -971,7 +1074,7 @@ public sealed class McpServerTests
         {
             var client = await connection.Client();
             Assert.Equal(["two_trigger_mission", "short_cutscene", "build_outpost",
-                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
+                "patrol_and_wreck", "nebula_with_holes", "voiced_conversation", "space_cutscene"],
                 (await client.ListPromptsAsync(cancellationToken: Token)).Select(p => p.Name));
             var result = await client.GetPromptAsync("build_outpost",
                 new Dictionary<string, object?> { ["system"] = "Li01" }, cancellationToken: Token);
@@ -998,7 +1101,7 @@ public sealed class McpServerTests
         var workflows = System.Text.RegularExpressions.Regex.Matches(text, @"^Workflow (\w+): ",
             System.Text.RegularExpressions.RegexOptions.Multiline).Select(m => m.Groups[1].Value);
         Assert.Equal(["two_trigger_mission", "short_cutscene", "new_system", "build_outpost",
-            "patrol_and_wreck", "nebula_with_holes", "voiced_conversation"],
+            "patrol_and_wreck", "nebula_with_holes", "voiced_conversation", "space_cutscene"],
             workflows);
         foreach (var prompt in AgentPrompts.All)
         {
@@ -1013,6 +1116,11 @@ public sealed class McpServerTests
         Assert.Contains("\nWorkflow voiced_conversation: Make a voiced conversation.\n", text);
         Assert.Contains("Argument {trigger}: " + AgentTexts.Prompts["voiced_conversation"].Arguments[2].Help, text);
         Assert.Contains("\nOptional tools: mission_play, save.\n", text);
+        // The row of the space cutscene (section E.10 of the space cutscene design) gives its three arguments and its five
+        // optional tools.
+        Assert.Contains("\nWorkflow space_cutscene: Make a space cutscene.\n", text);
+        Assert.Contains("Argument {anchor}: " + AgentTexts.Prompts["space_cutscene"].Arguments[1].Help, text);
+        Assert.Contains("\nOptional tools: render_cutscene, save, mission_play, play_capture, play_stop.\n", text);
         // The prompt of the mission has no optional tool, so its workflow has no such line.
         var mission = text[text.IndexOf("Workflow two_trigger_mission:", StringComparison.Ordinal)..
             text.IndexOf("Workflow short_cutscene:", StringComparison.Ordinal)];
