@@ -56839,6 +56839,860 @@
       }
     },
     {
+      "name": "mission_add_space_cutscene",
+      "title": "Link a space cutscene to a mission",
+      "description": "Plays a space cutscene in a mission, with optional comm lines. The tool places the built-in prefab spaceCutsceneDialog and adds Act_ActTrig of its first trigger to after. The tool makes one Undo step. It refuses an edit that adds an error to the script. The result gives the condition that gives the camera back. Set preview to true to see the result first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The mission script that gets the cutscene, for example msn:DATA\\MISSIONS\\M01A\\m01a.ini."
+          },
+          "cutscene": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The space cutscene, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_flyby.thn. The tool writes its INI value in the Act_CallThorn line. The script needs a MONITOR, a CAMERA and a SET_CAMERA at 0 s."
+          },
+          "anchor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The object that the main_object entity of the cutscene follows: the nickname of a mission object or of a system object, or Player."
+          },
+          "system": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The nickname of the system of the triggers and of the conversation, for example my_system. The game drops a conversation without a system. The game does not read the system of a trigger, so start the cutscene in this system."
+          },
+          "after": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The trigger that starts the cutscene: a nickname or a trg: reference of the same script. The tool adds Act_ActTrig to it. Without it, start the first trigger of the instance later with mission_link_triggers."
+          },
+          "starts_when": {
+            "type": "string",
+            "enum": [
+              "true",
+              "condition"
+            ],
+            "default": "true",
+            "description": "true: the cutscene starts when its first trigger starts. condition: the first trigger also waits for start_condition."
+          },
+          "start_condition": {
+            "$ref": "#/$defs/line",
+            "description": "With starts_when condition: the condition that the first trigger waits for, for example {\u0022key\u0022: \u0022Cnd_Timer\u0022, \u0022values\u0022: {\u0022seconds\u0022: 5}}."
+          },
+          "anchor_pose": {
+            "type": "object",
+            "properties": {
+              "position": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "offset": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      "axes": {
+                        "type": "string",
+                        "enum": [
+                          "system",
+                          "local"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "description": "The place of the anchor, as a point form, for example [0, 0, 0] or { \u0022at\u0022: \u0022obj:my_station\u0022, \u0022offset\u0022: [0, 0, -500] }."
+              },
+              "look_at": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "offset": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      "axes": {
+                        "type": "string",
+                        "enum": [
+                          "system",
+                          "local"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "description": "The point that the nose of the anchor points at, as a point form. Without it, the anchor keeps the rotation of its start pose in the mission."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "position"
+            ],
+            "description": "Moves the anchor to this pose when the cutscene starts, with an Act_RelocateShip line in the first trigger. Then the editor and the game show the same start. The anchor must be a ship of the mission. The cut hides the move from the player."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "speaker": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The object that speaks the line: a mission object, a system object or Player."
+                },
+                "listener": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The object that hears the line, for example Player."
+                },
+                "line": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "The comm line, for example my_line_01. The voice of the speaker must have it."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "speaker",
+                "listener",
+                "line"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 20,
+            "description": "The comm lines, 0 to 20 rows, in order. Each line must be in the voice of its speaker. get_space_context gives the voice of each object. list_values with the list comm_line gives the lines, and the detail of each line gives its voice. For a new line of the player, add Act_SendComm with a voice and a head after this call. Without lines, the instance has no conversation."
+          },
+          "lines_delay": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1,
+            "description": "The wait in seconds from the start of the cutscene to the first comm line. The default is 1. It needs lines."
+          },
+          "ends_when": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "script_end",
+              "last_line",
+              "condition"
+            ],
+            "default": "auto",
+            "description": "When the camera comes back. auto and script_end: a Cnd_Timer of the length of the script times 1.15, rounded up. The view comes back by itself at the end of the script, so this end keeps the whole shot. last_line: Cnd_CommComplete of the last comm line. condition: end_condition."
+          },
+          "end_condition": {
+            "$ref": "#/$defs/line",
+            "description": "With ends_when condition: the condition of the trigger that gives the camera back. A shorter time than the cutscene cuts the shot."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 47,
+            "pattern": "^[A-Za-z0-9_-]{1,47}$",
+            "description": "The id of the new instance. The names of its triggers start with it. Use letters, digits, \u0027_\u0027 and \u0027-\u0027. Without it, the editor makes a free id."
+          },
+          "outputs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            },
+            "description": "The triggers that start when the camera is back, for example {\u0022cameraBack\u0022: [\u0022my_next\u0022]}. A trigger is a nickname or a trg: reference of the same script."
+          },
+          "preview": {
+            "type": "boolean",
+            "default": false,
+            "description": "Show what the edit does, and change nothing. The revision stays the same."
+          },
+          "if_revision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Refuse the edit when the edit view changed after this revision. Give the rev of a result that you read."
+          },
+          "with_patch": {
+            "type": "boolean",
+            "default": false,
+            "description": "With preview: also give the patch text of each INI file and each cutscene that the edit changes."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "script",
+          "cutscene",
+          "anchor",
+          "system"
+        ],
+        "$defs": {
+          "line": {
+            "description": "A line of a trigger or of an order list: its key, and its values by name or its texts by position.",
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "description": "A condition key (Cnd_...), an action key (Act_...) or an order key, for example Cnd_Timer or GotoVec."
+              },
+              "values": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "number",
+                    "string",
+                    "boolean",
+                    "array"
+                  ],
+                  "items": {
+                    "type": [
+                      "number",
+                      "string",
+                      "boolean"
+                    ]
+                  }
+                },
+                "description": "The values by their names, for example {\u0022seconds\u0022: 3}. describe_mission_name gives the names and the kinds of the values. A key without values, for example Cnd_True, needs none. The editor then writes no_params, as the game data does."
+              },
+              "texts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The value texts by position, in place of the values by name. Do not give both. The editor then checks only the form of the line."
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ends": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The condition, for example Cnd_Destroyed."
+              },
+              "values": {
+                "type": "object",
+                "description": "The values of the line by their names."
+              },
+              "texts": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The values by their position, or none."
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "description": "The condition of the trigger that gives the camera back, as the tool wrote it. The default is Cnd_Timer of the length of the script times 1.15, rounded up."
+          },
+          "inverse": {
+            "type": "object",
+            "description": "The mission command that reverts the mission commands of the call. Give it to mission_edit after later edits. It refuses when a later edit changed one of its sections."
+          },
+          "row_moves": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "trigger": {
+                  "type": "string",
+                  "description": "The trg: reference of the trigger of the line."
+                },
+                "from": {
+                  "type": "integer",
+                  "description": "The index of the line in the trigger before the call, from 0."
+                },
+                "to": {
+                  "type": "integer",
+                  "description": "The index of the line in the trigger after the call, from 0."
+                }
+              },
+              "required": [
+                "trigger",
+                "from",
+                "to"
+              ]
+            },
+            "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "no_change",
+              "previewed",
+              "refused"
+            ],
+            "description": "applied: the data changed in one Undo step. no_change: nothing changed. previewed: a preview that changed nothing."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "not_found",
+                    "read_only",
+                    "invalid_argument",
+                    "invalid_value",
+                    "refused",
+                    "new_errors",
+                    "needs_confirmation",
+                    "name_taken",
+                    "stale_revision",
+                    "busy",
+                    "save_blocked",
+                    "changed_on_disk",
+                    "guard_conflict",
+                    "paused",
+                    "limit",
+                    "not_available",
+                    "not_agent_entry",
+                    "step_failed"
+                  ],
+                  "description": "The kind of the error. Each kind has a fixed meaning, for example not_found or invalid_argument."
+                },
+                "detail": {
+                  "type": "string",
+                  "description": "The detail code of the error, for example ReferenceNotFound or BadArgument."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "What is wrong and how to correct it."
+                },
+                "index": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "The index of the step of a batch that failed, or none."
+                },
+                "target": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The reference or the text that the error is about, or none."
+                },
+                "field": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The argument or the field that the error is about, or none."
+                },
+                "step_code": {
+                  "enum": [
+                    "not_found",
+                    "read_only",
+                    "invalid_argument",
+                    "invalid_value",
+                    "refused",
+                    "new_errors",
+                    "needs_confirmation",
+                    "name_taken",
+                    "stale_revision",
+                    "busy",
+                    "save_blocked",
+                    "changed_on_disk",
+                    "guard_conflict",
+                    "paused",
+                    "limit",
+                    "not_available",
+                    "not_agent_entry",
+                    "step_failed",
+                    null
+                  ],
+                  "description": "For the error step_failed: the code of the error of the step, for example not_found. Else none."
+                }
+              },
+              "required": [
+                "code",
+                "detail",
+                "message"
+              ]
+            },
+            "description": "The errors of a refusal. A tool error gives them as the error of the call."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label of the edit, for example Delete my_station_1."
+          },
+          "undo_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label of the Undo step, for example Agent: Delete my_station_1, or none without a step."
+          },
+          "rev": {
+            "type": "string",
+            "description": "The revision of the edit view after the call, as text. A preview and a call without a change keep it."
+          },
+          "versions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "The versions of the mission scripts that the edit changed, by install path."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The install paths of the files that the edit changed."
+          },
+          "adds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The references of the new items."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The references of the items that the edit changed and kept."
+          },
+          "deletes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The reference of the removed item."
+                },
+                "why": {
+                  "enum": [
+                    "target",
+                    "cascade"
+                  ],
+                  "description": "target for an item of the request, cascade for an item that goes with a target."
+                },
+                "cause": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "For a cascade: the line that names the target. Else none."
+                }
+              },
+              "required": [
+                "ref",
+                "why"
+              ]
+            },
+            "description": "The items that the edit removed."
+          },
+          "renames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The reference before the rename."
+                },
+                "to": {
+                  "type": "string",
+                  "description": "The reference after the rename."
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            },
+            "description": "The items that got a new name, with the old and the new reference."
+          },
+          "fixes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The reference of the section of the lines."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "The key of the first line."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "What the fix does."
+                }
+              },
+              "required": [
+                "ref",
+                "key",
+                "text"
+              ]
+            },
+            "description": "The lines that the edit changed because they name an item that the edit removed."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "The reference of the section of the line."
+                },
+                "key": {
+                  "type": "string",
+                  "description": "The key of the line."
+                },
+                "consequence": {
+                  "type": "string",
+                  "description": "What the game does with the line."
+                },
+                "blocks_save": {
+                  "type": "boolean",
+                  "description": "True when the line stops the save until a fix."
+                }
+              },
+              "required": [
+                "ref",
+                "key",
+                "consequence",
+                "blocks_save"
+              ]
+            },
+            "description": "The lines that show \u0027Missing\u0027 after the edit."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "warning",
+                    "error"
+                  ],
+                  "description": "error or warning. An error of the active mod stops a save."
+                },
+                "message": {
+                  "type": "string",
+                  "description": "The message of the check. The user reads the same message."
+                },
+                "ref": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The reference of the item or the line of the problem, or none."
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The id of the rule of the check, for example M05, or none."
+                },
+                "origin": {
+                  "enum": [
+                    "base_game",
+                    "mod",
+                    "some_mod",
+                    "openlancer",
+                    "unknown",
+                    "pending"
+                  ],
+                  "description": "Who causes the problem: base_game, mod, some_mod, openlancer or unknown. A base_game problem does not stop a save."
+                },
+                "mod_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The mod that causes the problem when the origin is mod, else none."
+                },
+                "fixes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The ids of the fixes that the editor has for the problem."
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What causes the problem and how to correct it, or none. An error of a cutscene that the active mod does not change has the note of the Problems section of the Cutscene page. A fixed problem of a result has no note."
+                }
+              },
+              "required": [
+                "severity",
+                "message"
+              ]
+            },
+            "description": "The warnings of the edit. A preview also tells why the edit needs confirm: true."
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/warnings/items"
+            },
+            "description": "The parts of the edit that the editor refused while the other parts applied."
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nickname": {
+                  "type": "string",
+                  "description": "The nickname that the file names as text."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "The install path of the file."
+                },
+                "count": {
+                  "type": "integer",
+                  "description": "How often the file names the nickname."
+                }
+              },
+              "required": [
+                "nickname",
+                "path",
+                "count"
+              ]
+            },
+            "description": "The files that name a renamed or removed item as text. The edit does not change them."
+          },
+          "new_problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/warnings/items"
+            },
+            "description": "The problems of the checks that the edit adds. The edit applied."
+          },
+          "fixed_problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/properties/warnings/items"
+            },
+            "description": "The problems of the checks that the edit removes."
+          },
+          "needs_confirmation": {
+            "type": "boolean",
+            "description": "True when the edit changes more than its targets. The real call then needs confirm: true."
+          },
+          "select": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item that the editor selects after the edit, or none."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Notes about the edit."
+          },
+          "patch": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "With with_patch: the patch text of each changed INI file and cutscene, by install path."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One sentence that tells what the call did."
+          },
+          "code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed"
+            ],
+            "description": "The kind of the error. Each kind has a fixed meaning, for example not_found or invalid_argument."
+          },
+          "detail": {
+            "type": "string",
+            "description": "The detail code of the error, for example ReferenceNotFound or BadArgument."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong and how to correct it."
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The index of the step of a batch that failed, or none."
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference or the text that the error is about, or none."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The argument or the field that the error is about, or none."
+          },
+          "step_code": {
+            "enum": [
+              "not_found",
+              "read_only",
+              "invalid_argument",
+              "invalid_value",
+              "refused",
+              "new_errors",
+              "needs_confirmation",
+              "name_taken",
+              "stale_revision",
+              "busy",
+              "save_blocked",
+              "changed_on_disk",
+              "guard_conflict",
+              "paused",
+              "limit",
+              "not_available",
+              "not_agent_entry",
+              "step_failed",
+              null
+            ],
+            "description": "For the error step_failed: the code of the error of the step, for example not_found. Else none."
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "ends"
+            ],
+            "description": "A result of the tool. The structured content of a call is a result or a tool error."
+          },
+          {
+            "description": "A tool error. The call has isError true. Read the message, then correct the call.",
+            "required": [
+              "code",
+              "detail",
+              "message"
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "title": "Link a space cutscene to a mission",
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      }
+    },
+    {
       "name": "voice_create",
       "title": "Make a voice",
       "description": "Makes a voice of the active mod for the comm lines of one speaker. The first voice also makes the voices file of the mod and its [Data] line in freelancer.ini. The tool makes one Undo step. Then add the lines with voice_add_line.",
@@ -66098,6 +66952,7 @@
                     "mission_insert_trigger",
                     "mission_add_item",
                     "mission_place_prefab",
+                    "mission_add_space_cutscene",
                     "voice_create",
                     "voice_add_line",
                     "voice_set_line",

@@ -514,7 +514,9 @@ public sealed class AgentToolTableTests
     /// characters, so it is destructive. base_set_rooms follows base_set_characters. It can remove rooms, so it is
     /// destructive. The tools of section 7.6 come next. mission_edit can remove triggers and items, so it is destructive. A tool that adds data
     /// is not destructive, and a tool that can change or remove data is (review finding R7 of MCP1-2). So a mission
-    /// tool that sets, moves or links lines is destructive. edit_batch can have a step that removes data, so it is
+    /// tool that sets, moves or links lines is destructive. mission_add_space_cutscene follows mission_place_prefab. It
+    /// only adds lines, also the start line in an existing trigger, so it is not destructive. edit_batch can have a step
+    /// that removes data, so it is
     /// destructive (final finding of MCP1-2). play and mission_play can save the mod, so
     /// they are destructive (section 7.0). play_stop removes no data. mission_play_trace only reads, and so does
     /// play_capture, which is in the group Play.</summary>
@@ -573,6 +575,7 @@ public sealed class AgentToolTableTests
         ["mission_insert_trigger"] = (ToolKind.Edit, new ToolHints(false, true, false)),
         ["mission_add_item"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["mission_place_prefab"] = (ToolKind.Edit, new ToolHints(false, false, false)),
+        ["mission_add_space_cutscene"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["voice_create"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["voice_add_line"] = (ToolKind.Edit, new ToolHints(false, false, false)),
         ["voice_set_line"] = (ToolKind.Edit, new ToolHints(false, true, true)),

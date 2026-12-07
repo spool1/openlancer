@@ -505,7 +505,12 @@ public sealed partial class AgentMissionToolTests
         var (m, host) = Open();
         using var _ = m;
         var tools = AgentTools.All
-            .Where(t => t is { Kind: ToolKind.Edit, Group: ToolGroup.Missions, Name: not ("mission_edit" or "mission_add_item" or "mission_place_prefab") } &&
+            .Where(t => t is
+                        {
+                            Kind: ToolKind.Edit, Group: ToolGroup.Missions,
+                            Name: not ("mission_edit" or "mission_add_item" or "mission_place_prefab" or
+                                "mission_add_space_cutscene"),
+                        } &&
                         t.Name.StartsWith("mission_", StringComparison.Ordinal))
             .Select(t => t.Name).ToList();
 

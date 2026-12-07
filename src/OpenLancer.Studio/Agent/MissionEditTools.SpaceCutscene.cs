@@ -81,15 +81,15 @@ internal static partial class MissionEditTools
         new TextListsParam("outputs", false));
 
     /// <summary>
-    /// The tool <c>mission_add_space_cutscene</c>: <see cref="PlacePrefabInstance"/> of "Play space cutscene with lines"
-    /// with the values of the arguments, and the start line in <c>after</c>, in one mission request. The default end
-    /// waits for the end of the script (see <see cref="SpaceCutsceneChecks.RevertWait"/>).
+    /// The tool <c>mission_add_space_cutscene</c>: <see cref="PlacePrefabInstance"/> of "Play space cutscene with
+    /// lines" with the values of the arguments, and the start line in <c>after</c>, in one mission request. The default
+    /// end waits for the end of the script (see <see cref="SpaceCutsceneChecks.RevertWait"/>).
     /// </summary>
-    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for arguments that do not go together.
-    /// <see cref="EditErrorKind.InvalidValue"/> with <see cref="CutsceneCommands.PathLength"/> for a path that a mission
-    /// line cannot hold. <see cref="EditErrorKind.Refused"/> with <see cref="NoMonitor"/> for a script without a view
-    /// in space. <see cref="EditErrorKind.NewErrors"/> for a comm line that is not in the voice of its speaker. Each
-    /// error of <c>mission_place_prefab</c>.</exception>
+    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for arguments that do not go
+    /// together. <see cref="EditErrorKind.InvalidValue"/> with <see cref="CutsceneCommands.PathLength"/> for a path
+    /// that a mission line cannot hold. <see cref="EditErrorKind.Refused"/> with <see cref="NoMonitor"/> for a script
+    /// without a view in space. <see cref="EditErrorKind.NewErrors"/> for a comm line that is not in the voice of its
+    /// speaker. Each error of <c>mission_place_prefab</c>.</exception>
     public static ToolStep AddSpaceCutscene(ToolCall call)
     {
         var args = call.Args;
@@ -110,8 +110,9 @@ internal static partial class MissionEditTools
             var name = PointRefs.CutsceneName(cutscene);
             var value = CutsceneValue(cutscene);
             var facts = SpaceScriptFacts.Of(session.Cutscene(cutscene)!, session.ThnSymbols);
-            if (SpaceCutsceneChecks.Problems(name, facts).FirstOrDefault(p => p.Rule == SpaceCutsceneChecks.NoViewRule)
-                is { Message: var noView })
+            // The problem is a struct, so the message tells if the script has the problem.
+            if (SpaceCutsceneChecks.Problems(name, facts).Where(p => p.Rule == SpaceCutsceneChecks.NoViewRule)
+                    .Select(p => p.Message).FirstOrDefault() is { } noView)
                 throw new EditException(new EditError(EditErrorKind.Refused, NoMonitor, noView) { Field = "cutscene" });
             var anchor = args.Text("anchor")!.Trim();
             var system = args.Text("system")!.Trim();
@@ -168,7 +169,10 @@ internal static partial class MissionEditTools
                     _ => "script",
                 });
             if (lines.Count > 0)
-                RefuseLinesInOtherVoices(session, script.Path, PrefabCompiler.MadeName(template.Section("dialog")!, id));
+            {
+                RefuseLinesInOtherVoices(session, script.Path,
+                    PrefabCompiler.MadeName(template.Section("dialog")!, id));
+            }
             if (facts.RoomTemplates)
             {
                 warnings.Add(new Problem(DiagnosticSeverity.Warning,
@@ -180,7 +184,12 @@ internal static partial class MissionEditTools
                     ("line", ends.Texts![0]), ("seconds", Number(facts.Duration)))) { Rule = LastLine });
             }
             if (warnings.Count > 0)
-                scope.Report(new EditResult(EditStatus.Applied) { Warnings = warnings.DistinctBy(w => (w.Rule, w.Message)).ToList() });
+            {
+                scope.Report(new EditResult(EditStatus.Applied)
+                {
+                    Warnings = warnings.DistinctBy(w => (w.Rule, w.Message)).ToList(),
+                });
+            }
             finish = result => new SpaceCutsceneLinkResult(result as EditToolResult ?? new EditToolResult(result))
             {
                 Ends = ends,
@@ -210,9 +219,9 @@ internal static partial class MissionEditTools
 
     /// <summary>The INI value of a script in an <c>Act_CallThorn</c> line (see <see cref="ContentPaths.DataValue"/>).
     /// The value must fit the buffer of the game.</summary>
-    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for a script outside the data folder,
-    /// and <see cref="EditErrorKind.InvalidValue"/> with <see cref="CutsceneCommands.PathLength"/> for a value that is
-    /// too long, with the text of the mission check of a long value.</exception>
+    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for a script outside the data
+    /// folder, and <see cref="EditErrorKind.InvalidValue"/> with <see cref="CutsceneCommands.PathLength"/> for a value
+    /// that is too long, with the text of the mission check of a long value.</exception>
     private static string CutsceneValue(string cutscene)
     {
         var value = ContentPaths.DataValue(cutscene) ?? throw ToolInput.Bad("cutscene",
@@ -238,13 +247,14 @@ internal static partial class MissionEditTools
     /// anchor (see <see cref="PointRefs.Resolve"/>).</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for an anchor that is not a ship of
     /// the mission, and each error of the point forms.</exception>
-    private static JsonObject AnchorPose(EditSession session, string script, string system, string anchor, ToolArgs pose,
-        string cutscene, List<Problem> warnings)
+    private static JsonObject AnchorPose(EditSession session, string script, string system, string anchor,
+        ToolArgs pose, string cutscene, List<Problem> warnings)
     {
         var objects = new SpaceMissionObjects(session, script, system, null);
         if (anchor.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase))
             throw ToolInput.Bad("anchor_pose", AgentTexts.Error("space_cutscene_pose_player"));
-        if (objects.Find(anchor) is not { Kind: SpaceMissionObjectKind.Ship or SpaceMissionObjectKind.FormationMember } ship)
+        if (objects.Find(anchor) is not
+            { Kind: SpaceMissionObjectKind.Ship or SpaceMissionObjectKind.FormationMember } ship)
             throw ToolInput.Bad("anchor_pose", AgentTexts.Error("space_cutscene_pose_ship", ("anchor", anchor)));
         var (point, pointWarnings) = EditTools.At("anchor_pose.position",
             () => PointRefs.Resolve(session, pose.Place("position")!, cutscene));
@@ -283,9 +293,9 @@ internal static partial class MissionEditTools
     private static void RefuseLinesInOtherVoices(EditSession session, string script, string dialog)
     {
         var model = session.Missions.Model(script);
-        if (model.Document.Sections.FirstOrDefault(s => MissionIndex.Is(s.Type, "Dialog") &&
-                                                        string.Equals(s.Nickname, dialog, StringComparison.OrdinalIgnoreCase))
-            is not { } section)
+        var section = model.Document.Sections.FirstOrDefault(s =>
+            MissionIndex.Is(s.Type, "Dialog") && string.Equals(s.Nickname, dialog, StringComparison.OrdinalIgnoreCase));
+        if (section == null)
             return;
         var errors = model.Problems.Where(p => p.Rule == "V09" &&
                                                p.Severity == DiagnosticSeverity.Error && p.Target?.Id == section.Ref.Id)

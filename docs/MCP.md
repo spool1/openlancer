@@ -1040,7 +1040,7 @@ These three tools edit a file that other items can use, so they ask as the hole 
 
 ### The mission tools
 
-The mission tools change the mission scripts of the active mod with the commands of the mission studio. They work in both hosts. `mission_edit` runs any commands of the mission studio. The trigger tools of "The trigger tools" add and change triggers and their lines with named arguments. `mission_add_item` adds a ship, an NPC or another item of a mission, as "The item tool" tells. `mission_place_prefab` places a behavior prefab, as "The prefab tool" tells. The generic edit tools rename, delete, copy and change mission items, as "The generic tools on mission items" tells. In the editor, `mission_play` plays a mission from a start, as "Mission play" tells.
+The mission tools change the mission scripts of the active mod with the commands of the mission studio. They work in both hosts. `mission_edit` runs any commands of the mission studio. The trigger tools of "The trigger tools" add and change triggers and their lines with named arguments. `mission_add_item` adds a ship, an NPC or another item of a mission, as "The item tool" tells. `mission_place_prefab` places a behavior prefab, as "The prefab tool" tells. `mission_add_space_cutscene` plays a space cutscene with comm lines, as "The space cutscene tool" tells. The generic edit tools rename, delete, copy and change mission items, as "The generic tools on mission items" tells. In the editor, `mission_play` plays a mission from a start, as "Mission play" tells.
 
 `mission_edit` runs a list of commands. Each call is one Undo step with all its commands, as each other edit tool. It takes `preview`, `with_patch`, `if_revision` and `confirm`, as the edit tools do. The result names each item as it is after all commands of the call, as "The edit tools" tells. So a trigger that one call adds and then removes gives no add, no delete and no `select`.
 
@@ -1228,6 +1228,64 @@ This call places the built-in prefab Spawn wave. The wave spawns 5 seconds after
   "id": "my_wave",
   "fields": { "ships": "my_pirates", "spawnWhen": { "key": "Cnd_Timer", "values": { "seconds": 5 } } },
   "outputs": { "done": [ "my_reward" ] }
+}
+```
+
+#### The space cutscene tool
+
+`mission_add_space_cutscene` plays a space cutscene in `script`, with optional comm lines. It places the built-in prefab "Play space cutscene with lines" (`spaceCutsceneDialog`), as `mission_place_prefab` does. It also adds a start line for the first trigger of the instance to `after`. Both edits are one Undo step and run in strict mode. The tool takes `preview`, `with_patch` and `if_revision`, and it can be a step of `edit_batch`. A batch with `cutscene_create` and this tool makes the script and its mission line in one Undo step.
+
+| Argument | What it does |
+|---|---|
+| `script` | The mission script. |
+| `cutscene` | The `thn:` reference of the space cutscene. The tool writes its INI value in the `Act_CallThorn` line. |
+| `anchor` | The object that the `main_object` entity follows: a mission object, a system object or `Player`. |
+| `system` | The system of the triggers and of the conversation. The game does not read the system of a trigger, so start the cutscene in this system. |
+| `after` | The trigger that starts the cutscene, a nickname or a `trg:` reference. The tool adds `Act_ActTrig` to it. |
+| `starts_when`, `start_condition` | `true` (the default) or `condition`. With `condition`, the first trigger also waits for `start_condition`. |
+| `anchor_pose` | Moves the anchor to `position`, turned to `look_at`, when the cutscene starts. Both are point forms. |
+| `lines` | The comm lines in order: 0 to 20 rows, each with `speaker`, `listener` and `line`. |
+| `lines_delay` | The seconds from the start of the cutscene to the first comm line. The default is 1. |
+| `ends_when`, `end_condition` | When the camera comes back: `auto` (the default), `script_end`, `last_line` or `condition`. |
+| `id`, `outputs` | The id of the instance, and the triggers that start when the camera is back, as for `mission_place_prefab`. The output is `cameraBack`. |
+
+The camera of a space cutscene comes back by itself at the end of the script. A camera end before that cuts the shot. So `auto` and `script_end` write a `Cnd_Timer` of the length of the script times 1.15, rounded up. The factor gives a margin, because the clock of a cutscene runs slower at a high frame rate. `last_line` writes `Cnd_CommComplete` of the last comm line. `condition` writes `end_condition`. `ends` in the result gives the condition that the tool wrote.
+
+`anchor_pose` adds an `Act_RelocateShip` line before the `Act_CallThorn` line. Then the start pose of the line is the pose at the cut, so the editor and the game show the same start. The cut hides the move from the player. The anchor must be a ship of the mission. Without `look_at`, the anchor keeps the rotation of its start pose. To move the player, add `Act_MovePlayer` to the trigger of `after` with `mission_add_action`.
+
+Each comm line must be in the voice of its speaker. Else the game plays nothing, and the line ends only when another comm line plays at that time. So a trigger that waits for the line can never start. `get_space_context` gives the voice of each object. `list_values` with the list `comm_line` gives the comm lines, and the detail of each line gives its voice. A row that is not in the voice of its speaker gives `new_errors` with the field of the row, for example `lines[1]`. A new line of the player needs `Act_SendComm` with a voice and a head. Add it after this call with the trigger tools.
+
+Without `lines`, the instance has no conversation. The tool then removes the members `lines` and `dialog` of the instance. The Inspector shows each removed member as an override, with Revert.
+
+The result also gives these warnings:
+
+- `RoomTemplates`: the cutscene has entities with room templates. In space, the game makes none of them.
+- `LastLine`: with `last_line`, the lines can end before the end of the script. Then the game cuts the shot.
+- The warnings of the point forms of `anchor_pose`, for example `MovingShip`.
+
+The mission checks of the new lines come in `new_problems`. For example, they tell when the anchor is not the player and the script has no `main_object` marker. They also tell when no line spawns the anchor before the cutscene, and when the camera comes back before the end of the script.
+
+The refusals:
+
+- A script without a MONITOR, a CAMERA or a cut at 0 s gives `refused` with the detail `NoMonitor`. In space, the game then shows an undefined view.
+- An INI value of the script with more characters than a mission line holds gives `invalid_value` with the detail `PathLength`. The text gives the length.
+- `start_condition` without `starts_when` `condition` gives `invalid_argument`, and so does `starts_when` `condition` without `start_condition`. `end_condition` and `ends_when` follow the same rule.
+- `last_line` without `lines`, and `lines_delay` without `lines`, give `invalid_argument`.
+- `anchor_pose` with the anchor `Player`, or with an anchor that is not a ship of the mission, gives `invalid_argument`.
+- Each refusal of `mission_place_prefab`.
+
+This call plays a flyby with one comm line after the trigger `my_arrive`. The escort moves to its start pose at the cut, and the trigger `my_next` starts when the camera is back:
+
+```json
+{
+  "script": "msn:DATA\MISSIONS\M01A\m01a.ini",
+  "cutscene": "thn:DATA\MODS\my_mod\CUTSCENES\my_flyby.thn",
+  "anchor": "my_escort",
+  "system": "my_system",
+  "after": "my_arrive",
+  "anchor_pose": { "position": [0, 0, -2000], "look_at": { "at": "obj:my_station" } },
+  "lines": [ { "speaker": "my_escort", "listener": "Player", "line": "my_line_01" } ],
+  "outputs": { "cameraBack": [ "my_next" ] }
 }
 ```
 
