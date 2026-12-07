@@ -742,7 +742,7 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
 
         try
         {
-            standIns.Get((stage, context, choicesAge.Revision), () => MissionStandIns.Make(
+            standIns.Get(StandInKey(stage, context, choicesAge), () => MissionStandIns.Make(
                 MissionStandIns.Plan(session!.Edits, use, null, MissionStandIns.KnownIn(data.Items)), stage.World,
                 data.Items, session.Resources));
         }
@@ -753,6 +753,17 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
             FLLog.Info(EditorWindow.EditorSource, $"{line}{Environment.NewLine}{e}");
         }
     }
+
+    /// <summary>
+    /// The key of the stand-ins in <see cref="StandInSlot{T}"/>: the stage, the context and the revision of W of the
+    /// choices. An INI edit of W makes the choices again at a new revision, so the key changes and the stand-ins make
+    /// again. An edit of a script alone keeps the choices, so it keeps the key.
+    /// </summary>
+    /// <param name="stage">The stage of the preview.</param>
+    /// <param name="context">The context of the preview.</param>
+    /// <param name="age">The age of the choices.</param>
+    internal static object StandInKey(object stage, PreviewContext context, ChoicesAge age) =>
+        (stage, context, age.Revision);
 
     /// <summary>The Console line of stand-ins that the preview cannot make.</summary>
     internal static string StandInsFailedLine(Exception problem) =>

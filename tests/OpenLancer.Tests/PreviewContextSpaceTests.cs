@@ -318,6 +318,47 @@ public sealed class PreviewContextSpaceTests : IDisposable
     }
 
     /// <summary>
+    /// The key of the stand-ins of the mission objects changes after an INI edit of W, when the Cutscene tab makes the
+    /// choices again. So the slot makes a new set of stand-ins, and an unsaved mission line shows at once. An edit of a
+    /// script alone keeps the key and the stand-ins.
+    /// </summary>
+    [Fact]
+    public void AnIniEditGivesANewKeyOfTheStandInsAndAScriptEditKeepsIt()
+    {
+        var stage = new object();
+        var context = new PreviewContext(PreviewContextKind.Space, null, null, null, null) { System = "Zz01" };
+        var age = new CutsceneWorkspace.ChoicesAge();
+        age.Made(4);
+        var slot = new CutsceneWorkspace.StandInSlot<FakeStandIns>();
+        var made = 0;
+        FakeStandIns Make() => new(++made);
+
+        var first = slot.Get(CutsceneWorkspace.StandInKey(stage, context, age), Make)!;
+        age.Note(new EditChange([], false, false, [Script]));
+        Assert.False(age.IsStale(5));
+        Assert.Same(first, slot.Get(CutsceneWorkspace.StandInKey(stage, context, age), Make));
+
+        age.Note(new EditChange([], false, false, []) { Files = [SpaceScenesTests.MissionPath] });
+        Assert.True(age.IsStale(6));
+        age.Made(6);
+        var second = slot.Get(CutsceneWorkspace.StandInKey(stage, context, age), Make)!;
+
+        Assert.Equal((2, 2), (second.Number, made));
+        Assert.True(first.Disposed);
+        Assert.False(second.Disposed);
+    }
+
+    /// <summary>A set of stand-ins for the tests of the slot.</summary>
+    private sealed class FakeStandIns(int number) : IDisposable
+    {
+        public int Number { get; } = number;
+
+        public bool Disposed { get; private set; }
+
+        public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>
     /// New choices keep the chosen row. The preview builds again only when the record of the row changed, for example
     /// after an edit of the start of the main object, or when the row is gone.
     /// </summary>
