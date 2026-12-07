@@ -128,12 +128,15 @@ internal static partial class ItemEditTools
     /// target. A position also takes a point form, and a rotation a look-at form (see <see cref="PoseValue"/>). The
     /// result adds the warnings of these forms.
     /// </summary>
+    /// <param name="warnings">Gets the warnings of the forms when the caller reports them with its own warnings, or null
+    /// when this call reports them.</param>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for a path that is not a path of
     /// the element, or a record. <see cref="EditErrorKind.Refused"/> for the name, the type and the flags of an entity,
     /// which have their own tools. <see cref="EditErrorKind.InvalidValue"/> for a value of the wrong form.
     /// <see cref="EditErrorKind.Limit"/> when the keys of the call are more than the section limit (see
     /// <see cref="EditScope.CountCutsceneFields"/>).</exception>
-    internal static void SetCutsceneFields(EditScope scope, ThnRef element, JsonObject fields)
+    internal static void SetCutsceneFields(EditScope scope, ThnRef element, JsonObject fields,
+        List<Problem>? warnings = null)
     {
         var session = scope.Session;
         scope.CountCutsceneFields(fields.Count);
@@ -146,11 +149,12 @@ internal static partial class ItemEditTools
                 : $"event {working.Events.FindIndex(e => e.Id == element.Id)}";
             scope.Batch.Label ??= $"Set {fields.Count} fields of {name}";
         }
-        var warnings = new List<Problem>();
+        var found = warnings ?? [];
         // A look-at rotation turns from the position of the element, so a new position of the call applies first.
         foreach (var (key, value) in fields.OrderBy(f => IsPositionKey(f.Key) ? 0 : 1))
-            EditTools.At($"fields.{key}", () => SetCutsceneField(scope, element, key, value, warnings));
-        CutsceneEditTools.ReportPointWarnings(scope, warnings);
+            EditTools.At($"fields.{key}", () => SetCutsceneField(scope, element, key, value, found));
+        if (warnings == null)
+            CutsceneEditTools.ReportPointWarnings(scope, found);
     }
 
     /// <summary>True for the path of the start position of an entity or of the target position of an event.</summary>

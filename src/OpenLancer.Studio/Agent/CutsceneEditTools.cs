@@ -104,9 +104,10 @@ internal static class CutsceneEditTools
     /// <summary>
     /// Adds an entity at the end of the entities of a script, with the records that the engine needs for its type (see
     /// <see cref="CutsceneCommands.AddEntity"/>). The position is a point form, and the orientation is Euler degrees, as
-    /// the Inspector shows a rotation, or a look-at rotation from the position (see <see cref="PointRefs"/>). The
-    /// fields then go through the rules of <c>set_fields</c> in the same Undo step. The result adds the warnings of the
-    /// point forms.
+    /// the Inspector shows a rotation, or a look-at rotation from the position (see <see cref="PointRefs"/>). Without a
+    /// position, the look-at rotation turns from the position of the fields, else from the origin. The fields then go
+    /// through the rules of <c>set_fields</c> in the same Undo step. The result adds the warnings of the point forms of
+    /// the entity and of its fields, each text one time.
     /// </summary>
     public static ToolStep AddEntity(ToolCall call) => EditTools.Apply(call, scope =>
     {
@@ -116,10 +117,11 @@ internal static class CutsceneEditTools
         var position = call.Args.Place("position") is { } place
             ? EditTools.At("position", () => Take(PointRefs.Resolve(session, place, path), warnings))
             : (Vector3?)null;
-        // A new entity without a position is at the origin, so a look-at rotation turns from there.
+        var fields = call.Args.Node("fields") as JsonObject;
         var rotation = call.Args.Rotation("orientation") is { } turn
-            ? EditTools.At("orientation",
-                () => Take(PointRefs.Rotation(session, turn, position ?? Vector3.Zero, path), warnings))
+            ? EditTools.At("orientation", () => Take(PointRefs.Rotation(session, turn,
+                position ?? (turn.LookAt != null ? FieldsPosition(session, fields, path, warnings) : null) ??
+                Vector3.Zero, path), warnings))
             : (Matrix4x4?)null;
         var type = call.Args.Text("type")!;
         var plan = CutsceneCommands.AddEntity(session, path, type, call.Args.Text("name")!.Trim(),
@@ -133,9 +135,21 @@ internal static class CutsceneEditTools
             MissionErrors.FieldValue or MissionErrors.OneScene => "type",
             _ => "cutscene",
         });
-        AddFields(scope, call, plan);
+        if (fields != null)
+            ItemEditTools.SetCutsceneFields(scope, plan.Added(session)[0], fields, warnings);
         ReportPointWarnings(scope, warnings);
     });
+
+    /// <summary>The position of the point form or the numbers of the start position in the fields of a new entity, or
+    /// null when the fields do not give it. A new entity without a position is at the origin.</summary>
+    private static Vector3? FieldsPosition(EditSession session, JsonObject? fields, string path, List<Problem> warnings)
+    {
+        var key = ThnPose.PositionPath.Text;
+        var value = fields?.FirstOrDefault(f => f.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value;
+        return PlaceParam.Form(value) is { } place
+            ? EditTools.At($"fields.{key}", () => Take(PointRefs.Resolve(session, place, path), warnings))
+            : null;
+    }
 
     /// <summary>The value of a resolve of a point form or a rotation form. Its warnings go into a list.</summary>
     internal static T Take<T>((T Value, IReadOnlyList<Problem> Warnings) resolved, List<Problem> warnings)

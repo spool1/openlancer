@@ -145,6 +145,7 @@ public sealed partial class AgentCutsceneToolTests
     [InlineData(PointRefsTests.ScriptA, """{ "kind": "fixed", "position": { "at": "obj:zz_nobody" } }""", "not_found", PointRefs.PointRef, "position")]
     [InlineData(PointRefsTests.ScriptA, """{ "kind": "path", "points": [ { "point": [0, 0, 1] }, { "point": { "at": "zone:zz_zone" } } ] }""", "invalid_argument", ItemRefs.BadReference, "points")]
     [InlineData(PointRefsTests.ScriptA, """{ "kind": "follow", "offset": [0, 0, 10], "camera": "Cam" }""", "name_taken", MissionErrors.NameTaken, "camera")]
+    [InlineData(PointRefsTests.ScriptA, """{ "kind": "follow", "offset": [0, 0, 10], "camera": "  " }""", "refused", MissionErrors.NameInvalid, "camera")]
     public void EachRefusalHasItsCodeAndNamesItsArgument(string script, string shot, string code, string detail,
         string field)
     {
@@ -157,6 +158,21 @@ public sealed partial class AgentCutsceneToolTests
         Assert.Equal((code, detail, field),
             ((string?)result.Content["code"], (string?)result.Content["detail"], (string?)result.Content["field"]));
         Assert.Equal(0, session.Revision);
+    }
+
+    /// <summary>A fixed shot of frame system that looks at the anchor looks at the start pose of the anchor and does
+    /// not turn. So the result warns with the rule FixedLook, one time.</summary>
+    [Fact]
+    public void AFixedShotThatLooksAtTheAnchorWarnsThatItDoesNotTurn()
+    {
+        var (ws, _, host) = OpenShots();
+        using var _ = ws;
+
+        var result = Ok(host, "cutscene_add_shot", ShotCall(PointRefsTests.ScriptA,
+            """{ "kind": "fixed", "frame": "system", "position": { "at": "obj:zz02_ring_1", "offset": [0, 0, 50] }, "look_at": { "at": "anchor" } }"""));
+
+        var warning = Assert.Single(result["warnings"]!.AsArray())!;
+        Assert.Equal((CutsceneShots.FixedLook, "applied"), ((string?)warning["rule"], (string?)result["status"]));
     }
 
     /// <summary>The cutscene argument takes only a reference of a script.</summary>

@@ -61129,7 +61129,7 @@
             "description": "The template of the entity. A DEFORMABLE takes a costume: list_values gives them in the list costume. A SOUND takes a sound, and a PSYS takes an effect. A COMPOUND takes the nickname of an item of its category, for example a solar archetype for Solar or a ship for Spaceship. Give the category in the field userprops.category."
           },
           "position": {
-            "oneOf": [
+            "anyOf": [
               {
                 "type": "array",
                 "items": {
@@ -61170,7 +61170,7 @@
             "description": "The position in meters: X, Y and Z, or a point form. A point form is an object with at, and an optional offset and axes. at is obj:\u003Cnickname\u003E, sec:\u003Cmission\u003E#MsnShip/\u003Cnickname\u003E, thn:\u003Cscript\u003E#entity/\u003Cname\u003E of this cutscene, or anchor. MsnSolar and MsnFormation also work in place of MsnShip. offset is in meters, in the axes of the system, or in the axes of the item with axes local. The tool writes the numbers and keeps no link. The default is 0, 0, 0. A MONITOR and a SCENE take no position."
           },
           "orientation": {
-            "oneOf": [
+            "anyOf": [
               {
                 "type": "array",
                 "items": {
@@ -61183,7 +61183,7 @@
                 "type": "object",
                 "properties": {
                   "look_at": {
-                    "oneOf": [
+                    "anyOf": [
                       {
                         "type": "array",
                         "items": {
@@ -62394,10 +62394,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The name of the new CAMERA. The default is the first free name Camera_\u003Cn\u003E, for example Camera_02. A path shot also adds the MOTION_PATH \u003Ccamera\u003E_path. A look at a point of the system adds the MARKER \u003Ccamera\u003E_target."
+            "description": "The name of the new CAMERA. The default is the first free name Camera_\u003Cn\u003E, for example Camera_02. A path shot also adds the MOTION_PATH \u003Ccamera\u003E_path. A track or a path shot that looks at a point of the system also adds the MARKER \u003Ccamera\u003E_target."
           },
           "position": {
-            "oneOf": [
+            "anyOf": [
               {
                 "type": "array",
                 "items": {
@@ -62438,7 +62438,7 @@
             "description": "fixed and track: the place of the camera, as a point form. In frame anchor, give an offset from the anchor, in the axes of the anchor. Use [x, y, z] or { \u0022at\u0022: \u0022anchor\u0022, \u0022offset\u0022: [x, y, z] }."
           },
           "look_at": {
-            "oneOf": [
+            "anyOf": [
               {
                 "type": "array",
                 "items": {
@@ -62476,7 +62476,7 @@
                 "additionalProperties": false
               }
             ],
-            "description": "fixed: the point that the camera looks at. track and path: the point that the camera keeps in the frame. It is a point form, and { \u0022at\u0022: \u0022anchor\u0022 } is the live anchor. A fixed camera of frame system looks at the start pose of the anchor."
+            "description": "fixed: the point that the camera looks at. track and path: the point that the camera keeps in the frame. It is a point form, and { \u0022at\u0022: \u0022anchor\u0022 } is the live anchor. With { \u0022at\u0022: \u0022anchor\u0022 }, a fixed camera of frame system looks at the start pose of the anchor. It does not turn, so the result warns with the rule FixedLook."
           },
           "offset": {
             "type": "array",
@@ -62493,7 +62493,7 @@
               "type": "object",
               "properties": {
                 "point": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "type": "array",
                       "items": {
@@ -62534,7 +62534,7 @@
                   "description": "The point of the key, as a point form. In frame anchor, give an offset from the anchor."
                 },
                 "look_at": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "type": "array",
                       "items": {

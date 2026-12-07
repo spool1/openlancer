@@ -294,7 +294,7 @@ internal sealed class PlaceParam(string name, bool required) : ToolParam(name, r
 
     public override JsonObject Schema(string tool) => new()
     {
-        ["oneOf"] = new JsonArray(Numbers.Schema(tool), new JsonObject
+        ["anyOf"] = new JsonArray(Numbers.Schema(tool), new JsonObject
         {
             ["type"] = "object",
             ["properties"] = new JsonObject
@@ -363,7 +363,7 @@ internal sealed class RotationParam(string name, bool required) : ToolParam(name
 
     public override JsonObject Schema(string tool) => new()
     {
-        ["oneOf"] = new JsonArray(Numbers.Schema(tool), new JsonObject
+        ["anyOf"] = new JsonArray(Numbers.Schema(tool), new JsonObject
         {
             ["type"] = "object",
             ["properties"] = new JsonObject { [LookAtKey] = Point.Schema(tool), [UpKey] = Numbers.Schema(tool) },

@@ -1315,15 +1315,15 @@ An item that the data does not have gives `not_found` with the detail `PointRef`
 
 A rotation also takes a look-at form: `{ "look_at": <point form>, "up": [0, 1, 0] }`. The entity looks from its position at the point, along its negative Z axis, as the camera of the game does. `up` is the direction of the top of the view, and the default is `[0, 1, 0]`. An `up` that is parallel to the view gives `invalid_value`, and so does a point at the position of the entity. These rotations take the look-at form:
 
-- `orientation` of `cutscene_add_entity`. The rotation looks from `position`, or from the origin without `position`.
+- `orientation` of `cutscene_add_entity`. The rotation looks from `position`. Without `position`, it looks from `spatialprops.pos` of `fields`, else from the origin.
 - `spatialprops.orient` of an entity in `set_fields`. The rotation looks from `spatialprops.pos` of the entity. A new `spatialprops.pos` in the same call applies first.
-- `props.spatialprops.q_orient` of an event in `set_fields`. The rotation looks from `props.spatialprops.pos` of the event. An event without that position gives `invalid_value`.
+- `props.spatialprops.q_orient` of an event in `set_fields`. The rotation looks from `props.spatialprops.pos` of the event. A new `props.spatialprops.pos` in the same call applies first. An event without that position gives `invalid_value`.
 
 #### Shots of a space cutscene
 
 `cutscene_add_shot` adds one shot to a space cutscene in one Undo step. A shot is a new CAMERA with the space lens, the events that move the camera, and a cut to the camera at `start`. The cut goes from the last MONITOR of the script, because the game shows the view of the last MONITOR. When the script has a SET_CAMERA event at `start`, that event gets the new camera, and the tool adds no second cut. The tool changes only the script and asks for no confirmation.
 
-In space, the game moves only one entity of the script: the entity with the user property `main_object`. That entity takes the pose of the anchor of the mission line in each frame. The other entities stay at their positions in the system. So `frame` tells where the camera lives:
+In space, the game moves only one entity of the script: the entity with the user property `main_object`. That entity takes the pose of the anchor of the mission line in each frame. The other entities stay at their positions in the system, unless an event attaches them to that entity or moves them. So `frame` tells where the camera lives:
 
 | Frame | The points |
 |---|---|
@@ -1339,7 +1339,7 @@ The default frame is `anchor` for `follow`, and when `position` or a point names
 | `track` | `anchor`, `system` | `position`, optional `look_at` | Stands at `position` and keeps `look_at` in the frame. Without `look_at`, it keeps the live anchor in the frame. In frame `anchor`, `position` moves with the anchor. |
 | `path` | `anchor`, `system` | `points`, optional `look_at` | Moves along 2 to 64 points during the shot. Each row has `point` and an optional `look_at`. A key looks at the `look_at` of its row, else at the `look_at` of the shot, else along the path. |
 
-In frame `anchor`, a `fixed` shot can look only at a point that moves with the anchor: three numbers or the anchor form. `{ "at": "anchor" }` in `look_at` of a `track` or a `path` shot is the live anchor. A `fixed` camera of frame `system` looks at the start pose of the anchor and does not turn. So the result warns with the rule `FixedLook`.
+In frame `anchor`, a `fixed` shot can look only at a point that moves with the anchor: three numbers or the anchor form. `{ "at": "anchor" }` in `look_at` of a `track` or a `path` shot is the live anchor. With `{ "at": "anchor" }` in `look_at`, a `fixed` camera of frame `system` looks at the start pose of the anchor. It does not turn, so the result warns with the rule `FixedLook`.
 
 `camera` is the name of the new CAMERA. The default is the first free name `Camera_<n>`, for example `Camera_02`. A `path` shot also adds the MOTION_PATH `<camera>_path`. A `track` or a `path` shot that looks at a point of the system adds the MARKER `<camera>_target` at that point. A name of another entity of the script gives `name_taken`.
 
@@ -1358,7 +1358,9 @@ A refusal changes nothing, and its `field` names the argument, for example `poin
 | `refused` | `NoMainObject` | The shot has frame `anchor` or looks at the live anchor, and no entity of the script has `main_object`. Add a MARKER with the field `userprops.main_object`. |
 | `refused` | `NoAnchorPose` | A point of frame `system` names the anchor, and the anchor has no pose. "Point forms and look-at rotations" gives the reasons. |
 | `not_found` | `PointRef` | A point names an item that the data does not have. |
+| `invalid_argument` | `BadReference` | A point text is not a point form, or it names an item of a kind that has no position. See "Point forms and look-at rotations". |
 | `name_taken` | `NameTaken` | The camera, its path or its marker has the name of another entity. |
+| `refused` | `NameInvalid` | The camera name is empty, or it is not a THN text. |
 
 #### Times, durations and flags
 
@@ -1372,7 +1374,7 @@ An event reference is `thn:<install path>#event/<index>`. The index is the place
 
 When the event at the index has another type or time, the call gives `stale_revision` with the detail `RowChanged`, and nothing changes. The message gives the type and the time of the event now. The agent then reads the cutscene again with `get_cutscene`. With the guards, a replay of the audit log on a copy of the profile changes the same events.
 
-The result gives each new and changed item as it is after the call. So an event reference in `adds` or `changes` has the index after the call. A deleted event has its index before the call, because the script does not have the event after the call. A new script is one add, and `select` names the last new item. Each step of `edit_batch` gives its references as they are after that step.
+The result gives each new and changed item as it is after the call. So an event reference in `adds` or `changes` has the index after the call. A deleted event has its index before the call, because the script does not have the event after the call. A new script is one add, and `select` names the last new item. A shot of `cutscene_add_shot` selects its camera. The follow mode of the editor selects the new events of a shot, as a Timeline edit does. Each step of `edit_batch` gives its references as they are after that step.
 
 The result also gives the problems of the cutscene checks that the call adds and removes, in `new_problems` and `fixed_problems`. The save stops for each such problem. The game crashes when it plays a cutscene with an error. The message of an error starts with "The game crashes when it plays this cutscene."
 

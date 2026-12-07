@@ -132,6 +132,49 @@ public sealed partial class AgentCutsceneToolTests
             ((string?)noPosition.Content["code"], (string?)noPosition.Content["detail"], (string?)noPosition.Content["field"]));
     }
 
+    /// <summary>The target position of an event takes a point form. A new target position applies before a look-at
+    /// target rotation of the same call, so the rotation looks from the new position.</summary>
+    [Fact]
+    public void SetFieldsTakesATargetPointFormOfAnEventBeforeItsLookAtRotation()
+    {
+        var (ws, session, host) = OpenSpace();
+        using var _ = ws;
+
+        Ok(host, "set_fields", $$"""
+            { "ref": {{Json(SpaceRef + "#event/1")}}, "fields": {
+                "props.spatialprops.q_orient": { "look_at": { "at": "obj:zz02_ring_1" } },
+                "props.spatialprops.pos": { "at": "obj:zz02_ring_1", "offset": [0, 0, -50] } } }
+            """);
+
+        var table = session.Cutscene(PointRefsTests.ScriptA)!.Events[1].Table;
+        Assert.Equal(new Vector3(100, 200, 250),
+            ThnPose.Vector(ThnPose.EventPositionPath.ValueIn(ThnElementKind.Event, table)));
+        ThnPoseTests.AssertNear(Vector3.UnitZ,
+            Forward(ThnPose.QOrient(ThnPose.EventRotationPath.ValueIn(ThnElementKind.Event, table))!.Value));
+    }
+
+    /// <summary>A new entity without a position looks from the position of its fields. The entity and its fields
+    /// report their warnings together, so a field position and a look-at at one ship give the text one time.</summary>
+    [Fact]
+    public void ANewEntityLooksFromThePositionOfItsFieldsAndWarnsOneTime()
+    {
+        var (ws, session, host) = OpenSpace();
+        using var _ = ws;
+        var ship = $"sec:{SpaceScenesTests.MissionPath}#MsnShip/zz_escort";
+
+        var result = Ok(host, "cutscene_add_entity", $$"""
+            { "cutscene": {{Json(SpaceRef)}}, "type": "CAMERA", "name": "Cam_2",
+              "orientation": { "look_at": { "at": {{Json(ship)}} } },
+              "fields": { "spatialprops.pos": { "at": {{Json(ship)}}, "offset": [0, 0, -50] } } }
+            """);
+
+        var warning = Assert.Single(result["warnings"]!.AsArray())!;
+        Assert.Equal(PointRefs.MovingShip, (string?)warning["rule"]);
+        var camera = PoseOf(session, "Cam_2");
+        Assert.Equal(new Vector3(10, 20, -20), camera.Position);
+        ThnPoseTests.AssertNear(Vector3.UnitZ, Forward(camera.Rotation));
+    }
+
     /// <summary>Each error of a point form has its code and names its argument, and nothing changes.</summary>
     [Theory]
     [InlineData("cutscene_add_entity", """{ "type": "MARKER", "name": "m", "position": { "at": "obj:zz_nobody" } }""", "not_found", PointRefs.PointRef, "position")]
@@ -163,11 +206,13 @@ public sealed partial class AgentCutsceneToolTests
         Assert.Equal(0, session.Revision);
     }
 
-    /// <summary>The input schema of the tool takes both forms of a position and of an orientation.</summary>
+    /// <summary>The input schema of the tool takes both forms of a position and of an orientation. The forms use anyOf,
+    /// because some clients do not read oneOf.</summary>
     [Fact]
     public void TheSchemaOfTheEntityToolTakesBothFormsOfThePose()
     {
         var schema = AgentTools.All.Single(t => t.Name == "cutscene_add_entity").InputSchema;
+        Assert.DoesNotContain("oneOf", schema.ToJsonString());
 
         Assert.Empty(SchemaCheck.Problems(schema, JsonNode.Parse("""
             { "cutscene": "thn:x", "type": "CAMERA", "name": "c", "position": { "at": "anchor", "offset": [0, 1, 2], "axes": "local" },
