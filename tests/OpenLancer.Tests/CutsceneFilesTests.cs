@@ -146,6 +146,28 @@ public sealed class CutsceneFilesTests
         Assert.Contains("#t1", gone.Ref);
     }
 
+    /// <summary>A line that the editor cannot change keeps the old path too, for example a line of a file that the active
+    /// mod replaces with a whole file. It shows "Missing" with the reason, and the rename asks first.</summary>
+    [Fact]
+    public void ALineThatTheEditorCannotChangeKeepsTheOldPathAndTheRenameAsks()
+    {
+        using var ws = Install();
+        ws.Mod("act", new Dictionary<string, string> { [@"files\" + DeckPath] = $"[Room_Info]\nset_script = {FlybyValue}\n" });
+        var session = ws.Session("act");
+        NewFlyby(session);
+
+        var plan = CutsceneFiles.Rename(session, Flyby, "flyby_2");
+        session.Execute(plan.Command!);
+
+        Assert.True(plan.NeedsConfirmation);
+        Assert.Empty(plan.Changes);
+        var kept = Assert.Single(plan.Missing);
+        Assert.Equal((DeckInfo, true), (kept.Reference.Section, kept.BlocksSave));
+        Assert.StartsWith("The editor cannot change this line: The active mod 'act' replaces", kept.Consequence);
+        Assert.EndsWith("The line keeps the old path, so the game does not find the cutscene of this line.", kept.Consequence);
+        Assert.Equal([FlybyValue], Values(session, DeckPath, "set_script"));
+    }
+
     /// <summary>
     /// A delete removes the script in one Undo step. Each line that names it keeps the path and shows "Missing", so the
     /// save stops at the lines of the active mod. One undo gives the script back, and the save then passes.
