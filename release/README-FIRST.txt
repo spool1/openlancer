@@ -252,6 +252,9 @@ WHAT DOES NOT WORK YET
   games play it.
 - The editor has no hand tools to write dialogue. The agent tools make
   voices, comm lines and base scenes.
+- The editor has no hand tools that add shots to a space cutscene or
+  play it in a mission. The agent tools cutscene_add_shot and
+  mission_add_space_cutscene do it.
 
 
 WHERE OPENLANCER KEEPS FILES

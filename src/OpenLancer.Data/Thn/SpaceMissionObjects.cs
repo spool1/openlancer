@@ -98,8 +98,9 @@ public sealed class SpaceMissionObjects
             ? Fact(item)
             : null;
 
-    /// <summary>The start pose of an object of the mission, a system object or <c>Player</c>, by the rules of
-    /// <see cref="SpaceScenes.StartOf"/> with the system and the trigger of the facts. Null when no rule finds it.</summary>
+    /// <summary>The start pose of an object of the mission, a system object or <c>Player</c>. The rules of
+    /// <see cref="SpaceScenes.StartOf"/> find it with the system and the trigger of the facts. Null when no rule finds
+    /// it.</summary>
     public SpaceStart? StartOf(string name) => session.SpaceScenes.StartOf(mission, name, system, trigger);
 
     /// <summary>The voice of a speaker of the mission, as the game finds it (see <see cref="Audio.VoiceIndex.SpeakerVoice"/>),
@@ -136,8 +137,9 @@ public sealed class SpaceMissionObjects
                    : null);
     }
 
-    /// <summary>True for a ship that a mission line gives an order list (<c>Act_GiveObjList</c>) by its nickname or by
-    /// one of its labels, and for a formation with such a ship or with such a line of its own.</summary>
+    /// <summary>True for a ship that a mission line gives an order list (<c>Act_GiveObjList</c>). The line names the
+    /// ship by its nickname or by one of its labels. Also true for a formation with such a ship or with such a line of
+    /// its own.</summary>
     private bool Moves(MissionSection item)
     {
         var index = analysis!.Index;

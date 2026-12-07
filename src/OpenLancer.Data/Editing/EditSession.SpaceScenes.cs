@@ -182,7 +182,7 @@ public sealed partial class EditSession
     }
 
     /// <summary>The INI lines of the lower layer that name cutscenes, for the base-game rule of
-    /// <see cref="SpaceGateProblems"/>. The scan reads each INI file of the lower layer, so it runs once for each
+    /// <see cref="SpaceGateProblems"/>. The scan reads each INI file of the lower layer. So it runs once for each
     /// session, when a problem of the space checks first needs it. The lower layer does not change in a
     /// session.</summary>
     private ThnReferences LowerCutsceneReferences => lowerCutsceneReferences ??= ThnReferences.Scan(LowerFiles);

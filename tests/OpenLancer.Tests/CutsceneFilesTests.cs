@@ -113,8 +113,8 @@ public sealed class CutsceneFilesTests
 
     /// <summary>
     /// The script plays from a linked instance of the built-in prefab spaceCutscene, as mission_add_space_cutscene makes
-    /// it. A rename gives the field file of the instance the new path, and the instance compiles again (decision D676: a
-    /// field value goes to the instance). Before the fix, the rename refused, because a member line does not change by
+    /// it. A rename gives the field file of the instance the new path, and the instance compiles again. Decision D676
+    /// tells that a field value goes to the instance. Before the fix, the rename refused, because a member line does not change by
     /// hand. The instance stays linked with no hand edit, and one undo puts back the field and the line.
     /// </summary>
     [Fact]

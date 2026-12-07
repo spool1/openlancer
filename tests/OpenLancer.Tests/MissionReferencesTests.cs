@@ -115,8 +115,8 @@ public sealed class MissionReferencesTests
     }
 
     /// <summary>
-    /// A rename of a system object that a linked prefab instance names changes the field of the instance, and the
-    /// instance compiles again (decision D676: a field value goes to the instance). Before the fix, the rename refused,
+    /// A rename of a system object that a linked prefab instance names changes the field of the instance. The instance
+    /// compiles again, because decision D676 tells that a field value goes to the instance. Before the fix, the rename refused,
     /// because a member line does not change by hand. The instance stays linked with no hand edit, and one undo puts back
     /// the field and the line.
     /// </summary>

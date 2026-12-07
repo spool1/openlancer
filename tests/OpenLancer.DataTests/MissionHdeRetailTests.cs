@@ -103,7 +103,8 @@ public sealed class MissionHdeRetailTests(ITestOutputHelper output)
 
         Assert.Equal(215, problems.Count);
         // The checks of the space cutscene lines give 8 warnings of a camera that comes back early and 4 warnings of an
-        // anchor that no entity of the cutscene follows. They are warnings of the base game too, as in vanilla.
+        // anchor that no entity of the cutscene follows. They are warnings of the base game too, as in vanilla. The HD
+        // Edition has one line that plays the Bund launch script, and vanilla has two. So SC03 is 4 here and 5 in vanilla.
         Assert.Equal((8, 4), (problems.Count(p => p.Rule == "G07"), problems.Count(p => p.Rule == "SC03")));
         // The Send comm line with a face of mission 4 plays a comm line of another voice, as in vanilla.
         Assert.Single(problems, p => p.Rule == "V09");

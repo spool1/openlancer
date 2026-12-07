@@ -734,7 +734,8 @@ public sealed class MissionIndex
     /// with an <c>Act_RevertCam</c> line that the trigger of the line starts, or that a trigger that starts it starts.
     /// Retail starts the trigger that ends the camera in one of these two ways. The wait of a trigger further along the
     /// walk of <see cref="CameraComesBack"/> starts later, so it is not here. Empty when an <c>Act_RevertCam</c> line
-    /// follows the cutscene line in its trigger, because then the camera comes back at once.
+    /// follows the cutscene line in its trigger, because then the camera comes back at once. The check counts the wait
+    /// of each trigger from the start of the trigger of the line. It does not subtract a wait of that trigger.
     /// </summary>
     /// <param name="trigger">The trigger of the cutscene line.</param>
     /// <param name="call">The <c>Act_CallThorn</c> line.</param>
@@ -752,8 +753,8 @@ public sealed class MissionIndex
     /// True when the object of a name can be in space when a trigger runs (rule SC04). The spawn rules are the rules of
     /// the start pose of a space line (see <see cref="Thn.SpaceScenes"/>). An item or a label of the script is in space
     /// only when a spawn line spawns it on a trigger that can run before the trigger: the trigger itself, a trigger that
-    /// starts it, or a trigger that it does not start. A trigger that only the trigger starts, directly or through other
-    /// triggers, runs after it. The game finds the object by its name, so each item of the name counts, for example a
+    /// starts it, or a trigger that it does not start. The check counts each trigger that the trigger starts, directly
+    /// or through other triggers, as a trigger after it. It does this also when another trigger can start it. The game finds the object by its name, so each item of the name counts, for example a
     /// solar with the name of a ship. A ship is in space also when such a line spawns its formation, and a label when
     /// such a line spawns one of its members. <c>Player</c> and a system object give true. A name that the index does
     /// not know gives true too, because rule M06 tells about it.
