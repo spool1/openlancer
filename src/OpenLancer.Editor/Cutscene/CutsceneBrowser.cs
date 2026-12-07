@@ -352,8 +352,7 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
     {
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + wrap);
         ImGui.TextDisabled(SpacePathText(CutsceneCommands.IniValueLength(path) ?? 0));
-        ImGui.SetItemTooltip("A mission line names a space cutscene with its INI value, the path below DATA. The " +
-                             $"retail games read at most {CutsceneCommands.SpacePathLimit} characters of that value.");
+        ImGui.SetItemTooltip(SpacePathTooltip);
         if (CutsceneCommands.SpacePathProblem(session.Edits, path) is { } problem)
         {
             ImGui.TextColored(EditorTheme.Warning, problem.Message);
@@ -361,6 +360,12 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
 
         ImGui.PopTextWrapPos();
     }
+
+    /// <summary>The tooltip of the path length of a new space cutscene. The limit is the safe limit of OpenLancer, not
+    /// a known limit of the retail games.</summary>
+    internal static readonly string SpacePathTooltip =
+        "A mission line names a space cutscene with its INI value, the path below DATA. A mission line holds at most " +
+        $"{CutsceneCommands.SpacePathLimit} characters of that value. OpenLancer keeps this safe limit for both games.";
 
     /// <summary>The line of the path length of a new space cutscene.</summary>
     internal static string SpacePathText(int length) =>

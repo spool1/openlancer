@@ -1041,7 +1041,7 @@ The merge reads the script as the mods before the patch leave it, and applies ea
 
 ### Space cutscenes
 
-A mission plays a space cutscene with the line `Act_CallThorn = <path>[, <anchor>]` of a trigger. The path is the INI value of the script, for example `MODS\my-mod\CUTSCENES\flyby.thn`. The retail games read at most 47 characters of it, so keep the mod id and the name short.
+A mission plays a space cutscene with the line `Act_CallThorn = <path>[, <anchor>]` of a trigger. The path is the INI value of the script, for example `MODS\my-mod\CUTSCENES\flyby.thn`. A mission line holds at most 47 characters of it. OpenLancer keeps this safe limit for both games, so keep the mod id and the name short.
 
 New cutscene with the kind Space writes this template:
 

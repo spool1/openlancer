@@ -186,6 +186,11 @@ WHAT WORKS IN THIS VERSION
   list_audio_files, list_voices and get_voice show them. The tool
   base_scene_create makes a base scene. The prompt voiced_conversation
   gives an agent the steps of a voiced conversation.
+- The agent also makes space cutscenes. The tool cutscene_create with
+  the kind space makes the script, and cutscene_add_shot adds a camera
+  shot. The tool get_space_context gives the mission lines, the anchor
+  and the objects near it. In the editor, New cutscene has a Kind field,
+  and the Inspector shows the completeness of a space cutscene.
 - The Database has a Voices category. The Inspector shows a page for each
   voice, comm line, sound and base scene. The voice page has
   "Import audio...", and each comm line has a Play button.

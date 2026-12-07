@@ -59,15 +59,15 @@ A new cutscene shows in the list at once, with the state New here and a dot, als
 
 The new script is 10 s long. It has a SCENE, a MONITOR and a CAMERA at the origin, and a cut to the camera at 0. A Room script has the median lens of the retail cameras of the bases.
 
-A Space script has the lens of the game in space: a field of view of 35, near 3 and far 250,000. It also has the marker `Mk_main_object` at the origin. In space, the game moves that marker with the anchor of the mission line. A camera that you add to a space cutscene gets the same lens.
+The new script opens in the Cutscene tab in the context Script only, because no INI line names it yet. New cutscene is one entry of the edit history. An undo takes the cutscene back and closes it. A save writes the script as a whole Lua text file into the `files` folder of the mod. A save after the undo deletes that file.
+
+A Space script has the lens of the game in space: `fovh` 35, `nearplane` 3 and `farplane` 250,000. It also has the marker `Mk_main_object` at the origin. In space, the game moves that marker with the anchor of the mission line. A camera that you add to a space cutscene gets the same lens.
 
 For Space, the popup shows the length of the INI value. A mission line holds at most 47 characters of it, so the popup shows a warning for a longer value. Use a shorter name, or give the mod a shorter id.
 
 In space, the game shows only the view of the MONITOR. A SET_CAMERA moves the MONITOR to a camera. When a script has more than one MONITOR, the retail games use the last one. Without a MONITOR, a CAMERA and a cut at 0 s, the view in space is not defined. A script with exactly one MONITOR, one CAMERA and no SET_CAMERA gets the cut at 0 s from the game.
 
-Only the entity with the user property `main_object` follows the anchor of the mission line. The other entities stay at their positions in the system. The game makes no ship, effect, character, light or sound of a space cutscene. It shows the mission objects in their place. Play a voice line with a mission comm line. The agent tool `get_cutscene` gives the problems of a space cutscene (see [MCP.md](MCP.md)).
-
-In the Cutscenes tab, a saved space cutscene of a mod shows "in space" in place of "not used". It opens in the Cutscene tab in the context Script only, because no INI line names it yet. New cutscene is one entry of the edit history. An undo takes the cutscene back and closes it. A save writes the script as a whole Lua text file into the `files` folder of the mod. A save after the undo deletes that file.
+Only the entity with the user property `main_object` follows the anchor of the mission line. The other entities stay at their positions in the system, unless an event attaches them to that entity or moves them. The game makes no ship, effect, character, light or sound of a space cutscene. It shows the mission objects in their place. Play a voice line with a mission comm line. The agent tool `get_cutscene` gives the problems of a space cutscene (see [MCP.md](MCP.md)).
 
 To play the cutscene in a room, give a room line its INI value: copy it with **Copy INI value**, or pick the cutscene in the picker of the line (see "Data lists and pickers" in [MOD_FORMAT.md](MOD_FORMAT.md)). After the save and the reload of the game data, the context list of the Cutscene tab has the room.
 
@@ -151,7 +151,7 @@ The cutscene list at the left of the Cutscene toolbar puts each script in one ca
 
 The filter looks for each word of the text by itself. So `mission 3` also finds the rows of other missions that have a 3 in their path.
 
-A row with a dim glyph and the dim detail "not used" is a script that no INI line names. A row with the detail "new" is a new cutscene that is not saved. A click on the open cutscene only closes the list, so the preview keeps its context and its playhead.
+A row with a dim glyph and the dim detail "not used" is a script that no INI line names. A row with the detail "new" is a new cutscene that is not saved. A saved space cutscene of a mod that no INI line names shows "in space" in place of "not used". A click on the open cutscene only closes the list, so the preview keeps its context and its playhead.
 
 ## The Timeline tab
 

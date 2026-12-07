@@ -107,6 +107,8 @@ public sealed partial class CutsceneCommandsTests
 
         Assert.Equal(47, CutsceneCommands.SpacePathLimit);
         Assert.Equal("INI value: 48 of at most 47 characters", CutsceneBrowser.SpacePathText(48));
+        Assert.DoesNotContain("retail games read", CutsceneBrowser.SpacePathTooltip);
+        Assert.Empty(SteLint.Problems(CutsceneBrowser.SpacePathTooltip));
         Assert.Equal(["Room", "Space"], Enum.GetValues<ThnScriptKind>().Select(CutsceneBrowser.KindName));
         Assert.All(Enum.GetValues<ThnScriptKind>(), k => Assert.NotEmpty(CutsceneBrowser.KindTooltip(k)));
         Assert.Equal(47, CutsceneCommands.IniValueLength(session.NewCutscenePath(fits)!));
