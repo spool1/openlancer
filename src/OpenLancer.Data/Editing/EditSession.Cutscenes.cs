@@ -511,7 +511,7 @@ public sealed partial class EditSession
     /// <summary>The problems of the space checks of each cutscene that the active mod changes (see
     /// <see cref="SpaceGateProblems"/>), in the order of <see cref="ChangedCutscenePaths"/>.</summary>
     private IEnumerable<Diagnostic> SpaceCutsceneGateProblems(Mod active) =>
-        ChangedCutscenePaths(active).SelectMany(SpaceGateProblems);
+        ChangedCutscenePaths(active).SelectMany(path => SpaceGateProblems(path, true));
 
     /// <summary>The documents of the new cutscenes that the session has, also the absent ones. The list of the
     /// cutscenes reads their states.</summary>

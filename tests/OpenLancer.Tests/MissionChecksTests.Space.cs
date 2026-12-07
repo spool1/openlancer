@@ -106,9 +106,9 @@ public sealed partial class MissionChecksTests
     }
 
     /// <summary>
-    /// The session gives the line the facts of the script in W. A script of the base game gives nothing. When the active
-    /// mod changes the script and removes its MONITOR, the line of the base game gets the error as a warning with the
-    /// origin base game, because the active mod does not change the line.
+    /// The session gives the line the facts of the script in W. A script of the base game gives nothing, and its facts
+    /// open no cutscene. When the active mod changes the script and removes its MONITOR, the line of the base game gets
+    /// the error as a warning with the origin base game, because the active mod does not change the line.
     /// </summary>
     [Fact]
     public void ALineThatTheActiveModDoesNotChangeGetsAWarningOfTheBaseGame()
@@ -118,7 +118,10 @@ public sealed partial class MissionChecksTests
         ws.WriteBase(FlybyPath, Script("""{ entity_name = "Monitor", type = MONITOR }""", Camera));
         var session = ws.Session("act");
         Assert.Empty(SpaceRules(session.Missions.Model(SpaceScenesTests.MissionPath).Problems));
-        Assert.False(session.MissionCutsceneFacts[FlybyPath].OwnLayer);
+        var facts = session.MissionCutsceneFacts[FlybyPath];
+        Assert.Equal((false, 1, 1), (facts.OwnLayer, facts.Monitors, facts.Cameras));
+        // The facts read the script of the base game without an open of the cutscene.
+        Assert.Empty(session.OpenCutscenes);
 
         var monitor = session.Cutscene(FlybyPath)!.EntityNamed("Monitor")!;
         session.Execute(ThnEdits.Delete(new ThnRef(FlybyPath, ThnElementKind.Entity, monitor.Id)));

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using LibreLancer.Data.Ini;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
@@ -31,6 +33,10 @@ public sealed partial class EditSession
 
     /// <summary>The INI lines of the lower layer that name cutscenes (see <see cref="LowerCutsceneReferences"/>).</summary>
     private ThnReferences? lowerCutsceneReferences;
+
+    /// <summary>The scripts of the lower layer that <see cref="ScriptOfLine"/> read without an open, by install path.
+    /// Null for a script that the lower layer does not have or that the editor cannot read.</summary>
+    private readonly Dictionary<string, ThnScriptModel?> lowerLineScripts = new(VfsPath.Comparer);
 
     /// <summary>The facts of the parts of each script, for the W that gave them. So an edit of one script does not read
     /// the other scripts again.</summary>
@@ -114,7 +120,12 @@ public sealed partial class EditSession
     /// <see cref="CutsceneGateProblems"/>). So the session keeps them for each <see cref="CacheRevision"/>.</para>
     /// </remarks>
     /// <param name="path">The install path of the script.</param>
-    public IReadOnlyList<Diagnostic> SpaceGateProblems(string path)
+    public IReadOnlyList<Diagnostic> SpaceGateProblems(string path) => SpaceGateProblems(path, null);
+
+    /// <inheritdoc cref="SpaceGateProblems(string)"/>
+    /// <param name="changed">True when the caller knows that the active mod changes the script. Null to find
+    /// it.</param>
+    private IReadOnlyList<Diagnostic> SpaceGateProblems(string path, bool? changed)
     {
         if (ActiveMod is not { } active || !TryCutscene(path, out var document) ||
             document is not { ReadOnlyReason: null, State.Exists: true })
@@ -126,7 +137,7 @@ public sealed partial class EditSession
             return known;
         // The active mod changes the script, so it causes each problem that B does not have.
         var origin = MessageOrigin.Mod(active.Id, ModEvidence.ActiveMod);
-        var problems = ChangedCutscenePaths(active).Contains(document.Path, VfsPath.Comparer)
+        var problems = changed ?? ChangedCutscenePaths(active).Contains(document.Path, VfsPath.Comparer)
             ? SpaceScriptProblems(document.Path).Select(p => p with { Origin = origin }).ToList()
             : [];
         if (problems.Count > 0 && document.Base is { } lower && !CutsceneSource(document.Path).ChangedByLowerMod &&
@@ -179,7 +190,8 @@ public sealed partial class EditSession
     /// before its save and an unsaved edit of a script count too. A script that the edit view does not have gets no
     /// facts. The session makes the facts once for each <see cref="CacheRevision"/>. It gives the same instance while
     /// the facts stay the same, so the mission world stays (see <see cref="SessionMissionWorld"/>). An edit that changes
-    /// the facts gives a new mission world, so the mission checks run again.
+    /// the facts gives a new mission world, so the mission checks run again. The facts open no cutscene that the session
+    /// did not open (see <see cref="ScriptOfLine"/>).
     /// </summary>
     internal IReadOnlyDictionary<string, SpaceScriptFacts> MissionCutsceneFacts
     {
@@ -193,7 +205,7 @@ public sealed partial class EditSession
             var facts = new Dictionary<string, SpaceScriptFacts>(VfsPath.Comparer);
             foreach (var path in references.Paths.Where(references.PlaysInSpace))
             {
-                if (Cutscene(path) is not { } script)
+                if (ScriptOfLine(path) is not { } script)
                     continue;
                 if (!scriptFacts.TryGetValue(path, out var parts) || !ReferenceEquals(parts.Script, script))
                     scriptFacts[path] = parts = (script, SpaceScriptFacts.Of(script, ThnSymbols));
@@ -204,6 +216,36 @@ public sealed partial class EditSession
             missionCutsceneFacts = (view, CacheRevision, kept);
             return kept;
         }
+    }
+
+    /// <summary>
+    /// W of a script that a mission line names, for its facts. A script that the session opened, or that the active mod
+    /// adds or changes, comes from its document. Each other script has no edit, so W is the script of the lower layer.
+    /// The session reads it without an open, and keeps it, because the lower layer does not change in a session. So a
+    /// mission check after an edit of a ship does not open each space cutscene of the game, and the save does not
+    /// watch these files.
+    /// </summary>
+    /// <param name="path">The install path of the script.</param>
+    private ThnScriptModel? ScriptOfLine(string path)
+    {
+        if (InstallPaths.TryParse(path) is not { } normal || cutscenes.ContainsKey(normal) ||
+            ActiveMod is { } active && (active.Files.ContainsKey(normal) || active.Patches.ContainsKey(normal)))
+            return Cutscene(path);
+        if (lowerLineScripts.TryGetValue(normal, out var kept))
+            return kept;
+        ThnScriptModel? script = null;
+        try
+        {
+            if (LowerFiles.FileExists(normal))
+                script = ThnScriptModel.From(thn.Evaluate(LowerFiles.ReadAllBytes(normal), normal), ThnElementId.Counter());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ThnEvaluationException or
+                                      FormatException)
+        {
+            // The open of the script gives the same problem, so the line check of the file tells it.
+        }
+        lowerLineScripts[normal] = script;
+        return script;
     }
 
     private static bool SameFacts(IReadOnlyDictionary<string, SpaceScriptFacts> a, IReadOnlyDictionary<string, SpaceScriptFacts> b) =>
