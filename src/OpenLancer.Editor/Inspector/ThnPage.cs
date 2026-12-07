@@ -213,20 +213,20 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
         // mod does not change. The save gate also checks such a cutscene, and a note tells the cause. The gate does not
         // check a cutscene that the editor cannot change, so the tooltip of each problem then tells this. The problems
         // of the space checks follow, with the texts of the save gate.
-        var errors = edits.CutsceneGateProblems(path);
-        var notChecked = errors.Count > 0 ? edits.CutsceneReadOnlyReason(path) : null;
-        if (errors.Count > 0 &&
-            grid.BeginSection("Thn.Problems", EditorIcons.ExclamationTriangle, $"Problems ({errors.Count})"))
+        var problems = edits.CutsceneGateProblems(path);
+        var notChecked = problems.Count > 0 ? edits.CutsceneReadOnlyReason(path) : null;
+        if (problems.Count > 0 &&
+            grid.BeginSection("Thn.Problems", EditorIcons.ExclamationTriangle, $"Problems ({problems.Count})"))
         {
             if (edits.CutsceneProblemsNote(path) is { } note)
             {
                 grid.NoteRow(note);
             }
 
-            foreach (var error in errors.Take(100))
+            foreach (var problem in problems.Take(100))
             {
-                if (grid.Link(ProblemLabel(error), ProblemText(error), ProblemTooltip(error, notChecked)) &&
-                    error.Cutscene is { } place)
+                if (grid.Link(ProblemLabel(problem), ProblemText(problem), ProblemTooltip(problem, notChecked)) &&
+                    problem.Cutscene is { } place)
                 {
                     workspace.Show(place);
                 }
