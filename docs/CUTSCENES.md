@@ -75,6 +75,8 @@ To play a space cutscene, give an `Act_CallThorn` line of a mission trigger its 
 
 The mission checks also check the script on each line that plays it, when the active mod adds or changes the script. A script without a MONITOR, a CAMERA or a cut at 0 s gives an error on the line. The save gate then stops such a line of the mod, and the agent tools refuse it. A line of the base game gets a warning. Two or more MONITOR entities give a warning on the line. When only mission lines play the script, its SOUND, PSYS and DEFORMABLE entities also give a warning. An edit of the script runs these checks again, also before the save.
 
+Each line also gets warnings about its place in the mission, also for a script of the base game. An anchor other than `Player` needs a `main_object` entity in the script. A spawn line in a trigger that can run before the line must spawn the anchor. The view comes back by itself at the end of the script. So a trigger that ends the camera after a delay must wait the length of the script times 1.15, rounded up. "Edit a mission" in [MISSIONS.md](MISSIONS.md) tells about these warnings.
+
 The Console and the engine log get one line for each open, with the counts of the Timeline, for example "2 monitor lanes, 35 cuts (13 on the main monitor)", and the cameras that only an ignored monitor uses.
 
 ## The Cutscene tab
