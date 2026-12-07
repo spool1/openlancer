@@ -732,10 +732,10 @@ public sealed class MissionIndex
     /// <summary>
     /// The triggers that can run after a trigger, in the order of a walk over the Start links: the triggers that it
     /// starts, the triggers that a trigger that starts it starts, and then the triggers that those triggers start.
-    /// Retail often starts the trigger that ends the camera together with the trigger of the cutscene. The trigger itself
-    /// and the triggers that start it come only when a walk reaches them again.
+    /// Retail often starts the trigger that ends the camera together with the trigger of the cutscene. The walk never
+    /// gives the trigger itself or the triggers that start it.
     /// </summary>
-    public IEnumerable<MissionTrigger> RunsAfter(MissionTrigger trigger)
+    private IEnumerable<MissionTrigger> RunsAfter(MissionTrigger trigger)
     {
         var seen = new HashSet<MissionTrigger> { trigger };
         var queue = new Queue<MissionTrigger>();

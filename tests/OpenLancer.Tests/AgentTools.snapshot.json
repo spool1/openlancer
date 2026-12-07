@@ -1848,7 +1848,7 @@
                         "string",
                         "null"
                       ],
-                      "description": "The tool that makes the missing step, or none. For the mission steps of a cutscene, mission_place_prefab places the prefab spaceCutscene."
+                      "description": "The tool that makes the missing step, or none. A step of a base gives none."
                     }
                   },
                   "required": [
@@ -8553,7 +8553,7 @@
                         "string",
                         "null"
                       ],
-                      "description": "The tool that makes the missing step, or none. For the mission steps of a cutscene, mission_place_prefab places the prefab spaceCutscene."
+                      "description": "The tool that makes the missing step, or none. A step of a base gives none."
                     }
                   },
                   "required": [

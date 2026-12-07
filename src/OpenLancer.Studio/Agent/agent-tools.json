@@ -3700,7 +3700,7 @@
     "CompletenessStepRow.detail": "What is missing, for example the message of the first problem of the step, or none.",
     "CompletenessStepRow.go_to": "The reference of the item of the step, or none.",
     "CompletenessStepRow.is_error": "True when the missing step is an error of the checks.",
-    "CompletenessStepRow.fix": "The tool that makes the missing step, or none. For the mission steps of a cutscene, mission_place_prefab places the prefab spaceCutscene.",
+    "CompletenessStepRow.fix": "The tool that makes the missing step, or none. A step of a base gives none.",
     "RouteChange.new": "The routes between two systems that the edit adds.",
     "RouteChange.shorter": "The routes that get fewer jumps.",
     "RouteChange.longer": "The routes that get more jumps.",

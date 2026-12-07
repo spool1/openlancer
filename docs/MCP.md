@@ -1434,8 +1434,8 @@ Each step gives its `name`, its `state`, its `reason`, and for a missing step it
 |---|---|---|
 | A MONITOR and a camera | The script has a MONITOR and a CAMERA. `is_error` is true. | `cutscene_add_entity` without a MONITOR, else `cutscene_add_shot`. |
 | A cut at 0 s | A SET_CAMERA starts at 0 s, or the game adds that cut. `is_error` is true. | `cutscene_add_event` when the script has a camera, else `cutscene_add_shot`. |
-| A main_object marker | An entity has the user property `main_object`. | `cutscene_add_entity` |
-| A trigger plays it | An `Act_CallThorn` line names the script. | `mission_place_prefab` with the prefab `spaceCutscene`. |
+| An anchor marker | An entity has the user property `main_object`. | `cutscene_add_entity` |
+| A trigger plays it | An `Act_CallThorn` line names the script, and its trigger starts active or another trigger starts it. | `mission_place_prefab` with the prefab `spaceCutscene` without a line. When nothing starts the trigger, `mission_add_action` with an `Act_ActTrig` line in a trigger that has a system. |
 | The camera comes back | Each `Act_CallThorn` line has a later `Act_RevertCam` line, as the mission check of the end of the camera reads it. | `mission_place_prefab` with the prefab `spaceCutscene` without a line, else `mission_add_trigger`. |
 | Comm lines (optional) | A comm line plays after the cutscene line in its trigger, or in a trigger that its trigger starts. | `mission_add_action` |
 

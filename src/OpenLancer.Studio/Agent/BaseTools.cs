@@ -554,7 +554,6 @@ internal static class BaseTools
             AgentRows.OriginOf(session, entry, session.Get(entry)!, "nickname"));
     }
 
-    /// <summary>A step of the completeness report as a row.</summary>
     /// <summary>A row of <c>goods</c> of <c>base_set_market</c>. A value that the row does not give keeps the value of
     /// the line of the base. Without a line, it gets the value of a new line of the good (see
     /// <see cref="MarketPlans.DefaultValues"/>). So a row without <c>transaction</c> keeps the type of the line.</summary>

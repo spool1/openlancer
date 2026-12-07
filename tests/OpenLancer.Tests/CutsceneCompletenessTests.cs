@@ -220,6 +220,74 @@ public sealed class CutsceneCompletenessTests : IDisposable
         Assert.Equal(CompletenessState.Missing, Comm(PointRefsTests.ScriptA));
     }
 
+    /// <summary>
+    /// The camera step reads the line of the script, not the first line of its trigger. In t4, the line of d.thn comes
+    /// before an "End camera" line, and the line of f.thn comes after it. So the camera of d.thn comes back, and the
+    /// camera of f.thn does not.
+    /// </summary>
+    [Fact]
+    public void TheCameraStepReadsTheLineOfTheScriptAndNotTheFirstLineOfItsTrigger()
+    {
+        ws.WriteBase(Folder + "f.thn", PointRefsTests.SpaceScript);
+        var session = ws.Session("act");
+        AddTrigger(session, "t4", ListWorkspace.Line("Act_CallThorn", @"missions\mx01\d.thn", "zz_escort"),
+            ListWorkspace.Line("Act_RevertCam", "no_params"),
+            ListWorkspace.Line("Act_CallThorn", @"missions\mx01\f.thn", "zz_escort"));
+        CompletenessStep CameraStep(string path) =>
+            Step(CutsceneCompleteness.Of(session, path)!, CutsceneCompleteness.CameraStep);
+
+        var stuck = CameraStep(Folder + "f.thn");
+
+        Assert.Equal(CompletenessState.Done, CameraStep(PointRefsTests.ScriptD).State);
+        Assert.Equal((CompletenessState.Missing, "No trigger after 't4' ends the camera.", "t4"),
+            (stuck.State, stuck.Detail, TriggerOf(stuck)));
+    }
+
+    /// <summary>A comm line before the cutscene line in its trigger plays before the cutscene, so it does not count. The
+    /// trigger t4 has no other comm line and starts no trigger.</summary>
+    [Fact]
+    public void ACommLineBeforeTheCutsceneLineDoesNotCount()
+    {
+        var session = ws.Session("act");
+        AddTrigger(session, "t4", ListWorkspace.Line("Act_SendComm", "zz_escort", "Player", "zz_line"),
+            ListWorkspace.Line("Act_CallThorn", @"missions\mx01\d.thn", "zz_escort"));
+
+        var comm = Step(CutsceneCompleteness.Of(session, PointRefsTests.ScriptD)!, CutsceneCompleteness.CommStep);
+
+        Assert.Equal((CompletenessState.Missing, "No comm line plays after the cutscene line of trigger 't4'.", "t4"),
+            (comm.State, comm.Detail, TriggerOf(comm)));
+    }
+
+    /// <summary>
+    /// The trigger step needs a trigger that can start. Nothing starts t4, so the game never plays its line: the step
+    /// goes to t4, and the fix adds the line that starts it. An unsaved Act_ActTrig line in t1 marks the step done at
+    /// once.
+    /// </summary>
+    [Fact]
+    public void ALineInATriggerThatNothingStartsDoesNotPlay()
+    {
+        var session = ws.Session("act");
+        AddTrigger(session, "t4", ListWorkspace.Line("Act_CallThorn", @"missions\mx01\d.thn", "zz_escort"));
+        CompletenessStep LineStep() =>
+            Step(CutsceneCompleteness.Of(session, PointRefsTests.ScriptD)!, CutsceneCompleteness.LineStep);
+
+        var never = LineStep();
+
+        Assert.Equal((CompletenessState.Missing, CutsceneCompleteness.AddActionFix, "t4"),
+            (never.State, never.Fix, TriggerOf(never)));
+        Assert.Equal("Nothing starts the trigger 't4' of the line, so the game never plays it. Start it with Act_ActTrig " +
+                     "from a trigger that has a system.", never.Detail);
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(Trigger("t1"), "Act_ActTrig", ["t1_end", "t4"])));
+
+        Assert.Equal(CompletenessState.Done, LineStep().State);
+    }
+
+    /// <summary>Adds a trigger to the mission as an unsaved edit.</summary>
+    private static void AddTrigger(EditSession session, string nickname, params EntryView[] lines) =>
+        session.Execute(MissionTestData.Raw(EditCommand.AddSection(SpaceScenesTests.MissionPath, "Trigger",
+            [ListWorkspace.Line("nickname", nickname), .. lines])));
+
     /// <summary>The names, the reasons and the details of the steps, and the info text of the panel, pass the STE
     /// lint.</summary>
     [Fact]

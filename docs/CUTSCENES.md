@@ -226,8 +226,8 @@ The cutscene page of a space cutscene starts with a completeness panel, for exam
 |---|---|
 | A MONITOR and a camera | The script has a MONITOR and a CAMERA. In space, the game shows the view of the MONITOR. |
 | A cut at 0 s | A SET_CAMERA starts at 0 s. A script with exactly one MONITOR, one CAMERA and no SET_CAMERA also passes, because the game adds that cut when it loads the script. |
-| A main_object marker | An entity has the user property `main_object`. The game puts it at the pose of the anchor of the mission line. |
-| A trigger plays it | An `Act_CallThorn` line of a mission trigger names the script. |
+| An anchor marker | An entity has the user property `main_object`. The game puts it at the pose of the anchor of the mission line. |
+| A trigger plays it | An `Act_CallThorn` line of a mission trigger names the script, and the trigger can start. The trigger starts active, or another trigger starts it. The prefab `spaceCutscene` adds a trigger that nothing starts yet. |
 | The camera comes back | After each `Act_CallThorn` line, an `Act_RevertCam` line follows in the same trigger or in a trigger that can run after it. The mission check of the end of the camera uses the same rule. |
 | Comm lines (optional) | An `Act_SendComm`, `Act_EtherComm` or `Act_StartDialog` line plays after the cutscene line in its trigger, or in a trigger that its trigger starts. |
 

@@ -24,8 +24,8 @@ public sealed class AgentSpaceContextTests
 
     /// <summary>
     /// The mission of the tests in Zz02: a ship with a label, a ship build and a voice, a solar, a ship of a formation
-    /// and the formation, a ship in Zz01, two objectives with nav markers and the triggers of three space lines. The trigger t1
-    /// relocates zz_escort and plays a.thn. A timer then ends the cutscene. t2 plays b.thn, and a comm line ends it. t3
+    /// and the formation, a ship in Zz01, two objectives with nav markers and the triggers of three space lines. The
+    /// triggers t1, t2 and t3 start active. The trigger t1 relocates zz_escort and plays a.thn. A timer then ends the cutscene. t2 plays b.thn, and a comm line ends it. t3
     /// spawns the formation and plays c.thn with the docking ring as the anchor.
     /// </summary>
     private const string Mission =
@@ -39,12 +39,13 @@ public sealed class AgentSpaceContextTests
         "[MsnShip]\nnickname = zz_far\nsystem = Zz01\nposition = 0, 0, 0\n" +
         "[NNObjective]\nnickname = obj_nav\ntype = navmarker, Zz02, 1, 2, 100, 200, 300\n" +
         "[NNObjective]\nnickname = obj_away\ntype = navmarker, Zz01, 1, 2, 5, 5, 5\n" +
-        "[Trigger]\nnickname = t1\nsystem = Zz02\nAct_RelocateShip = zz_escort, 10, 20, 30\n" +
+        "[Trigger]\nnickname = t1\nInitState = ACTIVE\nsystem = Zz02\nAct_RelocateShip = zz_escort, 10, 20, 30\n" +
         "Act_CallThorn = missions\\mx01\\a.thn, zz_escort\nAct_ActTrig = t1_end\nAct_GiveObjList = escorts, ol_go\n" +
         "[Trigger]\nnickname = t1_end\nCnd_Timer = 12.5\nAct_RevertCam = no_params\n" +
-        "[Trigger]\nnickname = t2\nsystem = Zz02\nAct_CallThorn = missions\\mx01\\b.thn, zz_escort\nAct_ActTrig = t2_end\n" +
+        "[Trigger]\nnickname = t2\nInitState = ACTIVE\nsystem = Zz02\n" +
+        "Act_CallThorn = missions\\mx01\\b.thn, zz_escort\nAct_ActTrig = t2_end\n" +
         "[Trigger]\nnickname = t2_end\nCnd_CommComplete = zz_line\nAct_RevertCam = no_params\n" +
-        "[Trigger]\nnickname = t3\nsystem = Zz02\nAct_SpawnFormation = zz_group\n" +
+        "[Trigger]\nnickname = t3\nInitState = ACTIVE\nsystem = Zz02\nAct_SpawnFormation = zz_group\n" +
         "Act_CallThorn = missions\\mx01\\c.thn, zz02_ring_1\n";
 
     /// <summary>The objects of Zz02: the docking ring with a voice, an object 10 m from the relocate of zz_escort, an

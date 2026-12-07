@@ -32,10 +32,10 @@ public static class CutsceneCompleteness
     /// <summary>The step of the SET_CAMERA at 0 s (error).</summary>
     public const string CutStep = "A cut at 0 s";
 
-    /// <summary>The step of the entity with the user property <c>main_object</c>.</summary>
-    public const string MarkerStep = "A main_object marker";
+    /// <summary>The step of the marker of the anchor: the entity with the user property <c>main_object</c>.</summary>
+    public const string MarkerStep = "An anchor marker";
 
-    /// <summary>The step of the <c>Act_CallThorn</c> line of W.</summary>
+    /// <summary>The step of the <c>Act_CallThorn</c> line of W in a trigger that can start.</summary>
     public const string LineStep = "A trigger plays it";
 
     /// <summary>The step of the <c>Act_RevertCam</c> line after each <c>Act_CallThorn</c> line.</summary>
@@ -61,7 +61,8 @@ public static class CutsceneCompleteness
     /// <summary>The fix of a line whose camera does not come back: a trigger with <c>Act_RevertCam</c>.</summary>
     public const string AddTriggerFix = "mission_add_trigger";
 
-    /// <summary>The fix of the comm lines: an <c>Act_SendComm</c> line.</summary>
+    /// <summary>The fix of the comm lines (an <c>Act_SendComm</c> line), and of a line whose trigger nothing starts (an
+    /// <c>Act_ActTrig</c> line in a trigger that has a system).</summary>
     public const string AddActionFix = "mission_add_action";
 
     private const string ViewReason =
@@ -120,10 +121,7 @@ public static class CutsceneCompleteness
                 ? Done(MarkerStep, MarkerReason)
                 : new CompletenessStep(MarkerStep, CompletenessState.Missing, MarkerReason,
                     $"No entity of the script has the user property {ThnTemplates.MainObjectKey}.", whole, AddEntityFix),
-            lines.Count > 0
-                ? Done(LineStep, LineReason)
-                : new CompletenessStep(LineStep, CompletenessState.Missing, LineReason,
-                    "No Act_CallThorn line of a mission names the script.", Fix: PlacePrefabFix),
+            Plays(lines),
             CameraBack(lines),
             Comm(lines),
         ]);
@@ -138,6 +136,27 @@ public static class CutsceneCompleteness
         (0, _) => "The script has no MONITOR.",
         _ => "The script has no CAMERA.",
     };
+
+    /// <summary>
+    /// The step <see cref="LineStep"/>: a line names the script, and its trigger can start (see
+    /// <see cref="MissionIndex.NothingStarts"/>). The prefab <c>spaceCutscene</c> adds a trigger that nothing starts, so
+    /// after the prefab the step goes to that trigger, and the fix adds the <c>Act_ActTrig</c> line. A line whose trigger
+    /// the mission editor cannot read counts as a line that plays.
+    /// </summary>
+    private static CompletenessStep Plays(IReadOnlyList<PlayLine> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return new CompletenessStep(LineStep, CompletenessState.Missing, LineReason,
+                "No Act_CallThorn line of a mission names the script.", Fix: PlacePrefabFix);
+        }
+        if (lines.Any(l => l.Trigger is not { } trigger || !l.Index!.NothingStarts(trigger)))
+            return Done(LineStep, LineReason);
+        var first = lines[0].Trigger!;
+        return new CompletenessStep(LineStep, CompletenessState.Missing, LineReason,
+            $"Nothing starts the trigger '{first.Nickname}' of the line, so the game never plays it. Start it with " +
+            "Act_ActTrig from a trigger that has a system.", first.Section.Ref, AddActionFix);
+    }
 
     /// <summary>The step <see cref="CameraStep"/>: the camera of each line comes back. The step goes to the trigger of
     /// the first line whose camera does not come back.</summary>

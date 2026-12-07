@@ -213,7 +213,7 @@ public sealed partial class AgentCutsceneToolTests
         var a = View(PointRefsTests.ScriptA);
         Assert.Equal((6, 6), ((int)a["steps"]!["done"]!, (int)a["steps"]!["total"]!));
         Assert.Equal(string.Join("\n", "A MONITOR and a camera|done|-|-", "A cut at 0 s|done|-|-",
-            "A main_object marker|done|-|-", "A trigger plays it|done|-|-", "The camera comes back|done|-|-",
+            "An anchor marker|done|-|-", "A trigger plays it|done|-|-", "The camera comes back|done|-|-",
             $"Comm lines (optional)|missing|mission_add_action|{trigger}t1"), Rows(PointRefsTests.ScriptA));
         Assert.Equal(trigger + "t1", (string?)Assert.Single(a["used_by"]!.AsArray())!["ref"]);
         Assert.Equal(trigger + "t1", (string?)Assert.Single(a["plays_in"]!.AsArray())!["trigger"]);
