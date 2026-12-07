@@ -195,6 +195,38 @@ public sealed class SpaceCutsceneChecksTests
             Evaluator.Symbols).RoomTemplates);
     }
 
+    /// <summary>
+    /// The notes of the elements of a space script are info for the Inspector and get_item. A COMPOUND, a DEFORMABLE, a
+    /// LIGHT, a PSYS and a SOUND get the stand-in note. A CAMERA and a START_CAMERA_PROP_ANIM event get the lens note,
+    /// and their lens records go into the closed section "Advanced". Other elements get no note.
+    /// </summary>
+    [Fact]
+    public void TheElementsOfASpaceScriptGetTheStandInAndLensNotes()
+    {
+        foreach (var type in new[] { "COMPOUND", "DEFORMABLE", "LIGHT", "PSYS", "SOUND" })
+        {
+            Assert.True(SpaceCutsceneChecks.IsStandIn(type));
+            Assert.Equal([SpaceCutsceneChecks.StandInNote], SpaceCutsceneChecks.NotesOf(ThnElementKind.Entity, type));
+        }
+
+        foreach (var type in new[] { "MONITOR", "MARKER", "MOTION_PATH", "SCENE", null })
+        {
+            Assert.False(SpaceCutsceneChecks.IsStandIn(type));
+            Assert.Empty(SpaceCutsceneChecks.NotesOf(ThnElementKind.Entity, type));
+        }
+
+        Assert.Equal([SpaceCutsceneChecks.LensNote], SpaceCutsceneChecks.NotesOf(ThnElementKind.Entity, "CAMERA"));
+        Assert.Equal([SpaceCutsceneChecks.LensNote],
+            SpaceCutsceneChecks.NotesOf(ThnElementKind.Event, "START_CAMERA_PROP_ANIM"));
+        Assert.Empty(SpaceCutsceneChecks.NotesOf(ThnElementKind.Event, "SET_CAMERA"));
+        Assert.Empty(SpaceCutsceneChecks.NotesOf(ThnElementKind.Event, "SOUND"));
+        Assert.True(SpaceCutsceneChecks.IsLensRecord(ThnElementKind.Entity, "cameraprops"));
+        Assert.True(SpaceCutsceneChecks.IsLensRecord(ThnElementKind.Event, "props.cameraprops"));
+        Assert.False(SpaceCutsceneChecks.IsLensRecord(ThnElementKind.Entity, "spatialprops"));
+        Assert.False(SpaceCutsceneChecks.IsLensRecord(ThnElementKind.Event, "cameraprops"));
+        Assert.Empty(SteLint.Problems(SpaceCutsceneChecks.StandInNote));
+        Assert.Empty(SteLint.Problems(SpaceCutsceneChecks.LensNote));
+    }
 
     private static string Text(string entities, string events) =>
         $"duration = 10\nentities = {{\n{entities}\n}}\nevents = {{\n{events}\n}}\n";

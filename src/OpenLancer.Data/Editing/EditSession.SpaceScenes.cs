@@ -29,6 +29,9 @@ public sealed partial class EditSession
     private readonly Dictionary<string, (ModOverlay View, int Revision, ThnScriptModel Working, ThnScriptModel? Base,
         IReadOnlyList<Diagnostic> Problems)> spaceGateProblems = new(VfsPath.Comparer);
 
+    /// <summary>The INI lines of the lower layer that name cutscenes (see <see cref="LowerCutsceneReferences"/>).</summary>
+    private ThnReferences? lowerCutsceneReferences;
+
     /// <summary>The facts of the parts of each script, for the W that gave them. So an edit of one script does not read
     /// the other scripts again.</summary>
     private readonly Dictionary<string, (ThnScriptModel Script, SpaceScriptFacts Facts)> scriptFacts =
@@ -89,7 +92,7 @@ public sealed partial class EditSession
     /// <param name="path">The install path of the script.</param>
     public IReadOnlyList<Diagnostic> SpaceScriptProblems(string path) =>
         Cutscene(path) is { } script && ThnTemplates.KindOf(script, PlaysInSpace(path)) == ThnScriptKind.Space
-            ? SpaceChecksOf(path, script)
+            ? SpaceChecksOf(path, script, CutsceneReferences)
             : [];
 
     /// <summary>
@@ -105,7 +108,8 @@ public sealed partial class EditSession
     /// that names a script of the active mod.</para>
     /// <para>A problem that B has too, with the same rule and text, is a problem of the base game when no lower mod
     /// adds or changes the script. It becomes a warning with the origin base game (see <see cref="BaseGameWarning"/>).
-    /// B reads the INI lines of W, so B plays in space when W does.</para>
+    /// B reads the INI lines of the lower layer (see <see cref="LowerCutsceneReferences"/>). So when a line of the
+    /// active mod makes a script of the base game play in space, its problems stay problems of the active mod.</para>
     /// <para>The Problems section of the Cutscene page reads the problems in each frame (see
     /// <see cref="CutsceneGateProblems"/>). So the session keeps them for each <see cref="CacheRevision"/>.</para>
     /// </remarks>
@@ -120,12 +124,16 @@ public sealed partial class EditSession
             ReferenceEquals(knownView, view) && revision == CacheRevision && ReferenceEquals(working, document.Working) &&
             ReferenceEquals(lowerScript, document.Base))
             return known;
+        // The active mod changes the script, so it causes each problem that B does not have.
+        var origin = MessageOrigin.Mod(active.Id, ModEvidence.ActiveMod);
         var problems = ChangedCutscenePaths(active).Contains(document.Path, VfsPath.Comparer)
-            ? SpaceScriptProblems(document.Path)
+            ? SpaceScriptProblems(document.Path).Select(p => p with { Origin = origin }).ToList()
             : [];
-        if (problems.Count > 0 && document.Base is { } lower && !CutsceneSource(document.Path).ChangedByLowerMod)
+        if (problems.Count > 0 && document.Base is { } lower && !CutsceneSource(document.Path).ChangedByLowerMod &&
+            ThnTemplates.KindOf(lower, LowerCutsceneReferences.PlaysInSpace(document.Path)) == ThnScriptKind.Space)
         {
-            var baseGame = SpaceChecksOf(document.Path, lower).Select(p => (p.Rule, p.Message)).ToList();
+            var baseGame = SpaceChecksOf(document.Path, lower, LowerCutsceneReferences)
+                .Select(p => (p.Rule, p.Message)).ToList();
             problems = problems.Select(p => baseGame.Remove((p.Rule, p.Message)) ? BaseGameWarning(p) : p).ToList();
         }
         spaceGateProblems[document.Path] = (view, CacheRevision, document.Working, document.Base, problems);
@@ -147,15 +155,22 @@ public sealed partial class EditSession
     }
 
     /// <summary>The problems of the space checks of a script of the kind space (see
-    /// <see cref="SpaceCutsceneChecks.Check"/>). The script plays only in space when no INI line of W names it, other
-    /// than an <c>Act_CallThorn</c> line.</summary>
+    /// <see cref="SpaceCutsceneChecks.Check"/>). The script plays only in space when no INI line names it, other than
+    /// an <c>Act_CallThorn</c> line.</summary>
     /// <param name="path">The install path of the script.</param>
     /// <param name="script">W or B of the script.</param>
-    private IReadOnlyList<Diagnostic> SpaceChecksOf(string path, ThnScriptModel script)
+    /// <param name="references">The INI lines of the same layer as the script.</param>
+    private IReadOnlyList<Diagnostic> SpaceChecksOf(string path, ThnScriptModel script, ThnReferences references)
     {
-        var uses = CutsceneUsedBy(path);
+        var uses = references.UsedBy(path);
         return SpaceCutsceneChecks.Check(path, script, ThnSymbols, uses.Count == 0 || ThnReferences.OnlyInSpace(uses));
     }
+
+    /// <summary>The INI lines of the lower layer that name cutscenes, for the base-game rule of
+    /// <see cref="SpaceGateProblems"/>. The scan reads each INI file of the lower layer, so it runs once for each
+    /// session, when a problem of the space checks first needs it. The lower layer does not change in a
+    /// session.</summary>
+    private ThnReferences LowerCutsceneReferences => lowerCutsceneReferences ??= ThnReferences.Scan(LowerFiles);
 
     /// <summary>
     /// The facts of each cutscene script that an <c>Act_CallThorn</c> line of W names, by install path, for the script

@@ -680,9 +680,9 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
             // game does not use the lens values of a space script, so they go into the closed section "Advanced" (UI
             // rule 4).
             var data = children.FirstOrDefault(r => r.Kind == ThnKeyKind.PathData);
-            var advanced = InAdvanced(kind, record.Path.Text, target.Path);
+            var advanced = SpaceCutsceneChecks.IsLensRecord(kind, record.Path.Text) && InSpace(target.Path);
             if (advanced
-                    ? grid.BeginSection($"{section}.{record.Path}.Advanced", EditorIcons.Cog, AdvancedTitle, false)
+                    ? grid.BeginSection($"{section}.{record.Path}.Advanced", EditorIcons.Cog, "Advanced", false)
                     : grid.BeginSection($"{section}.{record.Path}", EditorIcons.Table, record.Label))
             {
                 if (advanced)
@@ -704,14 +704,6 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
             }
         }
     }
-
-    /// <summary>The title of the closed section of the lens values of a space script.</summary>
-    internal const string AdvancedTitle = "Advanced";
-
-    /// <summary>True when a record of an element shows in the closed section "Advanced": the lens values of a script of
-    /// the kind space (see <see cref="SpaceCutsceneChecks.IsLensRecord"/>).</summary>
-    private bool InAdvanced(ThnElementKind kind, string record, string path) =>
-        SpaceCutsceneChecks.IsLensRecord(kind, record) && InSpace(path);
 
     /// <summary>True when the script is of the kind space (see <see cref="EditSession.CutsceneScriptKind"/>). The page
     /// keeps the answer for each revision of the session.</summary>

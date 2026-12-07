@@ -3770,6 +3770,13 @@
                   "null"
                 ],
                 "description": "Why the edit tools do not change this entity, or none. Then its fields are empty."
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Notes about the element in a space cutscene. For example, the game does not show the entity in space, or it does not use the lens values in space. They are info, not problems. Empty for a room cutscene."
               }
             },
             "required": [
@@ -8275,6 +8282,13 @@
                     "null"
                   ],
                   "description": "Why the edit tools do not change this entity, or none. Then its fields are empty."
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Notes about the element in a space cutscene. For example, the game does not show the entity in space, or it does not use the lens values in space. They are info, not problems. Empty for a room cutscene."
                 }
               },
               "required": [

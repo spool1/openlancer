@@ -51,8 +51,9 @@ public sealed class MissionSaveGateTests
 
     /// <summary>
     /// A new line that plays a new cutscene of the active mod without a view in space blocks Save with the error of the
-    /// space checks. Strict mode refuses the line with the same text. After the edits of the script that give it a view,
-    /// the warnings of two monitors and of a sound stay on the line, and Save writes the files.
+    /// space checks. The mission checks give it on the line, and the cutscene layer of the gate gives it on the script.
+    /// Strict mode refuses the line with the same text. After the edits of the script that give it a view, the warnings
+    /// of two monitors and of a sound stay on the line, and Save writes the files.
     /// </summary>
     [Fact]
     public void ANewLineThatPlaysAScriptWithoutAViewBlocksSaveAndItsWarningsDoNot()
@@ -70,8 +71,11 @@ public sealed class MissionSaveGateTests
         Assert.Equal(EditStatus.Refused, strict.Status);
         Assert.Contains("Cutscene 'ol_fly' plays in space, but it has no MONITOR", Assert.Single(strict.Errors).Message);
         Assert.False(refused.Saved);
-        var error = Assert.Single(refused.Problems, p => p.Rule == SpaceCutsceneChecks.NoViewRule);
-        Assert.Equal((DiagnosticSeverity.Error, "act"), (error.Severity, error.Origin!.ModId));
+        var errors = refused.Problems.Where(p => p.Rule == SpaceCutsceneChecks.NoViewRule).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.Single(errors, e => e.Target is { Id.Key: "ol_wave" });
+        Assert.Single(errors, e => e.Cutscene == new ThnLocation(path));
+        Assert.All(errors, e => Assert.Equal((DiagnosticSeverity.Error, "act"), (e.Severity, e.Origin!.ModId)));
 
         m.Session.Execute(ThnEdits.AddEntity(path, ThnTemplates.NewEntity("MONITOR", "Monitor", null, null, null)));
         m.Session.Execute(ThnEdits.AddEntity(path, ThnTemplates.NewEntity("MONITOR", "Mon_2", null, null, null)));

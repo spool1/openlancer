@@ -8,6 +8,7 @@ using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Thn;
 using OpenLancer.Editor;
 using OpenLancer.Editor.Agent;
 using OpenLancer.Studio.Agent;
@@ -536,6 +537,32 @@ public sealed class AgentQueryTests
             Code(Error(host, "get_item", $$"""{ "ref": {{Json("thn:" + path)}} }""")));
         Assert.Equal(("not_found", ItemRefs.NotFound),
             Code(Error(host, "get_item", $$"""{ "ref": {{Json($"thn:{path}#event/9")}} }""")));
+    }
+
+    /// <summary>
+    /// get_item gives the notes of the Inspector for an element of a space script as info: the lens note for a CAMERA,
+    /// and the stand-in note for an entity that the game does not make in space. An element of a room script and a
+    /// MONITOR get no note.
+    /// </summary>
+    [Fact]
+    public void GetItemGivesTheNotesOfAnElementOfASpaceScript()
+    {
+        using var ws = ThnSessions.Workspace();
+        var session = ws.Session("act");
+        var host = new TestAgentHost(session);
+        var space = session.NewCutscenePath("flyby")!;
+        session.Execute(ThnEdits.NewCutscene(space, ThnTemplates.NewSpaceScript()));
+        session.Execute(ThnEdits.AddEntity(space, ThnTemplates.NewEntity("COMPOUND", "Hull", null, null, null)));
+
+        string[] Notes(string reference) =>
+            [.. Ok(host, "get_item", $$"""{ "ref": {{Json(reference)}} }""")["cutscene_element"]!["notes"]?.AsArray()
+                .Select(n => (string)n!) ?? []];
+
+        Assert.Equal([SpaceCutsceneChecks.LensNote], Notes($"thn:{space}#entity/{ThnTemplates.NewCamera}"));
+        Assert.Equal([SpaceCutsceneChecks.StandInNote], Notes($"thn:{space}#entity/Hull"));
+        Assert.Empty(Notes($"thn:{space}#entity/{ThnTemplates.NewMonitor}"));
+        Assert.Empty(Notes($"thn:{ThnSessions.ScriptPath}#entity/Cam_A"));
+        Assert.Empty(Notes($"thn:{ThnSessions.ScriptPath}#event/1"));
     }
 
     [Fact]

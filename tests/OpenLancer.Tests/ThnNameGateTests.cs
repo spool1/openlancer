@@ -49,7 +49,7 @@ internal static class ThnDataWorkspace
         """;
 
     /// <summary>A workspace with the game data files in the base folder, the script, a script that the game plays
-    /// only in space, the empty active mod "act" and the profile.</summary>
+    /// only in space with a MONITOR and a CAMERA, the empty active mod "act" and the profile.</summary>
     /// <param name="moreData">More lines of the <c>[Data]</c> section of <c>freelancer.ini</c>, for example a goods
     /// file.</param>
     public static TestWorkspace Create(string moreData = "")
@@ -123,7 +123,11 @@ internal static class ThnDataWorkspace
         ws.WriteBase(@"DATA\petaldb_more.ini", "[ObjectTable]\nprop = mod_cup, props\\mod_cup.3db\n");
         ws.WriteBase(SpaceScript, """
             duration = 10
-            entities = { { entity_name = "Ship", type = COMPOUND, template_name = "ship1", userprops = { category = "ship" } } }
+            entities = {
+                { entity_name = "Ship", type = COMPOUND, template_name = "ship1", userprops = { category = "ship" } },
+                { entity_name = "Monitor", type = MONITOR },
+                { entity_name = "Cam", type = CAMERA }
+            }
             events = {}
             """);
         ws.WriteBase(MissionPath, "[Trigger]\nnickname = t1\nAct_CallThorn = Missions\\\\M01A\\\\space.thn\n");
@@ -333,7 +337,8 @@ public sealed class ThnNameGateTests
     /// <summary>
     /// The space rule reads the INI lines of W. An unsaved <c>Act_CallThorn</c> line that makes the script a script of
     /// space removes the COMPOUND error at once, also from the cached result. So the trigger and the COMPOUND save in one
-    /// save, as in two saves.
+    /// save, as in two saves. The script then plays only in space, so the save warns about the entities that the game
+    /// does not make there.
     /// </summary>
     [Fact]
     public void AnUnsavedTriggerOfSpaceRemovesTheCompoundErrorAndBothEditsSaveInOneSave()
@@ -346,7 +351,11 @@ public sealed class ThnNameGateTests
         ThnDataWorkspace.CallThorn(session, @"Scripts\x.thn");
 
         Assert.Empty(Errors(session));
-        AssertSaved(session.Save());
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join("\n", saved.Problems));
+        // The script now plays only in space, so the space checks warn about its SOUND, PSYS and DEFORMABLE.
+        var warning = Assert.Single(saved.Problems);
+        Assert.Equal((SpaceCutsceneChecks.StandInsRule, DiagnosticSeverity.Warning), (warning.Rule, warning.Severity));
         Assert.Empty(Errors(session));
     }
 
