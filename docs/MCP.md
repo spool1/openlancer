@@ -404,11 +404,11 @@ For each image, the bench writes two times to the engine log of the editor. The 
 
 The contexts read the mission lines with the unsaved edits, as the Cutscene tab does. With `use`, `script`, `system`, `anchor` or `anchor_at`, `auto` is `space`. `script_only` with one of these arguments gives `invalid_argument`.
 
-The space context comes from a mission line, or from a script and a system, as in `get_space_context`. `use` selects the row of `uses`, and the default is 0. `script`, `system` and `anchor` replace the mission, the system and the anchor of the line. A cutscene without a mission line needs `script` and `system`. Without them, the call gives `refused` with the detail `NoSpaceUse`. A `use` after the last row gives `invalid_value`. An `anchor` that names no object gives `not_found` with the detail `AnchorNotFound`.
+The space context comes from a mission line, or from a script and a system, as in `get_space_context`. `use` selects the row of `uses`, and the default is 0. `script`, `system` and `anchor` replace the mission, the system and the anchor of the line. A cutscene without a mission line needs `script` and `system`. Without them, the call gives `refused` with the detail `NoSpaceUse`. `mission_add_space_cutscene` adds the mission line. A `use` after the last row gives `invalid_value`. An `anchor` that names no object gives `not_found` with the detail `AnchorNotFound`.
 
 In space, the image shows the system, the objects of the scripts and stand-ins of the mission objects. The stand-ins are at their start poses, as in the Cutscene tab. `script_objects` and `mission_objects` show or hide these objects, as the toggles **Script objects** and **Mission objects** do. The toggles of the Cutscene tab do not change the image.
 
-`anchor_at` puts the anchor at a point for this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose of the mission. An `Act_RelocateShip` line in the play trigger makes the two poses the same.
+`anchor_at` puts the anchor at a point for this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose of the mission. To make the two poses the same, give `anchor_pose` in `mission_add_space_cutscene`. It adds an `Act_RelocateShip` line to the play trigger.
 
 The result gives `context`, the nickname of the `system` that the image shows, and `notes`. `system` is null when the image shows no system. A note tells what the image shows in another way than the game. For example, the mission objects stand still, but in the game they fly their orders. A note also names each mission object without a stand-in and the reason.
 
@@ -1345,7 +1345,7 @@ In `edit_batch`, a step gives the result of its edit, without `path_length`. A c
 
 A new cutscene goes into the folder `DATA\MODS\<mod id>\CUTSCENES` of the active mod, and a save writes it as a whole file. A name can have letters, digits, `_` and `-`, and at most 64 characters, as in the name field of **New cutscene**. The tool refuses a name that Windows uses for a device, for example `nul` or `com1`, in any letter case. Another name gives `refused` with the detail `NameInvalid`, and the message gives the rule. A name of a cutscene that exists gives `name_taken`, also in other letter case.
 
-A mission line can name the new script before the save. For example, one `edit_batch` can make the script and place the prefab `spaceCutscene` with the INI value of the script. An undo of `cutscene_create` removes the file, and the mission line then names a file that does not exist.
+A mission line can name the new script before the save. For example, one `edit_batch` with `cutscene_create` and `mission_add_space_cutscene` makes the script and its mission line. An undo of `cutscene_create` removes the file, and the mission line then names a file that does not exist.
 
 Each argument takes one kind of `thn:` reference. `cutscene` takes a script, `entity` takes an entity, and `events` takes events. Another reference gives `invalid_argument`. All events of one call must be in one cutscene. One call names at most 200 events. `targets` of `cutscene_add_event` takes entity names, not references. A reference in `targets` gives `not_found`, because no entity has that name. The message then tells that `targets` takes names.
 
@@ -1391,9 +1391,9 @@ The start pose of a mission object and of the anchor comes from the rules of the
 The result warns about a point that can be at the wrong place when the cutscene plays:
 
 - `MovingShip`: the point names a mission ship or a formation. The ship moves in the game, and only the anchor moves with the cutscene.
-- `MovingAnchor`: the point names the anchor, and the anchor can move before the line plays. The pose of the anchor is exact when an `Act_RelocateShip` line, a spawn line or an `Act_MovePlayer` line puts it there. That line must be in the trigger of the mission line or in a trigger that activates it. A solar and a system object do not move, so they give no warning.
+- `MovingAnchor`: the point names the anchor, and the anchor can move before the line plays. The pose of the anchor is exact when an `Act_RelocateShip` line, a spawn line or an `Act_MovePlayer` line puts it there. That line must be in the trigger of the mission line or in a trigger that activates it. `anchor_pose` of `mission_add_space_cutscene` adds such an `Act_RelocateShip` line to the play trigger. A solar and a system object do not move, so they give no warning.
 
-An item that the data does not have gives `not_found` with the detail `PointRef`. Another kind of reference, and an entity of another cutscene, give `invalid_argument`. `anchor` gives `refused` with the detail `NoAnchorPose` when no mission line plays the cutscene, or when no rule finds the start pose of the anchor. A mission object without a start pose gives `refused` with the detail `NoStartPose`.
+An item that the data does not have gives `not_found` with the detail `PointRef`. Another kind of reference, and an entity of another cutscene, give `invalid_argument`. `anchor` gives `refused` with the detail `NoAnchorPose` when no mission line plays the cutscene, or when no rule finds the start pose of the anchor. So add the mission line with `mission_add_space_cutscene` before a shot of frame `system` that names the anchor. A mission object without a start pose gives `refused` with the detail `NoStartPose`.
 
 A rotation also takes a look-at form: `{ "look_at": <point form>, "up": [0, 1, 0] }`. The entity looks from its position at the point, along its negative Z axis, as the camera of the game does. `up` is the direction of the top of the view, and the default is `[0, 1, 0]`. An `up` that is parallel to the view gives `invalid_value`, and so does a point at the position of the entity. These rotations take the look-at form:
 
@@ -1519,9 +1519,9 @@ Each step gives its `name`, its `state`, its `reason`, and for a missing step it
 | A MONITOR and a camera | The script has a MONITOR and a CAMERA. `is_error` is true. | `cutscene_add_entity` without a MONITOR, else `cutscene_add_shot`. |
 | A cut at 0 s | A SET_CAMERA starts at 0 s, or the game adds that cut. `is_error` is true. | `cutscene_add_event` when the script has a camera, else `cutscene_add_shot`. |
 | An anchor marker | An entity has the user property `main_object`. | `cutscene_add_entity` |
-| A trigger plays it | An `Act_CallThorn` line names the script, and its trigger starts active or another trigger starts it. | `mission_place_prefab` with the prefab `spaceCutscene` without a line. When nothing starts the trigger, `mission_add_action` with an `Act_ActTrig` line in a trigger that has a system. |
-| The camera comes back | Each `Act_CallThorn` line has a later `Act_RevertCam` line, as the mission check of the end of the camera reads it. | `mission_place_prefab` with the prefab `spaceCutscene` without a line, else `mission_add_trigger`. |
-| Comm lines (optional) | A comm line plays after the cutscene line in its trigger, or in a trigger that its trigger starts. | `mission_add_action` |
+| A trigger plays it | An `Act_CallThorn` line names the script, and its trigger starts active or another trigger starts it. | `mission_add_space_cutscene` without a line. When nothing starts the trigger, `mission_add_action` with an `Act_ActTrig` line in a trigger that has a system. |
+| The camera comes back | Each `Act_CallThorn` line has a later `Act_RevertCam` line, as the mission check of the end of the camera reads it. | `mission_add_space_cutscene` without a line, else `mission_add_trigger`. |
+| Comm lines (optional) | A comm line plays after the cutscene line in its trigger, or in a trigger that its trigger starts. | `mission_add_space_cutscene` with `lines` when no line plays the script, else `mission_add_action`. |
 
 A missing optional step counts in `done`. The two view steps are the error of the space checks above.
 
@@ -1533,7 +1533,7 @@ In the editor, the Console entry of a cutscene edit links to its element, and fo
 
 `get_space_context` gives the facts that an agent needs to place the cameras of a space cutscene. It reads the data with the unsaved edits, so an unsaved mission line, a new system and an unsaved object count at once. The headless host gives it too.
 
-Give `cutscene`. The tool then reads each mission line that plays the cutscene in space, and `use` selects the line that gives the context. A cutscene without such a line gives `refused` with the detail `NoSpaceUse`. Then also give `script` and `system`, and `anchor` when the anchor is not the player. These three arguments also replace the mission, the system and the anchor of a line. Without `cutscene`, give `script` and `system`, else the tool gives `invalid_argument`. An `anchor` that names no mission object, no system object and not `Player` gives `not_found` with the detail `AnchorNotFound`. The anchor of a mission line can name no object. Then `anchor` has no `kind`.
+Give `cutscene`. The tool then reads each mission line that plays the cutscene in space, and `use` selects the line that gives the context. A cutscene without such a line gives `refused` with the detail `NoSpaceUse`. Then add the line with `mission_add_space_cutscene`, or also give `script` and `system`, and `anchor` when the anchor is not the player. These three arguments also replace the mission, the system and the anchor of a line. Without `cutscene`, give `script` and `system`, else the tool gives `invalid_argument`. An `anchor` that names no mission object, no system object and not `Player` gives `not_found` with the detail `AnchorNotFound`. The anchor of a mission line can name no object. Then `anchor` has no `kind`.
 
 | Part | What it gives |
 |---|---|
@@ -1545,12 +1545,12 @@ Give `cutscene`. The tool then reads each mission line that plays the cutscene i
 | `entities` | The entities of the cutscene with their start poses. `main_object` names the entity that takes the pose of the anchor. |
 | `notes` | The rules of the game for a space cutscene, one rule in each line. |
 
-The start pose of an object is its pose at the start of the mission, or the pose of a line that moves or spawns it. `start_rule` tells which data gave it:
+The start pose of an object is its pose at the start of the mission. A line that moves or spawns the object can also give the start pose. `start_rule` tells which data gave it:
 
 | `start_rule` | The data |
 |---|---|
 | `player_position` | `Act_SetInitialPlayerPos` or `Act_MovePlayer` in the trigger of the line, or in a trigger that starts it. |
-| `relocate` | `Act_RelocateShip` in the trigger of the line, or in a trigger that starts it. |
+| `relocate` | `Act_RelocateShip` in the trigger of the line, or in a trigger that starts it. `anchor_pose` of `mission_add_space_cutscene` writes this line. |
 | `spawn` | A line that spawns the object at a position. |
 | `mission_object` | The position of the `[MsnShip]` or `[MsnSolar]`. |
 | `formation` | The position of the `[MsnFormation]` of the ship. |
