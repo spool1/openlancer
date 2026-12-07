@@ -448,7 +448,7 @@ A row can show a state:
 
 A new line of the player needs a voice of the mod and a head in Send comm line. "Edit a mission" tells the steps.
 
-The picker of a comm line shows the lines of the voice of the speaker first. Then it shows a group for each other voice. The group header tells that it is not the voice of the speaker. A line name of another group can also be in the voice of the speaker. Then the footer of that row tells that the game plays the line with the voice of the speaker. Each row shows the start of its transcript, and the footer shows all of it. The Play button at the right of a row plays the line. The picker of a voice shows the face and the number of comm lines of each voice.
+The picker of a comm line shows the lines of the voice of the speaker first. Then it shows a group for each other voice. The group header tells that it is not the voice of the speaker. A line name of another group can also be in the voice of the speaker. Then the footer of that row tells that the game plays the line with the voice of the speaker. Each row shows the start of its transcript, and the footer shows all of it. The Play button at the right of a row plays the line. The picker of a voice shows the face and the number of comm lines of each voice. The picker of a space cutscene shows the space cutscenes first, then the other cutscenes. A space cutscene is a script that an `Act_CallThorn` line names, or a script of the active mod with the user property `main_object`.
 
 ## Edit a mission
 

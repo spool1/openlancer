@@ -1508,7 +1508,9 @@ A space cutscene is a script that a mission line plays in space, or a script wit
 - A warning when the script has more than one MONITOR. The retail games use the last one, and OpenLancer uses another one.
 - A warning when a script that plays only in space has SOUND, PSYS or DEFORMABLE entities. The game makes none of them in space. A script plays only in space when no INI line names it, other than a mission line. So a new space cutscene gets the warning before its mission line exists.
 
-The save does not check these problems yet. A room cutscene gives an empty list.
+The save gate checks these problems for each script that the active mod adds or changes. The error stops the save, and the warnings do not. A script of the lower layer gets no result. A problem that the lower script has too is a warning of the base game. `check` with the scope `cutscene` gives the problems of the save gate. A room cutscene gives an empty list.
+
+`get_item` of an entity or an event of a space cutscene gives `notes`, as the Inspector shows them. A COMPOUND, a DEFORMABLE, a LIGHT, a PSYS and a SOUND get the stand-in note: the game makes no object of them in space. A CAMERA and a START_CAMERA_PROP_ANIM get the note that the game does not use their lens values in space. The notes are information, not problems.
 
 `steps` of `get_cutscene` gives the completeness of a space cutscene, as the panel at the top of its Inspector page shows it. A room cutscene gives none. `done` counts the steps that are done, and `total` counts all steps.
 
