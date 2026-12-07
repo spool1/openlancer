@@ -54,15 +54,15 @@ public static class CutsceneCompleteness
     /// and its cut.</summary>
     public const string AddShotFix = "cutscene_add_shot";
 
-    /// <summary>The fix of the mission steps without a line: the prefab <c>spaceCutscene</c> adds the trigger that plays
-    /// the script and the trigger that gives the camera back.</summary>
-    public const string PlacePrefabFix = "mission_place_prefab";
+    /// <summary>The fix of the mission steps without a line: the tool adds the trigger that plays the script, the
+    /// trigger that gives the camera back and the comm lines.</summary>
+    public const string AddSpaceCutsceneFix = "mission_add_space_cutscene";
 
     /// <summary>The fix of a line whose camera does not come back: a trigger with <c>Act_RevertCam</c>.</summary>
     public const string AddTriggerFix = "mission_add_trigger";
 
-    /// <summary>The fix of the comm lines (an <c>Act_SendComm</c> line), and of a line whose trigger nothing starts (an
-    /// <c>Act_ActTrig</c> line in a trigger that has a system).</summary>
+    /// <summary>The fix of the comm lines of a line that exists (an <c>Act_SendComm</c> line), and of a line whose
+    /// trigger nothing starts (an <c>Act_ActTrig</c> line in a trigger that has a system).</summary>
     public const string AddActionFix = "mission_add_action";
 
     private const string ViewReason =
@@ -139,16 +139,17 @@ public static class CutsceneCompleteness
 
     /// <summary>
     /// The step <see cref="LineStep"/>: a line names the script, and its trigger can start (see
-    /// <see cref="MissionIndex.NothingStarts"/>). The prefab <c>spaceCutscene</c> adds a trigger that nothing starts, so
-    /// after the prefab the step goes to that trigger, and the fix adds the <c>Act_ActTrig</c> line. A line whose trigger
-    /// the mission editor cannot read counts as a line that plays.
+    /// <see cref="MissionIndex.NothingStarts"/>). <c>mission_add_space_cutscene</c> without a trigger <c>after</c>, and
+    /// the prefab <c>spaceCutscene</c>, add a trigger that nothing starts. So the step then goes to that trigger, and the
+    /// fix adds the <c>Act_ActTrig</c> line. A line whose trigger the mission editor cannot read counts as a line that
+    /// plays.
     /// </summary>
     private static CompletenessStep Plays(IReadOnlyList<PlayLine> lines)
     {
         if (lines.Count == 0)
         {
             return new CompletenessStep(LineStep, CompletenessState.Missing, LineReason,
-                "No Act_CallThorn line of a mission names the script.", Fix: PlacePrefabFix);
+                "No Act_CallThorn line of a mission names the script.", Fix: AddSpaceCutsceneFix);
         }
         if (lines.Any(l => l.Trigger is not { } trigger || !l.Index!.NothingStarts(trigger)))
             return Done(LineStep, LineReason);
@@ -163,7 +164,8 @@ public static class CutsceneCompleteness
     private static CompletenessStep CameraBack(IReadOnlyList<PlayLine> lines)
     {
         if (lines.Count == 0)
-            return new CompletenessStep(CameraStep, CompletenessState.Missing, CameraReason, NoLine, Fix: PlacePrefabFix);
+            return new CompletenessStep(CameraStep, CompletenessState.Missing, CameraReason, NoLine,
+                Fix: AddSpaceCutsceneFix);
         var stuck = lines.FirstOrDefault(l => l.Trigger is not { } trigger || l.Call is not { } call ||
                                               !l.Index!.CameraComesBack(trigger, call));
         if (stuck == null)
@@ -176,7 +178,8 @@ public static class CutsceneCompleteness
     }
 
     /// <summary>The optional step <see cref="CommStep"/>: a comm line plays after a line in its trigger, or in a
-    /// trigger that its trigger starts. The step goes to the trigger of the first line.</summary>
+    /// trigger that its trigger starts. The step goes to the trigger of the first line. Without a line, the fix adds the
+    /// line with its comm lines.</summary>
     private static CompletenessStep Comm(IReadOnlyList<PlayLine> lines)
     {
         static bool Plays(MissionTrigger trigger) => CommKeys.Any(k => trigger.ActionsOf(k).Any());
@@ -188,7 +191,7 @@ public static class CutsceneCompleteness
         var first = lines.FirstOrDefault(l => l.Trigger != null)?.Trigger;
         return new CompletenessStep(CommStep, CompletenessState.Missing, CommReason,
             first == null ? NoLine : $"No comm line plays after the cutscene line of trigger '{first.Nickname}'.",
-            first?.Section.Ref, AddActionFix, Optional: true);
+            first?.Section.Ref, lines.Count == 0 ? AddSpaceCutsceneFix : AddActionFix, Optional: true);
     }
 
     /// <summary>The <c>Act_CallThorn</c> lines of W that name a script (see <see cref="EditSession.CutsceneUsedBy"/>),

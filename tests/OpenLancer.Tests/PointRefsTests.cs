@@ -152,8 +152,9 @@ public sealed class PointRefsTests : IDisposable
         var warning = Assert.Single(moving);
         Assert.Equal((PointRefs.MovingAnchor, PointRefs.Anchor), (warning.Rule, warning.Ref));
         Assert.Equal("The pose of 'zz_escort' is its place at the start of the mission. When the trigger runs, the ship " +
-                     "can be far from it. Use frame anchor, or add an Act_RelocateShip line for it to the trigger of the " +
-                     "line with mission_add_action.", warning.Message);
+                     "can be far from it. Use frame anchor, or give anchor_pose in mission_add_space_cutscene. For a line " +
+                     "that exists, add an Act_RelocateShip line for the ship to the trigger of the line with " +
+                     "mission_add_action.", warning.Message);
         AgentSpaceContextTests.AssertNamesOnlyTools(warning.Message);
         Assert.Equal((new Vector3(100, 200, 300), 0), (ring, still.Count));
 
@@ -163,6 +164,46 @@ public sealed class PointRefsTests : IDisposable
         var (buoy, solar) = Resolve("anchor", script: ScriptD);
 
         Assert.Equal((new Vector3(4, 5, 6), 0), (buoy, solar.Count));
+    }
+
+    /// <summary>
+    /// A relocate counts only in the play trigger or in a trigger that starts it, as the start rule Relocate reads it.
+    /// Then the start is exact, so the anchor gives no warning. A relocate in another trigger does not count: the anchor
+    /// takes its mission position and warns. The start position of the player is not exact either. The player gets
+    /// the fix of its own move line, because anchor_pose moves only a ship.
+    /// </summary>
+    [Fact]
+    public void ARelocateCountsOnlyInThePlayTriggerOrATriggerThatStartsIt()
+    {
+        using var install = SpaceScenesTests.Install(
+            "[MsnShip]\nnickname = zz_escort\nposition = 1, 2, 3\n" +
+            "[Trigger]\nnickname = t0\nAct_RelocateShip = zz_escort, 10, 20, 30\nAct_ActTrig = t2\n" +
+            "[Trigger]\nnickname = t2\nsystem = Zz02\nAct_CallThorn = missions\\mx01\\b.thn, zz_escort\n" +
+            "[Trigger]\nnickname = t4\nAct_RelocateShip = zz_escort, 40, 50, 60\n" +
+            "[Trigger]\nnickname = t5\nsystem = Zz02\nAct_CallThorn = missions\\mx01\\c.thn, zz_escort\n" +
+            "[Trigger]\nnickname = t6\nsystem = Zz02\nAct_SetInitialPlayerPos = 7, 8, 9\n" +
+            "Act_CallThorn = missions\\mx01\\d.thn\n");
+        foreach (var script in new[] { ScriptB, ScriptC, ScriptD })
+            install.WriteBase(script, SpaceScript);
+        var own = install.Session("act");
+        (Vector3 Point, IReadOnlyList<Problem> Warnings) Anchor(string script) =>
+            PointRefs.Resolve(own, new PointForm("anchor", default, PointAxes.System), script);
+
+        var (started, exact) = Anchor(ScriptB);
+        var (other, moving) = Anchor(ScriptC);
+        var (player, playerMoves) = Anchor(ScriptD);
+
+        Assert.Equal((new Vector3(10, 20, 30), 0), (started, exact.Count));
+        Assert.Equal((SpaceStartRule.Relocate, "t0"),
+            (own.SpaceScenes.Of(ScriptB).Single().StartRule, own.SpaceScenes.Of(ScriptB).Single().StartSource));
+        Assert.Equal(new Vector3(1, 2, 3), other);
+        Assert.Equal(PointRefs.MovingAnchor, Assert.Single(moving).Rule);
+        Assert.Equal(new Vector3(7, 8, 9), player);
+        var playerWarning = Assert.Single(playerMoves);
+        Assert.Equal("The pose of 'Player' is its place at the start of the mission. When the trigger runs, the ship " +
+                     "can be far from it. Use frame anchor, or add an Act_MovePlayer line to the trigger of the line " +
+                     "with mission_add_action.", playerWarning.Message);
+        AgentSpaceContextTests.AssertNamesOnlyTools(playerWarning.Message);
     }
 
     /// <summary>An item that W does not have gives not_found with the detail PointRef. Another reference and an entity
@@ -183,9 +224,8 @@ public sealed class PointRefsTests : IDisposable
 
         var noLine = Refusal("anchor", ScriptD);
         Assert.Equal((EditErrorKind.Refused, PointRefs.NoAnchorPose), (noLine.Kind, noLine.Detail));
-        Assert.Equal("Cutscene 'd' has no mission line yet, so the anchor has no pose. Use frame anchor, or place the " +
-                     "prefab spaceCutscene with mission_place_prefab first. Then start its trigger with Act_ActTrig from a " +
-                     "trigger that has a system.", noLine.Message);
+        Assert.Equal("Cutscene 'd' has no mission line yet, so the anchor has no pose. Use frame anchor, or add the line " +
+                     "with mission_add_space_cutscene first.", noLine.Message);
         AgentSpaceContextTests.AssertNamesOnlyTools(noLine.Message);
         var noStart = Refusal(Sec("MsnShip/zz_lost"));
         Assert.Equal((EditErrorKind.Refused, PointRefs.NoStartPose), (noStart.Kind, noStart.Detail));

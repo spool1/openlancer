@@ -135,7 +135,8 @@ public sealed class CutsceneCompletenessTests : IDisposable
     }
 
     /// <summary>
-    /// A space script without a line misses the three mission steps, and the fix places the prefab. An unsaved line in
+    /// A space script without a line misses the three mission steps, and the fix of each one is the tool that adds the
+    /// line with its comm lines. After the line, the comm step names the tool that adds a comm line. An unsaved line in
     /// t2, which starts a trigger with an "End camera" line, marks the trigger step and the camera step done at once.
     /// Its undo makes them missing again.
     /// </summary>
@@ -146,9 +147,9 @@ public sealed class CutsceneCompletenessTests : IDisposable
         string Rows() => string.Join("\n", CutsceneCompleteness.Of(session, PointRefsTests.ScriptD)!.Steps.Skip(3)
             .Select(s => $"{s.Name}|{s.State}|{s.Detail}|{s.Fix}|{(s.GoTo is SectionRef r ? r.Id.Key : "-")}"));
         var missing = string.Join("\n",
-            "A trigger plays it|Missing|No Act_CallThorn line of a mission names the script.|mission_place_prefab|-",
-            "The camera comes back|Missing|No trigger plays the cutscene yet.|mission_place_prefab|-",
-            "Comm lines (optional)|Missing|No trigger plays the cutscene yet.|mission_add_action|-");
+            "A trigger plays it|Missing|No Act_CallThorn line of a mission names the script.|mission_add_space_cutscene|-",
+            "The camera comes back|Missing|No trigger plays the cutscene yet.|mission_add_space_cutscene|-",
+            "Comm lines (optional)|Missing|No trigger plays the cutscene yet.|mission_add_space_cutscene|-");
 
         Assert.Equal(missing, Rows());
 

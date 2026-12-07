@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Missions.Prefabs;
@@ -211,6 +212,34 @@ public sealed partial class AgentMissionToolTests
         var kept = Assert.Single(session.SpaceScenes.Of(PointRefsTests.ScriptD), u => u.Trigger == "keep_play");
         var start = new Quaternion(0, 0.7071068f, 0, 0.7071068f);
         Assert.True(Math.Abs(Quaternion.Dot(start, kept.Start!.Orientation)) > 0.9999f, kept.Start.Orientation.ToString());
+    }
+
+    /// <summary>
+    /// A point at the anchor reads the start pose of the line. With <c>anchor_pose</c>, the start is exact, so the point
+    /// gives no MovingAnchor warning. Without it, the escort can move before the line plays, and the warning names
+    /// <c>anchor_pose</c> of this tool.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnAnchorPoseRemovesTheWarningOfAMovingAnchor(bool pose)
+    {
+        var (ws, session, host) = OpenSpace();
+        using var _ = ws;
+
+        Ok(host, "mission_add_space_cutscene", Link(pose ? """ "anchor_pose": { "position": [100, 0, 0] } """ : ""));
+        var (point, warnings) = PointRefs.Resolve(session, new PointForm("anchor", default, PointAxes.System),
+            PointRefsTests.ScriptD);
+
+        Assert.Equal(pose ? new Vector3(100, 0, 0) : new Vector3(1, 2, 3), point);
+        if (pose)
+        {
+            Assert.Empty(warnings);
+            return;
+        }
+        var warning = Assert.Single(warnings);
+        Assert.Equal(PointRefs.MovingAnchor, warning.Rule);
+        Assert.Contains("give anchor_pose in mission_add_space_cutscene", warning.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

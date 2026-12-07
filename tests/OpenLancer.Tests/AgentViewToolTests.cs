@@ -460,8 +460,9 @@ public sealed class AgentViewToolTests
     {
         var (ws, host, views) = SpaceHost();
         using var _ = ws;
-        var note = "The Cutscene tab shows the anchor at its mission start pose. An Act_RelocateShip line in the play " +
-                   "trigger makes the two poses the same.";
+        var note = "The Cutscene tab shows the anchor at its mission start pose. To make the two poses the same, give " +
+                   "anchor_pose in mission_add_space_cutscene.";
+        AgentSpaceContextTests.AssertNamesOnlyTools(note);
         var ship = Json($"sec:{SpaceScenesTests.MissionPath}#MsnShip/zz_escort");
 
         var numbers = Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptB, """ "anchor_at": [5, 6, 7] """));
@@ -509,7 +510,8 @@ public sealed class AgentViewToolTests
         Assert.Equal(("invalid_value", "BadArgument", "use"), (use.Code, use.Detail, use.Field));
         Assert.Equal(("refused", "NoSpaceUse", "script"), (noUse.Code, noUse.Detail, noUse.Field));
         Assert.Equal("No mission line plays this cutscene in space. Give script and system, as get_space_context " +
-                     "takes them.", noUse.Message);
+                     "takes them, or add the line with mission_add_space_cutscene.", noUse.Message);
+        AgentSpaceContextTests.AssertNamesOnlyTools(noUse.Message);
         Assert.Equal(("refused", "NoSpaceUse", "script"), (noScript.Code, noScript.Detail, noScript.Field));
         Assert.Equal(("invalid_argument", "system"), (scriptOnly.Code, scriptOnly.Field));
         Assert.Equal("The context script_only takes no system. Give the context space, or remove system.",

@@ -204,7 +204,8 @@ public static class PointRefs
     /// <summary>
     /// The start pose of the anchor of the space line of a script: the first use with a start pose. The point warns
     /// when the anchor can move before the line plays (see <see cref="SpaceUse.StartExact"/>). A solar and a system
-    /// object do not move, so their start is exact and gives no warning.
+    /// object do not move, so their start is exact and gives no warning. The <c>Act_RelocateShip</c> line that
+    /// <c>anchor_pose</c> of <c>mission_add_space_cutscene</c> writes in the play trigger also gives an exact start.
     /// </summary>
     private static SpacePose AnchorPose(EditSession session, string script, List<Problem> warnings)
     {
@@ -213,9 +214,8 @@ public static class PointRefs
         if (uses.Count == 0)
         {
             throw new EditException(new EditError(EditErrorKind.Refused, NoAnchorPose,
-                $"Cutscene '{name}' has no mission line yet, so the anchor has no pose. Use frame anchor, or place the " +
-                "prefab spaceCutscene with mission_place_prefab first. Then start its trigger with Act_ActTrig from a " +
-                "trigger that has a system.") { Target = Anchor });
+                $"Cutscene '{name}' has no mission line yet, so the anchor has no pose. Use frame anchor, or add the " +
+                "line with mission_add_space_cutscene first.") { Target = Anchor });
         }
         if (uses.FirstOrDefault(u => u.Start != null) is not { } use)
         {
@@ -229,13 +229,14 @@ public static class PointRefs
         }
         if (!use.StartExact)
         {
-            var move = use.MainObject.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase)
-                ? "an Act_MovePlayer line"
-                : "an Act_RelocateShip line for it";
+            // anchor_pose moves only a ship, so the player needs its own move line.
+            var fix = use.MainObject.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase)
+                ? "Use frame anchor, or add an Act_MovePlayer line to the trigger of the line with mission_add_action."
+                : "Use frame anchor, or give anchor_pose in mission_add_space_cutscene. For a line that exists, add an " +
+                  "Act_RelocateShip line for the ship to the trigger of the line with mission_add_action.";
             warnings.Add(new Problem(DiagnosticSeverity.Warning,
                 $"The pose of '{use.MainObject}' is its place at the start of the mission. When the trigger runs, the " +
-                $"ship can be far from it. Use frame anchor, or add {move} to the trigger of the line with " +
-                "mission_add_action.")
+                $"ship can be far from it. {fix}")
             {
                 Rule = MovingAnchor,
                 Ref = Anchor,

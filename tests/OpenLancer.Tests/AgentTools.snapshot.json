@@ -69233,7 +69233,7 @@
                 "additionalProperties": false
               }
             ],
-            "description": "A point for the anchor in this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose."
+            "description": "A point for the anchor in this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose. To move the anchor in the game too, give anchor_pose in mission_add_space_cutscene."
           },
           "script_objects": {
             "type": "boolean",

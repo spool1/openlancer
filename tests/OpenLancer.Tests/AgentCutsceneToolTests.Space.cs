@@ -221,7 +221,7 @@ public sealed partial class AgentCutsceneToolTests
         var c = View(PointRefsTests.ScriptC)["steps"]!;
         Assert.Equal((5, 6), ((int)c["done"]!, (int)c["total"]!));
         Assert.Contains($"The camera comes back|missing|mission_add_trigger|{trigger}t3", Rows(PointRefsTests.ScriptC));
-        Assert.Contains("A trigger plays it|missing|mission_place_prefab|-", Rows(PointRefsTests.ScriptD));
+        Assert.Contains("A trigger plays it|missing|mission_add_space_cutscene|-", Rows(PointRefsTests.ScriptD));
 
         const string g = @"DATA\MISSIONS\MX01\g.thn";
         var monitor = session.Cutscene(g)!.EntityNamed("Monitor_2")!.Id;
