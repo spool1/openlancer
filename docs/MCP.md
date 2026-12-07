@@ -1449,7 +1449,7 @@ In the editor, the Console entry of a cutscene edit links to its element, and fo
 
 `get_space_context` gives the facts that an agent needs to place the cameras of a space cutscene. It reads the data with the unsaved edits, so an unsaved mission line, a new system and an unsaved object count at once. The headless host gives it too.
 
-Give `cutscene`. The tool then reads each mission line that plays the cutscene in space, and `use` selects the line that gives the context. A cutscene without such a line gives `refused` with the detail `NoSpaceUse`. Then also give `script` and `system`, and `anchor` when the anchor is not the player. These three arguments also replace the mission, the system and the anchor of a line. Without `cutscene`, give `script` and `system`, else the tool gives `invalid_argument`.
+Give `cutscene`. The tool then reads each mission line that plays the cutscene in space, and `use` selects the line that gives the context. A cutscene without such a line gives `refused` with the detail `NoSpaceUse`. Then also give `script` and `system`, and `anchor` when the anchor is not the player. These three arguments also replace the mission, the system and the anchor of a line. Without `cutscene`, give `script` and `system`, else the tool gives `invalid_argument`. An `anchor` that names no mission object, no system object and not `Player` gives `not_found` with the detail `AnchorNotFound`. The anchor of a mission line can name no object. Then `anchor` has no `kind`.
 
 | Part | What it gives |
 |---|---|
@@ -1461,7 +1461,7 @@ Give `cutscene`. The tool then reads each mission line that plays the cutscene i
 | `entities` | The entities of the cutscene with their start poses. `main_object` names the entity that takes the pose of the anchor. |
 | `notes` | The rules of the game for a space cutscene, one rule in each line. |
 
-The start pose of an object is its pose at the start of the mission. `start_rule` tells which data gave it:
+The start pose of an object is its pose at the start of the mission, or the pose of a line that moves or spawns it. `start_rule` tells which data gave it:
 
 | `start_rule` | The data |
 |---|---|

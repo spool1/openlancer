@@ -8688,7 +8688,7 @@
     {
       "name": "get_space_context",
       "title": "Get the context of a space cutscene",
-      "description": "Gives the facts that you need to place the cameras of a space cutscene. They are the mission lines that play it, the anchor with its start pose, and the mission objects with their voices. They are also the nav points, the objects near the anchor, the entities of the script and the rules of the game in space. The unsaved data counts. This tool changes nothing. Give cutscene. For a cutscene without a mission line, also give script, system and anchor.",
+      "description": "Gives the facts that you need to place the cameras of a space cutscene. They are the mission lines that play it, the anchor with its start pose, and the mission objects with their voices. They are also the nav points, the objects near the anchor, the entities of the script and the rules of the game in space. The unsaved data counts. This tool changes nothing. Give cutscene. For a cutscene without a mission line, also give script, system and anchor. Without a cutscene, give script and system.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9005,7 +9005,7 @@
                     "position",
                     "orientation"
                   ],
-                  "description": "The start pose of the object at the start of the mission, or none when no rule finds it."
+                  "description": "The start pose of the object, or none when no rule finds it. A line that moves or spawns the object can give a later pose, as start_rule tells."
                 },
                 "start_rule": {
                   "enum": [

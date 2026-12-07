@@ -25,8 +25,9 @@ public sealed class AgentSpaceContextTests
     /// <summary>
     /// The mission of the tests in Zz02: a ship with a label, a ship build and a voice, a solar, a ship of a formation
     /// and the formation, a ship in Zz01, two objectives with nav markers and the triggers of three space lines. The
-    /// triggers t1, t2 and t3 start active. The trigger t1 relocates zz_escort and plays a.thn. A timer then ends the cutscene. t2 plays b.thn, and a comm line ends it. t3
-    /// spawns the formation and plays c.thn with the docking ring as the anchor.
+    /// triggers t1, t2 and t3 start active. The trigger t1 relocates zz_escort and plays a.thn. A timer then ends the
+    /// cutscene. t2 plays b.thn, and a comm line ends it. t3 spawns the formation and plays c.thn with the docking ring
+    /// as the anchor.
     /// </summary>
     private const string Mission =
         "[NPC]\nnickname = escort_npc\nnpc_ship_arch = zz_escort_build\nvoice = zz_voice_escort\n" +
@@ -132,13 +133,13 @@ public sealed class AgentSpaceContextTests
     /// <summary>
     /// The anchor gives its kind, its start pose, its voice and <c>moves</c>. A ship that a line gives an order list by
     /// its label moves. A ship of a formation is a formation member. A system object gives its <c>obj:</c> reference and
-    /// the voice of its section. The player talks with the fallback voice and always moves. A name that the mission and
-    /// the systems do not have gives no kind.
+    /// the voice of its section. The player talks with the fallback voice and always moves. A mission line whose anchor
+    /// the mission and the systems do not have gives an anchor without a kind.
     /// </summary>
     [Fact]
     public void TheAnchorGivesItsKindItsStartItsVoiceAndIfItMoves()
     {
-        var (ws, _, host) = Open();
+        var (ws, session, host) = Open();
         using var _ = ws;
         string Anchor(string arguments) => Row(Context(host, arguments)["anchor"],
             "name", "ref", "kind", "start", "start_rule", "voice", "moves");
@@ -154,7 +155,38 @@ public sealed class AgentSpaceContextTests
             Anchor($$"""{ "cutscene": {{Thn(PointRefsTests.ScriptC)}} }"""));
         Assert.Equal($"Player|-|player|-|-|{VoiceIndex.PlayerFallbackVoice}|true",
             Anchor($$"""{ {{cutscene}}, "anchor": "player" }"""));
-        Assert.Equal("zz_nobody|-|-|-|-|-|false", Anchor($$"""{ {{cutscene}}, "anchor": "zz_nobody" }"""));
+
+        session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t2")), "Act_CallThorn",
+            [@"missions\mx01\b.thn, zz_escort", @"missions\mx01\d.thn, zz_nobody"])));
+
+        Assert.Equal("zz_nobody|-|-|-|-|-|false", Anchor($$"""{ "cutscene": {{Thn(PointRefsTests.ScriptD)}} }"""));
+    }
+
+    /// <summary>
+    /// The trigger that ends a use is the trigger with an "End camera" line that the trigger of the line starts, also
+    /// when the trigger first starts another trigger. Here t3 first starts a trigger with a comm line, and then a
+    /// trigger with a timer and the "End camera" line.
+    /// </summary>
+    [Fact]
+    public void EndsIsTheTriggerThatEndsTheCamera()
+    {
+        var (ws, session, host) = Open();
+        using var _ = ws;
+        session.Execute(MissionTestData.Raw(EditCommand.Group("Ends",
+        [
+            EditCommand.AddSection(SpaceScenesTests.MissionPath, "Trigger",
+                [ListWorkspace.Line("nickname", "t3_comm"), ListWorkspace.Line("Act_SendComm", "zz_escort", "Player", "zz_line")]),
+            EditCommand.AddSection(SpaceScenesTests.MissionPath, "Trigger",
+                [ListWorkspace.Line("nickname", "t3_end"), ListWorkspace.Line("Cnd_Timer", "4"),
+                    ListWorkspace.Line("Act_RevertCam", "no_params")]),
+            EditCommand.SetLinesFromText(new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t3")),
+                "Act_ActTrig", ["t3_comm", "t3_end"]),
+        ])));
+
+        var c = Context(host, $$"""{ "cutscene": {{Thn(PointRefsTests.ScriptC)}} }""");
+
+        Assert.Equal($"{Trg("t3_end")}|Cnd_Timer|4", Row(c["uses"]![0]!["ends"], "trigger", "condition", "wait"));
     }
 
     /// <summary>
@@ -320,6 +352,15 @@ public sealed class AgentSpaceContextTests
         Assert.Equal(("not_found", "script"), Fail("""{ "script": "msn:DATA\\MISSIONS\\MX01\\none.ini", "system": "Zz02" }"""));
         Assert.Equal(("not_found", "system"), Fail($$"""{ "script": {{Json(MissionRef)}}, "system": "Qq99" }"""));
         Assert.Equal(("invalid_value", "use"), Fail($$"""{ "cutscene": {{Thn(PointRefsTests.ScriptA)}}, "use": 1 }"""));
+        Assert.Equal(("invalid_value", "use"),
+            Fail($$"""{ "cutscene": {{Thn(PointRefsTests.ScriptA)}}, "use": 4294967296 }"""));
+        var noAnchor = Error(host, "get_space_context",
+            $$"""{ "cutscene": {{Thn(PointRefsTests.ScriptB)}}, "anchor": "zz_nobody" }""");
+        Assert.Equal(("not_found", SpaceContextQueries.AnchorNotFound), Code(noAnchor));
+        Assert.Equal("The mission and the systems have no object zz_nobody. Give a mission object, a system object or " +
+                     "Player.", noAnchor.Message);
+        Assert.Equal(("not_found", "anchor"),
+            Fail($$"""{ "script": {{Json(MissionRef)}}, "system": "Zz02", "anchor": "zz_nobody" }"""));
         Assert.Equal("The cutscene has no row 3 in uses. Give a value from 0 to 0.",
             Error(host, "get_space_context", $$"""{ "cutscene": {{Thn(PointRefsTests.ScriptA)}}, "use": 3 }""").Message);
     }

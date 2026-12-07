@@ -140,6 +140,9 @@ internal static class SpaceContextQueries
     /// <summary>The detail code of a cutscene without a space use when the call gives no mission and system.</summary>
     public const string NoSpaceUse = "NoSpaceUse";
 
+    /// <summary>The detail code of an <c>anchor</c> argument that names no object of the mission or the systems.</summary>
+    public const string AnchorNotFound = "AnchorNotFound";
+
     /// <summary>The most system objects of a result.</summary>
     public const int MaxSystemObjects = 100;
 
@@ -149,13 +152,13 @@ internal static class SpaceContextQueries
     /// <summary>The rules of the game for a space cutscene (section B.2 of the space cutscene design).</summary>
     internal static readonly string[] Notes =
     [
-        "In space, only two entities do something: the last MONITOR gives the view, and the entity with the user " +
-        "property main_object takes the pose of the anchor. The game makes no COMPOUND, DEFORMABLE, LIGHT, PSYS or " +
-        "SOUND object.",
+        "In space, only two entities do something. The last MONITOR gives the view, and the main_object entity takes " +
+        "the pose of the anchor. The game makes no COMPOUND, DEFORMABLE, LIGHT, PSYS or SOUND object.",
         "The frame of the script is the system: the positions are positions in the system. A camera that must move " +
         "with the anchor attaches to the main_object entity.",
-        "The start pose of the anchor is its pose at the start of the mission. When start_exact is false, the anchor " +
-        "can be far from it when the line plays.",
+        "The start pose of an object is its pose at the start of the mission. A relocate or a spawn line, for example " +
+        "in the trigger of the line, gives the pose of that line. When start_exact is false, the anchor can be far " +
+        "from its start pose when the line plays.",
         "The game counts the time of the script in whole milliseconds of each frame. So the script plays a little " +
         "slower than a Cnd_Timer, for example about 4 percent at 60 frames each second.",
     ];
@@ -180,15 +183,16 @@ internal static class SpaceContextQueries
         int? index = null;
         if (uses.Count > 0)
         {
-            index = (int)(args.Whole("use") ?? 0);
-            if (index >= uses.Count)
+            var row = args.Whole("use") ?? 0;
+            if (row >= uses.Count)
             {
                 throw new EditException(new EditError(EditErrorKind.InvalidValue, ToolInput.BadArgument,
-                    AgentTexts.Error("space_context_use", ("use", index), ("last", uses.Count - 1)))
+                    AgentTexts.Error("space_context_use", ("use", row), ("last", uses.Count - 1)))
                 {
                     Field = "use",
                 });
             }
+            index = (int)row;
         }
         else if (scriptText == null || systemText == null)
         {
@@ -214,6 +218,12 @@ internal static class SpaceContextQueries
         var ofUse = sameFile && anchorText == null &&
                     string.Equals(system, use!.System, StringComparison.OrdinalIgnoreCase);
         var (start, rule) = ofUse ? (use!.Start, use.StartRule) : context.StartOf(anchor);
+        var anchorView = context.Anchor(anchor, start, rule);
+        if (anchorText != null && anchorView.Kind == null)
+        {
+            throw new EditException(new EditError(EditErrorKind.NotFound, AnchorNotFound,
+                AgentTexts.Error("space_context_anchor", ("anchor", anchorText))) { Field = "anchor" });
+        }
         var center = start?.Position ?? Vector3.Zero;
         var radius = (float)(args.Number("radius") ?? DefaultRadius);
         var script = cutscene != null ? session.Cutscene(cutscene) : null;
@@ -223,7 +233,7 @@ internal static class SpaceContextQueries
             index,
             new ScriptRef(mission).ToString(),
             system,
-            context.Anchor(anchor, start, rule),
+            anchorView,
             AgentRows.Vector(center),
             context.MissionObjects(),
             context.NavPoints(),
