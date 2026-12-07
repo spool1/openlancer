@@ -460,7 +460,8 @@ public sealed class AgentViewToolTests
     {
         var (ws, host, views) = SpaceHost();
         using var _ = ws;
-        var note = "The Cutscene tab shows the anchor at its mission start pose. To make the two poses the same, give " +
+        var note = "The Cutscene tab shows the anchor at its mission start pose. To make the two poses the same, add an " +
+                   "Act_RelocateShip line to the trigger of the line with mission_add_action. A new line takes " +
                    "anchor_pose in mission_add_space_cutscene.";
         AgentSpaceContextTests.AssertNamesOnlyTools(note);
         var ship = Json($"sec:{SpaceScenesTests.MissionPath}#MsnShip/zz_escort");

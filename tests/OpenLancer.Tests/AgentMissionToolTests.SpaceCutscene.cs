@@ -239,7 +239,7 @@ public sealed partial class AgentMissionToolTests
         }
         var warning = Assert.Single(warnings);
         Assert.Equal(PointRefs.MovingAnchor, warning.Rule);
-        Assert.Contains("give anchor_pose in mission_add_space_cutscene", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("takes anchor_pose in mission_add_space_cutscene", warning.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

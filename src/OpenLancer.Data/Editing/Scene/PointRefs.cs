@@ -232,8 +232,8 @@ public static class PointRefs
             // anchor_pose moves only a ship, so the player needs its own move line.
             var fix = use.MainObject.Equals(SpaceUse.Player, StringComparison.OrdinalIgnoreCase)
                 ? "Use frame anchor, or add an Act_MovePlayer line to the trigger of the line with mission_add_action."
-                : "Use frame anchor, or give anchor_pose in mission_add_space_cutscene. For a line that exists, add an " +
-                  "Act_RelocateShip line for the ship to the trigger of the line with mission_add_action.";
+                : "Use frame anchor, or add an Act_RelocateShip line for the ship to the trigger of the line with " +
+                  "mission_add_action. A new line takes anchor_pose in mission_add_space_cutscene.";
             warnings.Add(new Problem(DiagnosticSeverity.Warning,
                 $"The pose of '{use.MainObject}' is its place at the start of the mission. When the trigger runs, the " +
                 $"ship can be far from it. {fix}")

@@ -78,7 +78,7 @@ internal static partial class ItemEditTools
         };
         if (!takes)
         {
-            var key = call.Tool is "set_text" or "rename_item" or "delete_items" or "duplicate_items"
+            var key = call.Tool is "set_text" or "rename_item" or "duplicate_items"
                 ? $"cutscene_ref_{call.Tool}"
                 : "edit_cutscene_item";
             throw new EditException(new EditError(EditErrorKind.InvalidArgument, EditTools.CutsceneItem,

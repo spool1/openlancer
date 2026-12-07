@@ -65,8 +65,9 @@ public static class SpaceCutsceneChecks
 
     /// <summary>The note of the lens values of a space script: the field of view, the aspect and the planes of a CAMERA
     /// or of a START_CAMERA_PROP_ANIM event.</summary>
-    public const string LensNote = "The game does not use these values in space. In space, the game uses the lens of " +
-                                   "its space camera. The Shot mode of the editor does the same.";
+    public const string LensNote = "The game does not use the field of view, the aspect and the planes in space. " +
+                                   "In space, the game uses the lens of its space camera. The Shot mode of the editor " +
+                                   "does the same.";
 
     /// <summary>
     /// The notes of an element of a space script: <see cref="StandInNote"/> for an entity that the game makes no

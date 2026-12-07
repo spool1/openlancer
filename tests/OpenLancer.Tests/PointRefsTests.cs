@@ -152,9 +152,9 @@ public sealed class PointRefsTests : IDisposable
         var warning = Assert.Single(moving);
         Assert.Equal((PointRefs.MovingAnchor, PointRefs.Anchor), (warning.Rule, warning.Ref));
         Assert.Equal("The pose of 'zz_escort' is its place at the start of the mission. When the trigger runs, the ship " +
-                     "can be far from it. Use frame anchor, or give anchor_pose in mission_add_space_cutscene. For a line " +
-                     "that exists, add an Act_RelocateShip line for the ship to the trigger of the line with " +
-                     "mission_add_action.", warning.Message);
+                     "can be far from it. Use frame anchor, or add an Act_RelocateShip line for the ship to the trigger " +
+                     "of the line with mission_add_action. A new line takes anchor_pose in mission_add_space_cutscene.",
+            warning.Message);
         AgentSpaceContextTests.AssertNamesOnlyTools(warning.Message);
         Assert.Equal((new Vector3(100, 200, 300), 0), (ring, still.Count));
 
