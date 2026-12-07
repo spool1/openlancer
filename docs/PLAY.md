@@ -273,6 +273,19 @@ Known problem: F5 often shows another character of the room at the spot of a `[C
 
 The save gate checks each base scene file of the mod: the room, the cutscenes, the characters, the spots and the reserve. Some problems give only a warning, for example a character without a free spot. The other problems stop the save (see "The save gate" in [MOD_FORMAT.md](MOD_FORMAT.md)).
 
+### Space cutscenes
+
+OpenLancer Play shows a space cutscene (`Act_CallThorn`) with these rules of the retail games:
+
+- The game makes no ship, effect, character, light or sound of the script. It shows the objects of the mission in their place.
+- The view uses the lens of the space camera of the game: `fovh` 35 and the planes 3 and 250,000. The lens of the CAMERA entity has no effect in space.
+- The player ship takes no damage from the start of the line until `Act_RevertCam`.
+- At the end of the script, the view comes back to the player ship. The player cannot fly the ship until `Act_RevertCam`.
+- A line without an anchor, or with the anchor `Player`, plays on the player ship.
+- When the anchor is not in space when the trigger runs, the game plays no cutscene. OpenLancer Play writes a warning that names the anchor into the game log.
+
+Known difference: an `Act_Invulnerable` of the mission on the player ship stays after `Act_RevertCam` in OpenLancer Play. The retail games end it with `Act_RevertCam`. "Make a new cutscene" in [CUTSCENES.md](CUTSCENES.md) tells how to make a space cutscene.
+
 ### A save during a mission play
 
 During a mission play, a save whose validation passes starts the mission again at the start of the play. The game does not reload at the place of the player. So you can change a mission and test it again from the same point.
