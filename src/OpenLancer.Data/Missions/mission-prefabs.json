@@ -53,7 +53,7 @@
       "fields": [
         { "id": "file", "write": "value", "label": "Cutscene file", "from": { "role": "core", "actions": ["Act_CallThorn"], "value": 0 }, "help": "The space cutscene that the trigger plays." },
         { "id": "anchor", "write": "value", "label": "Anchor", "from": { "role": "core", "actions": ["Act_CallThorn"], "value": 1 }, "help": "The ship that the camera of the cutscene moves with. Without it, the anchor is the player." },
-        { "id": "system", "write": "key", "label": "System", "from": { "role": "core", "key": "system" }, "help": "The system where the cutscene plays. The trigger runs only in this system." },
+        { "id": "system", "write": "key", "label": "System", "from": { "role": "core", "key": "system" }, "help": "The system where the editor shows the cutscene. The game does not read the system of a trigger, so make Starts when wait for this system." },
         { "id": "startsWhen", "write": "condition", "label": "Starts when", "from": { "role": "core", "condition": true }, "help": "The event that the trigger with the cutscene waits for." },
         { "id": "anchorPose", "write": "value", "label": "Exact start of the anchor", "from": { "role": "core", "actions": ["Act_RelocateShip"], "value": 0 }, "list": { "codec": "lines", "items": "move lines" }, "help": "The move lines that put the anchor at its start pose when the cutscene starts." },
         { "id": "linesStartWhen", "write": "condition", "label": "Lines start when", "from": { "role": "lines", "condition": true }, "help": "The event that the trigger with the comm lines waits for, for example a time after the cutscene starts." },

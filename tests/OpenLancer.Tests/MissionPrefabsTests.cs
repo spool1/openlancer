@@ -363,6 +363,18 @@ public sealed class MissionPrefabsTests
             result.OfPrefab(SpaceCutscenePrefabs.Plain).Select(i => i.Core!.Nickname));
     }
 
+    /// <summary>The game does not read the system key of a trigger. So the help of each System field of "Play space
+    /// cutscene with lines" tells that the trigger does not wait for its system, and how to make it wait.</summary>
+    [Fact]
+    public void TheSystemFieldsOfASpaceCutsceneWithLinesSayThatTheGameDoesNotReadTheSystemOfATrigger()
+    {
+        const string rule = "The game does not read the system of a trigger, so make Starts when wait for this system.";
+
+        Assert.EndsWith(rule, BuiltinPrefabs.Template(SpaceCutscenePrefabs.WithLines)!.Field("system")!.Help);
+        Assert.EndsWith(rule, MissionPrefabs.Retail.Definition(SpaceCutscenePrefabs.WithLines)!.Fields
+            .Single(f => f.Id == "system").Help);
+    }
+
     [Fact]
     public void ACoreThatRequiresAnUnknownMemberRoleIsNotValid()
     {
