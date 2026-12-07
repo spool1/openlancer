@@ -98,9 +98,13 @@ public sealed class MissionHdeRetailTests(ITestOutputHelper output)
     {
         var run = Run();
         var problems = run.Problems.ToList();
-        output.WriteLine($"{problems.Count} base-game problems.");
+        output.WriteLine($"{problems.Count} base-game problems: " +
+                         string.Join(", ", problems.GroupBy(p => p.Rule).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
 
-        Assert.Equal(203, problems.Count);
+        Assert.Equal(215, problems.Count);
+        // The checks of the space cutscene lines give 8 warnings of a camera that comes back early and 4 warnings of an
+        // anchor that no entity of the cutscene follows. They are warnings of the base game too, as in vanilla.
+        Assert.Equal((8, 4), (problems.Count(p => p.Rule == "G07"), problems.Count(p => p.Rule == "SC03")));
         // The Send comm line with a face of mission 4 plays a comm line of another voice, as in vanilla.
         Assert.Single(problems, p => p.Rule == "V09");
         // One ship build names a pilot that the game data does not have (final finding 14 of MCP1-3).
