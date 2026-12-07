@@ -34,6 +34,9 @@ public sealed partial class AgentMissionToolTests
     /// <summary>A space script whose INI value has 48 characters, one more than a mission line holds.</summary>
     private const string LongScript = @"DATA\MISSIONS\MX01\zz_flyby_with_a_long_name_abcd.thn";
 
+    /// <summary>A space script outside the DATA folder, so a mission line cannot name it.</summary>
+    private const string OutsideScript = @"EXE\zz_outside.thn";
+
     /// <summary>The id that the tool gives the first instance of a script.</summary>
     private const string FirstId = "spacecutscenedialog_1";
 
@@ -67,6 +70,7 @@ public sealed partial class AgentMissionToolTests
         ws.WriteBase(RoomScript, PointRefsTests.SpaceScript.Replace("type = MONITOR }",
             "type = MONITOR },\n    { entity_name = \"Bar\", type = COMPOUND, template_name = \"zz_bar\" }"));
         ws.WriteBase(LongScript, PointRefsTests.SpaceScript);
+        ws.WriteBase(OutsideScript, PointRefsTests.SpaceScript);
         var session = ws.Session("act");
         return (ws, session, new TestAgentHost(session));
     }
@@ -310,13 +314,15 @@ public sealed partial class AgentMissionToolTests
     /// <summary>
     /// The arguments that do not go together give <c>invalid_argument</c> with their field: a condition without its
     /// choice and the reverse, <c>last_line</c> and <c>lines_delay</c> without lines, an anchor pose of the player or
-    /// of a solar, more than 20 lines, and a trigger after that the script does not have.
+    /// of a solar, more than 20 lines, a trigger after that the script does not have, and a cutscene outside the DATA
+    /// folder. Nothing changes.
     /// </summary>
     [Fact]
     public void TheArgumentsThatDoNotGoTogetherRefuseWithTheirField()
     {
-        var (ws, _, host) = OpenSpace();
+        var (ws, session, host) = OpenSpace();
         using var _ = ws;
+        var version = session.Missions.Version(SpaceMission);
         (string? Code, string? Field) Fail(string arguments)
         {
             var result = Call(host, "mission_add_space_cutscene", arguments);
@@ -342,6 +348,10 @@ public sealed partial class AgentMissionToolTests
                      "Act_MovePlayer to the trigger of after with mission_add_action.", player.Message);
         Assert.Equal(("invalid_argument", "anchor_pose"),
             Fail(Link("\"anchor_pose\": { \"position\": [0, 0, 0] }").Replace("\"zz_escort\"", "\"zz_buoy\"")));
+        Assert.Equal(("invalid_argument", "cutscene"), Fail(Link(cutscene: OutsideScript)));
+        Assert.Equal($"The cutscene {OutsideScript} is not in the DATA folder, so a mission line cannot name it.",
+            Error(host, "mission_add_space_cutscene", Link(cutscene: OutsideScript)).Message);
+        Assert.Equal(version, session.Missions.Version(SpaceMission));
     }
 
     /// <summary>The tool is in the group Missions, so it refuses while the user hides the group. Pause refuses it
