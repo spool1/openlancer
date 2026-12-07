@@ -619,9 +619,9 @@ public sealed class AgentItemToolTests
     }
 
     /// <summary>
-    /// rename_item on the thn: reference of a new cutscene moves its file and changes the lines of the active mod that
-    /// name it, in one Undo step. A line of the lower layer keeps the old path, so the call asks first and the result
-    /// gives the line as "Missing". delete_items then asks again, because lines name the script. The result gives the
+    /// rename_item on the thn: reference of a new cutscene moves its file in one Undo step. The lines of the active mod
+    /// that name it change too. A line of the lower layer keeps the old path, so the call asks first. The result gives
+    /// the line as "Missing". Then delete_items asks again, because lines name the script. The result gives the
     /// deleted script and the lines that show "Missing".
     /// </summary>
     [Fact]

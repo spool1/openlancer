@@ -72,8 +72,8 @@ public sealed class CutsceneFilesTests
     private static string Text(EditSession session, string path) => ThnWriter.Write(session.Cutscene(path)!.ToGlobals());
 
     /// <summary>
-    /// A rename moves the script to the new name and gives the mission line and the room line of the active mod the new
-    /// path, in one Undo step. It asks nothing. One undo puts back the script and both lines.
+    /// A rename moves the script to the new name in one Undo step. The mission line and the room line of the active mod
+    /// get the new path. The rename asks nothing. One undo puts back the script and both lines.
     /// </summary>
     [Fact]
     public void ARenameChangesTheMissionLineAndTheRoomLineInOneUndoStep()
@@ -229,7 +229,7 @@ public sealed class CutsceneFilesTests
     }
 
     /// <summary>
-    /// A new name must give a path of a new cutscene: the same name in another letter case, a name with other
+    /// A new name must give a path of a new cutscene. The same name in another letter case, a name with other
     /// characters and a path in use refuse with their detail codes. A space script must also fit the path buffer of a
     /// mission line (rule M12). A room script can have the same long name. Nothing changes.
     /// </summary>

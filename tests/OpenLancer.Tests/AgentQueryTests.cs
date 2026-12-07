@@ -301,8 +301,8 @@ public sealed class AgentQueryTests
         Assert.Equal("not_found", Error(host, "find_references", """{ "ref": "thn:DATA\\MISSIONS\\MX01\\zz.thn" }""").Code);
     }
 
-    /// <summary>After rename_item on a new cutscene, <c>find_references</c> on the new path gives the room line and the
-    /// mission line of the active mod with the new path. The old path is not found. After the undo, the old path has the
+    /// <summary>After rename_item on a new cutscene, <c>find_references</c> on the new path gives two lines of the
+    /// active mod: the room line and the mission line. The old path is not found. After the undo, the old path has the
     /// lines again.</summary>
     [Fact]
     public void FindReferencesNamesTheNewPathAfterARenameOfACutscene()

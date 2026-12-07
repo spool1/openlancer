@@ -358,13 +358,13 @@ public static class ThnEdits
     }
 
     /// <summary>
-    /// Moves a new cutscene of the active mod to another install path, as a rename of a file in Unity does: W of the
+    /// Moves a new cutscene of the active mod to another install path, as a rename of a file in Unity does. W of the
     /// old path goes to a new cutscene at the new path, and the old cutscene stops to exist. A save writes the new file
     /// and deletes the file of an earlier save at the old path. An undo takes the move back.
     /// </summary>
     /// <remarks>The command throws an <see cref="InvalidOperationException"/> when it runs on a cutscene that is not
-    /// new here (see <see cref="ThnFileKind.NewHere"/>), or when a cutscene exists at the new path. The elements get new
-    /// ids in the new cutscene.</remarks>
+    /// new here (see <see cref="ThnFileKind.NewHere"/>). It also throws it when a cutscene exists at the new path. The
+    /// elements get new ids in the new cutscene.</remarks>
     /// <param name="path">The install path of the cutscene.</param>
     /// <param name="newPath">The install path after the move, for example a path of
     /// <see cref="EditSession.NewCutscenePath"/>.</param>

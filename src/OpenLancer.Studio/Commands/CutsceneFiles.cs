@@ -56,8 +56,8 @@ public sealed class CutsceneFilePlan : EditPlan
 /// </summary>
 /// <remarks>
 /// <para>Unity is the model: a rename of an asset keeps its references, and a delete leaves "Missing" references. Both
-/// read the lines of W that name the script, also the unsaved lines, as <c>find_references</c> does: the INI lines of
-/// <see cref="EditSession.CutsceneUsedBy"/> outside the mission files, and the mission lines of
+/// read the lines of W that name the script, also the unsaved lines, as <c>find_references</c> does. These are the INI
+/// lines of <see cref="EditSession.CutsceneUsedBy"/> outside the mission files and the mission lines of
 /// <see cref="MissionReferences.CutsceneKinds"/>. The room lines get their rule from the data list
 /// <c>cutscene</c> (see <see cref="DataLists.ReferencesTo"/>).</para>
 /// <para>Each plan is one entry of the edit history, so one undo takes back the files and the lines.</para>
@@ -156,8 +156,8 @@ public static class CutsceneFiles
     }
 
     /// <summary>
-    /// Plans the delete of new cutscenes of the active mod, as one entry of the edit history: "Delete cutscene
-    /// &lt;name&gt;", with "and n more" for more scripts. A save deletes the file of each script (see
+    /// Plans the delete of new cutscenes of the active mod, as one entry of the edit history. Its label is "Delete
+    /// cutscene &lt;name&gt;", with "and n more" for more scripts. A save deletes the file of each script (see
     /// <see cref="ThnEdits.DeleteCutscene"/>).
     /// </summary>
     /// <remarks>Each line that names a script that goes keeps the path and shows "Missing", as a reference to a deleted
@@ -221,8 +221,8 @@ public static class CutsceneFiles
             NotNewCutscene);
     }
 
-    /// <summary>An INI line outside the mission files that names a script, with its document and the data list line of
-    /// its rule, or null when no rule of the list <c>cutscene</c> reads the value.</summary>
+    /// <summary>An INI line outside the mission files that names a script, with its document. <c>Rule</c> is the data
+    /// list line of its rule, or null when no rule of the list <c>cutscene</c> reads the value.</summary>
     private sealed record IniLine(SectionRef Section, EditDocument Document, int Index, string Key, int KeyLine,
         int ValueIndex, ListReference? Rule);
 
@@ -257,8 +257,8 @@ public static class CutsceneFiles
 
     /// <summary>
     /// Why a rename does not change a line that names a script, or null when it changes it. The editor cannot change
-    /// the line, or the line is a line of the lower layer: the section of the lower layer has as many lines of the key
-    /// that name the script at the value as W has up to the line, or more.
+    /// the line, or the line comes from the lower layer. It comes from the lower layer when the lower section has more
+    /// lines of the key with the script than W has before the line.
     /// </summary>
     /// <param name="index">The index of the section in W.</param>
     /// <param name="keyLine">The place of the line among the lines of its key in the section, from 0.</param>
@@ -290,8 +290,8 @@ public static class CutsceneFiles
             warnings.Add(Warning(line, reason));
     }
 
-    /// <summary>Adds a line that names a deleted script: "Missing" with the consequence of its rule for a line of a data
-    /// list rule, else a warning.</summary>
+    /// <summary>Adds a line that names a deleted script. A line of a data list rule shows "Missing" with the consequence
+    /// of its rule. Another line gets a warning.</summary>
     private static void Gone(IniLine line, List<MissingReference> missing, List<Diagnostic> warnings)
     {
         if (line.Rule is { } rule)

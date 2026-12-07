@@ -363,9 +363,10 @@ internal static partial class ItemEditTools
     }
 
     /// <summary>
-    /// The items of the argument <c>refs</c> of <c>delete_items</c> and <c>duplicate_items</c>, each one time: the
-    /// sections of INI files that are not mission files, and the mission items, the cutscene elements and the cutscene
-    /// scripts with the place of their reference in the list. Only <c>delete_items</c> takes a script. The rows of <c>expect_events</c> guard the cutscene events. A call that runs
+    /// The items of the argument <c>refs</c> of <c>delete_items</c> and <c>duplicate_items</c>, each one time. They are
+    /// the sections of INI files that are not mission files, the mission items, the cutscene elements and the cutscene
+    /// scripts. Each item other than a section has the place of its reference in the list. Only <c>delete_items</c>
+    /// takes a script. The rows of <c>expect_events</c> guard the cutscene events. A call that runs
     /// more than one plan gets the label "{verb} {count} items": a call with items of more than one kind, a call with
     /// items of two cutscenes, and a delete of a cutscene entity with other cutscene items.
     /// </summary>
