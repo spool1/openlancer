@@ -292,4 +292,23 @@ public sealed partial class AgentCutsceneToolTests
 
         Assert.DoesNotContain("M22", MissionProblems(session, "late.thn"));
     }
+
+    /// <summary>The world revision grows when a new cutscene comes. An edit of the script of that cutscene does not
+    /// change the world, so the mission editor keeps its mission world.</summary>
+    [Fact]
+    public void AnEditOfTheScriptOfANewCutsceneKeepsTheWorldRevision()
+    {
+        var (ws, session, host) = OpenPlays();
+        using var _ = ws;
+        var before = session.WorldRevision;
+        Ok(host, "cutscene_create", """{ "name": "late", "kind": "space" }""");
+        var made = session.WorldRevision;
+
+        Ok(host, "cutscene_add_entity", $$"""
+            { "cutscene": {{Json(@"thn:DATA\MODS\act\CUTSCENES\late.thn")}}, "type": "MARKER", "name": "Mk_2" }
+            """);
+
+        Assert.True(made > before);
+        Assert.Equal(made, session.WorldRevision);
+    }
 }

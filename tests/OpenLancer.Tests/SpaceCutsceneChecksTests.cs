@@ -105,8 +105,8 @@ public sealed class SpaceCutsceneChecksTests
 
         Assert.Equal((DiagnosticSeverity.Warning, SpaceCutsceneChecks.StandInsRule), (warning.Severity, warning.Rule));
         Assert.Equal("Cutscene 'flyby' plays only in space and has SOUND, PSYS and DEFORMABLE entities. The retail games " +
-                     "make no SOUND, PSYS or DEFORMABLE object of a space cutscene, and OpenLancer does the same. Play a " +
-                     "voice line with a mission comm line.", warning.Message);
+                     "make no SOUND, PSYS or DEFORMABLE object of a space cutscene. OpenLancer still makes them, so F5 " +
+                     "differs from the retail games. Play a voice line with a mission comm line.", warning.Message);
         Assert.Empty(room);
         Assert.StartsWith("Cutscene 'flyby' plays only in space and has PSYS entities.", one.Message);
         Assert.Empty(Check($"{Monitor},\n{Camera},\n" + """{ entity_name = "Mk", type = MARKER }""", Cut));

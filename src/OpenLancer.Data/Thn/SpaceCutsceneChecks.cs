@@ -80,8 +80,8 @@ public static class SpaceCutsceneChecks
         {
             problems.Add(Problem(DiagnosticSeverity.Warning, path, StandInsRule,
                 $"Cutscene '{name}' plays only in space and has {Join(notMade)} entities. The retail games make no " +
-                "SOUND, PSYS or DEFORMABLE object of a space cutscene, and OpenLancer does the same. Play a voice line " +
-                "with a mission comm line."));
+                "SOUND, PSYS or DEFORMABLE object of a space cutscene. OpenLancer still makes them, so F5 differs from " +
+                "the retail games. Play a voice line with a mission comm line."));
         }
         return problems;
     }

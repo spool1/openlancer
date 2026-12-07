@@ -33,8 +33,8 @@ public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
 
     /// <summary>
     /// The value of the user property <c>main_object</c> of a new space cutscene is the value that most retail space
-    /// scripts give it. Most such scripts have one entity with the property, a MARKER. Each retail space script is
-    /// space kind.
+    /// scripts give it. Most such scripts have one entity with the property, a MARKER. Each retail space script with
+    /// such an entity is space kind also without its mission line, so the property alone gives the kind.
     /// </summary>
     [Fact]
     public void TheMainObjectMarkerOfANewSpaceCutsceneHasTheMostCommonRetailValue()
@@ -50,8 +50,7 @@ public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
         {
             var model = ThnScriptModel.From(evaluator.Evaluate(items.VFS.ReadAllBytes(path), path),
                 ThnElementId.Counter());
-            Assert.Equal(ThnScriptKind.Space, ThnTemplates.KindOf(model, references.PlaysInSpace(path)));
-            return model.Entities.Select(e => (e, Props: e.Table["userprops"] as ThnTable))
+            var found = model.Entities.Select(e => (e, Props: e.Table["userprops"] as ThnTable))
                 .Select(p => (Entity: p.e, Value: p.Props?.Record
                     .Where(f => f.Key.Equals(ThnTemplates.MainObjectKey, StringComparison.OrdinalIgnoreCase))
                     .Select(f => f.Value).FirstOrDefault()))
@@ -59,6 +58,9 @@ public sealed class SpaceCutsceneRetailTests(ITestOutputHelper output)
                 .Select(p => (Type: ThnSchema.TypeOf(ThnElementKind.Entity, p.Entity.Table, evaluator.Symbols),
                     Value: p.Value!))
                 .ToList();
+            if (found.Count > 0)
+                Assert.Equal(ThnScriptKind.Space, ThnTemplates.KindOf(model, playsInSpace: false));
+            return found;
         }).ToList();
 
         var withOne = bound.Count(b => b.Count == 1);
