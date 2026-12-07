@@ -58,6 +58,16 @@ public static class MissionChecks
     /// data of the base game can cause their problems in a script that no mod changes.</summary>
     public static bool IsVoiceRule(string? rule) => rule is "V09" or "V14";
 
+    /// <summary>The text of rule M12: a value that has more characters than the buffer of the game holds. A tool that
+    /// refuses such a value before the edit gives the same text.</summary>
+    internal static string BufferMessage(MissionBuffer buffer, string value)
+    {
+        var what = buffer.What;
+        var shorter = what.StartsWith("The ", StringComparison.Ordinal) ? what[4..] : what;
+        return $"{what} '{value}' has {value.Length} characters. The game reads at most {buffer.Max} characters, so it " +
+               $"does not find the item. Use a shorter {shorter}.";
+    }
+
     /// <summary>The severity of a rule for a line of the active mod.</summary>
     public static DiagnosticSeverity SeverityOf(string rule) =>
         ErrorRules.Contains(rule) ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning;
@@ -289,14 +299,7 @@ public static class MissionChecks
                             continue;
                         if (spec.Buffer != null && index.Schema.Buffers.TryGetValue(spec.Buffer, out var buffer) &&
                             value.Length > buffer.Max)
-                        {
-                            var what = buffer.What;
-                            var shorter = what.StartsWith("The ", StringComparison.Ordinal) ? what[4..] : what;
-                            Add("M12", line.Section, line.Entry,
-                                $"{what} '{value}' has {value.Length} characters. The game reads at most {buffer.Max} " +
-                                $"characters, so it does not find the item. Use a shorter {shorter}.",
-                                $"{owner}|{line.Key}|{value}");
-                        }
+                            Add("M12", line.Section, line.Entry, BufferMessage(buffer, value), $"{owner}|{line.Key}|{value}");
                         if (spec.Kind == MissionValueKind.Bool && !TriggerRules.ReadsAsBool(value))
                             Add("M14", line.Section, line.Entry, TriggerRules.BooleanMessage(value),
                                 $"{owner}|{line.Key}|{value}");

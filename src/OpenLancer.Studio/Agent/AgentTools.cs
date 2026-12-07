@@ -484,6 +484,9 @@ public static class AgentTools
             MissionEditTools.InsertTrigger),
         Mission("mission_add_item", ToolHints.Adding, MissionEditTools.AddItemInput, MissionEditTools.NewItem),
         Mission("mission_place_prefab", ToolHints.Adding, MissionEditTools.PlacePrefabInput, MissionEditTools.PlacePrefab),
+        // The start line of after changes a trigger only by an added line, as mission_add_action does.
+        Edit("mission_add_space_cutscene", ToolHints.Adding, MissionEditTools.AddSpaceCutsceneInput,
+            MissionEditTools.AddSpaceCutscene, ToolGroup.Missions, typeof(SpaceCutsceneLinkResult)),
         Edit("voice_create", ToolHints.Adding, VoiceEditTools.CreateVoiceInput, VoiceEditTools.CreateVoice,
             ToolGroup.Missions, typeof(VoiceEditResult)),
         Edit("voice_add_line", ToolHints.Adding, VoiceEditTools.AddLineInput, VoiceEditTools.AddLine, ToolGroup.Missions,

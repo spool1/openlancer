@@ -192,7 +192,7 @@ internal sealed partial class MissionDraft
     /// also needs a game id that no other trigger of the script has (TR4). B counts too, because a patch cannot give a
     /// section the key of another section of B.</summary>
     /// <param name="self">The index of the section that gets the name, or -1 for a new section.</param>
-    private EditError? NameProblem(EditDocument document, int self, string type, string name)
+    internal static EditError? NameProblem(EditDocument document, int self, string type, string name)
     {
         var working = document.Working;
         for (var i = 0; i < working.Count; i++)

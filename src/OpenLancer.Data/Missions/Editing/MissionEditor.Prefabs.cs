@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions.Prefabs;
 
@@ -118,6 +119,20 @@ public sealed partial class MissionEditor
             if (!taken.Contains(made))
                 return made;
         }
+    }
+
+    /// <summary>
+    /// The id that a place of a prefab without an id gives its new instance in a script of W (see
+    /// <see cref="PrefabCompiler.NewInstanceId"/>). A tool that names a member of the instance in the same request, for
+    /// example in a link from another trigger, gives the place this id.
+    /// </summary>
+    /// <param name="script">The install path of the script, in any letter case.</param>
+    public string FreeInstanceId(string script, PrefabTemplate template)
+    {
+        var graph = Graph(script);
+        var document = InstallPaths.TryParse(script) is { } path ? session.OpenDocument(path) : null;
+        return PrefabCompiler.NewInstanceId(template, id => graph.Instance(id) != null,
+            (type, name) => document != null && MissionDraft.NameProblem(document, -1, type, name) != null);
     }
 
     /// <summary>The ids of the assets of a lower mod: the files of its folder <c>prefabs\missions</c>.</summary>

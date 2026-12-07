@@ -475,28 +475,38 @@ internal sealed class NumbersParam(string name, bool required, int minItems, int
 /// A list of rows, each an object with arguments of its own, for example the moves of <c>scene_transform</c>. The
 /// check reads each row as the arguments of a tool, so an error names the row and the argument, for example
 /// <c>moves[2].position</c>. The list has at least <paramref name="minItems"/> rows, one by default. An empty list can
-/// remove all rows, for example the encounters of a zone. The tool checks the most rows, because a setting gives the
-/// limit.
+/// remove all rows, for example the encounters of a zone. Usually the tool checks the most rows, because a setting gives
+/// the limit. A fixed limit of the data, for example the rows of one prefab field, is <paramref name="maxItems"/>.
 /// </summary>
 /// <remarks>The help of a member is the help of <c>&lt;list&gt;.&lt;member&gt;</c> of the tool when
 /// <c>agent-tools.json</c> has it, else the help of the member name. So a member can have the name of its list, for
 /// example <c>equipment[0].equipment</c>.</remarks>
-internal sealed class RowsParam(string name, bool required, IReadOnlyList<ToolParam> members, int minItems = 1)
-    : ToolParam(name, required)
+/// <param name="maxItems">The most rows, or null when the tool checks the most rows.</param>
+internal sealed class RowsParam(string name, bool required, IReadOnlyList<ToolParam> members, int minItems = 1,
+    int? maxItems = null) : ToolParam(name, required)
 {
     public IReadOnlyList<ToolParam> Members { get; } = members;
 
-    public override JsonObject Schema(string tool) => new()
+    public override JsonObject Schema(string tool)
     {
-        ["type"] = "array",
-        ["items"] = ToolInput.ObjectSchema(tool, Members, Name),
-        ["minItems"] = minItems,
-    };
+        var schema = new JsonObject
+        {
+            ["type"] = "array",
+            ["items"] = ToolInput.ObjectSchema(tool, Members, Name),
+            ["minItems"] = minItems,
+        };
+        if (maxItems is { } most)
+            schema["maxItems"] = most;
+        return schema;
+    }
 
-    public override string Expected => "a list of objects with: " + string.Join(", ", Members.Select(m => m.Name));
+    public override string Expected =>
+        (maxItems is { } most ? $"a list of at most {most} objects with: " : "a list of objects with: ") +
+        string.Join(", ", Members.Select(m => m.Name));
 
     public override bool Fits(JsonNode value) =>
-        value is JsonArray array && array.Count >= minItems && array.All(r => r is JsonObject);
+        value is JsonArray array && array.Count >= minItems && array.Count <= (maxItems ?? int.MaxValue) &&
+        array.All(r => r is JsonObject);
 }
 
 /// <summary>

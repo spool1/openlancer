@@ -70,20 +70,22 @@ internal static partial class MissionEditTools
     /// <summary>The values of the fields for the command, in the order of the arguments. Each value gets the check of
     /// the command first, so an error names the field, for example <c>fields.delay</c>.</summary>
     /// <exception cref="EditException">The prefab has no such field, or a value does not fit its field.</exception>
-    private static List<PrefabFieldInput> FieldInputs(PrefabTemplate template, JsonObject? fields, string script)
+    private static List<PrefabFieldInput> FieldInputs(PrefabTemplate template, JsonObject? fields, string script) =>
+        (fields ?? []).Select(f => FieldInput(template, f.Key, f.Value, $"fields.{f.Key}", script)).ToList();
+
+    /// <summary>The value of one field for the command. The value gets the check of the command first, so an error names
+    /// the argument of the value.</summary>
+    /// <param name="argument">The argument that gives the value, for example <c>fields.delay</c>.</param>
+    /// <exception cref="EditException">The prefab has no such field, or the value does not fit the field.</exception>
+    private static PrefabFieldInput FieldInput(PrefabTemplate template, string id, JsonNode? value, string argument,
+        string script)
     {
-        var inputs = new List<PrefabFieldInput>();
-        foreach (var (id, value) in fields ?? [])
-        {
-            var argument = $"fields.{id}";
-            var field = template.Field(id.Trim()) ?? throw new EditException(
-                MissionErrors.FieldNotFoundError(template.Name, id, template.Fields.Select(f => f.Id)) with { Field = argument });
-            var rows = Rows(field, value, argument, script);
-            if (PrefabValues.ValueProblem(field, rows.Select(r => PrefabRow.Parse(field.Kind, r)).ToList()) is { } problem)
-                throw new EditException(MissionErrors.FieldValueError(field.Label, problem) with { Field = argument });
-            inputs.Add(new PrefabFieldInput(field.Id, rows));
-        }
-        return inputs;
+        var field = template.Field(id.Trim()) ?? throw new EditException(
+            MissionErrors.FieldNotFoundError(template.Name, id, template.Fields.Select(f => f.Id)) with { Field = argument });
+        var rows = Rows(field, value, argument, script);
+        if (PrefabValues.ValueProblem(field, rows.Select(r => PrefabRow.Parse(field.Kind, r)).ToList()) is { } problem)
+            throw new EditException(MissionErrors.FieldValueError(field.Label, problem) with { Field = argument });
+        return new PrefabFieldInput(field.Id, rows);
     }
 
     /// <summary>

@@ -16,9 +16,10 @@ namespace OpenLancer.Studio.Agent;
 /// <summary>
 /// The result of an edit tool that ran mission commands, and of a step of <c>edit_batch</c>: the result of the command
 /// layer with the inverse and the row moves of the mission commands (section 4.4 of the M6b design, section 7.4 of the
-/// MCP1 design). Without mission commands, the inverse and the row moves are null, so the JSON leaves them out.
+/// MCP1 design). Without mission commands, the inverse and the row moves are null, so the JSON leaves them out. A tool
+/// that gives more data derives its result from this record.
 /// </summary>
-internal sealed record EditToolResult : EditResult
+internal record EditToolResult : EditResult
 {
     public EditToolResult(EditResult result) : base(result)
     {
