@@ -129,7 +129,8 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
     /// <summary>
     /// The tooltip of a problem in the Problems section: the message, what the save gate does with it, and the click.
     /// The save gate stops at an error and continues with a warning. It does not check a cutscene that the editor
-    /// cannot change. So for such a cutscene, the tooltip tells this with the reason.
+    /// cannot change. So for such a cutscene, the tooltip tells this with the reason. A problem of the space checks is
+    /// about the whole script, so a click selects the script.
     /// </summary>
     /// <param name="problem">The problem.</param>
     /// <param name="readOnlyReason">Why the editor cannot change the cutscene, or null (see
@@ -137,7 +138,13 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
     internal static string ProblemTooltip(Diagnostic problem, string? readOnlyReason) =>
         $"{problem.Message}\n\n{(readOnlyReason != null ? $"{NotCheckedText} {readOnlyReason}"
             : problem.Severity == DiagnosticSeverity.Error ? GateStopsText
-            : GateWarnsText)} Click to select the element.";
+            : GateWarnsText)} {(IsSpaceProblem(problem) ? SelectsScriptText : SelectsElementText)}";
+
+    /// <summary>The click of a problem of an element in the Problems section (see <see cref="ProblemTooltip"/>).</summary>
+    internal const string SelectsElementText = "Click to select the element.";
+
+    /// <summary>The click of a problem of the space checks in the Problems section (see <see cref="ProblemTooltip"/>).</summary>
+    internal const string SelectsScriptText = "Click to select the script.";
 
     public void Draw(object item)
     {

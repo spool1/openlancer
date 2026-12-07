@@ -72,7 +72,7 @@ public sealed class SpaceCutsceneGateTests
         Assert.StartsWith("Cutscene 'flyby' plays in space, but it has no MONITOR", error.Message);
         Assert.Equal([error.Message], session.CutsceneGateProblems(space).Select(p => p.Message));
         Assert.Equal("Space view", ThnPage.ProblemLabel(error));
-        Assert.EndsWith($"{ThnPage.GateStopsText} Click to select the element.", ThnPage.ProblemTooltip(error, null));
+        Assert.EndsWith($"{ThnPage.GateStopsText} {ThnPage.SelectsScriptText}", ThnPage.ProblemTooltip(error, null));
 
         var check = Ok(new TestAgentHost(session), "check",
             $$"""{ "scope": "cutscene", "ref": {{Json("thn:" + space)}} }""");
@@ -106,7 +106,7 @@ public sealed class SpaceCutsceneGateTests
         Assert.Equal([SpaceCutsceneChecks.MonitorsRule, SpaceCutsceneChecks.StandInsRule], warnings.Select(w => w.Rule));
         Assert.All(warnings, w => Assert.Equal((DiagnosticSeverity.Warning, "act"), (w.Severity, w.Origin!.ModId)));
         Assert.Equal("Space warning", ThnPage.ProblemLabel(warnings[0]));
-        Assert.EndsWith($"{ThnPage.GateWarnsText} Click to select the element.", ThnPage.ProblemTooltip(warnings[0], null));
+        Assert.EndsWith($"{ThnPage.GateWarnsText} {ThnPage.SelectsScriptText}", ThnPage.ProblemTooltip(warnings[0], null));
         Assert.All(warnings, w => Assert.Empty(SteLint.Problems(ThnPage.ProblemTooltip(w, null))));
     }
 
