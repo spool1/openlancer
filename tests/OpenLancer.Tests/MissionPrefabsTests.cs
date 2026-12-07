@@ -355,6 +355,10 @@ public sealed class MissionPrefabsTests
         Assert.Equal(["ol_sys"], Values("system"));
         Assert.Single(Values("startsWhen"));
         Assert.Equal(["ol_ship"], Values("anchorPose"));
+        // The Inspector lists the whole move line of each value, so it shows and edits the pose, not only the ship.
+        var pose = Assert.Single(clip.Values(clip.Definition.Fields.Single(f => f.Id == "anchorPose"))).Line!;
+        Assert.Equal("Act_RelocateShip", pose.Key);
+        Assert.Equal(["ol_ship", "10", "0", "-50"], pose.Line.Select(MissionIndex.Text));
         Assert.Equal(["Starts 2 s after it becomes active."], Values("linesStartWhen"));
         Assert.Equal(["ol_clip_dialog"], Values("conversation"));
         Assert.Equal(["Starts 9 s after it becomes active."], Values("endsWhen"));
