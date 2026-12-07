@@ -27,7 +27,7 @@ namespace OpenLancer.Tests;
 [Collection(nameof(EngineLogCollection))]
 public sealed class MissionStandInsTests
 {
-    private const string Fighter = "zz_fighter";
+    internal const string Fighter = "zz_fighter";
     private const string Buoy = "zz_buoy_arch";
 
     /// <summary>The archetypes of the loaded game data of the tests.</summary>
@@ -225,7 +225,7 @@ public sealed class MissionStandInsTests
 
     /// <summary>A game data object with the ship <see cref="Fighter"/>, the solar <see cref="Buoy"/> and a ship without a
     /// model, and the resources of its folder. Each model has one triangle.</summary>
-    private static (GameItemDb Items, ResourceManager Resources) GameData(TestWorkspace ws)
+    internal static (GameItemDb Items, ResourceManager Resources) GameData(TestWorkspace ws)
     {
         var folder = Path.Combine(ws.Root, "standins");
         Directory.CreateDirectory(Path.Combine(folder, "EXE"));

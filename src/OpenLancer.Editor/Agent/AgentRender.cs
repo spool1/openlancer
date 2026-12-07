@@ -24,7 +24,28 @@ namespace OpenLancer.Editor.Agent;
 /// <param name="StandIns">The number of stand-ins of mission objects that the image shows.</param>
 /// <param name="StandInNotes">Each mission object that the stand-ins leave out, and the reason.</param>
 internal sealed record CutsceneShotDone(double Time, string Camera, ToolImage Image, int StandIns,
-    IReadOnlyList<StandInNote> StandInNotes);
+    IReadOnlyList<StandInNote> StandInNotes)
+{
+    /// <summary>
+    /// The result of an image whose PNG data an encode still makes. It reads the stand-ins now, on the UI thread. The
+    /// job frees the stand-ins after its frame, before the encode ends, and the free empties their objects.
+    /// </summary>
+    /// <param name="image">The encode of the image.</param>
+    /// <param name="time">The script time of the image.</param>
+    /// <param name="camera">The scene object that the image looks through.</param>
+    /// <param name="standIns">The stand-ins that the image shows, or null.</param>
+    /// <param name="plan">The stand-in plan of the image, for its notes when the image has no stand-ins, or null.</param>
+    public static Task<CutsceneShotDone> After(Task<ToolImage> image, double time, string camera,
+        MissionStandIns? standIns, StandInPlan? plan)
+    {
+        var count = standIns?.Objects.Count ?? 0;
+        var notes = standIns?.Notes ?? plan?.Notes ?? [];
+        return Done();
+
+        async Task<CutsceneShotDone> Done() =>
+            new(time, camera, await image.ConfigureAwait(false), count, notes);
+    }
+}
 
 /// <summary>An image of a cutscene that steps over the next frames.</summary>
 /// <param name="Result">The image. A refusal ends it with an <see cref="EditException"/>, and <see cref="Cancel"/> ends
@@ -501,7 +522,8 @@ internal sealed class AgentRender : IDisposable
             }
 
             if (drawn)
-                _ = Finish(ReadBack(texture.Texture, width, height), player.Time, player.CameraName!);
+                _ = Finish(CutsceneShotDone.After(ReadBack(texture.Texture, width, height), player.Time,
+                    player.CameraName!, standIns, plan.StandIns));
         }
 
         /// <summary>
@@ -529,12 +551,11 @@ internal sealed class AgentRender : IDisposable
             return true;
         }
 
-        private async Task Finish(Task<ToolImage> image, double time, string name)
+        private async Task Finish(Task<CutsceneShotDone> result)
         {
             try
             {
-                done.TrySetResult(new CutsceneShotDone(time, name, await image.ConfigureAwait(false),
-                    standIns?.Objects.Count ?? 0, standIns?.Notes ?? plan.StandIns?.Notes ?? []));
+                done.TrySetResult(await result.ConfigureAwait(false));
             }
             catch (Exception e)
             {
