@@ -754,8 +754,9 @@ public sealed class MissionIndex
     /// the start pose of a space line (see <see cref="Thn.SpaceScenes"/>). An item or a label of the script is in space
     /// only when a spawn line spawns it on a trigger that can run before the trigger: the trigger itself, a trigger that
     /// starts it, or a trigger that it does not start. The check counts each trigger that the trigger starts, directly
-    /// or through other triggers, as a trigger after it. It does this also when another trigger can start it. The game finds the object by its name, so each item of the name counts, for example a
-    /// solar with the name of a ship. A ship is in space also when such a line spawns its formation, and a label when
+    /// or through other triggers, as a trigger after it. It does this also when another trigger can start it. The
+    /// game finds the object by its name, so each item of the name counts, for example a solar with the name of a
+    /// ship. A ship is in space also when such a line spawns its formation, and a label when
     /// such a line spawns one of its members. <c>Player</c> and a system object give true. A name that the index does
     /// not know gives true too, because rule M06 tells about it.
     /// </summary>
