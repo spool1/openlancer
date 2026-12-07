@@ -705,6 +705,30 @@ public sealed class AgentItemToolTests
         Assert.NotNull(session.Cutscene(@"DATA\MODS\act\CUTSCENES\flyby_3.thn"));
     }
 
+    /// <summary>
+    /// list_cutscenes leaves out a saved new cutscene after delete_items, also when the edit view still has its file
+    /// until the save. An undo gives the row back.
+    /// </summary>
+    [Fact]
+    public void ListCutscenesLeavesOutADeletedSavedCutscene()
+    {
+        using var ws = CutsceneFilesTests.Install();
+        var session = ws.Session("act");
+        CutsceneFilesTests.NewFlyby(session);
+        Assert.True(session.Save().Saved);
+        var host = new TestAgentHost(session);
+        var flyby = "thn:" + CutsceneFilesTests.Flyby;
+
+        List<string?> Rows() =>
+            [.. Ok(host, "list_cutscenes", """{ "text": "flyby" }""")["rows"]!.AsArray().Select(r => (string?)r!["ref"])];
+
+        Assert.Equal([flyby], Rows());
+        Ok(host, "delete_items", $$"""{ "refs": [{{Json(flyby)}}] }""");
+        Assert.Empty(Rows());
+        session.Undo();
+        Assert.Equal([flyby], Rows());
+    }
+
     /// <summary>Each section of a file of W with its lines, in file order.</summary>
     private static string[] W(EditSession session, string path) =>
         session.Sections(path).SelectMany(s => session.Get(s)!.Entries
