@@ -16,6 +16,7 @@ using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Runtime.Thn;
+using OpenLancer.Studio.Agent;
 using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor.Cutscene;
@@ -32,7 +33,16 @@ internal sealed record CutsceneRoot(string Path);
 /// <param name="Scripts">The bytes of each script of the plan, by install path.</param>
 /// <param name="Data">The game data that the plan read.</param>
 internal sealed record CutsceneShotPlan(string Path, PreviewContext Context, PreviewPlan Plan,
-    IReadOnlyDictionary<string, byte[]> Scripts, GameDataManager Data);
+    IReadOnlyDictionary<string, byte[]> Scripts, GameDataManager Data)
+{
+    /// <summary>The stand-ins of the mission objects of a plan in a system, from W at the time of the call, or null for
+    /// an image without them.</summary>
+    public StandInPlan? StandIns { get; init; }
+
+    /// <summary>True when the image shows the objects of the scripts in a system (the toggle "Script
+    /// objects").</summary>
+    public bool ScriptObjects { get; init; } = true;
+}
 
 /// <summary>
 /// The open cutscene of the editor: its path, its preview context and plan, its timeline, and the clock of the
@@ -129,6 +139,10 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     /// <summary>The stand-ins of the mission objects of the open Space context in the world of the stage, or null
     /// (decision O44 of the content scope).</summary>
     public MissionStandIns? StandIns => standIns.Value;
+
+    /// <summary>The stage of the preview with its key. The images of the agent use its stage when it holds their system,
+    /// and they free their objects in its world at <see cref="StageCache{TStage}.Freeing"/>.</summary>
+    internal StageCache<SpaceStage> Stages => stages;
 
     /// <summary>The banners of the plan of the open context, in the order of <see cref="BannersOf"/>.</summary>
     public IEnumerable<string> Banners()
@@ -946,28 +960,76 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
             .Select(c => c with { ShipPackage = package }).ToList();
 
     /// <summary>
-    /// The plan of a cutscene of W for an image of the agent (section 7.7 of the MCP1 design): the plan of the context of
-    /// the Cutscene tab when the tab shows the cutscene, else the plan of the suggested context. The plan keeps the
-    /// bytes of each of its scripts now, so a later build shows W at the time of the call. The preview of the user does
+    /// The plan of a cutscene of W for an image of the agent (section 7.7 of the MCP1 design, section E.8 of the space
+    /// cutscene design). The context comes from the call: the script alone, the space context of the call, or else the
+    /// context of <see cref="ShotContext"/>. The plan keeps the bytes of each of its scripts now, and the facts of the
+    /// stand-ins of a plan in a system. So a later build shows W at the time of the call. The preview of the user does
     /// not change.
     /// </summary>
-    /// <param name="path">The install path of a cutscene of W.</param>
+    /// <param name="request">The call. Its path is the install path of a cutscene of W.</param>
     /// <exception cref="ArgumentException">The context does not fit the cutscene. The message tells why.</exception>
     /// <exception cref="InvalidOperationException">No game data is loaded, the session cannot read a script of the
     /// plan, or a script of the plan has a path text that is not only a path (see
     /// <see cref="ScriptBytes"/>).</exception>
-    internal CutsceneShotPlan ShotPlan(string path)
+    internal CutsceneShotPlan ShotPlan(CutsceneShotRequest request)
     {
+        var path = request.Path;
         var current = window.Session ?? throw new InvalidOperationException("No profile is open.");
         var data = current.GameData ?? throw new InvalidOperationException("The game data is not loaded.");
         var working = current.Edits.Cutscene(path) ?? throw new InvalidOperationException(
             current.Edits.CutsceneReadOnlyReason(path) ?? $"The edit view has no cutscene {path}.");
-        var context = ShotContext(path, Path, Context, ChoicesStale, () => ChoicesOf(path, current, data));
+        var context = request.Context switch
+        {
+            CutsceneShotContext.ScriptOnly => PreviewContext.ScriptOnly,
+            CutsceneShotContext.Space => SpaceContextOf(request.Space!),
+            _ => ShotContext(path, Path, Context, ChoicesStale, () => ChoicesOf(path, current, data)),
+        };
         var plan = context.Plan(path, data.Items, References(), working);
+        if (request.Space is { } space)
+        {
+            plan = WithAnchor(plan, space, working);
+        }
+
         var scripts = new[] { plan.SetScript, plan.Fidget }.Concat(plan.Scripts).OfType<string>()
             .Distinct(VfsPath.Comparer)
             .ToDictionary(p => p, p => ScriptBytes(current.Edits, data.Items.VFS, p, path), VfsPath.Comparer);
-        return new CutsceneShotPlan(path, context, plan, scripts, data);
+        return new CutsceneShotPlan(path, context, plan, scripts, data)
+        {
+            StandIns = request.MissionObjects ? ShotStandIns(plan, context, request.Space, current.Edits, data.Items) : null,
+            ScriptObjects = request.ScriptObjects,
+        };
+    }
+
+    /// <summary>The Space context of the space context of a call. Its label names the system.</summary>
+    internal static PreviewContext SpaceContextOf(CutsceneSpaceShot space) =>
+        new(PreviewContextKind.Space, null, null, null, null) { System = space.System, Use = space.Use };
+
+    /// <summary>
+    /// A Space plan with the anchor of a call: the main object takes the anchor of the call at the pose of
+    /// <c>anchor_at</c>, else at the start pose of the anchor. As in <see cref="PreviewContext.Plan"/>, the main object
+    /// binds only to a <c>main_object</c> marker of the script.
+    /// </summary>
+    internal static PreviewPlan WithAnchor(PreviewPlan plan, CutsceneSpaceShot space, ThnScriptModel script) =>
+        ThnTemplates.HasMainObject(script)
+            ? plan with { MainObject = space.Anchor, MainObjectStart = space.AnchorAt ?? space.Start }
+            : plan;
+
+    /// <summary>
+    /// The stand-ins of an image in a system: the mission objects of the space context of the call, else of the space
+    /// use of the context, as the Cutscene tab shows them. Null for a plan without a system.
+    /// </summary>
+    internal static StandInPlan? ShotStandIns(PreviewPlan plan, PreviewContext context, CutsceneSpaceShot? space,
+        EditSession edits, GameItemDb items)
+    {
+        if (plan.System == null)
+        {
+            return null;
+        }
+
+        var known = MissionStandIns.KnownIn(items);
+        return space != null ? MissionStandIns.Plan(space.Objects, space.Anchor, space.AnchorAt, known)
+            : context.Use is { } use ? MissionStandIns.Plan(edits, use, null, known)
+            : null;
     }
 
     /// <summary>

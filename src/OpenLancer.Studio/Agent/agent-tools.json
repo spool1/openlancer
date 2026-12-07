@@ -1198,11 +1198,19 @@
     },
     "render_cutscene": {
       "title": "Render an image of a cutscene",
-      "description": "Renders an image of a cutscene at a time, through the active camera or another CAMERA entity. The tool does not change the preview of the user. Only the editor host can render. A space script shows without its system.",
+      "description": "Renders an image of a cutscene at a time, through the active camera or another CAMERA entity. The tool does not change the preview of the user. Only the editor host can render. In space, the image shows the system, the objects of the scripts and stand-ins of the mission objects.",
       "fields": {
         "cutscene": "The reference of the cutscene, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_scene.thn.",
         "time": "The script time in seconds. The default is 0.",
-        "camera": "The name of a CAMERA entity. The default is the camera that the cutscene shows at the time."
+        "camera": "The name of a CAMERA entity. The default is the camera that the cutscene shows at the time.",
+        "context": "auto uses the chosen context of the Cutscene tab when the cutscene is open there, else the first context of plays_in. space shows the cutscene in its system. script_only shows the script alone. With use, script, system, anchor or anchor_at, auto is space.",
+        "use": "The row of uses of get_space_context that gives the mission line of the space context. The default is 0.",
+        "script": "The msn: reference of the mission script of the mission objects, in place of the mission of the use.",
+        "system": "The nickname of the system, in place of the system of the use. Without a use, give script and system.",
+        "anchor": "The nickname of the object that the main_object entity follows, in place of the anchor of the use. The default is Player without a use.",
+        "anchor_at": "A point for the anchor in this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose.",
+        "script_objects": "True shows the objects of the scripts in space, as the toggle Script objects does. The default is true.",
+        "mission_objects": "True shows the mission objects in space at their start poses, as the toggle Mission objects does. The default is true."
       }
     },
     "capture_panel": {
@@ -1893,6 +1901,15 @@
     "render_no_preview": "The cutscene {cutscene} has no preview. {reason}",
     "render_frame_other_system": "The item {ref} is in the system {other}, not in {system}. Give system {other}, or frame only items of {system}.",
     "render_cutscene_busy": "The editor renders {count} images of cutscenes now. Call the tool again when one of them is ready.",
+    "render_space_input": "The context script_only takes no {input}. Give the context space, or remove {input}.",
+    "render_space_no_use": "No mission line plays this cutscene in space. Give script and system, as get_space_context takes them.",
+    "render_stage_failed": "The editor cannot load the system {system} for the image: {reason}",
+    "render_stage_gone": "The preview of the user changed the system before the image was ready. Call the tool again.",
+    "render_note_anchor_at": "The Cutscene tab shows the anchor at its mission start pose. An Act_RelocateShip line in the play trigger makes the two poses the same.",
+    "render_note_no_archetype": "The image does not show the mission object {name}, because it has no archetype.",
+    "render_note_unknown_archetype": "The image does not show the mission object {name}. The game data has no archetype {archetype}. The editor loads a new archetype after the save.",
+    "render_note_no_start": "The image does not show the mission object {name}, because no rule finds its start pose.",
+    "render_note_no_model": "The image does not show the mission object {name}, because the model of {archetype} does not load.",
     "select_not_open": "The editor does not show {ref} now. Open it with open_view, or call select_items with frame true.",
     "paused": "The user paused the agent edits. Ask the user to resume them in the Agent menu.",
     "if_revision_bad": "The argument 'if_revision' needs a revision as text, for example \"42\". Use the rev of a result.",
@@ -3225,7 +3242,8 @@
     "CutsceneShotView.time": "The script time of the image in seconds. The preview steps in 1/60 s, so the time can be a little before the time of the call.",
     "CutsceneShotView.camera": "The name of the camera that the image looks through.",
     "CutsceneShotView.context": "The preview context of the image, as the Cutscene tab names it.",
-    "CutsceneShotView.without_system": "True when the image shows a space script without its system.",
+    "CutsceneShotView.system": "The nickname of the system that the image shows. Null when the image shows no system.",
+    "CutsceneShotView.notes": "Each way in which the image is not the same as the game, one note in each line.",
     "PanelShotView.panel": "The panel of the image.",
     "PlayCaptureView.play": "The state of Play in OpenLancer when the game gave the image: starting, validating, running, reloading, not_responding or stopping. Before running, the image can show the load of the game.",
     "DryRunView.script": "The msn: reference of the script.",

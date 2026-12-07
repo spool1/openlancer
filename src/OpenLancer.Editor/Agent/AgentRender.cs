@@ -21,7 +21,10 @@ namespace OpenLancer.Editor.Agent;
 /// <param name="Time">The script time of the image, in seconds: the last step of the preview clock at or before the time
 /// of the call.</param>
 /// <param name="Camera">The scene object that the image looks through.</param>
-internal sealed record CutsceneShotDone(double Time, string Camera, ToolImage Image);
+/// <param name="StandIns">The number of stand-ins of mission objects that the image shows.</param>
+/// <param name="StandInNotes">Each mission object that the stand-ins leave out, and the reason.</param>
+internal sealed record CutsceneShotDone(double Time, string Camera, ToolImage Image, int StandIns,
+    IReadOnlyList<StandInNote> StandInNotes);
 
 /// <summary>An image of a cutscene that steps over the next frames.</summary>
 /// <param name="Result">The image. A refusal ends it with an <see cref="EditException"/>, and <see cref="Cancel"/> ends
@@ -43,7 +46,8 @@ internal sealed record CutsceneShotJob(Task<CutsceneShotDone> Result, Action Can
 /// which the service keeps for the next image of that system.</para>
 /// <para>A cutscene image builds a player of its own. The player steps to the time of the call over several frames,
 /// with a time budget in each frame, as the preview of the user catches up (section 8.4 of the M8 design). One cutscene
-/// image steps at a time, and the others wait for their turn.</para>
+/// image steps at a time, and the others wait for their turn. A space script plays in the stage of its system (see
+/// <see cref="ShotStages{TStage}"/>).</para>
 /// <para>A capture asks the window for its back buffer. The window reads the buffer at the end of the frame, after the
 /// panels drew, so the capture shows the panel of that frame with its overlays and marks.</para>
 /// </remarks>
@@ -71,9 +75,13 @@ internal sealed class AgentRender : IDisposable
     // The stage of the last system that an image showed and the Scene did not show, or null.
     private SceneStage? kept;
 
+    // The stages of the systems of the cutscene images.
+    private readonly ShotStages<SpaceStage> stages;
+
     public AgentRender(EditorWindow window)
     {
         this.window = window;
+        stages = new ShotStages<SpaceStage>(window.Cutscenes.Stages);
         window.ScreenshotSave += Captured;
     }
 
@@ -128,8 +136,8 @@ internal sealed class AgentRender : IDisposable
 
     /// <summary>
     /// Starts an image of a cutscene at a time. The image steps a player of its own to the time over the next frames,
-    /// then renders it. A space script plays without its system, because the stage of the system belongs to the preview
-    /// of the user.
+    /// then renders it. A plan in a system plays in a stage of that system with the stand-ins of the plan. The objects
+    /// of the image show only in the image, so the preview of the user does not change.
     /// </summary>
     /// <param name="camera">The name of a CAMERA entity, or null for the active camera at the time.</param>
     /// <exception cref="InvalidOperationException">No profile is open.</exception>
@@ -139,7 +147,7 @@ internal sealed class AgentRender : IDisposable
     {
         var session = window.Session ?? throw new InvalidOperationException("No profile is open.");
         // The job builds its player in its first frame, so a job that does not get a place costs little.
-        var job = new CutsceneJob(window, session, plan, time, camera, width, height);
+        var job = new CutsceneJob(window, session, stages, plan, time, camera, width, height);
         if (!cutscenes.TryAdd(job))
         {
             job.Dispose();
@@ -199,8 +207,13 @@ internal sealed class AgentRender : IDisposable
     public void Dispose()
     {
         Reset();
+        stages.Dispose();
         window.ScreenshotSave -= Captured;
     }
+
+    /// <summary>The refusal of an image whose stage went away before the image was ready.</summary>
+    internal static EditError StageGone() =>
+        new(EditErrorKind.Refused, "StageGone", AgentTexts.Error("render_stage_gone"));
 
     /// <summary>The script time of the last step of the preview clock at or before a time. The clock steps whole steps,
     /// so a cutscene image shows this time.</summary>
@@ -272,37 +285,51 @@ internal sealed class AgentRender : IDisposable
     /// scripts of the call, so an edit of the user after the call does not change the image. When the game data loads
     /// again, the image stops, because the player uses the resources of the session.
     /// </summary>
+    /// <remarks>
+    /// A plan in a system takes its stage in the first frame of the job (see <see cref="ShotStages{TStage}"/>). The player
+    /// makes the objects of its scripts in the world of the stage, and the stand-ins of the plan stand in it. The job
+    /// never steps the objects of the system. When the stage goes away during the job, the player and the stand-ins leave
+    /// its world first, and the job ends with a refusal.
+    /// </remarks>
     private sealed class CutsceneJob : IFrameJob
     {
         private readonly EditorWindow window;
         private readonly EditorSession session;
+        private readonly ShotStages<SpaceStage> stages;
         private readonly CutsceneShotPlan plan;
         private readonly CutsceneClock clock;
         private readonly double target;
         private readonly string? camera;
         private readonly int width;
         private readonly int height;
+        private readonly LensCamera shotLens = new();
+        private readonly LensCamera skyLens = new();
         private readonly TaskCompletionSource<CutsceneShotDone> done =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         private volatile bool cancelled;
+        private bool staged;
+        private ShotStages<SpaceStage>.Lease? stage;
+        private MissionStandIns? standIns;
 
-        public CutsceneJob(EditorWindow window, EditorSession session, CutsceneShotPlan plan, double time, string? camera,
-            int width, int height)
+        public CutsceneJob(EditorWindow window, EditorSession session, ShotStages<SpaceStage> stages,
+            CutsceneShotPlan plan, double time, string? camera, int width, int height)
         {
             this.window = window;
             this.session = session;
+            this.stages = stages;
             this.plan = plan;
             this.camera = camera;
             this.width = width;
             this.height = height;
             var items = plan.Data.Items;
             var viewport = new Rectangle(0, 0, width, height);
-            // The plan checked the path texts of its scripts. Another script gets the same check.
+            // The plan checked the path texts of its scripts. Another script gets the same check. A build reads the stage
+            // when it runs, after the first frame of the job took the stage.
             clock = new CutsceneClock(() => CutscenePlayer.Build(plan.Plan,
                 path => new ThnScript(plan.Scripts.TryGetValue(path, out var bytes)
                     ? bytes
                     : CutsceneWorkspace.FileScriptBytes(items.VFS, path), items.ThornReadCallback, path),
-                plan.Data, session.Resources, window, viewport));
+                plan.Data, session.Resources, window, viewport, null, stage?.Stage.World));
             target = LastStep(time);
             clock.Seek(target);
         }
@@ -323,15 +350,20 @@ internal sealed class AgentRender : IDisposable
                 return true;
             }
 
+            // The stage went away, and the job ended with a refusal.
+            if (done.Task.IsCompleted)
+                return true;
             if (!ReferenceEquals(window.Session, session) || !ReferenceEquals(session.GameData, plan.Data))
             {
                 Fail(EditErrorKind.Refused, "DataReloaded", AgentTexts.Error("render_data_changed"));
                 return true;
             }
 
-            // A build and a step load models with the resources of the session, so they wait for a reload.
+            // A load, a build and a step load models with the resources of the session, so they wait for a reload.
             if (session.IsBusy)
                 return false;
+            if (!staged && !TakeStage())
+                return true;
             clock.Frame(0, budget);
             if (clock.Problem is { } problem)
             {
@@ -350,10 +382,65 @@ internal sealed class AgentRender : IDisposable
 
         public void EndCancelled() => done.TrySetCanceled();
 
-        public void Dispose() => clock.Dispose();
+        /// <summary>Frees the player and the stand-ins, then the stage of the job.</summary>
+        public void Dispose()
+        {
+            clock.Dispose();
+            standIns?.Dispose();
+            stage?.Dispose();
+        }
 
         private void Fail(EditErrorKind kind, string detail, string message, string? field = null) =>
             Fail(new EditError(kind, detail, message) { Field = field });
+
+        /// <summary>Takes the stage of a plan in a system and makes the stand-ins of the plan in its world.</summary>
+        /// <returns>False when the stage does not load. The job then ended with a refusal.</returns>
+        private bool TakeStage()
+        {
+            staged = true;
+            if (plan.Plan.System is not { } system)
+                return true;
+            try
+            {
+                stage = stages.Take(system, plan.Data, () => LoadStage(system), StageLost);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                Fail(EditErrorKind.Refused, "StageFailed", AgentTexts.Error("render_stage_failed",
+                    ("system", system), ("reason", ErrorText.Of(e))), "system");
+                return false;
+            }
+
+            if (plan.StandIns is { } standInPlan)
+                standIns = MissionStandIns.Make(standInPlan, stage.Stage.World, plan.Data.Items, session.Resources);
+            return true;
+        }
+
+        /// <summary>Loads a stage of the job. The engine lines of the load form a batch of the Console, as the load of
+        /// the stage of the preview does.</summary>
+        private SpaceStage LoadStage(string system)
+        {
+            var source = plan.Data.Items.Systems.Get(system) ??
+                         throw new InvalidOperationException("The game data has no such system.");
+            var batch = window.BeginConsoleBatch();
+            try
+            {
+                return SpaceStage.Load(source, plan.Data, session.Resources, window);
+            }
+            finally
+            {
+                ConsoleLog.EndBatch(batch);
+            }
+        }
+
+        /// <summary>The stage goes away during the job: the player and the stand-ins leave its world now, and the job
+        /// ends with a refusal.</summary>
+        private void StageLost()
+        {
+            clock.Dispose();
+            standIns?.Dispose();
+            Fail(StageGone());
+        }
 
         /// <summary>Renders the player through the camera of the call into a texture and reads the image.</summary>
         private void Render(CutscenePlayer player)
@@ -394,9 +481,7 @@ internal sealed class AgentRender : IDisposable
             {
                 context.Cull = true;
                 context.DepthEnabled = true;
-                // The image is the screen of the game, so the camera takes the ratio of the image.
-                player.Draw(CutsceneClock.StepSeconds, viewport, width / (float)height, null);
-                drawn = true;
+                drawn = Draw(player, viewport);
             }
             catch (Exception e)
             {
@@ -419,11 +504,37 @@ internal sealed class AgentRender : IDisposable
                 _ = Finish(ReadBack(texture.Texture, width, height), player.Time, player.CameraName!);
         }
 
+        /// <summary>
+        /// Draws the player into the viewport. The image is the screen of the game, so the camera takes the ratio of the
+        /// image. A player in a stage updates its THN camera. The stage then draws the system, the objects of the player
+        /// when the plan shows them, and the stand-ins, as the Cutscene tab does in Shot mode. These objects show only in
+        /// this draw, so the next draw of the preview shows its own objects.
+        /// </summary>
+        /// <returns>False when the job ended with a refusal.</returns>
+        private bool Draw(CutscenePlayer player, Rectangle viewport)
+        {
+            var aspect = width / (float)height;
+            player.Draw(CutsceneClock.StepSeconds, viewport, aspect, null);
+            if (stage == null)
+                return true;
+            if (!SpaceStage.AimShot(player, shotLens, skyLens, viewport, aspect))
+            {
+                Fail(EditErrorKind.Refused, "NoCamera", AgentTexts.Error("render_no_camera",
+                    ("time", Seconds(player.Time))), "camera");
+                return false;
+            }
+
+            stage.Stage.Draw(new StageView(player.ScriptObjects, plan.ScriptObjects, standIns?.Objects, true), shotLens,
+                skyLens, viewport, CutsceneClock.StepSeconds);
+            return true;
+        }
+
         private async Task Finish(Task<ToolImage> image, double time, string name)
         {
             try
             {
-                done.TrySetResult(new CutsceneShotDone(time, name, await image.ConfigureAwait(false)));
+                done.TrySetResult(new CutsceneShotDone(time, name, await image.ConfigureAwait(false),
+                    standIns?.Objects.Count ?? 0, standIns?.Notes ?? plan.StandIns?.Notes ?? []));
             }
             catch (Exception e)
             {

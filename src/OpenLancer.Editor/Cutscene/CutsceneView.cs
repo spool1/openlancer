@@ -789,17 +789,9 @@ internal sealed class CutsceneView
         double seconds, ICamera? free)
     {
         player.Draw(seconds, viewport, screenAspect, free);
-        if (free == null)
+        if (free == null && !SpaceStage.AimShot(player, shotLens, skyLens, viewport, screenAspect))
         {
-            if (player.ShotLens() is not { } shot)
-            {
-                return;
-            }
-
-            shotLens.Update(viewport.Width, viewport.Height, shot.Position, shot.Orientation, shot.FovH, screenAspect,
-                LensCamera.SpaceShotRange);
-            skyLens.Update(viewport.Width, viewport.Height, shot.Position, shot.Orientation, shot.FovH, screenAspect,
-                StarspherePass.SkyRange);
+            return;
         }
 
         var view = new StageView(player.ScriptObjects, window.Settings.CutsceneScriptObjects,

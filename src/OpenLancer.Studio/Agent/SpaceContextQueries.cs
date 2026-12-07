@@ -164,11 +164,8 @@ internal static class SpaceContextQueries
     ];
 
     /// <summary>
-    /// Gives the context of a space cutscene. The input <c>use</c> picks a space use of the cutscene. The inputs
-    /// <c>script</c>, <c>system</c> and <c>anchor</c> replace the mission, the system and the anchor of the use. Without
-    /// a use, <c>script</c> and <c>system</c> are necessary, and the anchor is <c>Player</c> by default. The start pose of
-    /// the anchor is the start of the use when no input replaces a part of the use. Else the start rules give it with
-    /// the trigger of the use, when the mission is the mission of the use.
+    /// Gives the context of a space cutscene (see <see cref="Choose"/>). Without <c>cutscene</c>, <c>script</c> and
+    /// <c>system</c> are necessary.
     /// </summary>
     public static ToolStep GetSpaceContext(ToolCall call)
     {
@@ -178,6 +175,46 @@ internal static class SpaceContextQueries
             ? EditTools.At("cutscene", () => ItemRefs.ResolveCutscene(session, ItemRefs.Parse(text)))
             : null;
         var uses = cutscene != null ? session.SpaceScenes.Of(cutscene) : [];
+        var choice = Choose(session, args, uses, missing => cutscene != null
+            ? new EditException(new EditError(EditErrorKind.Refused, NoSpaceUse,
+                AgentTexts.Error("space_context_no_use")) { Field = "cutscene" })
+            : ToolInput.Bad(missing, AgentTexts.Error("space_context_input")));
+        var center = choice.Start?.Position ?? Vector3.Zero;
+        var radius = (float)(args.Number("radius") ?? DefaultRadius);
+        var script = cutscene != null ? session.Cutscene(cutscene) : null;
+        return ToolResult.Of(new SpaceContextView(
+            cutscene != null ? CutsceneQueries.Ref(cutscene) : null,
+            uses.Select(u => UseView(session, u)).ToList(),
+            choice.Index,
+            new ScriptRef(choice.Mission).ToString(),
+            choice.System,
+            choice.Anchor,
+            AgentRows.Vector(center),
+            choice.Facts.MissionObjects(),
+            choice.Facts.NavPoints(),
+            choice.System != null ? SystemObjects(session, choice.System, center, radius) : [],
+            script == null ? [] : Entities(session, cutscene!, script),
+            script != null && ThnTemplates.MainObjectOf(script) is { } main ? ThnScriptModel.NameOf(main.Table) : null,
+            Notes));
+    }
+
+    /// <summary>
+    /// The space context of a call of <c>get_space_context</c> or <c>render_cutscene</c>. The input <c>use</c> picks a
+    /// space use of the cutscene. The inputs <c>script</c>, <c>system</c> and <c>anchor</c> replace the mission, the
+    /// system and the anchor of the use. Without a use, <c>script</c> and <c>system</c> are necessary, and the anchor is
+    /// <c>Player</c> by default. The start pose of the anchor is the start of the use when no input replaces a part of
+    /// the use. Else the start rules give it with the trigger of the use, when the mission is the mission of the use.
+    /// </summary>
+    /// <param name="uses">The space uses of the cutscene of the call, or empty.</param>
+    /// <param name="noUse">The refusal of a call without a use when it does not give <c>script</c> or <c>system</c>.
+    /// It gets the name of the missing argument.</param>
+    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidValue"/> for a <c>use</c> after the last use,
+    /// the refusal of <paramref name="noUse"/>, the error of a <c>script</c> or a <c>system</c> that W does not have,
+    /// and <see cref="EditErrorKind.NotFound"/> with the detail <see cref="AnchorNotFound"/> for an <c>anchor</c> that
+    /// names no object.</exception>
+    internal static Choice Choose(EditSession session, ToolArgs args, IReadOnlyList<SpaceUse> uses,
+        Func<string, EditException> noUse)
+    {
         var scriptText = args.Text("script");
         var systemText = args.Text("system");
         int? index = null;
@@ -196,10 +233,7 @@ internal static class SpaceContextQueries
         }
         else if (scriptText == null || systemText == null)
         {
-            throw cutscene != null
-                ? new EditException(new EditError(EditErrorKind.Refused, NoSpaceUse,
-                    AgentTexts.Error("space_context_no_use")) { Field = "cutscene" })
-                : ToolInput.Bad(scriptText == null ? "script" : "system", AgentTexts.Error("space_context_input"));
+            throw noUse(scriptText == null ? "script" : "system");
         }
 
         var use = index is { } at ? uses[at] : null;
@@ -212,36 +246,33 @@ internal static class SpaceContextQueries
         var anchorText = args.Text("anchor")?.Trim();
         var sameFile = use != null && VfsPath.Comparer.Equals(use.Line.File, mission);
         var trigger = sameFile && use!.Trigger.Length > 0 ? use.Trigger : null;
-        var context = new Context(session, mission, system, trigger);
+        var facts = new Context(session, mission, system, trigger);
 
         var anchor = anchorText ?? use?.MainObject ?? SpaceUse.Player;
         var ofUse = sameFile && anchorText == null &&
                     string.Equals(system, use!.System, StringComparison.OrdinalIgnoreCase);
-        var (start, rule) = ofUse ? (use!.Start, use.StartRule) : context.StartOf(anchor);
-        var anchorView = context.Anchor(anchor, start, rule);
+        var (start, rule) = ofUse ? (use!.Start, use.StartRule) : facts.StartOf(anchor);
+        var anchorView = facts.Anchor(anchor, start, rule);
         if (anchorText != null && anchorView.Kind == null)
         {
             throw new EditException(new EditError(EditErrorKind.NotFound, AnchorNotFound,
                 AgentTexts.Error("space_context_anchor", ("anchor", anchorText))) { Field = "anchor" });
         }
-        var center = start?.Position ?? Vector3.Zero;
-        var radius = (float)(args.Number("radius") ?? DefaultRadius);
-        var script = cutscene != null ? session.Cutscene(cutscene) : null;
-        return ToolResult.Of(new SpaceContextView(
-            cutscene != null ? CutsceneQueries.Ref(cutscene) : null,
-            uses.Select(u => UseView(session, u)).ToList(),
-            index,
-            new ScriptRef(mission).ToString(),
-            system,
-            anchorView,
-            AgentRows.Vector(center),
-            context.MissionObjects(),
-            context.NavPoints(),
-            system != null ? SystemObjects(session, system, center, radius) : [],
-            script == null ? [] : Entities(session, cutscene!, script),
-            script != null && ThnTemplates.MainObjectOf(script) is { } main ? ThnScriptModel.NameOf(main.Table) : null,
-            Notes));
+        return new Choice(index, use, mission, system, anchorView, start, facts);
     }
+
+    /// <summary>A space context after the resolve of the inputs of a call (see <see cref="Choose"/>).</summary>
+    /// <param name="Index">The row of the use in the uses of the cutscene, or null for a context of script and
+    /// system.</param>
+    /// <param name="Use">The space use of the row, or null.</param>
+    /// <param name="Mission">The install path of the mission script.</param>
+    /// <param name="System">The nickname of the system, or null when no rule finds it.</param>
+    /// <param name="Anchor">The anchor with its kind, start pose and voice. Its name is the nickname that the main
+    /// object takes.</param>
+    /// <param name="Start">The start pose of the anchor, or null.</param>
+    /// <param name="Facts">The mission objects and the nav points of the mission in the system.</param>
+    internal sealed record Choice(int? Index, SpaceUse? Use, string Mission, string? System, SpaceAnchorView Anchor,
+        SpacePose? Start, Context Facts);
 
     /// <summary>The view of a space use, with the trigger that ends it.</summary>
     private static SpaceUseView UseView(EditSession session, SpaceUse use)
@@ -308,7 +339,7 @@ internal static class SpaceContextQueries
     /// has no objects.</summary>
     /// <param name="trigger">The trigger of the mission line, or null. It gives the start rules that read a trigger (see
     /// <see cref="SpaceScenes.StartOf"/>).</param>
-    private sealed class Context(EditSession session, string mission, string? system, string? trigger)
+    internal sealed class Context(EditSession session, string mission, string? system, string? trigger)
     {
         private readonly SpaceMissionObjects objects = new(session, mission, system, trigger);
         private readonly MissionAnalysis? analysis = session.Missions.AnalysisOf(mission);
@@ -329,7 +360,10 @@ internal static class SpaceContextQueries
                 found != null ? SpaceObjectKind.Object : null, pose, rule, objects.Voice(name), false);
         }
 
-        /// <summary>The mission objects in the system (see <see cref="SpaceMissionObjects.InSystem"/>).</summary>
+        /// <summary>The facts of the mission objects in the system (see <see cref="SpaceMissionObjects.InSystem"/>).</summary>
+        public IReadOnlyList<SpaceMissionObject> Objects() => objects.InSystem();
+
+        /// <summary>The views of the mission objects in the system.</summary>
         public IReadOnlyList<MissionObjectView> MissionObjects() => objects.InSystem()
             .Select(o => new MissionObjectView(o.Ref, KindOf(o.Kind), o.Archetype,
                 o.Start != null ? PoseView.Of(o.Start.Position, o.Start.Orientation) : null, o.StartRule, o.Moves,

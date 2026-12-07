@@ -19,6 +19,7 @@ using OpenLancer.Editor.Missions;
 using OpenLancer.Editor.Scene;
 using OpenLancer.Editor.Ui;
 using OpenLancer.Editor.Universe;
+using OpenLancer.Runtime.Thn;
 using OpenLancer.Studio.Agent;
 
 namespace OpenLancer.Editor.Agent;
@@ -129,11 +130,11 @@ internal sealed class EditorAgentViews(EditorWindow window) : IAgentViews
     public Func<CancellationToken, Task<(CutsceneShotView View, ToolImage Image)>> RenderCutscene(
         CutsceneShotRequest request)
     {
-        _ = Data();
+        var data = Data();
         CutsceneShotPlan plan;
         try
         {
-            plan = window.Cutscenes.ShotPlan(request.Path);
+            plan = window.Cutscenes.ShotPlan(request);
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException)
         {
@@ -141,19 +142,21 @@ internal sealed class EditorAgentViews(EditorWindow window) : IAgentViews
                 ("reason", ErrorText.Of(e))), "cutscene");
         }
 
+        // The stage reads the saved data, so a system of W that is not saved has no stage (scope SH8).
+        if (CutsceneWorkspace.NotSavedSystemOf(plan.Plan, data.Items) is { } notSaved)
+            throw ViewTools.NotLoaded(notSaved, "system");
         var job = window.AgentRender.RenderCutscene(plan, request.Time, request.Camera, request.Width, request.Height);
         var reference = CutsceneQueries.Ref(plan.Path);
         var context = plan.Context.Label;
-        // The render loads no stage, so each image of a space script shows the script without its system. When the
-        // render loads the stage, a system that CutsceneWorkspace.NotSavedSystemOf finds must still stay out of the
-        // image, as in the Cutscene tab, because the game data does not have that system.
-        var withoutSystem = plan.Plan.System != null;
+        var system = plan.Plan.System;
+        var noSystem = plan.Context.Kind == PreviewContextKind.Space && system == null ? plan.Plan.Note : null;
         return async cancel =>
         {
             using var registration = cancel.Register(job.Cancel);
             var done = await job.Result.WaitAsync(cancel).ConfigureAwait(false);
             return (new CutsceneShotView(reference, (float)Math.Round(done.Time, 4), done.Camera, request.Width,
-                request.Height, context, withoutSystem), done.Image);
+                request.Height, context, system, ViewTools.CutsceneNotes(noSystem, done.StandIns, done.StandInNotes)),
+                done.Image);
         };
     }
 

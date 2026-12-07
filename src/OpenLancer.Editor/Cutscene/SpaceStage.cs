@@ -6,6 +6,7 @@ using LibreLancer.Render;
 using LibreLancer.Resources;
 using LibreLancer.World;
 using OpenLancer.Editor.Scene;
+using OpenLancer.Runtime.Thn;
 
 namespace OpenLancer.Editor.Cutscene;
 
@@ -136,6 +137,27 @@ internal sealed class SpaceStage : IDisposable
         renderer.Draw(viewport.Width, viewport.Height);
     }
 
+    /// <summary>
+    /// Aims the cameras of a shot of a space script through the THN camera of a player. The shot camera has the pose and
+    /// the field of view of the THN camera with the planes of the space camera. The sky camera has the same pose with the
+    /// planes of the starsphere. The Cutscene tab and the images of the agent use the same lens.
+    /// </summary>
+    /// <returns>False when the player shows no THN camera. The cameras then do not change.</returns>
+    public static bool AimShot(CutscenePlayer player, LensCamera shot, LensCamera sky, Rectangle viewport,
+        float screenAspect)
+    {
+        if (player.ShotLens() is not { } lens)
+        {
+            return false;
+        }
+
+        shot.Update(viewport.Width, viewport.Height, lens.Position, lens.Orientation, lens.FovH, screenAspect,
+            LensCamera.SpaceShotRange);
+        sky.Update(viewport.Width, viewport.Height, lens.Position, lens.Orientation, lens.FovH, screenAspect,
+            StarspherePass.SkyRange);
+        return true;
+    }
+
     /// <summary>The starsphere at the place of the engine starsphere pass (see <see cref="StarspherePass"/>).</summary>
     private void DrawSky()
     {
@@ -226,11 +248,28 @@ internal sealed class StageCache<TStage> where TStage : class, IDisposable
         }
     }
 
-    /// <summary>Disposes the stage.</summary>
+    /// <summary>Runs before the cache disposes its stage. A user of the stage that the cache does not know, for example
+    /// an image of the agent, frees its objects in the world of the stage then. So it never touches a freed
+    /// world.</summary>
+    public event Action<TStage>? Freeing;
+
+    /// <summary>Disposes the stage, after <see cref="Freeing"/>.</summary>
     public void Reset()
     {
         var stage = Stage;
         (Stage, Key) = (null, null);
-        stage?.Dispose();
+        if (stage == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Freeing?.Invoke(stage);
+        }
+        finally
+        {
+            stage.Dispose();
+        }
     }
 }

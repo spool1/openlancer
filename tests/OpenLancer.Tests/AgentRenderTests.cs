@@ -525,9 +525,140 @@ public sealed class AgentRenderTests
         Assert.Equal(0, jobs.Count);
     }
 
+    /// <summary>An image of a system that the preview of the user holds with the same game data uses the stage of the
+    /// preview. The image loads no stage, and the end of the image keeps the stage of the preview.</summary>
+    [Fact]
+    public void AnImageOfTheSystemOfThePreviewUsesTheStageOfThePreview()
+    {
+        var data = new object();
+        var preview = new StageCache<FakeStage>();
+        var shown = preview.Get("Zz01", data, () => new FakeStage("preview"));
+        using var stages = new ShotStages<FakeStage>(preview);
+
+        var lease = stages.Take("zz01", data, () => throw new InvalidOperationException("No load."), () => { });
+        lease.Dispose();
+
+        Assert.Same(shown, lease.Stage);
+        Assert.True(lease.Shared);
+        Assert.Equal(0, stages.Owned);
+        Assert.False(shown.Disposed);
+        Assert.Same(shown, preview.Stage);
+    }
+
+    /// <summary>An image of another system, or of the same system with other game data, loads a stage of its own. The
+    /// end of the image frees that stage, and the stage of the preview stays.</summary>
+    [Fact]
+    public void AnImageOfAnotherSystemLoadsAStageOfItsOwnAndFreesItAfterTheImage()
+    {
+        var data = new object();
+        var preview = new StageCache<FakeStage>();
+        var shown = preview.Get("Zz01", data, () => new FakeStage("preview"));
+        using var stages = new ShotStages<FakeStage>(preview);
+
+        var other = stages.Take("Zz02", data, () => new FakeStage("Zz02"), () => { });
+        var ownedDuring = stages.Owned;
+        other.Dispose();
+        other.Dispose();
+        var reloaded = stages.Take("Zz01", new object(), () => new FakeStage("new data"), () => { });
+
+        Assert.Equal(("Zz02", false, 1), (other.Stage.Name, other.Shared, ownedDuring));
+        Assert.True(other.Stage.Disposed);
+        Assert.Equal(1, other.Stage.Disposes);
+        Assert.Equal(("new data", false), (reloaded.Stage.Name, reloaded.Shared));
+        Assert.False(shown.Disposed);
+        reloaded.Dispose();
+        Assert.Equal(0, stages.Owned);
+    }
+
+    /// <summary>At most one stage of the images exists. A second stage of its own gives the image before it the notice
+    /// and frees its stage before the load of the next one.</summary>
+    [Fact]
+    public void AtMostOneStageOfTheImagesExists()
+    {
+        var preview = new StageCache<FakeStage>();
+        using var stages = new ShotStages<FakeStage>(preview);
+        var log = new System.Collections.Generic.List<string>();
+        FakeStage? first = null;
+
+        var lease = stages.Take("Zz01", preview, () => first = new FakeStage("first"),
+            () => log.Add($"lost first, disposed {first!.Disposed}"));
+        var next = stages.Take("Zz02", preview, () =>
+        {
+            log.Add($"load next, first disposed {first!.Disposed}");
+            return new FakeStage("next");
+        }, () => { });
+        lease.Dispose();
+
+        Assert.Equal(["lost first, disposed False", "load next, first disposed True"], log);
+        Assert.True(lease.Lost);
+        Assert.Equal(1, first!.Disposes);
+        Assert.Equal(1, stages.Owned);
+        Assert.False(next.Stage.Disposed);
+        stages.Dispose();
+        Assert.True(next.Stage.Disposed);
+    }
+
+    /// <summary>
+    /// The stage of the preview can go away during an image: the user picks another system, the game data loads again or
+    /// the cutscene closes. The image gets the notice before the stage goes, while its world is still there, and the
+    /// image then ends with a refusal. An image of another stage gets no notice.
+    /// </summary>
+    [Theory]
+    [InlineData("other system")]
+    [InlineData("other data")]
+    [InlineData("close")]
+    public void AnImageHearsBeforeTheStageOfThePreviewGoes(string change)
+    {
+        var data = new object();
+        var preview = new StageCache<FakeStage>();
+        var shown = preview.Get("Zz01", data, () => new FakeStage("preview"));
+        using var stages = new ShotStages<FakeStage>(preview);
+        bool? disposedAtNotice = null;
+        var lease = stages.Take("Zz01", data, () => new FakeStage("never"), () => disposedAtNotice = shown.Disposed);
+        var ownLost = false;
+        var own = stages.Take("Zz09", data, () => new FakeStage("own"), () => ownLost = true);
+
+        switch (change)
+        {
+            case "other system":
+                preview.Get("Zz02", data, () => new FakeStage("next"));
+                break;
+            case "other data":
+                preview.ForgetOtherData(new object());
+                break;
+            default:
+                preview.Reset();
+                break;
+        }
+
+        Assert.False(disposedAtNotice);
+        Assert.True(lease.Lost);
+        Assert.True(shown.Disposed);
+        Assert.False(ownLost || own.Lost || own.Stage.Disposed);
+        lease.Dispose();
+        own.Dispose();
+        Assert.Equal(1, shown.Disposes);
+        var gone = AgentRender.StageGone();
+        Assert.Equal(("refused", "StageGone"), (Snake(gone.Kind), gone.Detail));
+        Assert.Equal("The preview of the user changed the system before the image was ready. Call the tool again.",
+            gone.Message);
+    }
+
     private static EditError Fault(Exception e) => new(EditErrorKind.StepFailed, "ToolFailed", e.Message);
 
     private static string Snake(EditErrorKind kind) => AgentTools.Snake(kind.ToString());
+
+    /// <summary>A stage that notes each dispose.</summary>
+    private sealed class FakeStage(string name) : IDisposable
+    {
+        public string Name { get; } = name;
+
+        public int Disposes { get; private set; }
+
+        public bool Disposed => Disposes > 0;
+
+        public void Dispose() => Disposes++;
+    }
 
     /// <summary>A job that ends after a number of frames and notes each call.</summary>
     private sealed class FakeFrameJob(int frames) : IFrameJob

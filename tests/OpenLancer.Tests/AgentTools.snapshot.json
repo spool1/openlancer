@@ -68284,7 +68284,7 @@
     {
       "name": "render_cutscene",
       "title": "Render an image of a cutscene",
-      "description": "Renders an image of a cutscene at a time, through the active camera or another CAMERA entity. The tool does not change the preview of the user. Only the editor host can render. A space script shows without its system.",
+      "description": "Renders an image of a cutscene at a time, through the active camera or another CAMERA entity. The tool does not change the preview of the user. Only the editor host can render. In space, the image shows the system, the objects of the scripts and stand-ins of the mission objects.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -68304,6 +68304,91 @@
             "minLength": 1,
             "maxLength": 1024,
             "description": "The name of a CAMERA entity. The default is the camera that the cutscene shows at the time."
+          },
+          "context": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "space",
+              "script_only"
+            ],
+            "default": "auto",
+            "description": "auto uses the chosen context of the Cutscene tab when the cutscene is open there, else the first context of plays_in. space shows the cutscene in its system. script_only shows the script alone. With use, script, system, anchor or anchor_at, auto is space."
+          },
+          "use": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "The row of uses of get_space_context that gives the mission line of the space context. The default is 0."
+          },
+          "script": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The msn: reference of the mission script of the mission objects, in place of the mission of the use."
+          },
+          "system": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The nickname of the system, in place of the system of the use. Without a use, give script and system."
+          },
+          "anchor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "The nickname of the object that the main_object entity follows, in place of the anchor of the use. The default is Player without a use."
+          },
+          "anchor_at": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "offset": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "axes": {
+                    "type": "string",
+                    "enum": [
+                      "system",
+                      "local"
+                    ]
+                  }
+                },
+                "required": [
+                  "at"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "A point for the anchor in this image only. The anchor keeps the orientation of its start pose. The Cutscene tab keeps the start pose."
+          },
+          "script_objects": {
+            "type": "boolean",
+            "default": true,
+            "description": "True shows the objects of the scripts in space, as the toggle Script objects does. The default is true."
+          },
+          "mission_objects": {
+            "type": "boolean",
+            "default": true,
+            "description": "True shows the mission objects in space at their start poses, as the toggle Mission objects does. The default is true."
           },
           "width": {
             "type": "integer",
@@ -68350,9 +68435,19 @@
             "type": "string",
             "description": "The preview context of the image, as the Cutscene tab names it."
           },
-          "without_system": {
-            "type": "boolean",
-            "description": "True when the image shows a space script without its system."
+          "system": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The nickname of the system that the image shows. Null when the image shows no system."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each way in which the image is not the same as the game, one note in each line."
           },
           "rev": {
             "type": "string",
@@ -68444,7 +68539,7 @@
               "width",
               "height",
               "context",
-              "without_system"
+              "notes"
             ],
             "description": "A result of the tool. The structured content of a call is a result or a tool error."
           },

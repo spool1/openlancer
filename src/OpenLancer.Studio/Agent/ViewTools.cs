@@ -6,9 +6,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Thn;
+using OpenLancer.Runtime.Thn;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -155,21 +157,61 @@ public sealed record VisibleRow(string Ref, float X, float Y, float Radius, floa
 public sealed record SceneShotView(string System, int Width, int Height, ShotView Camera, bool Zones,
     IReadOnlyList<VisibleRow> Visible, int VisibleTotal);
 
+/// <summary>The context of an image of <c>render_cutscene</c>.</summary>
+public enum CutsceneShotContext
+{
+    /// <summary>The chosen context of the Cutscene tab when the cutscene is open there, else the first context of the
+    /// cutscene.</summary>
+    Auto,
+
+    /// <summary>The cutscene in its system, with the context of <see cref="CutsceneShotRequest.Space"/>.</summary>
+    Space,
+
+    /// <summary>The script alone.</summary>
+    ScriptOnly,
+}
+
+/// <summary>The space context of an image of <c>render_cutscene</c>, from the inputs of the call (see
+/// <see cref="SpaceContextQueries.Choose"/>). It reads W at the time of the call.</summary>
+/// <param name="System">The nickname of the system, or null when no rule finds it.</param>
+/// <param name="Use">The space use, or null for a context of a script and a system.</param>
+/// <param name="Anchor">The nickname that the main object of the script takes.</param>
+/// <param name="Start">The start pose of the anchor, or null.</param>
+/// <param name="AnchorAt">A pose of the anchor for this image only, or null.</param>
+/// <param name="Objects">The mission objects in the system, for the stand-ins.</param>
+public sealed record CutsceneSpaceShot(string? System, SpaceUse? Use, string Anchor, SpacePose? Start,
+    SpacePose? AnchorAt, IReadOnlyList<SpaceMissionObject> Objects);
+
 /// <summary>A call of <c>render_cutscene</c> after the check of its arguments.</summary>
 /// <param name="Path">The install path of the cutscene.</param>
 /// <param name="Time">The script time in seconds.</param>
 /// <param name="Camera">The name of a CAMERA entity, or null for the active camera.</param>
-public sealed record CutsceneShotRequest(string Path, double Time, string? Camera, int Width, int Height);
+public sealed record CutsceneShotRequest(string Path, double Time, string? Camera, int Width, int Height)
+{
+    /// <summary>The context of the image.</summary>
+    public CutsceneShotContext Context { get; init; }
+
+    /// <summary>The space context of the image. It is set only for <see cref="CutsceneShotContext.Space"/>.</summary>
+    public CutsceneSpaceShot? Space { get; init; }
+
+    /// <summary>True to show the objects of the scripts in space, as the toggle "Script objects" does.</summary>
+    public bool ScriptObjects { get; init; } = true;
+
+    /// <summary>True to show the stand-ins of the mission objects in space, as the toggle "Mission objects"
+    /// does.</summary>
+    public bool MissionObjects { get; init; } = true;
+}
 
 /// <summary>The result of <c>render_cutscene</c>, beside its image.</summary>
-/// <param name="Cutscene">The <c>thn:</c> reference.</param>
+/// <param name="Cutscene">The <c>thn:</c> reference of the cutscene.</param>
 /// <param name="Time">The script time of the image in seconds: the last step of the preview at or before the time of
 /// the call.</param>
 /// <param name="Camera">The name of the camera that the image looks through.</param>
 /// <param name="Context">The preview context of the image, as the Cutscene tab names it.</param>
-/// <param name="WithoutSystem">True when the image shows a space script without its system.</param>
+/// <param name="System">The nickname of the system that the image shows, or null.</param>
+/// <param name="Notes">What the image shows in another way than the game.</param>
 public sealed record CutsceneShotView(string Cutscene, float Time, string Camera, int Width, int Height, string Context,
-    bool WithoutSystem);
+    string? System, IReadOnlyList<string> Notes);
 
 /// <summary>The result of <c>capture_panel</c>, beside its image.</summary>
 public sealed record PanelShotView(AgentPanel Panel, int Width, int Height);
@@ -322,6 +364,11 @@ internal static class ViewTools
             new SceneShotRequest(system, camera, frame, width, height, args.Flag("zones"), call.Limits.MaxListRows)));
     }
 
+    /// <summary>
+    /// Renders a cutscene at a time. A space input (<see cref="SpaceInputs"/>) asks for the space context, so the context
+    /// <c>auto</c> becomes <c>space</c> with it. The space context comes from a space use, or from a script and a system,
+    /// as in <c>get_space_context</c>. The result adds the notes of the inputs to the notes of the views.
+    /// </summary>
     public static ToolStep RenderCutscene(ToolCall call)
     {
         var args = call.Args;
@@ -335,8 +382,94 @@ internal static class ViewTools
             throw ToolInput.Bad("time", AgentTexts.Error("render_time_after_end",
                 ("duration", Math.Round(duration, 3))));
         }
-        return Image(Views(call, "render_cutscene").RenderCutscene(
-            new CutsceneShotRequest(path, time, args.Text("camera"), width, height)));
+
+        var context = ShotContextOf(args);
+        var notes = new List<string>();
+        var request = new CutsceneShotRequest(path, time, args.Text("camera"), width, height)
+        {
+            Context = context,
+            Space = context == CutsceneShotContext.Space ? SpaceShot(session, args, path, notes) : null,
+            ScriptObjects = args.Flag("script_objects"),
+            MissionObjects = args.Flag("mission_objects"),
+        };
+        var shot = Views(call, "render_cutscene").RenderCutscene(request);
+        return Image<CutsceneShotView>(async cancel =>
+        {
+            var (view, image) = await shot(cancel).ConfigureAwait(false);
+            return (view with { Notes = [.. view.Notes, .. notes] }, image);
+        });
+    }
+
+    /// <summary>
+    /// The notes of the views of an image: the reason of a space context without a system, the note of the stand-ins
+    /// when the image shows one or more, and a note for each mission object that the stand-ins leave out.
+    /// </summary>
+    /// <param name="noSystem">The note of the plan of a space context without a system, or null.</param>
+    /// <param name="standIns">The number of stand-ins in the image.</param>
+    /// <param name="gaps">The mission objects that the stand-ins leave out.</param>
+    internal static IReadOnlyList<string> CutsceneNotes(string? noSystem, int standIns,
+        IReadOnlyList<StandInNote> gaps) =>
+        new[] { noSystem, standIns > 0 ? MissionStandIns.StandStillNote : null }.OfType<string>()
+            .Concat(gaps.Select(NoteOf))
+            .ToList();
+
+    /// <summary>The note of a mission object that the stand-ins leave out (see <see cref="StandInGap"/>).</summary>
+    private static string NoteOf(StandInNote note) => AgentTexts.Error(note.Gap switch
+    {
+        StandInGap.NoArchetype => "render_note_no_archetype",
+        StandInGap.UnknownArchetype => "render_note_unknown_archetype",
+        StandInGap.NoStart => "render_note_no_start",
+        _ => "render_note_no_model",
+    }, ("name", note.Nickname), ("archetype", note.Archetype ?? ""));
+
+    /// <summary>The inputs of <c>render_cutscene</c> that give the space context.</summary>
+    private static readonly string[] SpaceInputs = ["use", "script", "system", "anchor", "anchor_at"];
+
+    /// <summary>The context of an image from the input <c>context</c> and the space inputs.</summary>
+    /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for a space input with the context
+    /// <c>script_only</c>.</exception>
+    private static CutsceneShotContext ShotContextOf(ToolArgs args)
+    {
+        var given = SpaceInputs.FirstOrDefault(args.Has);
+        switch (args.Text("context"))
+        {
+            case "space":
+                return CutsceneShotContext.Space;
+            case "script_only" when given != null:
+                throw ToolInput.Bad(given, AgentTexts.Error("render_space_input", ("input", given)));
+            case "script_only":
+                return CutsceneShotContext.ScriptOnly;
+            default:
+                return given != null ? CutsceneShotContext.Space : CutsceneShotContext.Auto;
+        }
+    }
+
+    /// <summary>
+    /// The space context of an image (see <see cref="SpaceContextQueries.Choose"/>). The pose of <c>anchor_at</c> has the
+    /// position of its point form and the orientation of the start pose of the anchor. It adds a note, and the warnings
+    /// of the point form are notes too.
+    /// </summary>
+    /// <exception cref="EditException">The errors of <see cref="SpaceContextQueries.Choose"/>, a refusal with the
+    /// detail <see cref="SpaceContextQueries.NoSpaceUse"/> for a cutscene without a space use when the call does not give
+    /// <c>script</c> and <c>system</c>, and the errors of <see cref="PointRefs.Resolve"/>.</exception>
+    private static CutsceneSpaceShot SpaceShot(EditSession session, ToolArgs args, string path, List<string> notes)
+    {
+        var choice = SpaceContextQueries.Choose(session, args, session.SpaceScenes.Of(path),
+            missing => new EditException(new EditError(EditErrorKind.Refused, SpaceContextQueries.NoSpaceUse,
+                AgentTexts.Error("render_space_no_use")) { Field = missing }));
+        SpacePose? at = null;
+        if (args.Place("anchor_at") is { } place)
+        {
+            var warnings = new List<Problem>();
+            var point = EditTools.At("anchor_at",
+                () => CutsceneEditTools.Take(PointRefs.Resolve(session, place, path), warnings));
+            at = new SpacePose(point, choice.Start?.Orientation ?? Quaternion.Identity);
+            notes.Add(AgentTexts.Error("render_note_anchor_at"));
+            notes.AddRange(warnings.Select(w => w.Message).Distinct());
+        }
+
+        return new CutsceneSpaceShot(choice.System, choice.Use, choice.Anchor.Name, choice.Start, at,
+            choice.Facts.Objects());
     }
 
     public static ToolStep CapturePanel(ToolCall call)

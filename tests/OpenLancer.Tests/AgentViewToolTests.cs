@@ -15,6 +15,7 @@ using OpenLancer.Editor.Agent;
 using OpenLancer.Editor.Universe;
 using OpenLancer.Mcp;
 using OpenLancer.Runtime.Audio;
+using OpenLancer.Runtime.Thn;
 using OpenLancer.Studio.Agent;
 using Xunit;
 using static OpenLancer.Tests.AgentCalls;
@@ -371,6 +372,184 @@ public sealed class AgentViewToolTests
         Assert.Equal(("invalid_argument", "BadArgument"), (after.Code, after.Detail));
         Assert.Equal("The cutscene ends at 10 s. Give a time from 0 to 10.", after.Message);
         Assert.Equal("not_found", none.Code);
+    }
+
+    /// <summary>A host of the editor on the space mission of <see cref="AgentSpaceContextTests"/>.</summary>
+    private static (TestWorkspace Ws, TestAgentHost Host, FakeAgentViews Views) SpaceHost()
+    {
+        var ws = AgentSpaceContextTests.Install();
+        var views = new FakeAgentViews();
+        return (ws, new TestAgentHost(ws.Session("act"), AgentHostKind.Editor) { TestViews = views }, views);
+    }
+
+    /// <summary>The arguments of a render of a space script, with more arguments after the cutscene.</summary>
+    private static string SpaceShot(string script, string more = "") =>
+        $$"""{ "cutscene": {{Json("thn:" + script)}}{{(more.Length > 0 ? ", " + more : "")}} }""";
+
+    /// <summary>
+    /// render_cutscene without a space input keeps the context of the Cutscene tab, and it shows the objects of the
+    /// scripts and the mission objects. The context space, or any space input with auto, gives the space context of the
+    /// first use: its system, its anchor with its start pose, and the mission objects in the system. The result names
+    /// the context and the system. The two toggles go to the views.
+    /// </summary>
+    [Fact]
+    public void RenderCutsceneTakesTheSpaceContextOfAUse()
+    {
+        var (ws, host, views) = SpaceHost();
+        using var _ = ws;
+
+        var auto = Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptA));
+        var autoRequest = views.Cutscene!;
+        var space = Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptA, """ "context": "space" """));
+        var spaceRequest = views.Cutscene!;
+        var byUse = Ok(host, "render_cutscene",
+            SpaceShot(PointRefsTests.ScriptA, """ "use": 0, "script_objects": false, "mission_objects": false """));
+        var useRequest = views.Cutscene!;
+        var scriptOnly = Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptA, """ "context": "script_only" """));
+
+        Assert.Equal((CutsceneShotContext.Auto, null, true, true),
+            (autoRequest.Context, autoRequest.Space, autoRequest.ScriptObjects, autoRequest.MissionObjects));
+        Assert.Equal(("Script only", null), ((string?)auto["context"], (string?)auto["system"]));
+        Assert.Empty(auto["notes"]!.AsArray());
+        var shot = spaceRequest.Space!;
+        Assert.Equal(CutsceneShotContext.Space, spaceRequest.Context);
+        Assert.Equal(("Zz02", "t1", "zz_escort", new Vector3(10, 20, 30), null),
+            (shot.System, shot.Use?.Trigger, shot.Anchor, shot.Start?.Position, shot.AnchorAt));
+        Assert.Equal(["zz_escort", "zz_buoy", "zz_pirate", "zz_group"], shot.Objects.Select(o => o.Nickname));
+        Assert.Equal(("Space: Zz02", "Zz02"), ((string?)space["context"], (string?)space["system"]));
+        Assert.Equal((CutsceneShotContext.Space, false, false),
+            (useRequest.Context, useRequest.ScriptObjects, useRequest.MissionObjects));
+        Assert.Equal("Space: Zz02", (string?)byUse["context"]);
+        Assert.Equal((CutsceneShotContext.ScriptOnly, null), (views.Cutscene!.Context, views.Cutscene.Space));
+        Assert.Equal("Script only", (string?)scriptOnly["context"]);
+    }
+
+    /// <summary>
+    /// The inputs script, system and anchor replace the mission, the system and the anchor of the use, as in
+    /// get_space_context. A script without a use takes script and system, and its anchor is the player.
+    /// </summary>
+    [Fact]
+    public void RenderCutsceneReplacesTheSystemTheAnchorAndTheScript()
+    {
+        var (ws, host, views) = SpaceHost();
+        using var _ = ws;
+        var mission = Json("msn:" + SpaceScenesTests.MissionPath);
+
+        Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptA, """ "system": "Zz01" """));
+        var otherSystem = views.Cutscene!.Space!;
+        Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptA, """ "anchor": "zz_buoy" """));
+        var otherAnchor = views.Cutscene!.Space!;
+        Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptD, $$""" "script": {{mission}}, "system": "Zz02" """));
+        var noUse = views.Cutscene!.Space!;
+
+        Assert.Equal(("Zz01", "zz_escort"), (otherSystem.System, otherSystem.Anchor));
+        Assert.Equal(["zz_far"], otherSystem.Objects.Select(o => o.Nickname));
+        Assert.Equal(("Zz02", "zz_buoy", new Vector3(4, 5, 6)),
+            (otherAnchor.System, otherAnchor.Anchor, otherAnchor.Start?.Position));
+        Assert.Equal((null, "Zz02", SpaceUse.Player), (noUse.Use, noUse.System, noUse.Anchor));
+        Assert.Contains(noUse.Objects, o => o.Nickname == "zz_escort");
+    }
+
+    /// <summary>
+    /// anchor_at gives the anchor a pose for one image: the point of its point form with the orientation of the start
+    /// pose of the anchor. The result then tells that the Cutscene tab keeps the mission start pose and how to make the
+    /// two poses the same. A warning of the point form is a note too.
+    /// </summary>
+    [Fact]
+    public void RenderCutsceneAnchorAtGivesAPoseForOneImageAndANote()
+    {
+        var (ws, host, views) = SpaceHost();
+        using var _ = ws;
+        var note = "The Cutscene tab shows the anchor at its mission start pose. An Act_RelocateShip line in the play " +
+                   "trigger makes the two poses the same.";
+        var ship = Json($"sec:{SpaceScenesTests.MissionPath}#MsnShip/zz_escort");
+
+        var numbers = Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptB, """ "anchor_at": [5, 6, 7] """));
+        var numbersShot = views.Cutscene!.Space!;
+        var near = Ok(host, "render_cutscene",
+            SpaceShot(PointRefsTests.ScriptA, $$""" "anchor_at": { "at": {{ship}}, "offset": [0, 0, 50] } """));
+
+        Assert.Equal(CutsceneShotContext.Space, views.Cutscene!.Context);
+        Assert.Equal(new SpacePose(new Vector3(5, 6, 7), numbersShot.Start!.Orientation), numbersShot.AnchorAt);
+        Assert.Equal(new Vector3(1, 2, 3), numbersShot.Start.Position);
+        Assert.Equal([note], numbers["notes"]!.AsArray().Select(n => (string?)n));
+        Assert.Equal(new Vector3(10, 20, 80), views.Cutscene.Space!.AnchorAt!.Position);
+        var notes = near["notes"]!.AsArray().Select(n => (string)n!).ToList();
+        Assert.Equal(note, notes[0]);
+        Assert.Contains(notes.Skip(1), n => n.Contains("zz_escort", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// render_cutscene refuses a use after the last use, a space context of a script without a use when the call does not
+    /// give script and system, a space input with the context script_only, an anchor that names no object, and a system
+    /// that the game data does not have yet (scope SH8).
+    /// </summary>
+    [Fact]
+    public void RenderCutsceneRefusesASpaceContextThatItCannotShow()
+    {
+        var (ws, host, views) = SpaceHost();
+        using var _ = ws;
+
+        (string? Code, string? Detail, string? Field, string? Message) Fail(string arguments)
+        {
+            var result = Call(host, "render_cutscene", arguments);
+            Assert.True(result.IsError, result.Text);
+            var c = result.Content;
+            return ((string?)c["code"], (string?)c["detail"], (string?)c["field"], (string?)c["message"]);
+        }
+
+        var use = Fail(SpaceShot(PointRefsTests.ScriptA, """ "use": 1 """));
+        var noUse = Fail(SpaceShot(PointRefsTests.ScriptD, """ "context": "space" """));
+        var noScript = Fail(SpaceShot(PointRefsTests.ScriptD, """ "system": "Zz02" """));
+        var scriptOnly = Fail(SpaceShot(PointRefsTests.ScriptA, """ "context": "script_only", "system": "Zz02" """));
+        var anchor = Fail(SpaceShot(PointRefsTests.ScriptA, """ "anchor": "zz_none" """));
+        views.Unloaded.Add("Zz02");
+        var unsaved = Fail(SpaceShot(PointRefsTests.ScriptA, """ "context": "space" """));
+
+        Assert.Equal(("invalid_value", "BadArgument", "use"), (use.Code, use.Detail, use.Field));
+        Assert.Equal(("refused", "NoSpaceUse", "script"), (noUse.Code, noUse.Detail, noUse.Field));
+        Assert.Equal("No mission line plays this cutscene in space. Give script and system, as get_space_context " +
+                     "takes them.", noUse.Message);
+        Assert.Equal(("refused", "NoSpaceUse", "script"), (noScript.Code, noScript.Detail, noScript.Field));
+        Assert.Equal(("invalid_argument", "system"), (scriptOnly.Code, scriptOnly.Field));
+        Assert.Equal("The context script_only takes no system. Give the context space, or remove system.",
+            scriptOnly.Message);
+        Assert.Equal(("not_found", "AnchorNotFound", "anchor"), (anchor.Code, anchor.Detail, anchor.Field));
+        Assert.Equal(("refused", "NotLoaded", "system"), (unsaved.Code, unsaved.Detail, unsaved.Field));
+    }
+
+    /// <summary>
+    /// The notes of an image: the reason of a space context without a system, the note that the mission objects stand
+    /// still when the image shows stand-ins, and one note for each mission object that the stand-ins leave out. The
+    /// notes of the views come before the notes of the inputs.
+    /// </summary>
+    [Fact]
+    public void TheNotesOfAnImageNameTheStandInsAndTheirGaps()
+    {
+        var (ws, host, views) = SpaceHost();
+        using var _ = ws;
+        views.StandIns = 2;
+        views.StandInNotes.AddRange([
+            new StandInNote("zz_a", StandInGap.NoArchetype, null),
+            new StandInNote("zz_b", StandInGap.UnknownArchetype, "zz_new"),
+            new StandInNote("zz_c", StandInGap.NoStart, "zz_fighter"),
+            new StandInNote("zz_d", StandInGap.NoModel, "zz_broken"),
+        ]);
+
+        var result = Ok(host, "render_cutscene", SpaceShot(PointRefsTests.ScriptA, """ "anchor_at": [0, 0, 0] """));
+        var notes = result["notes"]!.AsArray().Select(n => (string)n!).ToList();
+
+        Assert.Equal([
+            "The mission objects stand still at their start poses. In the game, they fly their orders.",
+            "The image does not show the mission object zz_a, because it has no archetype.",
+            "The image does not show the mission object zz_b. The game data has no archetype zz_new. The editor loads " +
+            "a new archetype after the save.",
+            "The image does not show the mission object zz_c, because no rule finds its start pose.",
+            "The image does not show the mission object zz_d, because the model of zz_broken does not load.",
+        ], notes.Take(5));
+        Assert.StartsWith("The Cutscene tab shows the anchor", notes[5], StringComparison.Ordinal);
+        Assert.Equal(["No system.", MissionStandIns.StandStillNote], OpenLancer.Studio.Agent.ViewTools.CutsceneNotes("No system.", 1, []));
+        Assert.Empty(OpenLancer.Studio.Agent.ViewTools.CutsceneNotes(null, 0, []));
     }
 
     /// <summary>capture_panel takes the seven panels of its list, with the Universe panel, and refuses each other

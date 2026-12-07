@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using OpenLancer.Data.Editing;
+using OpenLancer.Runtime.Thn;
 using OpenLancer.Studio.Agent;
 using Xunit;
 
@@ -135,6 +136,12 @@ internal sealed class FakeAgentViews : IAgentViews
 
     public CutsceneShotRequest? Cutscene { get; private set; }
 
+    /// <summary>The number of stand-ins that each cutscene image shows.</summary>
+    public int StandIns { get; set; }
+
+    /// <summary>The mission objects that the stand-ins of each cutscene image leave out.</summary>
+    public List<StandInNote> StandInNotes { get; } = [];
+
     public AgentPanel? Panel { get; private set; }
 
     /// <summary>The largest side of the last capture.</summary>
@@ -170,9 +177,15 @@ internal sealed class FakeAgentViews : IAgentViews
     public Func<CancellationToken, Task<(CutsceneShotView View, ToolImage Image)>> RenderCutscene(
         CutsceneShotRequest request)
     {
+        if (request.Space?.System is { } system && Unloaded.Contains(system))
+            throw ViewTools.NotLoaded(system, "system");
         Cutscene = request;
+        var context = request.Space is { } space
+            ? new PreviewContext(PreviewContextKind.Space, null, null, null, null) { System = space.System }.Label
+            : "Script only";
         var view = new CutsceneShotView("thn:" + request.Path, (float)request.Time, request.Camera ?? "Cam_A",
-            request.Width, request.Height, "Script only", false);
+            request.Width, request.Height, context, request.Space?.System,
+            ViewTools.CutsceneNotes(null, StandIns, StandInNotes));
         return _ => Task.FromResult((view, Image));
     }
 
