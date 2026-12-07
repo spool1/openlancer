@@ -137,10 +137,10 @@ public static class CutsceneFiles
                 missionMissing.Add(new ResultMissing(ItemRefs.Canonical(session, use.Section), use.Key, reason, true));
                 continue;
             }
-            missionCommands.Add(new SetLineValue(new RowRef(new ItemRef(use.Script, use.Section.Id), use.Row)
+            missionCommands.Add(new RenameLineValue(new RowRef(new ItemRef(use.Script, use.Section.Id), use.Row)
             {
                 ExpectKey = use.Key,
-            }, MissionValue.Of(value)) { Index = use.Value });
+            }, use.Value, value));
             if (!changes.Contains(use.Section))
                 changes.Add(use.Section);
         }

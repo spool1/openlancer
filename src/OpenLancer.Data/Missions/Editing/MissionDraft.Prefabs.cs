@@ -185,6 +185,75 @@ internal sealed partial class MissionDraft
         });
     }
 
+    /// <summary>
+    /// Gives a value of a line of a member of a linked instance a new name, for the rename of the item that the value
+    /// names (decision D676: a field value goes to the instance). Each value of the same kind with the old name in the
+    /// fields of the instance gets the new name, and the instance compiles. So the instance stays linked, as a Unity
+    /// prefab instance keeps its references when an asset moves.
+    /// </summary>
+    /// <returns>False when the section is not a member of a linked instance. Then the caller changes the line.</returns>
+    /// <exception cref="EditException"><c>PrefabMember</c> when the old name comes from the prefab itself, and no field
+    /// of the instance holds it.</exception>
+    internal bool RenameInMember(EditDocument script, int index, int row, int value, string name)
+    {
+        if (InstanceOps > 0 || MemberAt(script, index) is not var (record, _))
+            return false;
+        Editable(script, index, members: true);
+        var section = script.Working[index];
+        var entry = section[row];
+        var old = value < entry.Count ? MissionIndex.Text(entry[value]) : "";
+        if (string.Equals(old, name.Trim(), StringComparison.OrdinalIgnoreCase))
+            return true; // An earlier rename of the same plan changed a field that writes this value.
+        var kind = MissionLinks.ValueSpecs(Schema, section.Name, entry.Name)?.FirstOrDefault(s => s.Covers(value))?.Kind;
+        var template = TemplateOf(Prefab(PrefabOf(record)));
+        var updated = record;
+        if (kind is { } named)
+        {
+            foreach (var field in LinkedInstance.FieldsOf(record, template))
+            {
+                var rows = field.Rows.Select(r => Renamed(field.Field, r, named, old, name.Trim())).ToList();
+                if (!rows.SequenceEqual(field.Rows))
+                    updated = WithValue(updated, field.Field, rows);
+            }
+        }
+        if (updated.Equals(record))
+            RefuseMember(script, index);
+        Recompile(script, record, updated, template);
+        return true;
+    }
+
+    /// <summary>A row of a field with the new name in place of each value of a kind with the old name: a value field of
+    /// the kind, a list column of the kind, or a value of the kind in a line of a condition or a lines field.</summary>
+    private PrefabRow Renamed(PrefabFieldDef field, PrefabRow row, MissionValueKind kind, string old, string name)
+    {
+        var at = new List<int>();
+        if (field.Kind == PrefabFieldKind.Value && field.ValueKind == kind)
+            at.AddRange(Enumerable.Range(0, row.Texts.Count));
+        else if (field.Kind == PrefabFieldKind.List)
+        {
+            var offset = 0;
+            foreach (var column in field.Columns)
+            {
+                if (column.Kind == kind)
+                    at.AddRange(Enumerable.Range(offset, column.Width));
+                offset += column.Width;
+            }
+        }
+        else if (field.Kind is PrefabFieldKind.Condition or PrefabFieldKind.Lines && row.Key != null)
+        {
+            foreach (var spec in Schema.Name(row.Key)?.Values.Where(v => v.Kind == kind) ?? [])
+                at.AddRange(Enumerable.Range(spec.Index, Math.Max(0, Math.Min(spec.End, row.Texts.Count) - spec.Index)));
+        }
+        var texts = row.Texts.ToList();
+        var changed = false;
+        foreach (var i in at.Where(i => i < texts.Count && string.Equals(texts[i].Trim(), old, StringComparison.OrdinalIgnoreCase)))
+        {
+            texts[i] = name;
+            changed = true;
+        }
+        return changed ? row with { Texts = texts } : row;
+    }
+
     /// <summary>The delete of a member of a linked instance: the record, the role, and the template when the delete
     /// compiles the instance.</summary>
     /// <param name="Template">The template of the instance, or null when the instance does not compile: its prefab is

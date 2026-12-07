@@ -200,19 +200,10 @@ internal static class MissionLinks
         for (var s = 0; s < sections.Count; s++)
         {
             var section = sections[s];
-            var type = section.Name;
-            var kind = MissionSection.KindOf(type);
-            var spec = MissionIndex.Is(type, "NPCShipArch") ? schema.ShipBuild : schema.Section(type);
             for (var r = 0; r < section.Count; r++)
             {
                 var entry = section[r];
-                IReadOnlyList<MissionValueSpec>? specs =
-                    kind == MissionSectionKind.Trigger && (TriggerRules.IsCondition(entry.Name) || TriggerRules.IsAction(entry.Name))
-                        ? schema.Name(entry.Name)?.Values
-                        : kind == MissionSectionKind.OrderList && schema.Directive(entry.Name) is { } directive
-                            ? directive.Values
-                            : spec?.Key(entry.Name)?.ValueSpecs;
-                if (specs == null || spec?.Key(entry.Name) is { Unused: true })
+                if (ValueSpecs(schema, section.Name, entry.Name) is not { } specs)
                     continue;
                 foreach (var valueSpec in specs.Where(v => kinds.Contains(v.Kind)))
                 {
@@ -226,6 +217,21 @@ internal static class MissionLinks
             }
         }
         return result;
+    }
+
+    /// <summary>The values of a line of a key in a section of a type, as the schema gives them, or null for a line that
+    /// names nothing: a condition, an action, an order or a key of the section.</summary>
+    internal static IReadOnlyList<MissionValueSpec>? ValueSpecs(MissionSchema schema, string type, string key)
+    {
+        var kind = MissionSection.KindOf(type);
+        var spec = MissionIndex.Is(type, "NPCShipArch") ? schema.ShipBuild : schema.Section(type);
+        if (spec?.Key(key) is { Unused: true })
+            return null;
+        return kind == MissionSectionKind.Trigger && (TriggerRules.IsCondition(key) || TriggerRules.IsAction(key))
+            ? schema.Name(key)?.Values
+            : kind == MissionSectionKind.OrderList && schema.Directive(key) is { } directive
+                ? directive.Values
+                : spec?.Key(key)?.ValueSpecs;
     }
 
     /// <summary>The names without the spaces at their ends, in a set without letter case, for

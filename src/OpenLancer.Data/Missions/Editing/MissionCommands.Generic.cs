@@ -139,6 +139,24 @@ public sealed record SetLineValue(RowRef Row, MissionValue Value) : MissionComma
     }
 }
 
+/// <summary>
+/// Gives one value of a line a new name, for the rename of the item that the value names. A line of a member of a linked
+/// prefab instance does not change by hand (decision D676). The fields of the instance get the new name, and the
+/// instance compiles. Each other line changes as with <see cref="SetLineValue"/>.
+/// </summary>
+/// <param name="Index">The index of the value in the line, from 0.</param>
+internal sealed record RenameLineValue(RowRef Row, int Index, string Name) : MissionCommand
+{
+    protected override string Describe() => $"Rename to {Name}";
+
+    internal override void Run(MissionDraft d)
+    {
+        var (document, index, row) = d.Row(Row);
+        if (!d.RenameInMember(document, index, row, Index, Name))
+            d.RunAsThis(new SetLineValue(Row, MissionValue.Of(Name)) { Index = Index });
+    }
+}
+
 /// <summary>Adds a section of a mission type to a mission file: a script or a ship build file. A section of a keyed type
 /// without its key line gets a made name.</summary>
 public sealed record AddSection(ScriptRef Script, string Type, IReadOnlyList<LineSpec> Lines) : MissionCommand

@@ -7,6 +7,7 @@ using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Missions.Prefabs;
 using Xunit;
 using static OpenLancer.Tests.MissionEdits;
 
@@ -111,6 +112,45 @@ public sealed class MissionReferencesTests
         session.Undo();
         Assert.Equal("Act_LockDock = Player, Li01_01, lock", Line(session, 3));
         Assert.NotNull(session.Get(SceneWorkspace.Object("Li01_01")));
+    }
+
+    /// <summary>
+    /// A rename of a system object that a linked prefab instance names changes the field of the instance, and the
+    /// instance compiles again (decision D676: a field value goes to the instance). Before the fix, the rename refused,
+    /// because a member line does not change by hand. The instance stays linked with no hand edit, and one undo puts back
+    /// the field and the line.
+    /// </summary>
+    [Fact]
+    public void ARenameOfASystemObjectThatALinkedInstanceNamesChangesTheFieldOfTheInstance()
+    {
+        using var ws = Story();
+        var session = ws.Session("act");
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new PlacePrefabInstance(new ScriptRef(StoryScript),
+            PrefabRef.BuiltinOf(SpaceCutscenePrefabs.Plain))
+        {
+            Id = "fly", Values = [new PrefabFieldInput("file", [@"MODS\act\CUTSCENES\fly.thn"]), new PrefabFieldInput("anchor", ["Li01_01"])],
+        }).Status);
+
+        var plan = ScenePlans.Rename(session, SceneWorkspace.Object("Li01_01"), "Li01_station");
+        session.Execute(plan.Command!);
+
+        Assert.Equal("Act_LockDock = Player, Li01_station, lock", Line(session, 3));
+        Assert.Contains(@"Act_CallThorn = MODS\act\CUTSCENES\fly.thn, Li01_station", Lines(session, "fly_play"));
+        Assert.Equal(["Li01_station"], Field(session, "anchor"));
+        Assert.DoesNotContain(session.Missions.Model(StoryScript).Problems, p => p.Rule == "P01");
+        session.Undo();
+        Assert.Contains(@"Act_CallThorn = MODS\act\CUTSCENES\fly.thn, Li01_01", Lines(session, "fly_play"));
+        Assert.Equal(["Li01_01"], Field(session, "anchor"));
+    }
+
+    /// <summary>The rows of the override of a field of the instance fly.</summary>
+    private static IReadOnlyList<string> Field(EditSession session, string field) =>
+        session.Missions.Graph(StoryScript).Instance("fly")!.Overrides.Single(o => o.Field == field).Rows;
+
+    private static List<string> Lines(EditSession session, string trigger)
+    {
+        var document = session.OpenDocument(StoryScript)!;
+        return document.Working[MissionDraftLines.TriggerIndex(document, trigger)].Select(MissionEdits.Line).ToList();
     }
 
     [Fact]

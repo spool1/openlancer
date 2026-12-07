@@ -153,8 +153,8 @@ public sealed class MissionReferences
                     "name, and the save stops until you fix it.") with { Target = use.Section, Key = use.Key });
                 continue;
             }
-            commands.Add(new SetLineValue(new RowRef(new ItemRef(use.Script, use.Section.Id), use.Row) { ExpectKey = use.Key },
-                MissionValue.Of(newName)) { Index = use.Value });
+            commands.Add(new RenameLineValue(new RowRef(new ItemRef(use.Script, use.Section.Id), use.Row) { ExpectKey = use.Key },
+                use.Value, newName));
             if (changed != null && !changed.Contains(use.Section))
                 changed.Add(use.Section);
         }
