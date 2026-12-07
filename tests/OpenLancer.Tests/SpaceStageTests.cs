@@ -31,16 +31,47 @@ public sealed class SpaceStageTests
         var system = new HashSet<GameObject> { planet, station };
         var playerA = new HashSet<GameObject> { shipA, markerA };
 
-        SpaceStage.ApplyVisibility(world, system, playerA, true);
+        SpaceStage.ApplyVisibility(world, system, playerA, true, null, true);
         Assert.Equal([false, true, false, false, true], world.ConvertAll(Hidden));
 
-        SpaceStage.ApplyVisibility(world, system, new HashSet<GameObject> { shipB }, true);
+        SpaceStage.ApplyVisibility(world, system, new HashSet<GameObject> { shipB }, true, null, true);
         Assert.Equal([false, true, true, true, false], world.ConvertAll(Hidden));
 
-        SpaceStage.ApplyVisibility(world, system, playerA, false);
+        SpaceStage.ApplyVisibility(world, system, playerA, false, null, true);
         Assert.Equal([false, true, true, true, true], world.ConvertAll(Hidden));
 
-        SpaceStage.ApplyVisibility(world, system, null, true);
+        SpaceStage.ApplyVisibility(world, system, null, true, null, true);
+        Assert.Equal([false, true, true, true, true], world.ConvertAll(Hidden));
+    }
+
+    /// <summary>
+    /// The stand-ins of the mission objects of a view show only in the draw of that view, and only with the toggle
+    /// "Mission objects" on. So the stand-ins of an agent image in a shared stage stay hidden in the preview of the
+    /// user. The toggle "Script objects" does not change them, and the system objects always show.
+    /// </summary>
+    [Fact]
+    public void TheStandInsOfAViewShowOnlyInItsDrawWithTheToggleOn()
+    {
+        var (planet, ship) = (Object("planet"), Object("ship"));
+        var (escortA, pirateA, escortB) = (Object("escortA"), Object("pirateA"), Object("escortB"));
+        var world = new List<GameObject> { planet, ship, escortA, pirateA, escortB };
+        var system = new HashSet<GameObject> { planet };
+        var player = new HashSet<GameObject> { ship };
+        var (viewA, viewB) = (new HashSet<GameObject> { escortA, pirateA }, new HashSet<GameObject> { escortB });
+
+        SpaceStage.ApplyVisibility(world, system, player, true, viewA, true);
+        Assert.Equal([false, false, false, false, true], world.ConvertAll(Hidden));
+
+        SpaceStage.ApplyVisibility(world, system, player, true, viewB, true);
+        Assert.Equal([false, false, true, true, false], world.ConvertAll(Hidden));
+
+        SpaceStage.ApplyVisibility(world, system, player, true, viewA, false);
+        Assert.Equal([false, false, true, true, true], world.ConvertAll(Hidden));
+
+        SpaceStage.ApplyVisibility(world, system, player, false, viewA, true);
+        Assert.Equal([false, true, false, false, true], world.ConvertAll(Hidden));
+
+        SpaceStage.ApplyVisibility(world, system, null, true, null, true);
         Assert.Equal([false, true, true, true, true], world.ConvertAll(Hidden));
     }
 
@@ -51,7 +82,7 @@ public sealed class SpaceStageTests
         var (planet, ship, gone) = (Object("planet"), Object("ship"), Object("gone"));
 
         SpaceStage.ApplyVisibility([planet, ship], new HashSet<GameObject> { planet },
-            new HashSet<GameObject> { ship, gone }, true);
+            new HashSet<GameObject> { ship, gone }, true, new HashSet<GameObject> { gone }, true);
 
         Assert.False(Hidden(ship));
         Assert.False(Hidden(gone));
@@ -191,12 +222,82 @@ public sealed class SpaceStageTests
         };
 
         Assert.Equal(["note", "main", CutsceneWorkspace.ScriptPositionLine, "unsaved"],
-            CutsceneWorkspace.BannersOf(plan, "main", "unsaved", null));
+            CutsceneWorkspace.BannersOf(plan, "main", false, "unsaved", null));
         Assert.Equal(["main", CutsceneWorkspace.ScriptPositionLine, "failed"],
-            CutsceneWorkspace.BannersOf(plan, "main", null, "failed"));
+            CutsceneWorkspace.BannersOf(plan, "main", false, null, "failed"));
         Assert.Equal(["no system", CutsceneWorkspace.ScriptPositionLine],
-            CutsceneWorkspace.BannersOf(plan with { Note = "no system", System = null }, null, null, null));
-        Assert.Empty(CutsceneWorkspace.BannersOf(plan with { Note = null, ScriptPosition = null }, null, null, null));
+            CutsceneWorkspace.BannersOf(plan with { Note = "no system", System = null }, null, false, null, null));
+        Assert.Empty(CutsceneWorkspace.BannersOf(plan with { Note = null, ScriptPosition = null }, null, false, null,
+            null));
+    }
+
+    /// <summary>The banner of the stand-ins comes after the main object, and it tells that the mission objects stand
+    /// still in the preview and fly their orders in the game (decision O44).</summary>
+    [Fact]
+    public void TheBannerOfTheStandInsComesAfterTheMainObject()
+    {
+        var plan = new PreviewPlan(null, [@"DATA\x.thn"], @"DATA\x.thn", null, null, null,
+            new Dictionary<string, string>()) { Note = "note", System = "Zz01", ScriptPosition = new Vector3(1, 2, 3) };
+
+        Assert.Equal(["note", "main", MissionStandIns.StandStillNote, CutsceneWorkspace.ScriptPositionLine],
+            CutsceneWorkspace.BannersOf(plan, "main", true, null, null));
+        Assert.Equal("The mission objects stand still at their start poses. In the game, they fly their orders.",
+            MissionStandIns.StandStillNote);
+        Assert.Equal("The preview cannot show the mission objects: No model. The preview shows the script and the " +
+                     "system without them.",
+            CutsceneWorkspace.StandInsFailedLine(new InvalidOperationException("No model.")));
+    }
+
+    /// <summary>
+    /// The slot of the stand-ins frees the old stand-ins before it makes the stand-ins of another key, for example
+    /// another context, or a new revision of W after an unsaved mission line. The same key keeps the stand-ins. Free
+    /// disposes them once.
+    /// </summary>
+    [Fact]
+    public void TheStandInsGoBeforeTheStandInsOfAnotherContext()
+    {
+        var log = new List<string>();
+        var slot = new CutsceneWorkspace.StandInSlot<FakeStage>();
+        var stage = new object();
+        var spaceA = new PreviewContext(PreviewContextKind.Space, null, null, null, null) { System = "Zz01" };
+        var spaceB = spaceA with { System = "Zz02" };
+
+        FakeStage Make(string name)
+        {
+            log.Add($"make {name}");
+            return new FakeStage(name, log);
+        }
+
+        var first = slot.Get((stage, spaceA, 4L), () => Make("a4"));
+        Assert.Same(first, slot.Get((stage, spaceA with { }, 4L), () => Make("again")));
+        slot.Get((stage, spaceA, 5L), () => Make("a5"));
+        slot.Get((stage, spaceB, 5L), () => Make("b5"));
+        slot.Free();
+        slot.Free();
+
+        Assert.Equal(["make a4", "dispose a4", "make a5", "dispose a5", "make b5", "dispose b5"], log);
+        Assert.Null(slot.Value);
+    }
+
+    /// <summary>A factory that throws leaves no stand-ins, and the slot does not try the same key again in the next
+    /// frame. Another key tries again.</summary>
+    [Fact]
+    public void AFactoryOfStandInsThatThrowsLeavesNoneAndDoesNotTryAgain()
+    {
+        var slot = new CutsceneWorkspace.StandInSlot<FakeStage>();
+        var calls = 0;
+
+        FakeStage Fail()
+        {
+            calls++;
+            throw new InvalidOperationException("No model.");
+        }
+
+        Assert.Throws<InvalidOperationException>(() => slot.Get(1L, Fail));
+        Assert.Null(slot.Get(1L, Fail));
+        Assert.Null(slot.Value);
+        Assert.Equal(1, calls);
+        Assert.NotNull(slot.Get(2L, () => new FakeStage("stand-ins", [])));
     }
 
     /// <summary>A reload of the game data frees the stage of the old data, also when no cutscene is open. The stage of

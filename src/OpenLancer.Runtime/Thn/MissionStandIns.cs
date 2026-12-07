@@ -73,6 +73,10 @@ public sealed class MissionStandIns : IDisposable
         Notes = notes;
     }
 
+    /// <summary>The note of a view that shows the stand-ins: the banner of the Cutscene tab.</summary>
+    public const string StandStillNote =
+        "The mission objects stand still at their start poses. In the game, they fly their orders.";
+
     /// <summary>The objects of the stand-ins in the world, in the order of the plan. Empty after
     /// <see cref="Dispose"/>.</summary>
     public IReadOnlyList<GameObject> Objects => objects;

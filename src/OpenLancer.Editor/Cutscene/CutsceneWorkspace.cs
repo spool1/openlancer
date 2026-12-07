@@ -65,6 +65,7 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     // failed or of a system that the game data does not have, with the banner text. The next frame does not load that
     // system of that data again.
     private readonly StageCache<SpaceStage> stages = new();
+    private readonly StandInSlot<MissionStandIns> standIns = new();
     private (string System, GameDataManager Data)? failedStage;
     private string? stageProblem;
 
@@ -125,22 +126,37 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
             ? stages.Stage
             : null;
 
+    /// <summary>The stand-ins of the mission objects of the open Space context in the world of the stage, or null
+    /// (decision O44 of the content scope).</summary>
+    public MissionStandIns? StandIns => standIns.Value;
+
     /// <summary>The banners of the plan of the open context, in the order of <see cref="BannersOf"/>.</summary>
-    public IEnumerable<string> Banners() => Plan == null
-        ? []
-        : BannersOf(Plan, Visible is { InHostWorld: true } visible ? visible.MainObjectNote : null, unsavedSystem,
-            stageProblem);
+    public IEnumerable<string> Banners()
+    {
+        if (Plan == null)
+        {
+            return [];
+        }
+
+        // Only a player in the stage draws the main object and the stand-ins in the system.
+        var staged = Visible is { InHostWorld: true } visible ? visible : null;
+        var standInsShow = staged != null && window.Settings.CutsceneMissionObjects &&
+                           StandIns is { Objects.Count: > 0 };
+        return BannersOf(Plan, staged?.MainObjectNote, standInsShow, unsavedSystem, stageProblem);
+    }
 
     /// <summary>
-    /// The banners of a plan (section 3.3 of the cutscene fixes plan), in order. First come the note of the plan and
-    /// the main object. Then come the position of the mission line, a system with unsaved edits, and a system that did
-    /// not load. The banner of a system that did not load replaces the note, because the note says that the preview
-    /// shows the system.
+    /// The banners of a plan (section 3.3 of the cutscene fixes plan), in order. First come the note of the plan, the
+    /// main object and the stand-ins of the mission objects. Then come the position of the mission line, a system with
+    /// unsaved edits, and a system that did not load. The banner of a system that did not load replaces the note,
+    /// because the note says that the preview shows the system.
     /// </summary>
     /// <param name="mainObject">The banner of the main object of a player in the stage, or null.</param>
+    /// <param name="standIns">True when the view shows stand-ins of the mission objects (the toggle "Mission
+    /// objects").</param>
     /// <param name="unsaved">The banner of a system with unsaved edits, or null.</param>
     /// <param name="stageFailed">The banner of a system that did not load, or null.</param>
-    internal static IEnumerable<string> BannersOf(PreviewPlan plan, string? mainObject, string? unsaved,
+    internal static IEnumerable<string> BannersOf(PreviewPlan plan, string? mainObject, bool standIns, string? unsaved,
         string? stageFailed)
     {
         if (plan.Note is { } note && stageFailed == null)
@@ -151,6 +167,11 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         if (mainObject != null)
         {
             yield return mainObject;
+        }
+
+        if (standIns)
+        {
+            yield return MissionStandIns.StandStillNote;
         }
 
         if (plan.ScriptPosition != null)
@@ -627,6 +648,7 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
 
         // The stage loads before a build can use it, and never while the session loads the data again (rule S-3).
         LoadStage(session.GameData);
+        MakeStandIns(session.GameData);
         Transport.Frame(elapsed, window.IsEditing ? GestureBudget : IdleBudget);
         Stage?.Update(clock.DrawSeconds);
         if (clock.Problem is { } problem && !ReferenceEquals(problem, reported))
@@ -690,6 +712,38 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
             ConsoleLog.EndBatch(batch);
         }
     }
+
+    /// <summary>
+    /// Makes the stand-ins of the mission objects of a Space context in the world of its stage (decision O44 of the
+    /// content scope). They read W, so an unsaved mission line and an unsaved mission object count at once. They make
+    /// again for another stage, context or use, and after an INI edit of W. A make that fails keeps a Console warning,
+    /// and the preview shows the script and the system without them.
+    /// </summary>
+    private void MakeStandIns(GameDataManager data)
+    {
+        if (Stage is not { } stage || Context is not { Kind: PreviewContextKind.Space, Use: { } use } context)
+        {
+            return;
+        }
+
+        try
+        {
+            standIns.Get((stage, context, choicesAge.Revision), () => MissionStandIns.Make(
+                MissionStandIns.Plan(session!.Edits, use, null, MissionStandIns.KnownIn(data.Items)), stage.World,
+                data.Items, session.Resources));
+        }
+        catch (Exception e)
+        {
+            var line = StandInsFailedLine(e);
+            window.Log.Add(ConsoleSeverity.Warning, EditorWindow.EditorSource, line);
+            FLLog.Info(EditorWindow.EditorSource, $"{line}{Environment.NewLine}{e}");
+        }
+    }
+
+    /// <summary>The Console line of stand-ins that the preview cannot make.</summary>
+    internal static string StandInsFailedLine(Exception problem) =>
+        $"The preview cannot show the mission objects: {ErrorText.Of(problem)} The preview shows the script and the " +
+        "system without them.";
 
     /// <summary>The Console line of a stage that loaded. The time does not depend on the culture of the user.</summary>
     internal static string StageLoadedLine(string system, TimeSpan time) =>
@@ -830,7 +884,7 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     }
 
     /// <summary>Disposes a stage of other game data, and forgets a failed load of other game data. Call it only when no
-    /// clock of that data exists.</summary>
+    /// clock and no stand-ins of that data exist.</summary>
     private void FreeStageOfOtherData(GameDataManager data)
     {
         stages.ForgetOtherData(data);
@@ -1012,6 +1066,10 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         private long revision;
         private bool iniEdit;
 
+        /// <summary>The revision of the session when the choices were made. The stand-ins of the mission objects make
+        /// again when it changes.</summary>
+        public long Revision => revision;
+
         /// <summary>Notes an edit, an undo or a redo of W.</summary>
         public void Note(EditChange change) => iniEdit |= change.Files.Count > 0;
 
@@ -1023,6 +1081,43 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         /// <summary>Notes that the choices were made from W at a revision of the session.</summary>
         /// <param name="current">The revision of the session now.</param>
         public void Made(long current) => (revision, iniEdit) = (current, false);
+    }
+
+    /// <summary>
+    /// Holds the stand-ins of the mission objects of the open preview and the key that made them: the stage, the
+    /// context and the revision of W of the choices. Another key frees the old stand-ins before the factory makes new
+    /// ones. So a change of the context, of its use, of the mission data or of the game data makes them again. A
+    /// factory that throws leaves no stand-ins, and the slot does not try the same key again. The factory makes the
+    /// stand-ins, so a test can give a fake.
+    /// </summary>
+    internal sealed class StandInSlot<T> where T : class, IDisposable
+    {
+        private object? key;
+
+        /// <summary>The stand-ins, or null.</summary>
+        public T? Value { get; private set; }
+
+        /// <summary>The stand-ins of a key. The key compares by value.</summary>
+        public T? Get(object of, Func<T> make)
+        {
+            if (Equals(key, of))
+            {
+                return Value;
+            }
+
+            Free();
+            key = of;
+            Value = make();
+            return Value;
+        }
+
+        /// <summary>Disposes the stand-ins and forgets the key.</summary>
+        public void Free()
+        {
+            var value = Value;
+            (Value, key) = (null, null);
+            value?.Dispose();
+        }
     }
 
     /// <summary>
@@ -1078,7 +1173,7 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
     }
 
     /// <summary>Closes the cutscene, for example when the profile closes. Forgets the references, the script list, the
-    /// categories and the sound manager of the game data. Frees the stage after the clock.</summary>
+    /// categories and the sound manager of the game data. Frees the stage after the clock and the stand-ins.</summary>
     public void Reset()
     {
         Close();
@@ -1097,11 +1192,13 @@ internal sealed partial class CutsceneWorkspace(EditorWindow window) : IDisposab
         sound.Dispose();
     }
 
-    /// <summary>Disposes the clock and forgets the preview of the context.</summary>
+    /// <summary>Disposes the clock and the stand-ins, and forgets the preview of the context. The stage stays, so the
+    /// stand-ins go before it as the clock does.</summary>
     private void DropPreview()
     {
         clock?.Dispose();
         clock = null;
+        standIns.Free();
         Transport = null;
         Plan = null;
         Problem = null;

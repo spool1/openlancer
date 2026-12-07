@@ -259,7 +259,7 @@ public sealed class PreviewContextSpaceTests : IDisposable
         var plan = space.Plan(Script, items, references);
         Assert.Equal("Zz03", CutsceneWorkspace.NotSavedSystemOf(plan, items));
         var banner = CutsceneWorkspace.NotSavedSystemLine("Zz03");
-        Assert.Equal([banner], CutsceneWorkspace.BannersOf(plan, null, null, banner));
+        Assert.Equal([banner], CutsceneWorkspace.BannersOf(plan, null, false, null, banner));
         Assert.Null(CutsceneWorkspace.NotSavedSystemOf(PreviewContext.ScriptOnly.Plan(Script, items, references), items));
     }
 

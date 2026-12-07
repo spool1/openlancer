@@ -12,20 +12,21 @@ namespace OpenLancer.Editor.Cutscene;
 /// <summary>
 /// The star system behind a space script of the Cutscene tab (decisions D640, D646, D647 and D653 of the space context
 /// design). It is a world of its own with the render path of the Scene view. The players of the preview make the
-/// objects of their scripts in this world, and the stage draws it. The stage never shares a world or a renderer with
-/// the Scene view, and it never changes the system.
+/// objects of their scripts in this world, the stand-ins of the mission objects stand in it, and the stage draws it.
+/// The stage never shares a world or a renderer with the Scene view, and it never changes the system.
 /// </summary>
 /// <remarks>
-/// The stage outlives each player that uses its world. So the workspace always disposes the clock of the preview
-/// before it disposes the stage. A Debug build ends the process when a physics world is not disposed (OL-0021).
+/// The stage outlives each player and each set of stand-ins that uses its world. So the workspace always disposes the
+/// clock of the preview and the stand-ins before it disposes the stage. A Debug build ends the process when a physics
+/// world is not disposed (OL-0021).
 /// </remarks>
 internal sealed class SpaceStage : IDisposable
 {
     // The objects of the system, which always show and which the stage updates.
     private readonly HashSet<GameObject> systemObjects;
 
-    // The objects of the player of the last draw, as a set.
-    private (IReadOnlyCollection<GameObject>? List, HashSet<GameObject>? Set) shown;
+    // The objects of the player and the stand-ins of the last draw, as sets.
+    private ObjectSet script, standIns;
 
     // The sky camera of the current draw, for the starsphere pass.
     private ICamera? sky;
@@ -86,16 +87,19 @@ internal sealed class SpaceStage : IDisposable
     }
 
     /// <summary>
-    /// Shows the objects of the system always. Each other object of the world shows only when it belongs to the shown
-    /// player and the script objects show (rule S-7 of the cutscene fixes plan). The flags of the system objects do not
-    /// change.
+    /// Shows the objects of the system always. Each other object of the world shows only when it belongs to the drawn
+    /// view: an object of the shown player while the script objects show (rule S-7 of the cutscene fixes plan), or a
+    /// stand-in of the view while the mission objects show. So the stand-ins of one view stay hidden in the draw of
+    /// another view. The flags of the system objects do not change.
     /// </summary>
     /// <param name="objects">The objects of the world.</param>
     /// <param name="system">The objects of the system.</param>
     /// <param name="shown">The objects of the player that the view draws, or null.</param>
     /// <param name="scriptObjects">The toggle "Script objects".</param>
+    /// <param name="standIns">The stand-ins of the mission objects of the view, or null.</param>
+    /// <param name="missionObjects">The toggle "Mission objects".</param>
     internal static void ApplyVisibility(IReadOnlyList<GameObject> objects, ISet<GameObject> system,
-        ISet<GameObject>? shown, bool scriptObjects)
+        ISet<GameObject>? shown, bool scriptObjects, ISet<GameObject>? standIns, bool missionObjects)
     {
         foreach (var obj in objects)
         {
@@ -104,7 +108,8 @@ internal sealed class SpaceStage : IDisposable
                 continue;
             }
 
-            if (scriptObjects && shown != null && shown.Contains(obj))
+            if (scriptObjects && shown != null && shown.Contains(obj) ||
+                missionObjects && standIns != null && standIns.Contains(obj))
             {
                 obj.Flags &= ~GameObjectFlags.Hidden;
             }
@@ -115,22 +120,16 @@ internal sealed class SpaceStage : IDisposable
         }
     }
 
-    /// <summary>Draws the system and the objects of one player through a camera, into the current viewport.</summary>
-    /// <param name="objects">The objects of the player that the view draws, or null.</param>
-    /// <param name="scriptObjects">The toggle "Script objects".</param>
+    /// <summary>Draws the system and the objects of one view through a camera, into the current viewport.</summary>
+    /// <param name="view">The objects of the view besides the system, and its toggles.</param>
     /// <param name="camera">The camera of the view.</param>
     /// <param name="skyCamera">The camera of the starsphere, with the pose of the view camera.</param>
     /// <param name="viewport">The viewport, in pixels.</param>
     /// <param name="seconds">The script time of this frame. The effects advance by it.</param>
-    public void Draw(IReadOnlyCollection<GameObject>? objects, bool scriptObjects, ICamera camera, ICamera skyCamera,
-        Rectangle viewport, double seconds)
+    public void Draw(StageView view, ICamera camera, ICamera skyCamera, Rectangle viewport, double seconds)
     {
-        if (!ReferenceEquals(shown.List, objects))
-        {
-            shown = (objects, objects == null ? null : new HashSet<GameObject>(objects));
-        }
-
-        ApplyVisibility(World.Objects, systemObjects, shown.Set, scriptObjects);
+        ApplyVisibility(World.Objects, systemObjects, script.Of(view.Script), view.ScriptOn, standIns.Of(view.StandIns),
+            view.StandInsOn);
         sky = skyCamera;
         renderer.Camera = camera;
         World.RenderUpdate(seconds);
@@ -153,7 +152,35 @@ internal sealed class SpaceStage : IDisposable
         World.Dispose();
         renderer.Dispose();
     }
+
+    /// <summary>A list of objects as a set. The set builds again only for another list, because a draw gives the same
+    /// list in each frame.</summary>
+    private struct ObjectSet
+    {
+        private IReadOnlyCollection<GameObject>? list;
+        private HashSet<GameObject>? set;
+
+        /// <summary>The set of a list, or null for no list.</summary>
+        public HashSet<GameObject>? Of(IReadOnlyCollection<GameObject>? objects)
+        {
+            if (!ReferenceEquals(list, objects))
+            {
+                (list, set) = (objects, objects == null ? null : new HashSet<GameObject>(objects));
+            }
+
+            return set;
+        }
+    }
 }
+
+/// <summary>The objects that one view of a stage draws besides the system, and the toggles of the view.</summary>
+/// <param name="Script">The objects of the player that the view draws, or null.</param>
+/// <param name="ScriptOn">The toggle "Script objects".</param>
+/// <param name="StandIns">The stand-ins of the mission objects of the view, or null (see
+/// <see cref="OpenLancer.Runtime.Thn.MissionStandIns"/>).</param>
+/// <param name="StandInsOn">The toggle "Mission objects".</param>
+internal readonly record struct StageView(IReadOnlyCollection<GameObject>? Script, bool ScriptOn,
+    IReadOnlyCollection<GameObject>? StandIns, bool StandInsOn);
 
 /// <summary>
 /// Holds at most one stage and its key: the nickname of the system and the load of the game data (decision D646). A

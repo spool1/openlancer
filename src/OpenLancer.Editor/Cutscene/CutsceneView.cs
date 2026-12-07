@@ -171,12 +171,15 @@ internal sealed class CutsceneView
         ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
         ImGui.TextDisabled(EditorIcons.InfoCircle.ToString());
         WrappedTooltip(ContextInfo);
-        // The toggle has an effect only when the stage of a system loaded behind the script (Editor UI rule 4).
+        // The toggles have an effect only when the stage of a system loaded behind the script (Editor UI rule 4).
         if (workspace.Stage != null)
         {
             ImGui.SameLine();
             window.Settings.CutsceneScriptObjects = ToolbarItems.Toggle("script-objects", EditorIcons.Cubes,
                 ScriptObjectsTooltip, window.Settings.CutsceneScriptObjects);
+            ImGui.SameLine();
+            window.Settings.CutsceneMissionObjects = ToolbarItems.Toggle("mission-objects", EditorIcons.SpaceShuttle,
+                MissionObjectsTooltip, window.Settings.CutsceneMissionObjects);
         }
 
         ImGui.SameLine();
@@ -579,13 +582,18 @@ internal sealed class CutsceneView
         "The context sets how the preview plays the script. Room: the base room, as the game builds it. Fidget: a " +
         "stand-in character plays the motions of the script. In space: the system of the mission line. The game makes " +
         "none of the script objects in space and shows the mission objects in their place. The preview shows the script " +
-        "objects as stand-ins. Script only: the script alone. The context is a preview setting. It writes nothing to the " +
-        "game files.";
+        "objects as stand-ins, and the mission objects at their start poses. Script only: the script alone. The " +
+        "context is a preview setting. It writes nothing to the game files.";
 
     /// <summary>The tooltip of the toggle "Script objects".</summary>
     internal const string ScriptObjectsTooltip =
         "Script objects: show the ships, stations, effects and characters that the script makes. The game makes none of " +
         "them in space. It shows the mission objects in their place.";
+
+    /// <summary>The tooltip of the toggle "Mission objects" (decision O44 of the content scope).</summary>
+    internal const string MissionObjectsTooltip =
+        "Mission objects: show the ships and the solars of the mission at their start poses. They stand still in the " +
+        "preview. In the game, they fly their orders.";
 
     /// <summary>
     /// The context menu: the contexts that fit the cutscene, the suggested one first. The rooms and the fidgets come
@@ -772,9 +780,9 @@ internal sealed class CutsceneView
 
     /// <summary>
     /// Draws a space script in its system (decision D643): the player updates the THN camera, and the stage draws the
-    /// system and the objects of the player. Shot mode uses the pose and the field of view of the THN camera with the
-    /// planes of the space camera. Free mode uses the free camera. The starsphere draws with a sky camera with the pose
-    /// of the view.
+    /// system, the objects of the player and the stand-ins of the mission objects. Shot mode uses the pose and the field
+    /// of view of the THN camera with the planes of the space camera. Free mode uses the free camera. The starsphere
+    /// draws with a sky camera with the pose of the view.
     /// </summary>
     /// <param name="free">The free camera, or null for the THN camera of the shot.</param>
     private void DrawStage(SpaceStage stage, CutscenePlayer player, Rectangle viewport, float screenAspect,
@@ -794,8 +802,9 @@ internal sealed class CutsceneView
                 StarspherePass.SkyRange);
         }
 
-        stage.Draw(player.ScriptObjects, window.Settings.CutsceneScriptObjects, free ?? shotLens, skyLens, viewport,
-            seconds);
+        var view = new StageView(player.ScriptObjects, window.Settings.CutsceneScriptObjects,
+            workspace.StandIns?.Objects, window.Settings.CutsceneMissionObjects);
+        stage.Draw(view, free ?? shotLens, skyLens, viewport, seconds);
     }
 
     /// <summary>

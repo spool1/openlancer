@@ -25,6 +25,23 @@ public sealed class EditorSettingsTests
         Assert.False(EditorSettings.Parse(json, Saved).CutsceneScriptObjects);
     }
 
+    /// <summary>The toggle "Mission objects" of a space context is on by default and survives a save and a read
+    /// (decision O44 of the content scope). It does not change the toggle "Script objects".</summary>
+    [Fact]
+    public void TheMissionObjectsToggleIsOnByDefaultAndSurvivesASave()
+    {
+        Assert.True(EditorSettings.Parse("{}", Saved).CutsceneMissionObjects);
+        Assert.True(new EditorSettings().CutsceneMissionObjects);
+
+        var settings = new EditorSettings { CutsceneMissionObjects = false };
+        var json = settings.ToJson();
+
+        Assert.Contains("\"CutsceneMissionObjects\": false", json);
+        var read = EditorSettings.Parse(json, Saved);
+        Assert.False(read.CutsceneMissionObjects);
+        Assert.True(read.CutsceneScriptObjects);
+    }
+
     private const string Profile = @"C:\p\sample.json";
 
     private const string Script = @"DATA\MISSIONS\M99\m99.ini";

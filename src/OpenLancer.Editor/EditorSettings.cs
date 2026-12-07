@@ -406,6 +406,12 @@ internal sealed class EditorSettings
     /// </summary>
     public bool CutsceneScriptObjects { get; set; } = true;
 
+    /// <summary>
+    /// The toggle "Mission objects" of the Cutscene tab in a space context (decision O44 of the content scope). It
+    /// shows the ships and the solars of the mission as stand-ins at their start poses. It is on by default.
+    /// </summary>
+    public bool CutsceneMissionObjects { get; set; } = true;
+
     /// <summary>The tool of the gizmo.</summary>
     [JsonIgnore]
     public GizmoTool Tool { get; set; } = DefaultTool;
