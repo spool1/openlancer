@@ -5,6 +5,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Inspector;
+using OpenLancer.Studio.Agent;
 using Xunit;
 
 namespace OpenLancer.Tests;
@@ -132,6 +133,20 @@ public sealed class CutsceneCompletenessTests : IDisposable
 
         Assert.Null(CutsceneCompleteness.Of(session, Folder + "e.thn"));
         Assert.Null(CutsceneCompleteness.Of(session, Folder + "none.thn"));
+    }
+
+    /// <summary>Each fix of a step names an agent tool of this build, so the fix never sends the agent to a tool of a
+    /// later phase.</summary>
+    [Fact]
+    public void EachFixIsAToolOfThisBuild()
+    {
+        string[] fixes =
+        [
+            CutsceneCompleteness.AddEntityFix, CutsceneCompleteness.AddEventFix, CutsceneCompleteness.AddShotFix,
+            CutsceneCompleteness.AddSpaceCutsceneFix, CutsceneCompleteness.AddTriggerFix, CutsceneCompleteness.AddActionFix,
+        ];
+
+        Assert.All(fixes, fix => Assert.NotNull(AgentTools.Find(fix)));
     }
 
     /// <summary>
