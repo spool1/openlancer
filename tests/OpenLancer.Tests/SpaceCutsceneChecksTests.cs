@@ -186,10 +186,10 @@ public sealed class SpaceCutsceneChecksTests
         Assert.Equal((1, "Monitor", 1, true, true, 12f, true, false, false),
             (facts.Monitors, facts.LastMonitor, facts.Cameras, facts.StartCut, facts.MainObject, facts.Duration,
                 facts.RoomTemplates, facts.OnlyInSpace, facts.OwnLayer));
-        Assert.Equal(["PSYS"], facts.StandIns);
+        Assert.Equal(["PSYS"], facts.NotMadeInSpace);
         Assert.Equal(facts, SpaceScriptFacts.Of(script, Evaluator.Symbols));
         Assert.Equal(facts.GetHashCode(), SpaceScriptFacts.Of(script, Evaluator.Symbols).GetHashCode());
-        Assert.NotEqual(facts, facts with { StandIns = ["PSYS", "SOUND"] });
+        Assert.NotEqual(facts, facts with { NotMadeInSpace = ["PSYS", "SOUND"] });
         Assert.NotEqual(facts, facts with { OwnLayer = true });
         Assert.False(SpaceScriptFacts.Of(ThnScriptModel.From(Evaluate(Text(Monitor, "")), ThnElementId.Counter()),
             Evaluator.Symbols).RoomTemplates);

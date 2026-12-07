@@ -66,7 +66,7 @@ public static class SpaceCutsceneChecks
     /// </summary>
     /// <param name="name">The name of the cutscene in the texts: the file name without the extension.</param>
     /// <param name="facts">The facts of the script.</param>
-    public static IReadOnlyList<SpaceScriptProblem> Problems(string name, SpaceScriptFacts facts)
+    internal static IReadOnlyList<SpaceScriptProblem> Problems(string name, SpaceScriptFacts facts)
     {
         var problems = new List<SpaceScriptProblem>();
         if (facts.Monitors == 0 || facts.Cameras == 0 || !facts.StartCut)
@@ -85,24 +85,24 @@ public static class SpaceCutsceneChecks
                 $"the last one, '{last}'. OpenLancer uses another one, so F5 shows another view. Remove the other " +
                 $"monitors, or move their cuts to '{last}'."));
         }
-        if (facts.OnlyInSpace && facts.StandIns.Count > 0)
+        if (facts.OnlyInSpace && facts.NotMadeInSpace.Count > 0)
         {
             problems.Add(new SpaceScriptProblem(StandInsRule, SeverityOf(StandInsRule),
-                $"Cutscene '{name}' plays only in space and has {Join(facts.StandIns)} entities. The retail games make " +
-                "no SOUND, PSYS or DEFORMABLE object of a space cutscene. OpenLancer still makes them, so F5 differs " +
-                "from the retail games. Play a voice line with a mission comm line."));
+                $"Cutscene '{name}' plays only in space and has {Join(facts.NotMadeInSpace)} entities. The retail " +
+                "games make no SOUND, PSYS or DEFORMABLE object of a space cutscene. OpenLancer still makes them, so F5 " +
+                "differs from the retail games. Play a voice line with a mission comm line."));
         }
         return problems;
     }
 
     /// <summary>The severity of a rule of the script checks: <see cref="NoViewRule"/> is an error, the others are
     /// warnings.</summary>
-    public static DiagnosticSeverity SeverityOf(string rule) =>
+    internal static DiagnosticSeverity SeverityOf(string rule) =>
         rule == NoViewRule ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning;
 
     /// <summary>The entity types of a script that the retail games do not make in space, in the order of the
     /// texts.</summary>
-    internal static IReadOnlyList<string> StandInsOf(IReadOnlySet<string> types) =>
+    internal static IReadOnlyList<string> NotMadeInSpaceOf(IReadOnlySet<string> types) =>
         NotMadeInSpace.Where(types.Contains).ToList();
 
     /// <summary>
@@ -144,7 +144,7 @@ internal sealed record SpaceView(IReadOnlyList<ThnElement> Monitors, int Cameras
 /// <param name="Rule">The rule, for example <see cref="SpaceCutsceneChecks.NoViewRule"/>.</param>
 /// <param name="Severity">The severity of the rule.</param>
 /// <param name="Message">The text: what is wrong, what the games do, and the fix.</param>
-public readonly record struct SpaceScriptProblem(string Rule, DiagnosticSeverity Severity, string Message);
+internal readonly record struct SpaceScriptProblem(string Rule, DiagnosticSeverity Severity, string Message);
 
 /// <summary>
 /// The plain facts of a cutscene script that a mission line can play in space (section D of the space cutscene
@@ -152,7 +152,7 @@ public readonly record struct SpaceScriptProblem(string Rule, DiagnosticSeverity
 /// <see cref="Missions.MissionWorld.CutsceneOf"/>). Two facts compare by value, so the mission world stays the same
 /// when an edit of the script does not change them.
 /// </summary>
-public sealed record SpaceScriptFacts
+internal sealed record SpaceScriptFacts
 {
     /// <summary>The number of MONITOR entities.</summary>
     public int Monitors { get; init; }
@@ -169,7 +169,7 @@ public sealed record SpaceScriptFacts
 
     /// <summary>The entity types of the script that the retail games do not make in space: SOUND, PSYS and
     /// DEFORMABLE, in that order.</summary>
-    public IReadOnlyList<string> StandIns { get; init; } = [];
+    public IReadOnlyList<string> NotMadeInSpace { get; init; } = [];
 
     /// <summary>True when an entity has the user property <c>main_object</c>, so it follows the anchor of the
     /// line.</summary>
@@ -203,7 +203,7 @@ public sealed record SpaceScriptFacts
             LastMonitor = view.Monitors.Count > 0 ? ThnScriptModel.NameOf(view.Monitors[^1].Table) ?? "" : null,
             Cameras = view.Cameras,
             StartCut = view.StartCut,
-            StandIns = SpaceCutsceneChecks.StandInsOf(view.Types),
+            NotMadeInSpace = SpaceCutsceneChecks.NotMadeInSpaceOf(view.Types),
             MainObject = ThnTemplates.HasMainObject(script),
             Duration = script.Duration,
             RoomTemplates = script.Entities.Any(e => e.Table["template_name"] is ThnText { Value.Length: > 0 }),
@@ -214,7 +214,7 @@ public sealed record SpaceScriptFacts
         other is not null && (ReferenceEquals(this, other) ||
                               Monitors == other.Monitors && LastMonitor == other.LastMonitor &&
                               Cameras == other.Cameras && StartCut == other.StartCut &&
-                              StandIns.SequenceEqual(other.StandIns) && MainObject == other.MainObject &&
+                              NotMadeInSpace.SequenceEqual(other.NotMadeInSpace) && MainObject == other.MainObject &&
                               Duration.Equals(other.Duration) && RoomTemplates == other.RoomTemplates &&
                               OnlyInSpace == other.OnlyInSpace && OwnLayer == other.OwnLayer);
 

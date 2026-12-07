@@ -84,7 +84,7 @@ public sealed partial class MissionChecksTests
     [Fact]
     public void SC05EntitiesThatTheGameDoesNotMakeInSpaceGiveAWarningOnTheLine()
     {
-        var standIns = WithView with { StandIns = ["SOUND", "PSYS"] };
+        var standIns = WithView with { NotMadeInSpace = ["SOUND", "PSYS"] };
 
         var problem = Assert.Single(SpaceRules(CheckCall(standIns)));
 
@@ -99,7 +99,7 @@ public sealed partial class MissionChecksTests
     [Fact]
     public void AScriptOfALowerLayerGivesNoScriptProblemOnTheLine()
     {
-        var lower = WithView with { Monitors = 2, LastMonitor = "Mon_2", Cameras = 0, StandIns = ["SOUND"], OwnLayer = false };
+        var lower = WithView with { Monitors = 2, LastMonitor = "Mon_2", Cameras = 0, NotMadeInSpace = ["SOUND"], OwnLayer = false };
 
         Assert.Empty(SpaceRules(CheckCall(lower)));
         Assert.Empty(SpaceRules(CheckCall(null)));

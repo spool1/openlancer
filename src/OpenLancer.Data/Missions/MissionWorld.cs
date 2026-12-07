@@ -137,7 +137,7 @@ public sealed class MissionWorld
 
     /// <summary>The facts of a cutscene script by its install path, or null when the world does not know the script.
     /// Then the script checks of a line that names it find nothing.</summary>
-    public SpaceScriptFacts? CutsceneOf(string path) =>
+    internal SpaceScriptFacts? CutsceneOf(string path) =>
         VfsPath.Normalize(path) is { } normal ? cutscenes.GetValueOrDefault(normal) : null;
 
     /// <summary>The world with another check of the files, for example a check that sees the files of W (section 7 of
