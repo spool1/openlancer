@@ -110,7 +110,7 @@ public sealed class FieldCubeCounterTests
 
     /// <summary>Writes a model with one triangle and one level. Its corners are (0, 0, 0), (1, 0, 0) and (0, 1, 0).
     /// </summary>
-    private static void WriteTriangleModel(string path)
+    internal static void WriteTriangleModel(string path)
     {
         var vertices = new VertexArray(VertexAttributes.None, 3);
         vertices.Position[1] = new Vector3(1, 0, 0);
