@@ -1,6 +1,9 @@
+using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Missions;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
@@ -116,6 +119,39 @@ public sealed class MissionWorkspaceTests
 
         Assert.Equal([SpaceScenesTests.MissionPath], MissionWorkspace.ScriptsThatPlay(session, [flyby, flyby]));
         Assert.Empty(MissionWorkspace.ScriptsThatPlay(session, [@"DATA\MISSIONS\MX01\other.thn"]));
+    }
+
+    /// <summary>
+    /// An edit of a cutscene gives the scripts that play it a newer analysis with the same raw text. The raw view then
+    /// shows the marks of the newer analysis. So the error mark of a script without a view goes away when the script
+    /// gets a MONITOR. The marks stay while the text, the analysis and the toggle stay the same.
+    /// </summary>
+    [Fact]
+    public void TheRawMarksFollowTheNewerAnalysisAfterACutsceneEdit()
+    {
+        const string thn = @"DATA\MODS\act\CUTSCENES\ol_fly.thn";
+        using var ws = SpaceScenesTests.Install("[Trigger]\nnickname = t1\nsystem = Zz02\nCnd_True = no_params\n");
+        var session = ws.Session("act");
+        session.Execute(ThnEdits.NewCutscene(thn,
+            ThnScripts.Evaluate("duration = 10\nentities = {\n{ entity_name = \"Cam\", type = CAMERA }\n}\nevents = {}\n")));
+        session.Execute(Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", "t1")), "Act_CallThorn",
+            [@"MODS\act\CUTSCENES\ol_fly.thn"])));
+        var before = session.Missions.Model(SpaceScenesTests.MissionPath).Analysis;
+        var raw = before.RawText();
+        static bool NoView(RawMark m) => m.Severity == DiagnosticSeverity.Error && m.Message.Contains("no MONITOR");
+
+        var marks = MissionWorkspace.ScriptMarks.Of(null, raw, before, true);
+        Assert.Contains(marks.Marks, NoView);
+        Assert.Same(marks, MissionWorkspace.ScriptMarks.Of(marks, raw, before, true));
+        Assert.NotSame(marks, MissionWorkspace.ScriptMarks.Of(marks, raw, before, false));
+
+        session.Execute(ThnEdits.AddEntity(thn, ThnTemplates.NewEntity("MONITOR", "Monitor", null, null, null)));
+        var after = session.Missions.Model(SpaceScenesTests.MissionPath).Analysis;
+        Assert.NotSame(before, after);
+
+        var newer = MissionWorkspace.ScriptMarks.Of(marks, raw, after, true);
+        Assert.DoesNotContain(newer.Marks, NoView);
     }
 
     /// <summary>The raw block of each file and the raw view of a script give one Console text for a refused edit, with

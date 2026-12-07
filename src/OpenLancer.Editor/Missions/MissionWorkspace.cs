@@ -217,9 +217,8 @@ internal sealed class MissionWorkspace
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList()));
 
     private readonly Dictionary<string, Task<RawText>> rawTexts = new(VfsPath.Comparer);
-    private readonly Dictionary<string, (RawText Text, IReadOnlyList<RawMark> Marks)> marks = new(VfsPath.Comparer);
+    private readonly Dictionary<string, ScriptMarks> marks = new(VfsPath.Comparer);
     private readonly Dictionary<string, MissionRawDraft> drafts = new(StringComparer.OrdinalIgnoreCase);
-    private bool marksShowBaseGame;
     private int latestRun;
 
     // The scripts that changed while the last run of the checks ran. Its result is older for them.
@@ -659,7 +658,9 @@ internal sealed class MissionWorkspace
                     return;
                 }
 
-                // The model of a script stays the same when the edit does not change the facts that its lines read.
+                // The model of a script keeps its instance while the edits do not change the facts that its lines read.
+                // The first edit after a run always replaces the analysis of the run. The raw marks follow the new
+                // analysis (see ScriptMarks).
                 if (players.Any(p => !ReferenceEquals(newer.Of(p), current.Of(p))))
                 {
                     Result = newer;
@@ -1219,8 +1220,8 @@ internal sealed class MissionWorkspace
     }
 
     /// <summary>The marks of the raw text of a script: the problems that show, the reasons of the read-only sections, and
-    /// the notes of the lines of prefab members. The marks stay until the run, the text or the toggle changes, because
-    /// the raw view reads them in each frame.</summary>
+    /// the notes of the lines of prefab members. The raw view reads them in each frame, so they stay while the text,
+    /// the analysis and the toggle stay the same (see <see cref="ScriptMarks"/>).</summary>
     public IReadOnlyList<RawMark> MarksOf(string path)
     {
         if (Result?.Of(path) is not { } analysis || RawTextOf(path) is not { } raw)
@@ -1228,21 +1229,27 @@ internal sealed class MissionWorkspace
             return [];
         }
 
-        if (marksShowBaseGame != ShowBaseGame)
-        {
-            marks.Clear();
-            marksShowBaseGame = ShowBaseGame;
-        }
-
-        if (!marks.TryGetValue(analysis.Script.Path, out var known) || !ReferenceEquals(known.Text, raw))
-        {
-            // The lines of the members of the linked prefab instances show dim, with their prefab (section 8.8 of the M6b
-            // design).
-            known = (raw, IniLint.WithNotes(IniLint.Marks(raw, analysis.Problems, ShowBaseGame), PrefabLinks.MemberLines(raw, analysis)));
-            marks[analysis.Script.Path] = known;
-        }
-
+        var known = ScriptMarks.Of(marks.GetValueOrDefault(analysis.Script.Path), raw, analysis, ShowBaseGame);
+        marks[analysis.Script.Path] = known;
         return known.Marks;
+    }
+
+    /// <summary>
+    /// The marks of the raw text of a script for one analysis and one state of the base-game toggle. An edit can give a
+    /// script a newer analysis with the same text. An example is an edit of a cutscene that a line of the script plays.
+    /// So the analysis is part of the key.
+    /// </summary>
+    internal sealed record ScriptMarks(RawText Text, MissionAnalysis Analysis, bool ShowBaseGame, IReadOnlyList<RawMark> Marks)
+    {
+        /// <summary>The known marks when they have the same text, analysis and toggle, else new marks.</summary>
+        internal static ScriptMarks Of(ScriptMarks? known, RawText text, MissionAnalysis analysis, bool showBaseGame) =>
+            known is not null && ReferenceEquals(known.Text, text) && ReferenceEquals(known.Analysis, analysis) &&
+            known.ShowBaseGame == showBaseGame
+                ? known
+                // The lines of the members of the linked prefab instances show dim, with their prefab (section 8.8 of the
+                // M6b design).
+                : new ScriptMarks(text, analysis, showBaseGame,
+                    IniLint.WithNotes(IniLint.Marks(text, analysis.Problems, showBaseGame), PrefabLinks.MemberLines(text, analysis)));
     }
 
     /// <summary>Sets the base-game toggle. The Console and the mission views share it.</summary>
