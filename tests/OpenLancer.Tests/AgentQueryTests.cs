@@ -301,6 +301,33 @@ public sealed class AgentQueryTests
         Assert.Equal("not_found", Error(host, "find_references", """{ "ref": "thn:DATA\\MISSIONS\\MX01\\zz.thn" }""").Code);
     }
 
+    /// <summary>After rename_item on a new cutscene, <c>find_references</c> on the new path gives the room line and the
+    /// mission line of the active mod with the new path. The old path is not found. After the undo, the old path has the
+    /// lines again.</summary>
+    [Fact]
+    public void FindReferencesNamesTheNewPathAfterARenameOfACutscene()
+    {
+        using var ws = CutsceneFilesTests.Install();
+        var session = ws.Session("act");
+        CutsceneFilesTests.NewFlyby(session);
+        CutsceneFilesTests.AddLines(session);
+        var host = new TestAgentHost(session);
+        JsonNode Find(string path) => Ok(host, "find_references", $$"""{ "ref": {{Json("thn:" + path)}} }""");
+        static string[] Refs(JsonNode result, string list, string field) =>
+            [.. result[list]!.AsArray().Select(l => (string)l![field]!)];
+
+        Ok(host, "rename_item", $$"""{ "ref": {{Json("thn:" + CutsceneFilesTests.Flyby)}}, "new_name": "flyby_2" }""");
+        var renamed = Find(CutsceneFilesTests.Renamed);
+
+        Assert.Equal([$@"sec:{CutsceneFilesTests.BarPath}#Room_Info"], Refs(renamed, "lines", "ref"));
+        Assert.Equal(["Act_CallThorn"], Refs(renamed, "mission_lines", "key"));
+        Assert.Equal("not_found", Error(host, "find_references", $$"""{ "ref": {{Json("thn:" + CutsceneFilesTests.Flyby)}} }""").Code);
+
+        session.Undo();
+
+        Assert.Equal(2, (int)Find(CutsceneFilesTests.Flyby)["total"]!);
+    }
+
     /// <summary>A base has its name in strid_name, as a system has. So list_values and get_item give the name of a base,
     /// and the text of list_values finds a base by its name (final finding of MCP1-2).</summary>
     [Fact]

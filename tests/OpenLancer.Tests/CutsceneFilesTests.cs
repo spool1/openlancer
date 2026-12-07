@@ -20,14 +20,14 @@ namespace OpenLancer.Tests;
 /// </summary>
 public sealed class CutsceneFilesTests
 {
-    private const string Flyby = @"DATA\MODS\act\CUTSCENES\flyby.thn";
-    private const string Renamed = @"DATA\MODS\act\CUTSCENES\flyby_2.thn";
-    private const string FlybyValue = @"MODS\act\CUTSCENES\flyby.thn";
+    internal const string Flyby = @"DATA\MODS\act\CUTSCENES\flyby.thn";
+    internal const string Renamed = @"DATA\MODS\act\CUTSCENES\flyby_2.thn";
+    internal const string FlybyValue = @"MODS\act\CUTSCENES\flyby.thn";
     private const string RenamedValue = @"MODS\act\CUTSCENES\flyby_2.thn";
     private const string BasePath = @"DATA\UNIVERSE\SYSTEMS\ZZ02\BASES\zz02_01_base.ini";
-    private const string BarPath = @"DATA\UNIVERSE\SYSTEMS\ZZ02\BASES\ROOMS\zz02_01_bar.ini";
-    private const string DeckPath = @"DATA\UNIVERSE\SYSTEMS\ZZ02\BASES\ROOMS\zz02_01_deck.ini";
-    private const string Trigger = "[Trigger]\nnickname = t1\nsystem = Zz02\n";
+    internal const string BarPath = @"DATA\UNIVERSE\SYSTEMS\ZZ02\BASES\ROOMS\zz02_01_bar.ini";
+    internal const string DeckPath = @"DATA\UNIVERSE\SYSTEMS\ZZ02\BASES\ROOMS\zz02_01_deck.ini";
+    internal const string Trigger = "[Trigger]\nnickname = t1\nsystem = Zz02\n";
 
     private static readonly SectionRef BarInfo = new(BarPath, new SectionIdentity("Room_Info", null));
     private static readonly SectionRef DeckInfo = new(DeckPath, new SectionIdentity("Room_Info", null));
@@ -38,7 +38,7 @@ public sealed class CutsceneFilesTests
     /// The small install of <see cref="SpaceScenesTests.Install"/> with the rooms Bar and Deck of the base
     /// Zz02_01_Base. The Bar has a room script of the base game. The Deck has the line <paramref name="deck"/>.
     /// </summary>
-    private static TestWorkspace Install(string mission = Trigger, string deck = "")
+    internal static TestWorkspace Install(string mission = Trigger, string deck = "")
     {
         var ws = SpaceScenesTests.Install(mission);
         ws.WriteBase(BasePath, "[Room]\nnickname = Zz02_01_Bar\nfile = Universe\\Systems\\Zz02\\Bases\\Rooms\\zz02_01_bar.ini\n" +
@@ -50,12 +50,12 @@ public sealed class CutsceneFilesTests
     }
 
     /// <summary>Makes the new space cutscene flyby of the active mod.</summary>
-    private static void NewFlyby(EditSession session) =>
+    internal static void NewFlyby(EditSession session) =>
         session.Execute(ThnEdits.NewCutscene(Flyby, ThnTemplates.NewSpaceScript()));
 
     /// <summary>Adds the lines of the active mod that name flyby: an <c>Act_CallThorn</c> line in t1 and the room script
     /// of the Bar.</summary>
-    private static void AddLines(EditSession session)
+    internal static void AddLines(EditSession session)
     {
         session.Execute(MissionTestData.Raw(EditCommand.SetLinesFromText(T1, "Act_CallThorn", [@"mods\act\cutscenes\flyby.thn"])));
         session.Execute(EditCommand.SetLinesFromText(BarInfo, "set_script", [FlybyValue]));

@@ -8,6 +8,7 @@ using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
 using OpenLancer.Data.Editing.Universe;
 using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Thn;
 using OpenLancer.Studio.Agent;
 using OpenLancer.Studio.Commands;
 using Xunit;
@@ -615,6 +616,93 @@ public sealed class AgentItemToolTests
         Assert.Equal(new ItemTexts(expected, _ => "", _ => "").TextOf(gun, "ids_name"),
             new ItemTexts(session, _ => "", _ => "").TextOf(gun, "ids_name"));
         Assert.Equal(EditBatch.AgentPrefix + expected.UndoLabel, session.UndoLabel);
+    }
+
+    /// <summary>
+    /// rename_item on the thn: reference of a new cutscene moves its file and changes the lines of the active mod that
+    /// name it, in one Undo step. A line of the lower layer keeps the old path, so the call asks first and the result
+    /// gives the line as "Missing". delete_items then asks again, because lines name the script. The result gives the
+    /// deleted script and the lines that show "Missing".
+    /// </summary>
+    [Fact]
+    public void ARenameAndADeleteOfANewCutsceneAskWhenLinesKeepThePath()
+    {
+        using var ws = CutsceneFilesTests.Install(CutsceneFilesTests.Trigger,
+            deck: $"set_script = {CutsceneFilesTests.FlybyValue}\n");
+        var session = ws.Session("act");
+        CutsceneFilesTests.NewFlyby(session);
+        CutsceneFilesTests.AddLines(session);
+        var host = new TestAgentHost(session);
+        var from = "thn:" + CutsceneFilesTests.Flyby;
+        var to = "thn:" + CutsceneFilesTests.Renamed;
+        var arguments = $$"""{ "ref": {{Json(from)}}, "new_name": "flyby_2" }""";
+
+        var ask = Error(host, "rename_item", arguments);
+        var rename = Ok(host, "rename_item", """{ "confirm": true, """ + arguments[2..]);
+
+        Assert.Equal(("needs_confirmation", "ConfirmChanges"), (ask.Code, ask.Detail));
+        Assert.Contains("show 'Missing'", ask.Message);
+        Assert.Equal($$"""[{"from":{{Json(from)}},"to":{{Json(to)}}}]""", rename["renames"]!.ToJsonString());
+        Assert.Equal(2, rename["changes"]!.AsArray().Count);
+        Assert.Equal("set_script", (string?)rename["missing"]!.AsArray().Single()!["key"]);
+        Assert.Equal("Agent: Rename cutscene flyby to flyby_2", session.UndoLabel);
+        Assert.Null(session.Cutscene(CutsceneFilesTests.Flyby));
+
+        var deleteArguments = $$"""{ "refs": [{{Json(to)}}] }""";
+        var askDelete = Error(host, "delete_items", deleteArguments);
+        var delete = Ok(host, "delete_items", """{ "confirm": true, """ + deleteArguments[2..]);
+
+        Assert.Equal("needs_confirmation", askDelete.Code);
+        Assert.Equal([to], delete["deletes"]!.AsArray().Select(d => (string?)d!["ref"]));
+        Assert.Equal(["Act_CallThorn", "set_script"],
+            delete["missing"]!.AsArray().Select(m => (string?)m!["key"]).Order());
+        Assert.Null(session.Cutscene(CutsceneFilesTests.Renamed));
+        session.Undo();
+        Assert.NotNull(session.Cutscene(CutsceneFilesTests.Renamed));
+    }
+
+    /// <summary>
+    /// A new cutscene without lines takes a rename and a delete with no question. A retail script refuses both with
+    /// NotNewCutscene. A name that is not valid, a path in use and an unknown script refuse with their codes and the
+    /// argument. A refusal changes nothing.
+    /// </summary>
+    [Fact]
+    public void TheRefusalsOfARenameAndADeleteOfACutsceneNameTheirArgument()
+    {
+        using var ws = CutsceneFilesTests.Install();
+        var session = ws.Session("act");
+        CutsceneFilesTests.NewFlyby(session);
+        session.Execute(ThnEdits.NewCutscene(CutsceneFilesTests.Renamed, ThnTemplates.NewScript()));
+        var host = new TestAgentHost(session);
+        var flyby = Json("thn:" + CutsceneFilesTests.Flyby);
+        var retail = Json(@"thn:DATA\SCRIPTS\x.thn");
+        var revision = session.Revision;
+
+        (string?, string?, string?) Refusal(string tool, string arguments)
+        {
+            var result = Call(host, tool, arguments);
+            Assert.True(result.IsError, result.Text);
+            return ((string?)result.Content["code"], (string?)result.Content["detail"], (string?)result.Content["field"]);
+        }
+
+        Assert.Equal(("refused", CutsceneFiles.NotNewCutscene, "ref"),
+            Refusal("rename_item", $$"""{ "ref": {{retail}}, "new_name": "y" }"""));
+        Assert.Equal(("refused", CutsceneFiles.NotNewCutscene, "refs[1]"),
+            Refusal("delete_items", $$"""{ "refs": [{{flyby}}, {{retail}}] }"""));
+        Assert.Equal(("invalid_value", MissionErrors.NameInvalid, "new_name"),
+            Refusal("rename_item", $$"""{ "ref": {{flyby}}, "new_name": "fly by" }"""));
+        Assert.Equal(("name_taken", MissionErrors.PathInUse, "new_name"),
+            Refusal("rename_item", $$"""{ "ref": {{flyby}}, "new_name": "flyby_2" }"""));
+        Assert.Equal(("not_found", ItemRefs.NotFound, "ref"),
+            Refusal("rename_item", $$"""{ "ref": {{Json(@"thn:DATA\MODS\act\CUTSCENES\nobody.thn")}}, "new_name": "y" }"""));
+        Assert.Equal(revision, session.Revision);
+
+        var rename = Ok(host, "rename_item", $$"""{ "ref": {{flyby}}, "new_name": "flyby_3" }""");
+        var delete = Ok(host, "delete_items", $$"""{ "refs": [{{Json("thn:" + CutsceneFilesTests.Renamed)}}] }""");
+
+        Assert.Empty(rename["changes"]!.AsArray());
+        Assert.Empty(delete["missing"]!.AsArray());
+        Assert.NotNull(session.Cutscene(@"DATA\MODS\act\CUTSCENES\flyby_3.thn"));
     }
 
     /// <summary>Each section of a file of W with its lines, in file order.</summary>
