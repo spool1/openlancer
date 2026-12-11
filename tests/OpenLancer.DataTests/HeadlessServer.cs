@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using LibreLancer;
 using LibreLancer.Data.Schema.Save;
 using LibreLancer.Net;
+using LibreLancer.Net.Protocol;
+using LibreLancer.Net.Protocol.RpcPackets;
 using LibreLancer.Server;
 using OpenLancer.Runtime.Play;
 
@@ -21,7 +23,9 @@ namespace OpenLancer.DataTests;
 /// <remarks>
 /// No client reads the packet queue, so each packet of the server stays in it. A test waits for a packet by the name of
 /// its generated class. A later rename of the class makes the wait time out, so the test fails and does not pass by
-/// mistake.
+/// mistake. The helper answers each spawn packet with the report of a loaded system, as the client does after its load.
+/// The server holds the launch events and the mission clock until that report (fork commit OL-0103). A test can hold
+/// the reports with <see cref="HoldReports"/>.
 /// </remarks>
 internal sealed class HeadlessServer : IDisposable
 {
@@ -35,6 +39,9 @@ internal sealed class HeadlessServer : IDisposable
     public static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);
 
     private readonly string folder;
+    private readonly CancellationTokenSource answering = new();
+    private readonly Task answers;
+    private volatile bool holdingReports;
     private bool started;
     private bool stopped;
 
@@ -51,6 +58,7 @@ internal sealed class HeadlessServer : IDisposable
         Player = new Player(Client, Server, Guid.Empty, default) { SaveFolder = folder };
         Server.LocalPlayer = Player;
         Server.ConnectedPlayers.Add(Player);
+        answers = Task.Run(() => AnswerSpawns(answering.Token));
     }
 
     public GameServer Server { get; }
@@ -126,6 +134,47 @@ internal sealed class HeadlessServer : IDisposable
         return result.Task.WaitAsync(WaitLimit).GetAwaiter().GetResult();
     }
 
+    /// <summary>Holds the report of each spawn packet until <see cref="ReleaseReports"/>, as a client that loads the
+    /// system for a long time does. Call it before <see cref="Start"/>.</summary>
+    public void HoldReports() => holdingReports = true;
+
+    /// <summary>Sends the held reports, and later reports at once.</summary>
+    public void ReleaseReports() => holdingReports = false;
+
+    /// <summary>
+    /// Sends the report of a loaded system for each spawn packet, in the order of the packets. The client sends it from
+    /// <c>CGameSession.WorldReady</c>. The packet goes to the server as a packet of the local client does.
+    /// </summary>
+    private async Task AnswerSpawns(CancellationToken token)
+    {
+        var client = new RemoteServerPlayer(new LocalSender(Server), new NetResponseHandler());
+        var answered = 0;
+        while (!token.IsCancellationRequested)
+        {
+            var spawns = Client.Packets.Count(p => p.GetType().Name == SpawnPacket);
+            for (; answered < spawns && !holdingReports; answered++)
+                client.SpaceLoaded();
+            try
+            {
+                await Task.Delay(10, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>Gives each packet of the client to the server, as <c>EmbeddedServer</c> does.</summary>
+    private sealed class LocalSender(GameServer server) : IPacketSender
+    {
+        public int MaxSequencedSize => int.MaxValue;
+
+        public bool Connected => true;
+
+        public void SendPacket(IPacket packet, PacketDeliveryMethod method) => server.OnLocalPacket(packet);
+    }
+
     /// <summary>Stops the server once. With fork commit OL-0021, the stop frees the worlds.</summary>
     public void Stop()
     {
@@ -137,6 +186,9 @@ internal sealed class HeadlessServer : IDisposable
 
     public void Dispose()
     {
+        answering.Cancel();
+        answers.Wait(WaitLimit);
+        answering.Dispose();
         Stop();
         Directory.Delete(folder, true);
     }

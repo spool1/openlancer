@@ -252,6 +252,121 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output) : IDisposab
             problem);
     }
 
+    /// <summary>The server holds the launch events and the mission clock of a space entry until the client reports that it
+    /// loaded the system (fork commit OL-0103). The wait starts with the spawn, and the trigger of the space entry runs
+    /// only after the report.</summary>
+    [Fact]
+    public void TheReportOfTheHeadlessClientEndsTheWaitOfTheSpaceEntry()
+    {
+        using var entry = new HeldEntry(folder);
+        Assert.True(entry.Server.Player.SpaceEntryWaits);
+
+        // The server runs for 1 s without the report.
+        Thread.Sleep(1000);
+        Assert.Equal(0, entry.Ran(HeldEntry.EntryTrigger));
+        Assert.True(entry.Server.Player.SpaceEntryWaits);
+
+        entry.Server.ReleaseReports();
+        Assert.Equal(1, entry.WaitForRun(HeldEntry.EntryTrigger));
+        Assert.False(entry.Server.Player.SpaceEntryWaits);
+    }
+
+    /// <summary>A base entry during the wait ends the wait. The space entry does not run, also when the report of the
+    /// spawn comes after the base entry (fork commit OL-0103).</summary>
+    [Fact]
+    public void ABaseEntryEndsTheWaitAndTheSpaceEntryDoesNotRun()
+    {
+        using var entry = new HeldEntry(folder);
+        Assert.True(entry.Server.Player.SpaceEntryWaits);
+        var dock = HomeBase(RetailGame.Instance.Data.Items).Base!;
+
+        // A dock calls ForceLand on the thread of the world.
+        entry.Server.OnWorld(_ =>
+        {
+            entry.Server.Player.ForceLand(dock);
+            return true;
+        });
+        entry.Server.WaitForPacket(HeadlessServer.BaseEnterPacket, HeadlessServer.WaitLimit);
+        Assert.False(entry.Server.Player.SpaceEntryWaits);
+
+        // The server reads the report in one of its next updates. 1 s has about 60 updates.
+        entry.Server.ReleaseReports();
+        Thread.Sleep(1000);
+        Assert.Equal(0, entry.Ran(HeldEntry.EntryTrigger));
+    }
+
+    /// <summary>A mission that loads during the wait fires no space event. The new runtime gets the events when the
+    /// client reports (fork commit OL-0103).</summary>
+    [Fact]
+    public void AMissionThatLoadsDuringTheWaitGetsTheSpaceEventsAtTheReport()
+    {
+        using var entry = new HeldEntry(folder);
+
+        entry.Server.OnWorld(_ =>
+        {
+            entry.Server.Player.LoadMission();
+            return true;
+        });
+        Assert.Equal(0, entry.Ran(HeldEntry.EntryTrigger));
+        Assert.True(entry.Server.Player.SpaceEntryWaits);
+
+        entry.Server.ReleaseReports();
+        Assert.Equal(1, entry.WaitForRun(HeldEntry.EntryTrigger));
+    }
+
+    /// <summary>
+    /// The mission start of M01A in space, with the reports of the client held. The trigger <c>tr_fp7_cam</c> starts with
+    /// the mission and runs at the space entry. The plan starts at the Scene camera, which a headless test does not have.
+    /// So the start save puts the player at a point in the system of that trigger.
+    /// </summary>
+    private sealed class HeldEntry : IDisposable
+    {
+        public const string EntryTrigger = "tr_fp7_cam";
+
+        private readonly MissionObserver observer = new();
+        private readonly List<MissionChange> changes = [];
+
+        public HeldEntry(string folder)
+        {
+            var data = RetailGame.Instance.Data;
+            var analysis = RetailMissions.Slot("M01a");
+            var plan = StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.MissionStart);
+            Assert.True(plan.CanStart, plan.Reason);
+            var place = new StartSavePlace("fp7_system", null, new Vector3(3254, 1354, -21807), Quaternion.Identity);
+            var file = Path.Combine(Directory.CreateDirectory(folder).FullName, "start.fl");
+            File.WriteAllText(file, StartSaveText.OpenLancer(plan, place, DateTime.Now));
+            var start = new PlayStart.FromSave(file, null);
+            Assert.Null(PlaySave.Check(data.Items, start, null));
+            Server = new HeadlessServer(data);
+            Server.HoldReports();
+            Server.Server.MissionObserver = observer;
+            Server.Start(PlaySave.Create(Server.Server, start, null));
+            Server.WaitForPacket(HeadlessServer.SpawnPacket, ChangeLimit);
+        }
+
+        public HeadlessServer Server { get; }
+
+        /// <summary>The number of runs of the trigger that the observer reported until now.</summary>
+        public int Ran(string trigger)
+        {
+            foreach (var line in observer.Take())
+                changes.AddRange(line.Changes);
+            return changes.Count(c =>
+                c.Change == MissionChangeKind.Ran && c.Trigger.Equals(trigger, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Waits until the trigger ran or <see cref="HeadlessServer.WaitLimit"/> ends, and gives its runs.</summary>
+        public int WaitForRun(string trigger)
+        {
+            var clock = Stopwatch.StartNew();
+            while (Ran(trigger) == 0 && clock.Elapsed < HeadlessServer.WaitLimit)
+                Thread.Sleep(20);
+            return Ran(trigger);
+        }
+
+        public void Dispose() => Server.Dispose();
+    }
+
     /// <summary>
     /// Writes the start save of a plan, checks it, and loads it on a new headless server with a mission observer, as
     /// the play host does. Gives the names of the triggers that reported a change, when each wanted trigger reported a
