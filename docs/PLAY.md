@@ -280,7 +280,8 @@ OpenLancer Play shows a space cutscene (`Act_CallThorn`) with these rules of the
 - The game makes no ship, effect, character, light or sound of the script. It shows the objects of the mission in their place.
 - The view uses the lens of the space camera of the game: `fovh` 35 and the planes 3 and 250,000. The lens of the CAMERA entity has no effect in space.
 - The player ship takes no damage from the start of the line until `Act_RevertCam`.
-- At the end of the script, the view comes back to the player ship. The player cannot fly the ship until `Act_RevertCam`.
+- During the script, the flight input, the maneuver keys and the maneuver buttons of the HUD do nothing.
+- At the end of the script, the view and the controls come back to the player, also before `Act_RevertCam`.
 - A line without an anchor, or with the anchor `Player`, plays on the player ship.
 - When the anchor is not in space when the trigger runs, the game plays no cutscene. OpenLancer Play writes a warning that names the anchor into the game log.
 

@@ -76,7 +76,7 @@ Only the entity with the user property `main_object` follows the anchor of the m
 
 F5 plays a space cutscene as the retail games do. OpenLancer also makes no ship, effect, character, light or sound of the script in space. The view uses the lens of the space camera of the game: `fovh` 35 and the planes 3 and 250,000. The game takes only the position and the rotation of the camera. So a camera with another lens shows the same view width.
 
-The player ship takes no damage from the start of the line until `Act_RevertCam`. At the end of the script, the view comes back to the player ship. The player cannot fly the ship until `Act_RevertCam`. A line without an anchor, or with the anchor `Player`, plays on the player ship. When the anchor is not in space when the trigger runs, the game plays no cutscene. OpenLancer then writes a warning that names the anchor into the game log (see "Space cutscenes" in [PLAY.md](PLAY.md)).
+The player ship takes no damage from the start of the line until `Act_RevertCam`. At the end of the script, the view and the controls come back to the player, also before `Act_RevertCam`. A line without an anchor, or with the anchor `Player`, plays on the player ship. When the anchor is not in space when the trigger runs, the game plays no cutscene. OpenLancer then writes a warning that names the anchor into the game log (see "Space cutscenes" in [PLAY.md](PLAY.md)).
 
 To play the cutscene in a room, give a room line its INI value: copy it with **Copy INI value**, or pick the cutscene in the picker of the line (see "Data lists and pickers" in [MOD_FORMAT.md](MOD_FORMAT.md)). After the save and the reload of the game data, the context list of the Cutscene tab has the room.
 

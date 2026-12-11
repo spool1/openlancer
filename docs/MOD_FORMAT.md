@@ -1041,7 +1041,7 @@ The merge reads the script as the mods before the patch leave it, and applies ea
 
 ### Space cutscenes
 
-A mission plays a space cutscene with the line `Act_CallThorn = <path>[, <anchor>]` of a trigger. The path is the INI value of the script, for example `MODS\my-mod\CUTSCENES\flyby.thn`. A mission line holds at most 47 characters of it. OpenLancer keeps this safe limit for both games, so keep the mod id and the name short. A later `Act_RevertCam` line of the mission gives the ship back to the player. The built-in prefab "Play space cutscene with lines" writes both lines (see "Behavior prefabs" in [MISSIONS.md](MISSIONS.md)).
+A mission plays a space cutscene with the line `Act_CallThorn = <path>[, <anchor>]` of a trigger. The path is the INI value of the script, for example `MODS\my-mod\CUTSCENES\flyby.thn`. A mission line holds at most 47 characters of it. OpenLancer keeps this safe limit for both games, so keep the mod id and the name short. A later `Act_RevertCam` line of the mission cuts a script that still runs, and it ends the protection of the player ship. The built-in prefab "Play space cutscene with lines" writes both lines (see "Behavior prefabs" in [MISSIONS.md](MISSIONS.md)).
 
 New cutscene with the kind Space writes this template:
 

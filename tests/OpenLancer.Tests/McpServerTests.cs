@@ -278,7 +278,8 @@ public sealed class McpServerTests
         Assert.Contains("In space, the game makes no ship, effect, character, light or sound of the script.", rule);
         Assert.Contains("A voice line of a space cutscene is a comm line of the mission.", rule);
         Assert.Contains("The view comes back to the player by itself at the end of the script.", rule);
-        Assert.Contains("Until then, the player cannot fly it, and it takes no damage.", rule);
+        Assert.Contains("The player gets the controls back with the view. The ship takes no damage until Act_RevertCam.",
+            rule);
         Assert.Contains("A mission line holds at most 47 characters of the INI value of a script", rule);
         await Assert.ThrowsAsync<McpProtocolException>(() => client.ReadResourceAsync("openlancer://none", cancellationToken: Token).AsTask());
     }

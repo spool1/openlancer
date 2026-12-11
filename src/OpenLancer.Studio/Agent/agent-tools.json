@@ -2276,7 +2276,7 @@
         "7. mission_add_space_cutscene adds the cutscene line, the comm lines and the end of the camera in one step.",
         "8. The anchor must be in space when the line plays. Else the game plays no cutscene.",
         "9. The view comes back to the player by itself at the end of the script. Act_RevertCam before that end cuts the shot.",
-        "10. Act_RevertCam gives the ship back to the player. Until then, the player cannot fly it, and it takes no damage.",
+        "10. The player gets the controls back with the view. The ship takes no damage until Act_RevertCam.",
         "11. So the trigger with Act_RevertCam waits the length of the script times 1.15, rounded up. The clock of a cutscene runs slower at a high frame rate.",
         "12. A mission line holds at most 47 characters of the INI value of a script, for example MODS\\my_mod\\CUTSCENES\\flyby.thn. Keep the mod id and the name short.",
         "13. The images of the editor show the mission objects at their start poses. In the game, they fly their orders. play_capture gives an image of the game.",
