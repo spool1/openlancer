@@ -339,18 +339,22 @@ public sealed class ThnReferences
     public bool PlaysInSpace(string thnPath) => UsedBy(thnPath).Any(IsSpace);
 
     /// <summary>True for an <c>Act_CallThorn</c> value, so a mission plays the script in space.</summary>
-    public static bool IsSpace(ThnReference reference) => Same(reference.Key, SpaceKey);
+    public static bool IsSpace(ThnReference reference) => IsSpaceKey(reference.Key);
+
+    /// <summary>True for the key of an <c>Act_CallThorn</c> line. <see cref="IsSpace"/> and the space uses of a section
+    /// read the key with this method.</summary>
+    private static bool IsSpaceKey(string key) => Same(key, SpaceKey);
 
     /// <summary>
-    /// True when two states of the sections of one INI file give each script the same space uses: the same number of
-    /// <c>Act_CallThorn</c> values and the same number of other values that name it. So the file does not change
-    /// <see cref="PlaysInSpace"/> or <see cref="OnlyInSpace(string)"/> of a script. The method reads only the sections
-    /// that one state has and the other state does not have. An edit puts a new section object in place of a changed
-    /// section, so a section object of both states has the same lines in both states.
+    /// True when two states of the sections of one INI file give each script the same space uses. Each script then
+    /// has the same number of <c>Act_CallThorn</c> values and the same number of other values that name it. So the
+    /// file does not change <see cref="PlaysInSpace"/> or <see cref="OnlyInSpace(string)"/> of a script. The method
+    /// reads only the sections that one state has and the other state does not have. An edit puts a new section object
+    /// in place of a changed section. So a section object of both states has the same lines in both states.
     /// </summary>
     /// <param name="before">The sections of the earlier state.</param>
     /// <param name="after">The sections of the later state.</param>
-    public static bool SameSpaceUses(IReadOnlyList<Section> before, IReadOnlyList<Section> after)
+    internal static bool SameSpaceUses(IReadOnlyList<Section> before, IReadOnlyList<Section> after)
     {
         if (ReferenceEquals(before, after))
             return true;
@@ -384,18 +388,32 @@ public sealed class ThnReferences
         return added.Values.All(n => n == 0);
     }
 
-    /// <summary>The values of a section that name a script: the install path of the script, and true for an
-    /// <c>Act_CallThorn</c> value. A value that leaves the install root gives nothing, as in
+    /// <summary>The space uses of the values of a section that name a script. Each use has the install path of the
+    /// script, and true for an <c>Act_CallThorn</c> value. A value that leaves the install root gives nothing, as in
     /// <see cref="UsedBy"/>.</summary>
     private static IEnumerable<(string Path, bool Space)> SpaceUses(Section section)
     {
         foreach (var entry in section)
         {
-            for (var at = 0; at < entry.Count; at++)
+            foreach (var value in ScriptValues(entry))
             {
-                if (entry[at].ToString() is { } text && IsScript(text) && PathOf(text) is { } path)
-                    yield return (path, Same(entry.Name, SpaceKey));
+                if (value.Path is { } path)
+                    yield return (path, IsSpaceKey(entry.Name));
             }
+        }
+    }
+
+    /// <summary>
+    /// The values of a line that name a script, in value order. Each value has its index in the line, its text, and
+    /// the install path of the script. The path is null when the value leaves the install root. The references and
+    /// the space uses read the lines with this method, so they agree on the values that name a script.
+    /// </summary>
+    private static IEnumerable<(int At, string Text, string? Path)> ScriptValues(Entry entry)
+    {
+        for (var at = 0; at < entry.Count; at++)
+        {
+            if (entry[at].ToString() is { } text && IsScript(text))
+                yield return (at, text, PathOf(text));
         }
     }
 
@@ -479,14 +497,9 @@ public sealed class ThnReferences
                         Text(entry, 0) is { } rtc)
                         RtcLines.Add(new ThnReference(file, section.Name, entry.Name, rtc, index,
                             KeyLine(section, line)));
-                    for (var at = 0; at < entry.Count; at++)
-                    {
-                        var text = entry[at].ToString();
-                        if (text == null || !IsScript(text))
-                            continue;
+                    foreach (var (at, text, path) in ScriptValues(entry))
                         Add(new ThnReference(file, section.Name, entry.Name, text, index, KeyLine(section, line), at),
-                            section, entry, segment, mbase);
-                    }
+                            path, section, entry, segment, mbase);
                 }
 
                 var name = section.Name;
@@ -543,9 +556,9 @@ public sealed class ThnReferences
             RoomFiles.SequenceEqual(other.RoomFiles) && Uses.SequenceEqual(other.Uses) &&
             RoomNames.SequenceEqual(other.RoomNames) && FixtureSpots.SequenceEqual(other.FixtureSpots);
 
-        private void Add(ThnReference reference, Section section, Entry entry, string? segment, string? mbase)
+        private void Add(ThnReference reference, string? path, Section section, Entry entry, string? segment,
+            string? mbase)
         {
-            var path = PathOf(reference.Value);
             Values.Add((reference, path));
             if (path == null)
                 return;
