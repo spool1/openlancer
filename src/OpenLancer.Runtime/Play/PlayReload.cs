@@ -234,8 +234,8 @@ public static class PlayReload
     }
 
     /// <summary>
-    /// Finds what the server reads from a save and the items do not have: the system, the base and the ship
-    /// (NetCharacter.cs:422, :426, Player.cs:860-861, :905).
+    /// Finds what the server reads from a save and the items do not have: the system, the base and the ship.
+    /// The server reads them in NetCharacter.FromSaveGameInternal, Player.SpaceInitialSpawn and Player.PlayerEnterBase.
     /// </summary>
     private static string? PlaceProblem(GameItemDb items, SaveGame save)
     {
