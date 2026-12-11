@@ -226,7 +226,7 @@ public sealed class MissionPagesTests
     }
 
     /// <summary>The cutscene line of "Play space cutscene with lines" has the cutscene link page. The page names the
-    /// trigger of the instance that gives the camera back, and its condition.</summary>
+    /// trigger of the instance that ends the camera, and its condition.</summary>
     [Fact]
     public void TheCutsceneLineOfASpaceCutsceneWithLinesNamesTheTriggerThatGivesTheCameraBack()
     {

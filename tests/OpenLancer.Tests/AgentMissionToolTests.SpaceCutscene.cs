@@ -174,7 +174,7 @@ public sealed partial class AgentMissionToolTests
         Assert.Equal(warning == null ? [] : [warning], Rules(result["warnings"]));
         if (warning != null)
         {
-            Assert.Equal("The camera comes back when line 'zz_bye' ends. If the lines end before 10 s, the game cuts " +
+            Assert.Equal("Act_RevertCam runs when line 'zz_bye' ends. If the lines end before 10 s, the game cuts " +
                          "the shot. Give ends_when script_end to keep the whole shot.",
                 (string?)result["warnings"]![0]!["message"]);
         }

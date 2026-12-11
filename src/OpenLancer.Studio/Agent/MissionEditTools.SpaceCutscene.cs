@@ -17,15 +17,15 @@ using OpenLancer.Studio.Commands;
 namespace OpenLancer.Studio.Agent;
 
 /// <summary>The result of <c>mission_add_space_cutscene</c>: the result of the edit with the inverse of its mission
-/// commands, and the condition that gives the camera back. A step of <c>edit_batch</c> gives the result of the edit
-/// only.</summary>
+/// commands, and the condition of the trigger that ends the camera. A step of <c>edit_batch</c> gives the result of the
+/// edit only.</summary>
 internal sealed record SpaceCutsceneLinkResult : EditToolResult
 {
     public SpaceCutsceneLinkResult(EditToolResult result) : base(result)
     {
     }
 
-    /// <summary>The condition of the trigger that gives the camera back, as the tool wrote it.</summary>
+    /// <summary>The condition of the trigger that ends the camera, as the tool wrote it.</summary>
     public required LineSpec Ends { get; init; }
 }
 

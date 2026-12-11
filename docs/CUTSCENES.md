@@ -246,7 +246,7 @@ The cutscene page of a space cutscene starts with a completeness panel, for exam
 | A cut at 0 s | A SET_CAMERA starts at 0 s. A script with exactly one MONITOR, one CAMERA and no SET_CAMERA also passes, because the game adds that cut when it loads the script. |
 | An anchor marker | An entity has the user property `main_object`. The game puts it at the pose of the anchor of the mission line. |
 | A trigger plays it | An `Act_CallThorn` line of a mission trigger names the script, and the trigger can start. The trigger starts active, or another trigger starts it. The prefab `spaceCutscene` adds a trigger that nothing starts yet. |
-| The camera comes back | After each `Act_CallThorn` line, an `Act_RevertCam` line follows in the same trigger or in a trigger that can run after it. The mission check of the end of the camera uses the same rule. |
+| A trigger ends the camera | After each `Act_CallThorn` line, an `Act_RevertCam` line follows in the same trigger or in a trigger that can run after it. The mission check of the end of the camera uses the same rule. |
 | Comm lines (optional) | An `Act_SendComm`, `Act_EtherComm` or `Act_StartDialog` line plays after the cutscene line in its trigger, or in a trigger that its trigger starts. |
 
 A missing step shows what is missing, why the game needs it, and **Go to**. A step of the script selects the element or the cutscene and shows the Hierarchy and the Timeline. A mission step opens the trigger in the Mission tab. The panel has no Fix button. An agent makes a missing step with the tool that `get_cutscene` names (see "The cutscene tools" in [MCP.md](MCP.md)).

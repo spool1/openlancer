@@ -1246,7 +1246,7 @@ This call places the built-in prefab Spawn wave. The wave spawns 5 seconds after
 | `anchor_pose` | Moves the anchor to `position`, turned to `look_at`, when the cutscene starts. Both are point forms. |
 | `lines` | The comm lines in order: 0 to 20 rows, each with `speaker`, `listener` and `line`. |
 | `lines_delay` | The seconds from the start of the cutscene to the first comm line. The default is 1. |
-| `ends_when`, `end_condition` | When the camera comes back: `auto` (the default), `script_end`, `last_line` or `condition`. |
+| `ends_when`, `end_condition` | When the trigger with `Act_RevertCam` runs: `auto` (the default), `script_end`, `last_line` or `condition`. |
 | `id`, `outputs` | The id of the instance, and the triggers that start when the camera is back, as for `mission_place_prefab`. The output is `cameraBack`. |
 
 The camera of a space cutscene comes back by itself at the end of the script. A camera end before that cuts the shot. So `auto` and `script_end` write a `Cnd_Timer` of the length of the script times 1.15, rounded up. The factor gives a margin, because the clock of a cutscene runs slower at a high frame rate. `last_line` writes `Cnd_CommComplete` of the last comm line. `condition` writes `end_condition`. `ends` in the result gives the condition that the tool wrote.
@@ -1524,7 +1524,7 @@ Each step gives its `name`, its `state`, its `reason`, and for a missing step it
 | A cut at 0 s | A SET_CAMERA starts at 0 s, or the game adds that cut. `is_error` is true. | `cutscene_add_event` when the script has a camera, else `cutscene_add_shot`. |
 | An anchor marker | An entity has the user property `main_object`. | `cutscene_add_entity` |
 | A trigger plays it | An `Act_CallThorn` line names the script, and its trigger starts active or another trigger starts it. | `mission_add_space_cutscene` without a line. When nothing starts the trigger, `mission_add_action` with an `Act_ActTrig` line in a trigger that has a system. |
-| The camera comes back | Each `Act_CallThorn` line has a later `Act_RevertCam` line, as the mission check of the end of the camera reads it. | `mission_add_space_cutscene` without a line, else `mission_add_trigger`. |
+| A trigger ends the camera | Each `Act_CallThorn` line has a later `Act_RevertCam` line, as the mission check of the end of the camera reads it. | `mission_add_space_cutscene` without a line, else `mission_add_trigger`. |
 | Comm lines (optional) | A comm line plays after the cutscene line in its trigger, or in a trigger that its trigger starts. | `mission_add_space_cutscene` with `lines` when no line plays the script, else `mission_add_action`. |
 
 A missing optional step counts in `done`. The two view steps are the error of the space checks above.

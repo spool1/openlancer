@@ -937,7 +937,7 @@
     },
     "mission_add_space_cutscene": {
       "title": "Link a space cutscene to a mission",
-      "description": "Plays a space cutscene in a mission, with optional comm lines. The tool places the built-in prefab spaceCutsceneDialog and adds Act_ActTrig of its first trigger to after. The tool makes one Undo step. It refuses an edit that adds an error to the script. The result gives the condition that gives the camera back. Set preview to true to see the result first.",
+      "description": "Plays a space cutscene in a mission, with optional comm lines. The tool places the built-in prefab spaceCutsceneDialog and adds Act_ActTrig of its first trigger to after. The tool makes one Undo step. It refuses an edit that adds an error to the script. The result gives the condition of the trigger with Act_RevertCam. Set preview to true to see the result first.",
       "fields": {
         "script": "The mission script that gets the cutscene, for example msn:DATA\\MISSIONS\\M01A\\m01a.ini.",
         "cutscene": "The space cutscene, for example thn:DATA\\MODS\\my_mod\\CUTSCENES\\my_flyby.thn. The tool writes its INI value in the Act_CallThorn line. The script needs a MONITOR, a CAMERA and a SET_CAMERA at 0 s.",
@@ -954,8 +954,8 @@
         "lines.listener": "The object that hears the line, for example Player.",
         "lines.line": "The comm line, for example my_line_01. The voice of the speaker must have it.",
         "lines_delay": "The wait in seconds from the start of the cutscene to the first comm line. The default is 1. It needs lines.",
-        "ends_when": "When the camera comes back. auto and script_end: a Cnd_Timer of the length of the script times 1.15, rounded up. The view comes back by itself at the end of the script, so this end keeps the whole shot. last_line: Cnd_CommComplete of the last comm line. condition: end_condition.",
-        "end_condition": "With ends_when condition: the condition of the trigger that gives the camera back. A shorter time than the cutscene cuts the shot.",
+        "ends_when": "When the trigger with Act_RevertCam runs. auto and script_end: a Cnd_Timer of the length of the script times 1.15, rounded up. The view comes back by itself at the end of the script, so this end keeps the whole shot. last_line: Cnd_CommComplete of the last comm line. condition: end_condition.",
+        "end_condition": "With ends_when condition: the condition of the trigger with Act_RevertCam. A shorter time than the cutscene cuts the shot.",
         "id": "The id of the new instance. The names of its triggers start with it. Use letters, digits, '_' and '-'. Without it, the editor makes a free id.",
         "outputs": "The triggers that start when the camera is back, for example {\"cameraBack\": [\"my_next\"]}. A trigger is a nickname or a trg: reference of the same script."
       }
@@ -1982,7 +1982,7 @@
     "space_cutscene_pose_player": "anchor_pose moves a ship of the mission with Act_RelocateShip. To move the player, add Act_MovePlayer to the trigger of after with mission_add_action.",
     "space_cutscene_pose_ship": "anchor_pose moves a ship of the mission with Act_RelocateShip, and '{anchor}' is not a ship of this mission. Remove anchor_pose, or give a ship of the mission as the anchor.",
     "space_cutscene_room_templates": "Cutscene '{name}' has room templates. In space, the game makes none of them and shows only the view of the MONITOR.",
-    "space_cutscene_last_line": "The camera comes back when line '{line}' ends. If the lines end before {seconds} s, the game cuts the shot. Give ends_when script_end to keep the whole shot.",
+    "space_cutscene_last_line": "Act_RevertCam runs when line '{line}' ends. If the lines end before {seconds} s, the game cuts the shot. Give ends_when script_end to keep the whole shot.",
     "space_cutscene_voice": "Each line must be in the voice of its speaker. get_space_context gives the voice of each object. list_values with the list comm_line gives the lines, and the detail of each line gives its voice.",
     "cutscene_look_at_position": "The event has no props.spatialprops.pos, so a look_at rotation has no position to look from. Set props.spatialprops.pos in the same call.",
     "cutscene_name_empty": "The name of an entity cannot be empty. Give a new name.",
@@ -2277,7 +2277,7 @@
         "8. The anchor must be in space when the line plays. Else the game plays no cutscene.",
         "9. The view comes back to the player by itself at the end of the script. Act_RevertCam before that end cuts the shot.",
         "10. The player gets the controls back with the view. The ship takes no damage until Act_RevertCam.",
-        "11. So the trigger with Act_RevertCam waits the length of the script times 1.15, rounded up. The clock of a cutscene runs slower at a high frame rate.",
+        "11. The trigger with Act_RevertCam waits the length of the script times 1.15, rounded up, so that it does not cut the shot. The clock of a cutscene runs slower at a high frame rate.",
         "12. A mission line holds at most 47 characters of the INI value of a script, for example MODS\\my_mod\\CUTSCENES\\flyby.thn. Keep the mod id and the name short.",
         "13. The images of the editor show the mission objects at their start poses. In the game, they fly their orders. play_capture gives an image of the game.",
         "",
@@ -3620,7 +3620,7 @@
     "VolumeEditResult.new_file": "True when the call made the file as a new file of the active mod.",
     "CutsceneCreateResult.path_length": "The characters of the INI value of the new script, for example MODS\\my_mod\\CUTSCENES\\flyby.thn. A mission line names a space cutscene with this value. The warning PathLength tells when the value is too long for the line.",
     "CutsceneShotResult.shot": "The new shot: its camera, its frame, its times and its new events.",
-    "SpaceCutsceneLinkResult.ends": "The condition of the trigger that gives the camera back, as the tool wrote it. The default is Cnd_Timer of the length of the script times 1.15, rounded up.",
+    "SpaceCutsceneLinkResult.ends": "The condition of the trigger with Act_RevertCam, as the tool wrote it. The default is Cnd_Timer of the length of the script times 1.15, rounded up.",
     "NewShotView.camera": "The reference of the new CAMERA. The result also selects it.",
     "NewShotView.frame": "The frame of the shot: anchor or system.",
     "NewShotView.start": "The time of the cut to the camera in seconds.",

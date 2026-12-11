@@ -56855,7 +56855,7 @@
     {
       "name": "mission_add_space_cutscene",
       "title": "Link a space cutscene to a mission",
-      "description": "Plays a space cutscene in a mission, with optional comm lines. The tool places the built-in prefab spaceCutsceneDialog and adds Act_ActTrig of its first trigger to after. The tool makes one Undo step. It refuses an edit that adds an error to the script. The result gives the condition that gives the camera back. Set preview to true to see the result first.",
+      "description": "Plays a space cutscene in a mission, with optional comm lines. The tool places the built-in prefab spaceCutsceneDialog and adds Act_ActTrig of its first trigger to after. The tool makes one Undo step. It refuses an edit that adds an error to the script. The result gives the condition of the trigger with Act_RevertCam. Set preview to true to see the result first.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -57044,11 +57044,11 @@
               "condition"
             ],
             "default": "auto",
-            "description": "When the camera comes back. auto and script_end: a Cnd_Timer of the length of the script times 1.15, rounded up. The view comes back by itself at the end of the script, so this end keeps the whole shot. last_line: Cnd_CommComplete of the last comm line. condition: end_condition."
+            "description": "When the trigger with Act_RevertCam runs. auto and script_end: a Cnd_Timer of the length of the script times 1.15, rounded up. The view comes back by itself at the end of the script, so this end keeps the whole shot. last_line: Cnd_CommComplete of the last comm line. condition: end_condition."
           },
           "end_condition": {
             "$ref": "#/$defs/line",
-            "description": "With ends_when condition: the condition of the trigger that gives the camera back. A shorter time than the cutscene cuts the shot."
+            "description": "With ends_when condition: the condition of the trigger with Act_RevertCam. A shorter time than the cutscene cuts the shot."
           },
           "id": {
             "type": "string",
@@ -57166,7 +57166,7 @@
             "required": [
               "key"
             ],
-            "description": "The condition of the trigger that gives the camera back, as the tool wrote it. The default is Cnd_Timer of the length of the script times 1.15, rounded up."
+            "description": "The condition of the trigger with Act_RevertCam, as the tool wrote it. The default is Cnd_Timer of the length of the script times 1.15, rounded up."
           },
           "inverse": {
             "type": "object",

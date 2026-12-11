@@ -564,12 +564,13 @@ public static class MissionChecks
             {
                 foreach (var call in trigger.ActionsOf(CallThornKey))
                 {
-                    if (index.CameraComesBack(trigger, call))
+                    if (index.HasCameraEnd(trigger, call))
                         continue;
                     var file = call.Value(0) ?? "";
                     Add("G06", trigger.Section, call.Entry,
-                        $"No trigger after '{trigger.Nickname}' ends the camera of cutscene '{file}'. The camera does not " +
-                        "come back to the player. Add \"End camera\" to a later trigger.", $"{trigger.Nickname}|{file}");
+                        $"No trigger after '{trigger.Nickname}' ends the camera of cutscene '{file}'. Then the player ship " +
+                        "takes no damage for the rest of the mission. Add \"End camera\" to a later trigger.",
+                        $"{trigger.Nickname}|{file}");
                 }
             }
         }

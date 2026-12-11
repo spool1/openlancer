@@ -10,8 +10,8 @@ namespace OpenLancer.Data.Thn;
 
 /// <summary>
 /// The completeness of a space cutscene (AGENTS.md UI rule 12, section C.8 of the space cutscene design): the parts of
-/// the script that give the view in space, the marker of the anchor, and the mission lines that play the script and give
-/// the camera back. The report reads W, so an unsaved line or trigger counts at once. The Inspector page of a cutscene
+/// the script that give the view in space, the marker of the anchor, and the mission lines that play the script and end
+/// the camera. The report reads W, so an unsaved line or trigger counts at once. The Inspector page of a cutscene
 /// and the tool <c>get_cutscene</c> read the same report.
 /// </summary>
 /// <remarks>
@@ -19,7 +19,7 @@ namespace OpenLancer.Data.Thn;
 /// hand fix for a step of a cutscene. Its button goes to the place of the step.</para>
 /// <para>The view steps (<see cref="ViewStep"/> and <see cref="CutStep"/>) are rule SC01 of
 /// <see cref="SpaceCutsceneChecks"/>. The step <see cref="CameraStep"/> reads the mission lines as rule G06 does (see
-/// <see cref="MissionIndex.CameraComesBack"/>).</para>
+/// <see cref="MissionIndex.HasCameraEnd"/>).</para>
 /// </remarks>
 public static class CutsceneCompleteness
 {
@@ -39,7 +39,7 @@ public static class CutsceneCompleteness
     public const string LineStep = "A trigger plays it";
 
     /// <summary>The step of the <c>Act_RevertCam</c> line after each <c>Act_CallThorn</c> line.</summary>
-    public const string CameraStep = "The camera comes back";
+    public const string CameraStep = "A trigger ends the camera";
 
     /// <summary>The optional step of the comm lines that play with the cutscene.</summary>
     public const string CommStep = "Comm lines (optional)";
@@ -55,10 +55,10 @@ public static class CutsceneCompleteness
     public const string AddShotFix = "cutscene_add_shot";
 
     /// <summary>The fix of the mission steps without a line: the tool adds the trigger that plays the script, the
-    /// trigger that gives the camera back and the comm lines.</summary>
+    /// trigger that ends the camera and the comm lines.</summary>
     public const string AddSpaceCutsceneFix = "mission_add_space_cutscene";
 
-    /// <summary>The fix of a line whose camera does not come back: a trigger with <c>Act_RevertCam</c>.</summary>
+    /// <summary>The fix of a line whose camera no trigger ends: a trigger with <c>Act_RevertCam</c>.</summary>
     public const string AddTriggerFix = "mission_add_trigger";
 
     /// <summary>The fix of the comm lines of a line that exists (an <c>Act_SendComm</c> line), and of a line whose
@@ -78,7 +78,7 @@ public static class CutsceneCompleteness
     private const string LineReason = "The game plays a space cutscene only from an Act_CallThorn line in a mission trigger.";
 
     private const string CameraReason =
-        "The camera stays on the cutscene until an Act_RevertCam line gives the view back to the player.";
+        "Without an Act_RevertCam line, the player ship takes no damage for the rest of the mission.";
 
     private const string CommReason =
         "The game plays no SOUND of a space cutscene, so the voice of a cutscene comes from mission comm lines.";
@@ -159,15 +159,15 @@ public static class CutsceneCompleteness
             "Act_ActTrig from a trigger that has a system.", first.Section.Ref, AddActionFix);
     }
 
-    /// <summary>The step <see cref="CameraStep"/>: the camera of each line comes back. The step goes to the trigger of
-    /// the first line whose camera does not come back.</summary>
+    /// <summary>The step <see cref="CameraStep"/>: a trigger ends the camera of each line. The step goes to the trigger
+    /// of the first line whose camera no trigger ends.</summary>
     private static CompletenessStep CameraBack(IReadOnlyList<PlayLine> lines)
     {
         if (lines.Count == 0)
             return new CompletenessStep(CameraStep, CompletenessState.Missing, CameraReason, NoLine,
                 Fix: AddSpaceCutsceneFix);
         var stuck = lines.FirstOrDefault(l => l.Trigger is not { } trigger || l.Call is not { } call ||
-                                              !l.Index!.CameraComesBack(trigger, call));
+                                              !l.Index!.HasCameraEnd(trigger, call));
         if (stuck == null)
             return Done(CameraStep, CameraReason);
         var detail = stuck.Trigger == null

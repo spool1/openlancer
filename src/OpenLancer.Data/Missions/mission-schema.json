@@ -1150,7 +1150,7 @@
       { "id": "oneCondition", "name": "One condition for each trigger", "rules": ["M01", "M03"], "reason": "A trigger without a condition stops the game when it starts. The game ignores all conditions but the last." },
       { "id": "names", "name": "Names resolve", "rules": ["M05", "M06", "M21", "M22", "M23"], "reason": "The game ignores a name that it cannot find, so the line does nothing." },
       { "id": "canStart", "name": "Each trigger can start", "rules": ["G05"], "reason": "The game never runs a trigger that nothing starts." },
-      { "id": "cutscenesEnd", "name": "Cutscenes end", "rules": ["G06"], "reason": "Without \"End camera\", the camera does not come back to the player, and the player stays invulnerable." }
+      { "id": "cutscenesEnd", "name": "Cutscenes end", "rules": ["G06"], "reason": "Without \"End camera\", the player ship takes no damage for the rest of the mission." }
     ] },
     "missionShip": { "title": "Mission ship", "steps": [
       { "id": "pilot", "name": "Pilot and voice", "rules": ["M06", "M23"], "key": "npc", "reason": "Without it, the game drops the ship." },
@@ -1164,7 +1164,7 @@
     "cutsceneLink": { "title": "Cutscene link", "steps": [
       { "id": "file", "name": "Cutscene file", "rules": ["M22", "M12"], "reason": "The game plays nothing without the file." },
       { "id": "anchor", "name": "Anchor", "rules": ["M06", "M23"], "reason": "The camera of the cutscene moves with the anchor ship." },
-      { "id": "cameraBack", "name": "Camera back", "rules": ["G06"], "reason": "Without \"End camera\", the camera does not come back to the player." }
+      { "id": "cameraBack", "name": "Camera back", "rules": ["G06"], "reason": "Without \"End camera\", the player ship takes no damage for the rest of the mission." }
     ] },
     "baseSceneLink": { "title": "Base scene link", "steps": [
       { "id": "file", "name": "Scene file", "rules": ["M22"], "reason": "The game plays nothing without the file." },

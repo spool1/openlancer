@@ -213,14 +213,14 @@ public sealed partial class AgentCutsceneToolTests
         var a = View(PointRefsTests.ScriptA);
         Assert.Equal((6, 6), ((int)a["steps"]!["done"]!, (int)a["steps"]!["total"]!));
         Assert.Equal(string.Join("\n", "A MONITOR and a camera|done|-|-", "A cut at 0 s|done|-|-",
-            "An anchor marker|done|-|-", "A trigger plays it|done|-|-", "The camera comes back|done|-|-",
+            "An anchor marker|done|-|-", "A trigger plays it|done|-|-", "A trigger ends the camera|done|-|-",
             $"Comm lines (optional)|missing|mission_add_action|{trigger}t1"), Rows(PointRefsTests.ScriptA));
         Assert.Equal(trigger + "t1", (string?)Assert.Single(a["used_by"]!.AsArray())!["ref"]);
         Assert.Equal(trigger + "t1", (string?)Assert.Single(a["plays_in"]!.AsArray())!["trigger"]);
 
         var c = View(PointRefsTests.ScriptC)["steps"]!;
         Assert.Equal((5, 6), ((int)c["done"]!, (int)c["total"]!));
-        Assert.Contains($"The camera comes back|missing|mission_add_trigger|{trigger}t3", Rows(PointRefsTests.ScriptC));
+        Assert.Contains($"A trigger ends the camera|missing|mission_add_trigger|{trigger}t3", Rows(PointRefsTests.ScriptC));
         Assert.Contains("A trigger plays it|missing|mission_add_space_cutscene|-", Rows(PointRefsTests.ScriptD));
 
         const string g = @"DATA\MISSIONS\MX01\g.thn";

@@ -291,8 +291,9 @@ public sealed partial class MissionChecksTests
         Assert.Equal("Trigger 't1' fails the mission without a text. The player sees no reason for the fail. Add a fail " +
                      "text.", Assert.Single(Rule(problems, "G04")).Message);
         Assert.Equal(["G05|t1", "G05|t2"], Rule(problems, "G05").Select(p => p.Subject));
-        Assert.Equal("No trigger after 't1' ends the camera of cutscene 'missions\\\\clip.thn'. The camera does not come " +
-                     "back to the player. Add \"End camera\" to a later trigger.", Assert.Single(Rule(problems, "G06")).Message);
+        Assert.Equal("No trigger after 't1' ends the camera of cutscene 'missions\\\\clip.thn'. Then the player ship takes " +
+                     "no damage for the rest of the mission. Add \"End camera\" to a later trigger.",
+            Assert.Single(Rule(problems, "G06")).Message);
     }
 
     [Fact]

@@ -720,12 +720,12 @@ public sealed class MissionIndex
         LinksTo(trigger).Where(l => l.Kind == MissionLinkKind.Start);
 
     /// <summary>
-    /// True when the camera of a cutscene line comes back to the player (rule G06): an <c>Act_RevertCam</c> line follows
+    /// True when a trigger ends the camera of a cutscene line (rule G06): an <c>Act_RevertCam</c> line follows
     /// the cutscene line in its trigger, or a trigger that can run after it has one (see <see cref="RunsAfter"/>).
     /// </summary>
     /// <param name="trigger">The trigger of the cutscene line.</param>
     /// <param name="call">The <c>Act_CallThorn</c> line.</param>
-    public bool CameraComesBack(MissionTrigger trigger, MissionLine call) =>
+    public bool HasCameraEnd(MissionTrigger trigger, MissionLine call) =>
         trigger.ActionsOf(RevertCamKey).Any(a => a.Entry > call.Entry) ||
         RunsAfter(trigger).Any(t => t.ActionsOf(RevertCamKey).Any());
 
@@ -733,7 +733,7 @@ public sealed class MissionIndex
     /// The triggers that end the camera of a cutscene line and whose wait starts with the line (rule G07): each trigger
     /// with an <c>Act_RevertCam</c> line that the trigger of the line starts, or that a trigger that starts it starts.
     /// Retail starts the trigger that ends the camera in one of these two ways. The wait of a trigger further along the
-    /// walk of <see cref="CameraComesBack"/> starts later, so it is not here. Empty when an <c>Act_RevertCam</c> line
+    /// walk of <see cref="HasCameraEnd"/> starts later, so it is not here. Empty when an <c>Act_RevertCam</c> line
     /// follows the cutscene line in its trigger, because then the camera comes back at once. The check counts the wait
     /// of each trigger from the start of the trigger of the line. It does not subtract a wait of that trigger.
     /// </summary>
@@ -831,7 +831,7 @@ public sealed class MissionIndex
         }
     }
 
-    /// <summary>The action that gives the camera back to the player.</summary>
+    /// <summary>The action that ends the camera of a space cutscene.</summary>
     private const string RevertCamKey = "Act_RevertCam";
 
     private void CollectSystems()
