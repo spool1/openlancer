@@ -285,7 +285,7 @@ public sealed class ThnReferences
 
     /// <summary>
     /// True when an earlier result of <see cref="With"/> on these references gives the same lines as a new copy. Each
-    /// file of the new copy has the same lines in the earlier result, the earlier result adds the same files in the
+    /// file of the new copy has the same lines in the earlier result. The earlier result adds the same files in the
     /// same order, and it has the same problems.
     /// </summary>
     /// <param name="previous">The earlier result.</param>

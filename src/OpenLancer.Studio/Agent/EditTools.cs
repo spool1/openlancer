@@ -831,10 +831,9 @@ internal static class EditTools
 /// that the batch adds and removes (section 4.0.5 of the M6b design, item 2). The problems are the field checks and the
 /// list checks of the sections that the commands name, before and after the batch. The problems of the sections that
 /// the checks link to these sections count too (see <see cref="AgentRows.LinkedOf"/>, #97). An example is the partner
-/// of a gate whose lock a command changes. A cutscene that a command changes
-/// gives the problems of the save gate for the cutscene before and after the batch: the errors of its cutscene checks
-/// and the problems of its space checks (see <see cref="EditSession.CutsceneGateProblems"/>, section 12.6 of the MCP1
-/// design). The mission scripts that play the cutscene in space give the problems of their lines too (see
+/// of a gate whose lock a command changes. A cutscene that a command changes gives the problems of the save gate for
+/// the cutscene before and after the batch. These are the errors of its cutscene checks and the problems of its space
+/// checks (see <see cref="EditSession.CutsceneGateProblems"/>, section 12.6 of the MCP1 design). The mission scripts that play the cutscene in space give the problems of their lines too (see
 /// <see cref="MissionEditor.BeforeCutscene"/>). An INI edit can break a template. So a batch that changes an INI file
 /// also gives the problems of each cutscene that the save gate checks before or after the batch. These cutscenes include each
 /// cutscene of the edit view that names an item that the batch removes or breaks (#81). An example is a retail

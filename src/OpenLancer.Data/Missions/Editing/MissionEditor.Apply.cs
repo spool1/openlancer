@@ -282,8 +282,8 @@ public sealed partial class MissionEditor
     /// of the batch touched before keeps its problems before the batch.
     /// </summary>
     /// <remarks>The step does not change the lines. So a new problem of such a script does not refuse the batch in strict
-    /// mode, as an edit of a cutscene applies with its problems. When a mission command of the batch changes the script
-    /// too, strict mode reads each new problem of the script.</remarks>
+    /// mode. An edit of a cutscene also applies with its problems. When a mission command of the batch changes the
+    /// script too, strict mode reads each new problem of the script.</remarks>
     /// <param name="batch">The open batch of the step.</param>
     /// <param name="cutscene">The install path of the cutscene.</param>
     internal void BeforeCutscene(EditBatch batch, string cutscene)
