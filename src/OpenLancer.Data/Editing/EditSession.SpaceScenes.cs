@@ -22,9 +22,10 @@ public sealed partial class EditSession
     /// that gave them.</summary>
     private (ModOverlay View, int Revision, SpaceScenes Scenes)? spaceScenes;
 
-    /// <summary>The facts of <see cref="MissionCutsceneFacts"/>, for the edit view and the <see cref="CacheRevision"/>
-    /// that gave them.</summary>
-    private (ModOverlay View, int Revision, IReadOnlyDictionary<string, SpaceScriptFacts> Facts)? missionCutsceneFacts;
+    /// <summary>The facts of <see cref="MissionCutsceneFacts"/>, with the edit view, the last
+    /// <see cref="CacheRevision"/> that read them and the inputs that gave them.</summary>
+    private (ModOverlay View, int Revision, CutsceneFactsInputs Inputs,
+        IReadOnlyDictionary<string, SpaceScriptFacts> Facts)? missionCutsceneFacts;
 
     /// <summary>The problems of <see cref="SpaceGateProblems"/> of each script, with the edit view, the
     /// <see cref="CacheRevision"/> and the W and B that gave them.</summary>
@@ -63,20 +64,28 @@ public sealed partial class EditSession
             var view = EditView;
             if (cutsceneReferences is not { } known || known.Revision != CacheRevision || !ReferenceEquals(known.View, view))
             {
-                var files = touched.Concat(OpenPaths).Where(p => p.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
-                    .Distinct(VfsPath.Comparer).Order(StringComparer.OrdinalIgnoreCase);
+                var files = CutsceneLineFiles().Order(StringComparer.OrdinalIgnoreCase);
                 // An edit that changes no line that names a script keeps the references of the revision before it.
                 var previous = cutsceneReferences is { } old && ReferenceEquals(old.View, view) ? old.References : null;
-                var references = EditViewReferences.With(files.Select(file =>
-                    (file, documents.GetValueOrDefault(file) is { State.Exists: true } document
-                        ? document.Working
-                        : (IReadOnlyList<Section>)[])), previous);
+                var references = EditViewReferences.With(files.Select(file => (file, CutsceneLinesOf(file))), previous);
                 known = (view, CacheRevision, references);
                 cutsceneReferences = known;
             }
             return known.References;
         }
     }
+
+    /// <summary>The INI files whose lines of W take the place of the lines of the edit view in
+    /// <see cref="CutsceneReferences"/>: the files that a command changed, and the files of the open transaction or the
+    /// open batch. Each file comes one time.</summary>
+    private IEnumerable<string> CutsceneLineFiles() =>
+        touched.Concat(OpenPaths).Where(p => p.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
+            .Distinct(VfsPath.Comparer);
+
+    /// <summary>The sections of W of an INI file of <see cref="CutsceneLineFiles"/>. A file that W does not have has no
+    /// sections.</summary>
+    private IReadOnlyList<Section> CutsceneLinesOf(string file) =>
+        documents.GetValueOrDefault(file) is { State.Exists: true } document ? document.Working : [];
 
     /// <summary>
     /// True when an <c>Act_CallThorn</c> line of W names the script, so a mission plays it in space. A room can play it
@@ -192,20 +201,30 @@ public sealed partial class EditSession
     /// checks of the mission lines (see <see cref="MissionWorld.CutsceneOf"/>). The lines come from
     /// <see cref="CutsceneReferences"/>, so an unsaved line counts at once. The scripts come from W, so a new cutscene
     /// before its save and an unsaved edit of a script count too. A script that the edit view does not have gets no
-    /// facts. The session makes the facts once for each <see cref="CacheRevision"/>. It gives the same instance while
-    /// the facts stay the same, so the mission world stays (see <see cref="SessionMissionWorld"/>). An edit that changes
-    /// the facts gives a new mission world, so the mission checks run again. The facts open no cutscene that the session
-    /// did not open (see <see cref="ScriptOfLine"/>).
+    /// facts. The session makes the facts again only when an input of the facts changes (see
+    /// <see cref="CutsceneFactsInputs"/>). So a mission edit that changes no line that names a script keeps the facts.
+    /// The session gives the same instance while the facts stay the same, so the mission world stays (see
+    /// <see cref="SessionMissionWorld"/>). An edit that changes the facts gives a new mission world, so the mission
+    /// checks run again. The facts open no cutscene that the session did not open (see <see cref="ScriptOfLine"/>).
     /// </summary>
     internal IReadOnlyDictionary<string, SpaceScriptFacts> MissionCutsceneFacts
     {
         get
         {
             var view = EditView;
-            if (missionCutsceneFacts is { } known && known.Revision == CacheRevision && ReferenceEquals(known.View, view))
-                return known.Facts;
+            if (missionCutsceneFacts is { } known && ReferenceEquals(known.View, view))
+            {
+                if (known.Revision == CacheRevision)
+                    return known.Facts;
+                if (known.Inputs.Keep(this))
+                {
+                    missionCutsceneFacts = (view, CacheRevision, known.Inputs, known.Facts);
+                    return known.Facts;
+                }
+            }
+            MissionCutsceneFactsBuilds++;
             var references = CutsceneReferences;
-            var own = ActiveMod is { } active ? ChangedCutscenePaths(active).ToHashSet(VfsPath.Comparer) : [];
+            var own = OwnCutscenePaths();
             var facts = new Dictionary<string, SpaceScriptFacts>(VfsPath.Comparer);
             foreach (var path in references.Paths.Where(references.PlaysInSpace))
             {
@@ -217,8 +236,75 @@ public sealed partial class EditSession
             }
             IReadOnlyDictionary<string, SpaceScriptFacts> kept =
                 missionCutsceneFacts is { } old && SameFacts(old.Facts, facts) ? old.Facts : facts;
-            missionCutsceneFacts = (view, CacheRevision, kept);
+            // The scripts of the lines can open cutscene documents, so the inputs come after them.
+            missionCutsceneFacts = (view, CacheRevision, new CutsceneFactsInputs(this, own), kept);
             return kept;
+        }
+    }
+
+    /// <summary>The number of times that the session made <see cref="MissionCutsceneFacts"/>. A test reads it to check
+    /// the cache.</summary>
+    internal int MissionCutsceneFactsBuilds { get; private set; }
+
+    /// <summary>The cutscenes that the active mod changes (see <see cref="ChangedCutscenePaths"/>). Empty without an
+    /// active mod.</summary>
+    private HashSet<string> OwnCutscenePaths() =>
+        ActiveMod is { } active ? ChangedCutscenePaths(active).ToHashSet(VfsPath.Comparer) : [];
+
+    /// <summary>
+    /// The inputs of <see cref="MissionCutsceneFacts"/> in W, other than the edit view: the sections of each INI file
+    /// of <see cref="CutsceneLineFiles"/>, the state of each cutscene document, and the cutscenes that the active mod
+    /// changes. The scripts of the lower layer and the THN symbols do not change in a session.
+    /// </summary>
+    private sealed class CutsceneFactsInputs
+    {
+        private readonly Dictionary<string, IReadOnlyList<Section>> lines = new(VfsPath.Comparer);
+        private readonly Dictionary<string, ThnDocumentState> scripts = new(VfsPath.Comparer);
+        private readonly HashSet<string> own;
+
+        /// <summary>Takes the inputs of the facts from W now.</summary>
+        /// <param name="session">The session of W.</param>
+        /// <param name="own">The cutscenes that the active mod changes now (see
+        /// <see cref="OwnCutscenePaths"/>).</param>
+        public CutsceneFactsInputs(EditSession session, HashSet<string> own)
+        {
+            this.own = own;
+            foreach (var file in session.CutsceneLineFiles())
+                lines[file] = session.CutsceneLinesOf(file);
+            foreach (var (path, document) in session.cutscenes)
+                scripts[path] = document.State;
+        }
+
+        /// <summary>
+        /// True when W now gives the same facts as these inputs. Each cutscene document has the same state, and the
+        /// active mod changes the same cutscenes. The same INI files give each script the same space uses (see
+        /// <see cref="ThnReferences.SameSpaceUses"/>). The inputs then take the sections of W now, so the next check
+        /// reads only the sections of the next edit.
+        /// </summary>
+        /// <param name="session">The session of W.</param>
+        public bool Keep(EditSession session)
+        {
+            if (session.cutscenes.Count != scripts.Count || !own.SetEquals(session.OwnCutscenePaths()))
+                return false;
+            foreach (var (path, document) in session.cutscenes)
+            {
+                if (!scripts.TryGetValue(path, out var state) || !ReferenceEquals(state, document.State))
+                    return false;
+            }
+            var files = session.CutsceneLineFiles().ToList();
+            if (files.Count != lines.Count)
+                return false;
+            var now = new List<(string File, IReadOnlyList<Section> Sections)>(files.Count);
+            foreach (var file in files)
+            {
+                var sections = session.CutsceneLinesOf(file);
+                if (!lines.TryGetValue(file, out var before) || !ThnReferences.SameSpaceUses(before, sections))
+                    return false;
+                now.Add((file, sections));
+            }
+            foreach (var (file, sections) in now)
+                lines[file] = sections;
+            return true;
         }
     }
 

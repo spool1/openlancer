@@ -342,6 +342,64 @@ public sealed class ThnReferences
     public static bool IsSpace(ThnReference reference) => Same(reference.Key, SpaceKey);
 
     /// <summary>
+    /// True when two states of the sections of one INI file give each script the same space uses: the same number of
+    /// <c>Act_CallThorn</c> values and the same number of other values that name it. So the file does not change
+    /// <see cref="PlaysInSpace"/> or <see cref="OnlyInSpace(string)"/> of a script. The method reads only the sections
+    /// that one state has and the other state does not have. An edit puts a new section object in place of a changed
+    /// section, so a section object of both states has the same lines in both states.
+    /// </summary>
+    /// <param name="before">The sections of the earlier state.</param>
+    /// <param name="after">The sections of the later state.</param>
+    public static bool SameSpaceUses(IReadOnlyList<Section> before, IReadOnlyList<Section> after)
+    {
+        if (ReferenceEquals(before, after))
+            return true;
+        // The number of times that each section of the earlier state is not in the later state.
+        var removed = new Dictionary<Section, int>(before.Count, ReferenceEqualityComparer.Instance);
+        foreach (var section in before)
+            removed[section] = removed.GetValueOrDefault(section) + 1;
+        var added = new Dictionary<(string Path, bool Space), int>();
+        foreach (var section in after)
+        {
+            if (removed.TryGetValue(section, out var count) && count > 0)
+            {
+                removed[section] = count - 1;
+                continue;
+            }
+            foreach (var use in SpaceUses(section))
+                added[use] = added.GetValueOrDefault(use) + 1;
+        }
+        foreach (var (section, count) in removed)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                foreach (var use in SpaceUses(section))
+                {
+                    if (added.GetValueOrDefault(use) == 0)
+                        return false;
+                    added[use]--;
+                }
+            }
+        }
+        return added.Values.All(n => n == 0);
+    }
+
+    /// <summary>The values of a section that name a script: the install path of the script, and true for an
+    /// <c>Act_CallThorn</c> value. A value that leaves the install root gives nothing, as in
+    /// <see cref="UsedBy"/>.</summary>
+    private static IEnumerable<(string Path, bool Space)> SpaceUses(Section section)
+    {
+        foreach (var entry in section)
+        {
+            for (var at = 0; at < entry.Count; at++)
+            {
+                if (entry[at].ToString() is { } text && IsScript(text) && PathOf(text) is { } path)
+                    yield return (path, Same(entry.Name, SpaceKey));
+            }
+        }
+    }
+
+    /// <summary>
     /// True when the game plays the script as a fidget: <c>[MRoom] fixture</c>, <c>[Char] fidget</c>, or a script of
     /// the <c>fidget</c> segment of <c>[GenericScripts]</c> (BaseNpcPopulation.cs:181). The game runs only its
     /// START_MOTION events, on a character (Cutscene.cs:229-241).

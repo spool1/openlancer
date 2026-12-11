@@ -279,4 +279,36 @@ public sealed class ThnReferencesTests
         static System.Collections.Generic.IReadOnlyList<LibreLancer.Data.Ini.Section> Sections(string text) =>
             OpenLancer.Data.Ini.IniDocument.Parse("x.ini", System.Text.Encoding.ASCII.GetBytes(text)).Sections;
     }
+
+    /// <summary>
+    /// Two states of a file give the same space uses when the sections that only one state has name the same scripts
+    /// in the same way. A moved section, a new section object with the same script line and an edit of another line
+    /// keep the uses. A removed line, another script, a line that plays the script in a room and a second copy of a
+    /// line change them.
+    /// </summary>
+    [Fact]
+    public void SameSpaceUsesReadsTheSectionsThatOnlyOneStateHas()
+    {
+        const string Call = "Act_CallThorn = missions\\mx01\\a.thn\n";
+        var call = Section("[Trigger]\nnickname = t1\n" + Call);
+        var plain = Section("[Trigger]\nnickname = t2\nAct_ActTrig = t1\n");
+        LibreLancer.Data.Ini.Section[] before = [call, plain];
+
+        Assert.True(ThnReferences.SameSpaceUses(before, before));
+        Assert.True(ThnReferences.SameSpaceUses(before, [plain, call]));
+        Assert.True(ThnReferences.SameSpaceUses(before,
+            [Section("[Trigger]\nnickname = t1\nAct_ActTrig = t2\n" + Call), plain]));
+        Assert.True(ThnReferences.SameSpaceUses(before,
+            [call, Section("[Trigger]\nnickname = t2\nAct_ActTrig = t3\n")]));
+        Assert.False(ThnReferences.SameSpaceUses(before, [plain]));
+        Assert.False(ThnReferences.SameSpaceUses(before,
+            [Section("[Trigger]\nnickname = t1\nAct_CallThorn = missions\\mx01\\b.thn\n"), plain]));
+        Assert.False(ThnReferences.SameSpaceUses(before,
+            [call, Section("[Trigger]\nnickname = t2\nAct_AddAmbient = missions\\mx01\\a.thn, bar, base\n")]));
+        Assert.False(ThnReferences.SameSpaceUses(before, [call, call, plain]));
+        Assert.False(ThnReferences.SameSpaceUses([call, call, plain], before));
+
+        static LibreLancer.Data.Ini.Section Section(string text) =>
+            OpenLancer.Data.Ini.IniDocument.Parse("x.ini", System.Text.Encoding.ASCII.GetBytes(text)).Sections[0];
+    }
 }
