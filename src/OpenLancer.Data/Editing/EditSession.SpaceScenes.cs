@@ -76,8 +76,8 @@ public sealed partial class EditSession
     }
 
     /// <summary>The INI files whose lines of W take the place of the lines of the edit view in
-    /// <see cref="CutsceneReferences"/>: the files that a command changed, and the files of the open transaction or the
-    /// open batch. Each file comes one time.</summary>
+    /// <see cref="CutsceneReferences"/>. These are the files that a command changed, and the files of the open
+    /// transaction or the open batch. Each file comes one time.</summary>
     private IEnumerable<string> CutsceneLineFiles() =>
         touched.Concat(OpenPaths).Where(p => p.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
             .Distinct(VfsPath.Comparer);
@@ -252,9 +252,9 @@ public sealed partial class EditSession
         ActiveMod is { } active ? ChangedCutscenePaths(active).ToHashSet(VfsPath.Comparer) : [];
 
     /// <summary>
-    /// The inputs of <see cref="MissionCutsceneFacts"/> in W, other than the edit view: the sections of each INI file
-    /// of <see cref="CutsceneLineFiles"/>, the state of each cutscene document, and the cutscenes that the active mod
-    /// changes. The scripts of the lower layer and the THN symbols do not change in a session.
+    /// The inputs of <see cref="MissionCutsceneFacts"/> in W, other than the edit view. These are the sections of each
+    /// INI file of <see cref="CutsceneLineFiles"/>, the state of each cutscene document, and the cutscenes that the
+    /// active mod changes. The scripts of the lower layer and the THN symbols do not change in a session.
     /// </summary>
     private sealed class CutsceneFactsInputs
     {

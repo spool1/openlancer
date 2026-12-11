@@ -281,10 +281,10 @@ public sealed class ThnReferencesTests
     }
 
     /// <summary>
-    /// Two states of a file give the same space uses when the sections that only one state has name the same scripts
-    /// in the same way. A moved section, a new section object with the same script line and an edit of another line
-    /// keep the uses. A removed line, another script, a line that plays the script in a room and a second copy of a
-    /// line change them.
+    /// Some sections are only in one of two states of a file. The two states give the same space uses when these
+    /// sections name the same scripts in the same way. A moved section, a new section object with the same script line
+    /// and an edit of another line keep the uses. A removed line, another script, a line that plays the script in a
+    /// room and a second copy of a line change them.
     /// </summary>
     [Fact]
     public void SameSpaceUsesReadsTheSectionsThatOnlyOneStateHas()

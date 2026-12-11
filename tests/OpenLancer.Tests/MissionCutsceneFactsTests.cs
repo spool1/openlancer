@@ -11,8 +11,8 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The cache of the cutscene facts of the mission lines (see <see cref="EditSession.MissionCutsceneFacts"/>, #104). A
-/// mission edit that changes no input of the facts keeps them. Each change of an input makes them again: a line that
-/// names a script, the script of a line, a script file, and the cutscenes that the active mod changes.
+/// mission edit that changes no input of the facts keeps them. Each change of an input makes them again. The inputs
+/// are a line that names a script, the script of a line, a script file, and the cutscenes that the active mod changes.
 /// </summary>
 public sealed class MissionCutsceneFactsTests : IDisposable
 {
@@ -50,9 +50,10 @@ public sealed class MissionCutsceneFactsTests : IDisposable
     public void Dispose() => ws.Dispose();
 
     /// <summary>
-    /// Mission edits that name no script keep the facts and the mission world: a new line in a trigger without a
-    /// cutscene line, a new line in the trigger of the cutscene line, and their undo and redo. The first edit of the
-    /// mission file adds the file to the files that a command changed, so the facts come again one time.
+    /// Mission edits that name no script keep the facts and the mission world. The edits are a new line in a trigger
+    /// without a cutscene line and a new line in the trigger of the cutscene line. Their undo and redo keep them too.
+    /// The first edit of the mission file adds the file to the files that a command changed, so the facts come again
+    /// one time.
     /// </summary>
     [Fact]
     public void AMissionEditThatChangesNoInputOfTheFactsKeepsThem()
@@ -176,6 +177,46 @@ public sealed class MissionCutsceneFactsTests : IDisposable
         Assert.True(session.MissionCutsceneFacts[Flyby].OwnLayer);
     }
 
+    /// <summary>A batch can add a cutscene line to a file that no command changed. The facts read the line while the
+    /// batch is open. After the cancel of the batch, the lines of the file come from the edit view again. So the
+    /// script of the line goes out of the facts.</summary>
+    [Fact]
+    public void TheCancelOfABatchThatAddsACutsceneLineMakesTheFactsAgain()
+    {
+        AssertScripts(Flyby);
+        var batch = session.BeginBatch();
+        batch.Run(Lines("t2", "Act_CallThorn", OtherLine));
+        AssertScripts(Flyby, Other);
+
+        batch.Cancel();
+
+        AssertScripts(Flyby);
+    }
+
+    /// <summary>
+    /// A save gives a new edit view, new documents and a new active mod. The facts come again one time at the save,
+    /// with the script of the saved line. A mission edit after the save that names no script keeps them. The undo of
+    /// the line after the save removes the script.
+    /// </summary>
+    [Fact]
+    public void ASaveAfterACutsceneLineEditKeepsTheFactsOfW()
+    {
+        SetLines("t2", "Act_CallThorn", OtherLine);
+        var builds = Builds();
+        AssertScripts(Flyby, Other);
+
+        Assert.True(session.Save().Saved);
+        AssertScripts(Flyby, Other);
+        Assert.Equal(builds + 1, session.MissionCutsceneFactsBuilds);
+        Apply(new AddAction(T("t2"), LineSpec.Raw("Act_ActTrig", "t1")));
+        Assert.Equal(builds + 1, Builds());
+
+        session.Undo();
+        session.Undo();
+
+        AssertScripts(Flyby);
+    }
+
     /// <summary>The first edit of the mission file, which names no script. Gives the number of builds of the facts
     /// after it.</summary>
     private int FirstEdit()
@@ -203,8 +244,13 @@ public sealed class MissionCutsceneFactsTests : IDisposable
         Assert.Equal(EditStatus.Applied, session.Missions.Apply(command).Status);
 
     private void SetLines(string trigger, string key, params string[] lines) =>
-        session.Execute(Raw(EditCommand.SetLinesFromText(
-            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", trigger)), key, lines)));
+        session.Execute(Lines(trigger, key, lines));
+
+    /// <summary>The command that sets the lines of a key in a trigger of the mission, without the mission
+    /// guard.</summary>
+    private static EditCommand Lines(string trigger, string key, params string[] lines) =>
+        Raw(EditCommand.SetLinesFromText(
+            new SectionRef(SpaceScenesTests.MissionPath, new SectionIdentity("Trigger", trigger)), key, lines));
 
     private static string Script(params string[] entities) =>
         $"duration = 10\nentities = {{\n{string.Join(",\n", entities)}\n}}\nevents = {{}}\n";
