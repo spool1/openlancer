@@ -21,12 +21,14 @@
     "external/Librelancer/extern/lancerdecode/include",
     "external/Librelancer/extern/thorncompiler/lua",
     "external/Librelancer/extern/thorncompiler/src",
-    "external/Librelancer/extern/nativefiledialog-extended/src"
+    "external/Librelancer/extern/nativefiledialog-extended/src",
+    "native/olmissions/src"
   ],
   "components": [
     {
       "id": "openlancer", "name": "OpenLancer", "version": "this release", "license": "MIT",
-      "files": ["OpenLancer.*.dll", "OpenLancer.Editor.exe", "OpenLancer.Play.exe", "oltool.dll", "oltool.exe"],
+      "files": ["OpenLancer.*.dll", "OpenLancer.Editor.exe", "OpenLancer.Play.exe", "oltool.dll", "oltool.exe",
+                "tools/olmissions/olmissions.dll"],
       "texts": ["repo:LICENSE"],
       "holders": ["OpenLancer contributors"]
     },

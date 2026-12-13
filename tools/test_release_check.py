@@ -261,12 +261,14 @@ class NameAndHashTests(unittest.TestCase):
     def test_release_file_types_pass(self):
         for name in ("OpenLancer.Editor.exe", "coreclr.dll", "LibreLancer.Base.dll.config", "oltool.deps.json",
                      "oltool.runtimeconfig.json", "README-FIRST.txt", "NOTICE.txt", "LICENSE.txt", "x64/SDL3.dll",
-                     "licenses/sdl3.txt"):
+                     "licenses/sdl3.txt", "tools/olmissions/olmissions.dll"):
             self.assertTrue(rc.allowed_name(name), name)
 
     def test_game_data_and_other_files_fail(self):
         for name in ("freelancer.ini", "fonts/agencyfb.ttf", "DATA/ships.ini", "x64/sub/a.dll", "licenses/a.md",
-                     "readme.txt", "save.olsave", "model.cmp", "x64/notes.txt", "editor.json", "a.pdb"):
+                     "readme.txt", "save.olsave", "model.cmp", "x64/notes.txt", "editor.json", "a.pdb",
+                     "tools/olmissions/olmissions.ini", "tools/olmissions/x/olmissions.dll", "tools/other.dll",
+                     "tools/olmissions.dll"):
             self.assertFalse(rc.allowed_name(name), name)
         self.assertEqual(["a: file type not allowed in a release: a.ini"], rc.check_names(["a.dll", "a.ini"]))
 
@@ -460,8 +462,9 @@ class RepoFixture(unittest.TestCase):
             "openal_source": {"file": "x.tar.gz", "url": "https://example.invalid/x", "sha256": None},
             "native_sources": ["lib"],
             "components": [
-                {"id": "app", "name": "App", "version": "1", "license": "MIT", "files": ["app.dll", "app.exe"],
-                 "texts": ["repo:LICENSE"], "holders": ["App authors"]},
+                {"id": "app", "name": "App", "version": "1", "license": "MIT",
+                 "files": ["app.dll", "app.exe", rc.PLUGIN_FILE], "texts": ["repo:LICENSE"],
+                 "holders": ["App authors"]},
                 {"id": "alice", "name": "Alice lib", "version": "2", "license": "MIT", "files": ["x64/one.dll"],
                  "copyright": ["Copyright (c) 2020 Alice"], "texts": ["header:lib/a.c"], "holders": ["Alice"]},
                 {"id": "pkg", "name": "A package", "version": "3", "license": "MIT", "packages": ["Some.Package"],
@@ -475,6 +478,9 @@ class RepoFixture(unittest.TestCase):
             "libraries": {"app/1.0.0": {"type": "project"}, "Some.Package/3.0.0": {"type": "package"}}}))
         for name in ("app.dll", "app.exe", "Some.Package.dll", "x64/one.dll"):
             write(os.path.join(self.stage, name), "binary " + name)
+        # tools/release.ps1 copies the plugin into the stage with the version of the release.
+        write(os.path.join(self.stage, *rc.PLUGIN_FILE.split("/")),
+              fake_plugin() + fake_version_resource("1.0.0.0", "1.0.0-test+abc1234"))
 
     def tearDown(self):
         self.folder.cleanup()
@@ -904,30 +910,83 @@ class ReleaseScriptTests(unittest.TestCase):
         self.assertIn("'-Command'", step)
         self.assertIn("exit `$LASTEXITCODE", step)
 
-    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "The step runs in Windows PowerShell.")
-    def test_a_failed_engine_build_stops_step_3(self):
-        """Runs the text of step 3 with a build.ps1 whose last command exits with 3, as a failed build does."""
+    def test_step_3_builds_the_plugin_with_the_version_of_the_release(self):
+        """build.ps1 of the plugin ends with an exit line, but the release uses the command form of the engine build.
+        The plugin gets the release version and the commit, so its file version shows which DLL is newer."""
         step = self.step("3. Engine natives and shader tools")
+        plugin = step[step.index("native\\olmissions"):]
+        self.assertNotIn("'-File'", plugin)
+        self.assertIn("'-Command', $pluginCommand", plugin)
+        self.assertIn("-BuildDir {1} -Version {2}; exit `$LASTEXITCODE", plugin)
+        self.assertIn('(Format-Literal "$buildVersion+$sha7")', plugin)
+
+    def test_the_plugin_build_folder_is_below_the_work_root_and_outside_the_stage(self):
+        """A build of an earlier run does not stay, and no build file goes into the zip."""
+        self.assertIn("$pluginBuild = Join-Path $script:Root 'olmissions'", self.step("1. Preflight"))
+        self.assertIn("$stageRoot = Join-Path $script:Root 'stage'", self.step("1. Preflight"))
+        self.assertIn("Remove-Below $pluginBuild", self.step("2. Clone"))
+
+    def test_step_6_copies_the_plugin_into_tools_olmissions_before_the_documents(self):
+        """README-FIRST.txt states the disk space of the stage, so the plugin goes into the stage before 'docs'."""
+        step = self.step("6. to 8. Stage folder, documents and checks")
+        merge = step.index("'merge', $stage")
+        copy = step.index("Copy-Item -LiteralPath (Join-Path $pluginBuild 'Release\\olmissions.dll') "
+                          "-Destination $pluginDll")
+        self.assertLess(merge, copy)
+        self.assertLess(copy, step.index("'docs', $stage"))
+        self.assertIn("$pluginTarget = Join-Path $stage 'tools\\olmissions'", step)
+        self.assertEqual("/".join(["tools", "olmissions", "olmissions.dll"]), rc.PLUGIN_FILE)
+        self.assertIn("Get-FileHash -LiteralPath $pluginDll -Algorithm SHA256", step)
+        self.assertIn("SHA-256 $pluginHash", step)
+
+    def run_step_3(self, engine_exit, plugin_exit):
+        """Runs the text of step 3 with a build.ps1 of the engine and of the plugin that exit with the given codes. A
+        path with a quote checks the quotes of the command text. Returns (exit code, output)."""
+        step = self.step("3. Engine natives and shader tools")
+        literal = re.search(r"^function Format-Literal.*$", self.text, re.M).group(0)
         with tempfile.TemporaryDirectory() as folder:
             src = os.path.join(folder, "s'rc")
             write(os.path.join(src, "external", "Librelancer", "build.ps1"),
-                  '"args: " + ($args -join "|")\ncmd /c "exit 3"\n')
+                  f'"engine args: " + ($args -join "|")\ncmd /c "exit {engine_exit}"\n')
+            write(os.path.join(src, "native", "olmissions", "build.ps1"),
+                  "param([Parameter(Mandatory = $true)][string]$BuildDir, [string]$Version = '')\n"
+                  '"plugin: BuildDir=$BuildDir Version=$Version"\n'
+                  f"exit {plugin_exit}\n")
             script = os.path.join(folder, "step3.ps1")
             write(script, "\n".join([
                 "$ErrorActionPreference = 'Stop'",
+                literal,
                 "$src = '" + src.replace("'", "''") + "'",
+                "$pluginBuild = '" + os.path.join(folder, "plugin build").replace("'", "''") + "'",
                 "$buildVersion = '1.0.0-dev'",
+                "$sha7 = 'abc1234'",
                 "function Invoke-Native([string]$File, [string[]]$Arguments, [string]$Folder) {",
                 "    Push-Location -LiteralPath $Folder",
                 "    try { & $File @Arguments } finally { Pop-Location }",
-                "    exit $LASTEXITCODE",
+                "    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
                 "}",
                 step]))
             result = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
                                     capture_output=True, text=True)
-        self.assertEqual(3, result.returncode, result.stdout + result.stderr)
-        self.assertIn("args: --assemblyversion|1.0.0-dev|GenerateVersion|BuildNatives|ShaderDependencies",
-                      result.stdout)
+            return result.returncode, result.stdout + result.stderr, os.path.join(folder, "plugin build")
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "The step runs in Windows PowerShell.")
+    def test_a_failed_engine_build_stops_step_3(self):
+        """The engine build.ps1 has no exit line at its end. A failed build exits with 3 here."""
+        code, output, _ = self.run_step_3(3, 0)
+        self.assertEqual(3, code, output)
+        self.assertIn("engine args: --assemblyversion|1.0.0-dev|GenerateVersion|BuildNatives|ShaderDependencies",
+                      output)
+        self.assertNotIn("plugin:", output)
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "The step runs in Windows PowerShell.")
+    def test_a_failed_plugin_build_stops_step_3_and_the_plugin_gets_its_parameters(self):
+        code, output, build = self.run_step_3(0, 1)
+        self.assertEqual(1, code, output)
+        self.assertIn(f"plugin: BuildDir={build} Version=1.0.0-dev+abc1234", output)
+        code, output, build = self.run_step_3(0, 0)
+        self.assertEqual(0, code, output)
+        self.assertIn(f"plugin: BuildDir={build} Version=1.0.0-dev+abc1234", output)
 
     def test_the_publish_names_the_engine_commit(self):
         """Help > About shows the engine commit."""

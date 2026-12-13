@@ -6,13 +6,16 @@ Builds the binary release zip of OpenLancer from one commit in a clean clone.
 The steps follow section 7.1 of the R1 release plan:
  1. Preflight: the tools, the work root, the commits on origin, the version of the commit and the name of the zip.
  2. A clean clone of the commit and its submodules, and the content scan of the clone.
- 3. The engine natives and the shader tools of the clone (natives with the static C runtime, OL-0035).
+ 3. The engine natives and the shader tools of the clone (natives with the static C runtime, OL-0035). Then
+    native/olmissions/build.ps1 builds the mission plugin olmissions.dll for the retail games, runs its tests and
+    checks the DLL. The plugin gets the version of the release and the commit.
  4. The OpenLancer tests and the engine fork tests in Release, then the timing gates in a separate run (see the
     notes).
  5. A self-contained win-x64 publish of each program, with the engine commit for Help > About.
- 6. One stage folder from the three publish folders (tools/release_check.py merge).
+ 6. One stage folder from the three publish folders (tools/release_check.py merge), and the plugin in
+    tools/olmissions.
  7. README-FIRST.txt, LICENSE.txt, NOTICE.txt and the licenses folder (tools/release_check.py docs).
- 8. The checks a to i of the stage folder (tools/release_check.py stage).
+ 8. The checks a to j of the stage folder (tools/release_check.py stage).
  9. A start of oltool, and a load of each native DLL.
 10. The deterministic zip and the checks of its entries (tools/release_check.py zip).
 11. The outputs in <work root>\out: the zip, its .sha256 file, the OpenAL Soft source archive, the release notes with
@@ -119,6 +122,9 @@ function Get-NativeOutput([string]$File, [string[]]$Arguments) {
     return $text
 }
 
+# A text as a PowerShell string literal, for the command text of 'powershell -Command'.
+function Format-Literal([string]$Text) { return "'" + $Text.Replace("'", "''") + "'" }
+
 function Find-Tool([string]$Name) {
     $command = Get-Command $Name -ErrorAction SilentlyContinue
     if ($null -eq $command) { Stop-Release "Install $Name, or add it to PATH." }
@@ -152,6 +158,8 @@ $sourcePaths = @((Get-NativeOutput $python @('-B', $devCheck, 'work-root', $scri
 $src = Join-Path $script:Root 'src'
 $publish = Join-Path $script:Root 'publish'
 $stageRoot = Join-Path $script:Root 'stage'
+# The build folder of the plugin. It is below the work root and outside the stage.
+$pluginBuild = Join-Path $script:Root 'olmissions'
 $out = Join-Path $script:Root 'out'
 $cache = Join-Path $script:Root 'cache'
 New-Item -ItemType Directory -Force -Path $script:Root, $out, $cache | Out-Null
@@ -209,6 +217,7 @@ Write-Log "Commit $sha, engine commit $forkSha, version $buildVersion, dry run: 
 Remove-Below $src
 Remove-Below $publish
 Remove-Below $stageRoot
+Remove-Below $pluginBuild
 $origin = Get-NativeOutput $git @('-C', $DevRepo, 'remote', 'get-url', 'origin')
 Invoke-Native $git @('clone', '--no-checkout', $origin, $src)
 Invoke-Native $git @('-C', $src, 'checkout', '--detach', $sha)
@@ -223,9 +232,17 @@ $engine = Join-Path $src 'external\Librelancer'
 # build.ps1 has no exit line at its end. So 'powershell -File' gives the exit code 0 also when the build fails. The
 # command form passes on the exit code of the build, and the release stops at this step.
 $buildArgs = @((Join-Path $engine 'build.ps1'), '--assemblyversion', $buildVersion, 'GenerateVersion', 'BuildNatives',
-    'ShaderDependencies') | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }
+    'ShaderDependencies') | ForEach-Object { Format-Literal $_ }
 Invoke-Native 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
     "& $($buildArgs -join ' '); exit `$LASTEXITCODE") $engine
+
+# The mission plugin for the retail games: its build, its tests and the DLL check. The command form is the form of the
+# engine build, so a failure stops the release here. The parameter names stay outside the quotes, because PowerShell
+# gives a quoted name to the script as a value.
+$plugin = Join-Path $src 'native\olmissions'
+$pluginCommand = "& {0} -BuildDir {1} -Version {2}; exit `$LASTEXITCODE" -f
+    (Format-Literal (Join-Path $plugin 'build.ps1')), (Format-Literal $pluginBuild), (Format-Literal "$buildVersion+$sha7")
+Invoke-Native 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $pluginCommand) $plugin
 
 # ---------------------------------------------------------------------------------------------------------------------
 # 4. Tests
@@ -273,6 +290,13 @@ foreach ($program in $programs.Keys) {
 $stage = Join-Path $stageRoot "OpenLancer-v$buildVersion"
 $check = Join-Path $src 'tools\release_check.py'
 Invoke-Native $python (@('-B', $check, 'merge', $stage) + $merges)
+# The plugin goes into the stage before the documents, because README-FIRST.txt states the disk space of the stage.
+$pluginTarget = Join-Path $stage 'tools\olmissions'
+New-Item -ItemType Directory -Force -Path $pluginTarget | Out-Null
+$pluginDll = Join-Path $pluginTarget 'olmissions.dll'
+Copy-Item -LiteralPath (Join-Path $pluginBuild 'Release\olmissions.dll') -Destination $pluginDll
+$pluginHash = (Get-FileHash -LiteralPath $pluginDll -Algorithm SHA256).Hash.ToLowerInvariant()
+Write-Log "tools\olmissions\olmissions.dll: SHA-256 $pluginHash"
 $notesOut = Join-Path $out "release-notes-v$buildVersion.md"
 if (Test-Path -LiteralPath $notesOut) { Remove-Item -LiteralPath $notesOut -Force }
 $docsArgs = @('-B', $check, 'docs', $stage, '--repo', $src, '--version', $buildVersion, '--commit', $sha,

@@ -72,6 +72,8 @@ EMBEDDED_PDB = 17
 PLUGIN_MACHINE = 0x14C
 PLUGIN_EXPORTS = ["CreateInstance", "DestroyInstance"]
 PLUGIN_IMPORT = "kernel32.dll"
+# The place of the plugin in a release. tools/release.ps1 copies it there.
+PLUGIN_FILE = "tools/olmissions/olmissions.dll"
 RT_VERSION = 16
 RULE = "-" * 72
 
@@ -640,6 +642,8 @@ def plugin_problems(data):
 def allowed_name(name):
     """Check a: the file types that a release may hold. No game data type can pass."""
     lower = name.lower()
+    if lower == PLUGIN_FILE:
+        return True
     if "/" not in lower:
         return (lower.endswith((".exe", ".dll", ".dll.config", ".deps.json", ".runtimeconfig.json"))
                 or name in DOCUMENTS)
