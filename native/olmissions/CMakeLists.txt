@@ -5,7 +5,10 @@
 # the 14 story slots. The games are 32-bit, so the plugin is a 32-bit DLL. It links the static
 # runtime and imports only from KERNEL32.
 #
-# Build (Visual Studio 2022 or later with the C++ x86 tools, CMake 3.29 or later):
+# Build, test and check (Visual Studio 2022 or later with the C++ x86 tools, CMake 3.29 or later):
+#   powershell -NoProfile -ExecutionPolicy Bypass -File native\olmissions\build.ps1 -BuildDir <build folder>
+# build.ps1 runs the configure, the build, the tests below and the DLL check of
+# tools/release_check.py. The same steps by hand:
 #   cmake -S native/olmissions -B <build folder> -A Win32
 #   cmake --build <build folder> --config Release
 # The DLL is <build folder>\Release\olmissions.dll. The build is always a Release build with

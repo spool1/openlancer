@@ -41,6 +41,21 @@ Fork the repository on GitHub. Then follow "Set up > Developers" in [README.md](
 
 Do not use `dotnet build --no-incremental`. The engine projects then fail with CS1566. This is a known problem.
 
+The mission plugin for the retail games, `olmissions.dll`, is C++ code in `native/olmissions`. One script builds it, runs its tests and checks the DLL:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File native\olmissions\build.ps1 -BuildDir <build folder>
+```
+
+Use a build folder outside the repository. The script writes only into the build folder. It stops at the first step that fails, and then its exit code is 1. The steps:
+
+1. CMake configures an x86 build. The retail games are 32-bit programs.
+2. CMake builds the Release configuration. The same source gives the same DLL bytes in each build folder.
+3. CTest runs the tests of the plugin (see "Run the tests").
+4. `python tools/release_check.py plugin` checks the DLL. The DLL must be x86 code, export only `CreateInstance` and `DestroyInstance`, import only from `KERNEL32.dll` and have a version resource. The check prints the versions and the SHA-256 of the DLL.
+
+The product version of the DLL is the version in `src/Directory.Build.props`, for example 1.0.0-dev. A release gives its version with `-Version`, for example `-Version 1.0.0-beta.1+abc1234`. The file version is the number part with a fourth part 0, for example 1.0.0.0. The plugin writes its version into its log.
+
 ## Run the tests
 
 Run these commands before each pull request:
@@ -52,6 +67,11 @@ python tools/content_scan.py
 ```
 
 `dotnet test OpenLancer.slnx` runs the unit tests (`tests/OpenLancer.Tests`) and the data tests (`tests/OpenLancer.DataTests`).
+
+When you change `native/olmissions`, also run its build script (see "Build"). CTest runs these tests of the plugin:
+
+- `olmissions_harness` runs the plugin with a fake `Common.dll` and a fake `Server.dll`. It needs no game files.
+- `olmissions_retail_base` and `olmissions_retail_hde` run the plugin with the DLLs of your own game. Set `OPENLANCER_BASE` to the folder of the retail game data and `OPENLANCER_HDE` to the folder of the HD Edition. Each folder holds `EXE`. The tests copy the game DLLs into the build folder and never write into the game folder. Without a variable, its test skips.
 
 The test of the issue forms, `tools/test_issue_forms.py`, needs PyYAML (`python -m pip install PyYAML==6.0.3`). Without PyYAML, the tests that read the forms skip.
 
