@@ -120,6 +120,13 @@ void StoryMirror::MarkStart()
     stage_ = kStoryOrder[row].start;
 }
 
+// Below stage 42 only the story sets the money for the next rank. From stage 42 the rank
+// update also sets it, so the check cannot tell a story success from another change.
+bool StoryMirror::CanFollowEnd() const
+{
+    return line_ && !lost_ && stage_ < kStageAfterStory;
+}
+
 void StoryMirror::NoteEnd(double worth, bool rewardFirst)
 {
     if (!CanFollowEnd())

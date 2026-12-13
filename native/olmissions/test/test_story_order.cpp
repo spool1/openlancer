@@ -3,7 +3,8 @@
 // A fake Story sends the message order of the game for each change of the story mission:
 // a success that opens a window, a success that starts the next mission at once, the success
 // of the last story mission, a failure and an abort. After each change, the tests check the
-// story mirror of the plugin and its decision at the next launch.
+// story mirror of the plugin and its decision at the next launch. The last group shows the ends
+// that the plugin does not follow, and a check that runs without its timer.
 // Our own code, test use only.
 
 #include <cstdio>
@@ -135,11 +136,16 @@ void StoryJoin()
 
 // The order of the game at a success: the reward, the leave, then the event to the story.
 // The story ends the controller of the mission first and then sets its new state.
-void StorySucceed()
+// otherBeforeLeave: another message comes between the reward and the leave.
+void StorySucceed(bool otherBeforeLeave = false)
 {
     g_cash += Reward;
     unsigned player = Player;
     Broadcast(ol::MsgWorthChanged, &player);
+    if (otherBeforeLeave) {
+        unsigned other = Player + 1;
+        Broadcast(ol::MsgWorthChanged, &other);
+    }
     Leave();
     const Success* success = nullptr;
     for (const Success& row : kSuccesses) {
@@ -396,6 +402,87 @@ void TestFollowAtOnce()
     NewLog();
 }
 
+// The ends that the plugin does not follow, and the paths around the check.
+void TestFollowLimits()
+{
+    printf("\n== story order: ends that the plugin does not follow, and a check without its timer\n");
+    if (!StartSession("olmissions.ini"))
+        return Check(false, "session start");
+    Login();
+    g_storyHook = StoryHook;
+
+    // A save with a story mission at stage 42. At that stage the rank update sets the money for
+    // the next rank after each change of worth, so that money tells nothing about the story.
+    LoadStory("late13.fl", "Mission_13", 42, -1.0f, "Mission_13 at stage 42");
+    g_rankMoney = RankMoneyAfterStory;
+    OtherMissionSucceeds();
+    FireTimers();
+    std::string log = NewLog();
+    Check(!Has(log, "story end seen") && !Has(log, "story check"),
+          "Mission_13 at stage 42 and another mission ends: the plugin does not follow the end");
+    CheckLaunchCloses("story_mission", "Mission_13 at stage 42");
+
+    // A story mission that is not in the fixed order.
+    LoadStory("generic.fl", "GenericMission", 20, -1.0f, "a story mission not in the fixed order");
+    OtherMissionSucceeds();
+    FireTimers();
+    log = NewLog();
+    Check(Has(log, "story check: the story mission is not in the fixed order") &&
+              Has(log, "no start until the next load") && Has(log, Mirror()),
+          "a story mission that is not in the fixed order: the check keeps the story mission");
+    CheckLaunchCloses("story_mission", "a story mission not in the fixed order");
+    OtherMissionSucceeds();
+    FireTimers();
+    log = NewLog();
+    Check(!Has(log, "story end seen"), "then the plugin follows no end until the next load");
+
+    // The check timer does not start. The next gate check runs the check.
+    LoadStory("timer05.fl", "Mission_05", 17, -1.0f, "Mission_05 with no check timer");
+    StoryJoin();
+    g_timerResult = 1;
+    StorySucceed();
+    g_timerResult = 0;
+    FireTimers();
+    log = NewLog();
+    Check(Has(log, "reward_first=yes check=next gate check") && !Has(log, "story check"),
+          "Mission_05 succeeds and the check timer does not start: no check yet");
+    Launch(BaseManhattan);
+    log = NewLog();
+    size_t check = log.find("story check: success, a window opens");
+    size_t launch = log.find("-> olt01 gates=ok timer=3.0");
+    Check(check != std::string::npos && launch != std::string::npos && check < launch && Has(log, Mirror()),
+          "the next launch runs the check first and starts the mission timer in window 18");
+    EndSession();
+    NewLog();
+
+    // A direct follow that the plugin misses: another message comes between the reward and the
+    // leave. Each mission of the chain opens the same window, so the next success opens it.
+    if (!StartSession("olmissions.ini"))
+        return Check(false, "session start");
+    Login();
+    g_storyHook = StoryHook;
+    LoadStory("miss06.fl", "Mission_06", 19, -1.0f, "Mission_06 with a missed follow");
+    StoryJoin();
+    StorySucceed(true);
+    FireTimers();
+    log = NewLog();
+    Check(Has(log, "reward_first=no") && Has(log, "story check: no success") &&
+              Has(log, "story(mission=Mission_06 line=1 num=19"),
+          "Mission_06 succeeds with another message before the leave: the mirror keeps Mission_06");
+    CheckLaunchCloses("story_mission", "Mission_06 with a missed follow");
+    StoryJoin();
+    StorySucceed();
+    FireTimers();
+    log = NewLog();
+    Check(Has(log, "story check: success, a window opens") && Has(log, Mirror()) && Has(log, "num=24"),
+          "Mission_07 then succeeds: the plugin opens window 24");
+    Launch(BaseManhattan);
+    log = NewLog();
+    Check(Has(log, "-> olt01 gates=ok timer=3.0"), "in window 24 a launch starts the mission timer");
+    EndSession();
+    NewLog();
+}
+
 }  // namespace
 
 void TestStoryOrder()
@@ -403,6 +490,7 @@ void TestStoryOrder()
     TestOrderInOneSession();
     TestNoSuccess();
     TestFollowAtOnce();
+    TestFollowLimits();
 }
 
 }  // namespace harness

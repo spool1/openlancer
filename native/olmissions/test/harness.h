@@ -90,6 +90,9 @@ extern bool g_scriptsJoin;
 extern float g_assets;
 // The fake Story of a test. It gets each broadcast before the plugin. ResetWorld clears it.
 extern void (*g_storyHook)(int msg, const void* data);
+// The result of the fake SetTimer. 0 is a success, and only then the timer waits for FireTimers.
+// ResetWorld sets 0.
+extern int g_timerResult;
 
 int CallIndex(const std::string& text);
 bool HasCall(const std::string& text);

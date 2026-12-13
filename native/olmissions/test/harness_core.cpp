@@ -139,6 +139,7 @@ int g_rankMoney = 0;
 bool g_scriptsJoin = true;
 float g_assets = 13350.0f;
 void (*g_storyHook)(int msg, const void* data) = nullptr;
+int g_timerResult = 0;
 
 namespace {
 
@@ -288,6 +289,8 @@ int __cdecl FakeSetTimer(const unsigned& flid, const void* data, float seconds)
 {
     const ol::TimerData& timer = *static_cast<const ol::TimerData*>(data);
     Record(Format("timer flid=%u code=%u arg=%u seconds=%.1f", flid, timer.code, timer.arg, seconds));
+    if (g_timerResult != 0)
+        return g_timerResult;
     g_timers.push_back({flid, timer, seconds});
     return 0;
 }
@@ -490,6 +493,7 @@ void ResetWorld()
     g_rankMoney = 0;
     g_scriptsJoin = true;
     g_storyHook = nullptr;
+    g_timerResult = 0;
 }
 }  // namespace
 

@@ -8,6 +8,7 @@
 //    sets 0. A load sets the delta_worth of the save. A success that opens a window sets the
 //    worth of the player plus the worth gap of the window. A failure or an abort does not
 //    change it. At stage 42, the rank update sets it to 1 or more after each change of worth.
+//    So the mirror follows no end when the stage is 42 or more, for example in a changed save.
 // 2. The order of the messages at the end of a mission. A success pays the reward (a worth
 //    message), then the player leaves the mission (a mission message), then the controller
 //    ends. A failure has no worth message before the leave.
@@ -51,7 +52,7 @@ public:
 
     // The end of a mission while a story mission can exist. rewardFirst: a worth message came
     // just before the leave. The check runs after the story has handled the end.
-    bool CanFollowEnd() const { return line_ && !lost_; }
+    bool CanFollowEnd() const;
     void NoteEnd(double worth, bool rewardFirst);
     void NoteAbort();
     bool EndPending() const { return endPending_; }
