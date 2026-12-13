@@ -14,7 +14,7 @@ Usage:
       release notes with the commits filled in. A dry run without a notes file writes no notes. README-FIRST.txt links
       the help pages of the release tag, or of the commit for a development version.
   python tools/release_check.py stage <stage> --repo <clone> --version <v> [--forbid <text>]...
-      Runs the checks a to i on the stage folder. It stops at the first check that finds a problem and lists each
+      Runs the checks a to j on the stage folder. It stops at the first check that finds a problem and lists each
       problem of that check.
   python tools/release_check.py zip <stage> <zip> --repo <clone> --time <unix time> [--forbid <text>]...
       Writes the zip with one top folder, sorted entries and one fixed time. Then it runs the checks a, b and c on the
@@ -871,21 +871,27 @@ def check_embedded(stage, repo, hashes):
     return problems
 
 
+def version_problems(name, data, version):
+    """The version resource of a release file: the file version is the number part of the release version with four
+    parts, and the product version is the release version and the commit."""
+    file_version, product = version_info(data)
+    number = version.partition("-")[0]
+    expected = ".".join((number.split(".") + ["0", "0", "0", "0"])[:4])
+    problems = []
+    if file_version != expected:
+        problems.append(f"{name} has the file version {file_version}, not {expected}")
+    if not (product or "").startswith(version + "+"):
+        problems.append(f"{name} has the product version {product}, not {version}+<commit>")
+    return problems
+
+
 def check_version(stage, version):
     """Check h: the version resource of the editor."""
     path = os.path.join(stage, "OpenLancer.Editor.exe")
     if not os.path.isfile(path):
         return ["h: OpenLancer.Editor.exe is missing"]
     with open(path, "rb") as f:
-        file_version, product = version_info(f.read())
-    number = version.partition("-")[0]
-    expected = ".".join((number.split(".") + ["0", "0", "0", "0"])[:4])
-    problems = []
-    if file_version != expected:
-        problems.append(f"h: OpenLancer.Editor.exe has the file version {file_version}, not {expected}")
-    if not (product or "").startswith(version + "+"):
-        problems.append(f"h: OpenLancer.Editor.exe has the product version {product}, not {version}+<commit>")
-    return problems
+        return [f"h: {p}" for p in version_problems("OpenLancer.Editor.exe", f.read(), version)]
 
 
 def source_roots(stage, repo, data):
@@ -932,6 +938,18 @@ def check_source_notices(stage, repo, data, allow):
     return problems
 
 
+def check_plugin(stage, version):
+    """Check j: the mission plugin for the retail games follows the rules of the plugin check and has the version of
+    the release. A player compares the file versions to find the newer plugin."""
+    path = os.path.join(stage, *PLUGIN_FILE.split("/"))
+    if not os.path.isfile(path):
+        return [f"j: {PLUGIN_FILE} is missing"]
+    with open(path, "rb") as f:
+        data = f.read()
+    problems = plugin_problems(data) or version_problems(PLUGIN_FILE, data, version)
+    return [f"j: {p}" for p in problems]
+
+
 def stage_entries(stage, names):
     for name in names:
         with open(os.path.join(stage, *name.split("/")), "rb") as f:
@@ -939,7 +957,7 @@ def stage_entries(stage, names):
 
 
 def check_stage(stage, repo, version, forbid=()):
-    """The checks a to i. Returns the problems of the first check that finds one."""
+    """The checks a to j. Returns the problems of the first check that finds one."""
     data = load_release_data(repo)
     allow = Allow.read(os.path.join(repo, "release", "release_check_allow.txt"))
     names = files_below(stage)
@@ -957,6 +975,7 @@ def check_stage(stage, repo, version, forbid=()):
         lambda: check_embedded(stage, repo, hashes),
         lambda: check_version(stage, version),
         lambda: check_source_notices(stage, repo, data, allow),
+        lambda: check_plugin(stage, version),
     ]
     for check in checks:
         problems = check()

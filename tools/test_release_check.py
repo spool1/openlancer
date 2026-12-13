@@ -626,6 +626,24 @@ class StageCheckTests(RepoFixture):
         self.assertEqual([], rc.check_version(self.stage, "1.0.0-test"))
         self.assertEqual(2, len(rc.check_version(self.stage, "2.0.0")))
 
+    def test_the_plugin_check(self):
+        """Check j: the stage needs the plugin, the plugin follows each rule and has the version of the release."""
+        path = os.path.join(self.stage, *rc.PLUGIN_FILE.split("/"))
+        self.assertEqual([], rc.check_plugin(self.stage, "1.0.0-test"))
+        for data, problems in (
+                (fake_plugin(machine=0x8664) + fake_version_resource("1.0.0.0", "1.0.0-test+abc1234"),
+                 ["j: plugin: the machine is 0x8664, not x86 (0x14C)"]),
+                (fake_plugin(resource_types=()), ["j: plugin: no version resource"]),
+                (fake_plugin() + fake_version_resource("1.0.0.0", "1.0.0-dev"),
+                 ["j: tools/olmissions/olmissions.dll has the product version 1.0.0-dev, not 1.0.0-test+<commit>"]),
+                (fake_plugin() + fake_version_resource("0.9.0.0", "1.0.0-test+abc1234"),
+                 ["j: tools/olmissions/olmissions.dll has the file version 0.9.0.0, not 1.0.0.0"])):
+            with self.subTest(problems=problems):
+                write(path, data)
+                self.assertEqual(problems, rc.check_plugin(self.stage, "1.0.0-test"))
+        os.remove(path)
+        self.assertEqual(["j: tools/olmissions/olmissions.dll is missing"], rc.check_plugin(self.stage, "1.0.0-test"))
+
     def test_each_copyright_holder_needs_a_component(self):
         allow = rc.Allow()
         self.assertEqual([], rc.check_source_notices(self.stage, self.repo, self.data, allow))
@@ -650,6 +668,14 @@ class StageCheckTests(RepoFixture):
         os.remove(os.path.join(self.stage, "game.ini"))
         write(os.path.join(self.stage, "game.dll"), "retail!!!")
         self.assertEqual(["b: identical to a retail file: game.dll"],
+                         rc.check_stage(self.stage, self.repo, "1.0.0-test"))
+        os.remove(os.path.join(self.stage, "game.dll"))
+        self.assertEqual([], rc.check_stage(self.stage, self.repo, "1.0.0-test"))
+        write(os.path.join(self.stage, *rc.PLUGIN_FILE.split("/")), fake_plugin(machine=0x8664))
+        self.assertEqual(["j: plugin: the machine is 0x8664, not x86 (0x14C)"],
+                         rc.check_stage(self.stage, self.repo, "1.0.0-test"))
+        os.remove(os.path.join(self.stage, *rc.PLUGIN_FILE.split("/")))
+        self.assertEqual(["j: tools/olmissions/olmissions.dll is missing"],
                          rc.check_stage(self.stage, self.repo, "1.0.0-test"))
 
 
