@@ -7,3 +7,5 @@ assets/icon/openlancer-256.png	binary	original OpenLancer icon (assets/icon/open
 external/Librelancer/src/Editor/LibreLancer.ImUI/file.png	binary	OL-0037: file icon drawn for the fork, no source image (R1-D20)
 external/Librelancer/src/Editor/LibreLancer.ImUI/folder.png	binary	OL-0037: folder icon drawn for the fork, no source image (R1-D20)
 docs/images/*	binary	README screenshots and GIFs of the OpenLancer editor (taken by the owner)
+native/olmissions/*	native-source	the mission plugin for the retail games and its tests (owner decision of 2026-12-12 for #86)
+native/olmissions/src/game_api.h	decompiler-helper	the plugin calls member functions of the game DLLs, which use the thiscall convention (one alias in this file)

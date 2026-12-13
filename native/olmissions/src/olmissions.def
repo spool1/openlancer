@@ -1,0 +1,5 @@
+; olmissions.def - the two exports that Server.dll finds with GetProcAddress.
+LIBRARY olmissions
+EXPORTS
+    CreateInstance  @1
+    DestroyInstance @2

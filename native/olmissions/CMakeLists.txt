@@ -1,0 +1,94 @@
+# olmissions: the mission plugin for the retail games, and its offline tests.
+#
+# The retail game loads olmissions.dll from DLLS\BIN through a line of the [Initial SP DLLs]
+# list in freelancer.ini. The plugin reads its mission lists and starts new missions outside
+# the 14 story slots. The games are 32-bit, so the plugin is a 32-bit DLL. It links the static
+# runtime and imports only from KERNEL32.
+#
+# Build (Visual Studio 2022 or later with the C++ x86 tools, CMake 3.29 or later):
+#   cmake -S native/olmissions -B <build folder> -A Win32
+#   cmake --build <build folder> --config Release
+# The DLL is <build folder>\Release\olmissions.dll. The build is always a Release build with
+# /Brepro: the same source gives the same DLL bytes, and the DLL holds no PDB path.
+#
+# Tests:
+#   ctest --test-dir <build folder> -C Release --output-on-failure
+# olmissions_retail_base and olmissions_retail_hde run the harness with the game DLLs of
+# <OPENLANCER_BASE>\EXE and <OPENLANCER_HDE>\EXE, the variables of the retail tests of the repo.
+# Each entry runs two processes: "harness run" (the offline tests with the Common.dll of the
+# game and a fake Server.dll) and "harness retail" (the Server.dll of the game loads the
+# plugin). The harness copies the game DLLs into a test root below the build folder and never
+# writes into the game folder. An entry skips when its variable is not set.
+cmake_minimum_required(VERSION 3.29)
+
+# Only the Release configuration exists, so no build of the plugin has debug data.
+set(CMAKE_CONFIGURATION_TYPES Release CACHE STRING "olmissions builds only in Release" FORCE)
+set(CMAKE_BUILD_TYPE Release CACHE STRING "olmissions builds only in Release" FORCE)
+
+project(olmissions LANGUAGES CXX)
+
+if(NOT MSVC)
+    message(FATAL_ERROR "olmissions needs the MSVC compiler, because the game DLLs use its C++ "
+                        "names and call conventions.")
+endif()
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "olmissions builds only for x86 (32-bit), because the retail games are "
+                        "32-bit. Configure with -A Win32 (or with an x86 developer prompt).")
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+# Only the flags below. The CMake defaults add /GR and /EHsc, which the plugin turns off,
+# and a list of Windows libraries. The plugin needs KERNEL32 only.
+set(CMAKE_CXX_FLAGS "")
+set(CMAKE_CXX_FLAGS_RELEASE "/O2 /DNDEBUG")
+set(CMAKE_CXX_STANDARD_LIBRARIES "kernel32.lib")
+# The plugin uses no vcpkg package. A vcpkg integration of the machine must not add its
+# include folders, its libraries or its copy step to this build.
+set(CMAKE_VS_GLOBALS "VcpkgEnabled=false")
+
+# No C++ exceptions and no RTTI in the DLLs that the game loads.
+set(OLMISSIONS_DLL_OPTIONS /W4 /WX /EHs-c- /GR-)
+
+add_library(olmissions SHARED src/olmissions.cpp src/olmissions.def)
+target_compile_options(olmissions PRIVATE ${OLMISSIONS_DLL_OPTIONS} /Brepro)
+target_compile_definitions(olmissions PRIVATE _HAS_EXCEPTIONS=0)
+target_link_options(olmissions PRIVATE /Brepro /DYNAMICBASE /NXCOMPAT)
+
+# The fake Server.dll of the harness. It exports the decorated names that the plugin finds
+# and forwards each call to the fake world of the harness.
+add_library(fake_server SHARED test/fake_server.cpp)
+set_target_properties(fake_server PROPERTIES OUTPUT_NAME server)
+target_compile_options(fake_server PRIVATE ${OLMISSIONS_DLL_OPTIONS})
+target_compile_definitions(fake_server PRIVATE _HAS_EXCEPTIONS=0)
+
+# harness.exe loads server.dll from its own folder. All three targets go to the same folder.
+add_executable(harness test/harness.cpp)
+target_include_directories(harness PRIVATE src)
+target_compile_options(harness PRIVATE /W4 /WX /EHsc)
+add_dependencies(harness olmissions fake_server)
+
+enable_testing()
+
+# One entry for each game. The game name names the test root of the harness.
+foreach(game base hde)
+    string(TOUPPER "OPENLANCER_${game}" variable)
+    # The game code can read the user folders. Each entry gets its own empty folders.
+    set(home "${CMAKE_CURRENT_BINARY_DIR}/home-${game}")
+    file(MAKE_DIRECTORY "${home}/AppData/Roaming" "${home}/AppData/Local")
+    file(TO_NATIVE_PATH "${home}" home_native)
+    add_test(NAME olmissions_retail_${game}
+             COMMAND ${CMAKE_COMMAND}
+                     -D GAME=${game}
+                     -D VARIABLE=${variable}
+                     -D HARNESS=$<TARGET_FILE:harness>
+                     -D PLUGIN=$<TARGET_FILE:olmissions>
+                     -D DATA=${CMAKE_CURRENT_SOURCE_DIR}/test/data
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/test/retail_test.cmake)
+    set_tests_properties(olmissions_retail_${game} PROPERTIES
+        SKIP_RETURN_CODE 77
+        TIMEOUT 300
+        ENVIRONMENT "USERPROFILE=${home_native};APPDATA=${home_native}\\AppData\\Roaming;LOCALAPPDATA=${home_native}\\AppData\\Local")
+endforeach()
