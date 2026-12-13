@@ -1,0 +1,137 @@
+// harness.h - the shared parts of the harness for harness.cpp and the test group files:
+// the results, the Common.dll and msvcrt.dll functions, the fake world, the plugin session
+// and the save helpers. harness_core.cpp holds them.
+// Our own code, test use only.
+#pragma once
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "game_api.h"
+
+namespace harness {
+
+// ---------------------------------------------------------------------------
+// Results
+// ---------------------------------------------------------------------------
+
+extern int g_pass;
+extern int g_fail;
+
+// Prints one PASS or FAIL line and counts it.
+void Check(bool ok, const std::string& what);
+std::string Format(const char* format, ...);
+bool Has(const std::string& text, const std::string& part);
+size_t CountOf(const std::string& text, const std::string& part);
+
+// ---------------------------------------------------------------------------
+// Retail Common.dll and msvcrt.dll
+// ---------------------------------------------------------------------------
+
+// The INI_Reader members of Common.dll. The first parameter is the reader.
+struct RetailIni {
+    ol::MemberCall<void, void*>                          ctor;
+    ol::MemberCall<void, void*>                          dtor;
+    ol::MemberCall<bool, void*, const char*, bool>       open;
+    ol::MemberCall<void, void*>                          close;
+    ol::MemberCall<void, void*>                          reset;
+    ol::MemberCall<bool, void*>                          readHeader;
+    ol::MemberCall<bool, void*, const char*>             isHeader;
+    ol::MemberCall<bool, void*>                          readValue;
+    ol::MemberCall<bool, void*, const char*>             isValue;
+    ol::MemberCall<const char*, void*, unsigned>         str;
+    ol::MemberCall<int, void*, unsigned>                 num;
+    ol::MemberCall<unsigned, const void*>                count;
+    ol::MemberCall<const char*, void*>                   headerName;
+    ol::MemberCall<const char*, void*>                   valueName;
+    ol::MemberCall<int, const void*>                     lineNum;
+    ol::MemberCall<void, const void*, ol::ReaderState&>  getState;
+    ol::MemberCall<void, void*, const ol::ReaderState&>  setState;
+};
+
+struct Crt {
+    void* (__cdecl* fopen)(const char*, const char*);
+    int   (__cdecl* fputs)(const char*, void*);
+    int   (__cdecl* fclose)(void*);
+};
+
+extern RetailIni g_ini;
+extern Crt g_crt;
+
+bool LoadRetail(const std::string& gameDir);
+void* OpenReader(const std::string& path);
+void CloseReader(void* reader);
+
+// ---------------------------------------------------------------------------
+// The fake world
+// ---------------------------------------------------------------------------
+
+const unsigned PluginFlid = 100;
+const unsigned Player = 1;
+const unsigned BaseManhattan = 0x1001;
+const unsigned BaseOther = 0x1002;
+const unsigned SystemLi01 = 0x2001;
+const unsigned SystemOther = 0x2002;
+const unsigned long OfferHandle = 77;
+
+// The calls of the plugin to the fake Server.dll, in order.
+extern std::vector<std::string> g_calls;
+// The id of the next script. The last created script has g_nextFlid - 1.
+extern unsigned g_nextFlid;
+extern bool g_single;
+extern int g_cash;
+extern unsigned g_msn;
+extern unsigned g_system;
+extern int g_rankMoney;
+extern bool g_scriptsJoin;
+
+int CallIndex(const std::string& text);
+bool HasCall(const std::string& text);
+void HostMessage(int msg, const void* data);
+void FireTimers();
+void ScriptSucceed(unsigned flid, int reward);
+void ScriptFail(unsigned flid);
+bool InstallFakeServer(const std::string& path);
+
+// ---------------------------------------------------------------------------
+// The plugin and its log
+// ---------------------------------------------------------------------------
+
+extern std::string g_pluginPath;
+extern std::string g_binDir;
+extern std::string g_saveDir;
+
+std::string ReadFileText(const std::string& path);
+std::string NewLog();
+bool StartSession(const char* listName);
+void EndSession();
+void Login();
+std::string WriteSave(const char* name, const char* storyBlock, const char* scriptBlock);
+void LoadSave(const std::string& path, const char* label);
+void Launch(unsigned base);
+std::string MakeFreeTimeSaveWithRunning(const char* name);
+unsigned StartByLaunch(const char* label);
+void WriteTextFile(const std::string& path, const std::string& text);
+std::string WriteOlSave(const char* name, const std::string& olMissions);
+
+extern const char* const StoryNewGame;
+extern const char* const StoryFree;
+extern const char* const StoryGate5;
+extern const char* const StoryGate5Open;
+extern const char* const StoryMission02;
+extern const char* const ScriptBlockKeySave;
+
+// ---------------------------------------------------------------------------
+// Test groups, in the order of the run
+// ---------------------------------------------------------------------------
+
+void TestNewGame();           // test_launch.cpp
+void TestStartAndSuccess();   // test_launch.cpp
+void TestSaveLoad();          // test_saves.cpp
+void TestStoryHandOff();      // test_story.cpp
+void TestGatesAndEdges();     // test_gates.cpp
+void TestJobBoard();          // test_jobboard.cpp
+void TestLimits();            // test_limits.cpp
+
+}  // namespace harness

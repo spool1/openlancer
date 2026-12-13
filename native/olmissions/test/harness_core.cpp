@@ -1,0 +1,621 @@
+// harness_core.cpp - the shared parts of the harness: the results, the Common.dll and
+// msvcrt.dll functions, the fake world, the plugin session and the save helpers.
+// Our own code, test use only.
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "fake_table.h"
+#include "harness.h"
+
+namespace harness {
+
+// ---------------------------------------------------------------------------
+// Results
+// ---------------------------------------------------------------------------
+
+int g_pass = 0;
+int g_fail = 0;
+
+void Check(bool ok, const std::string& what)
+{
+    printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+    if (ok)
+        ++g_pass;
+    else
+        ++g_fail;
+}
+
+std::string Format(const char* format, ...)
+{
+    char buffer[1024];
+    va_list args;
+    va_start(args, format);
+    _vsnprintf_s(buffer, _TRUNCATE, format, args);
+    va_end(args);
+    return buffer;
+}
+
+bool Has(const std::string& text, const std::string& part)
+{
+    return text.find(part) != std::string::npos;
+}
+
+size_t CountOf(const std::string& text, const std::string& part)
+{
+    size_t count = 0;
+    for (size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + part.size()))
+        ++count;
+    return count;
+}
+
+// ---------------------------------------------------------------------------
+// Retail Common.dll and msvcrt.dll
+// ---------------------------------------------------------------------------
+
+RetailIni g_ini = {};
+Crt g_crt = {};
+
+// gameDir: the copies of the game DLLs in the test root, with a trailing backslash.
+bool LoadRetail(const std::string& gameDir)
+{
+    std::string commonPath = gameDir + "Common.dll";
+    HMODULE common = LoadLibraryExA(commonPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (common == nullptr) {
+        printf("FAIL cannot load %s (error %lu)\n", commonPath.c_str(), GetLastError());
+        return false;
+    }
+    struct Name { const char* name; void** slot; } names[] = {
+        {"??0INI_Reader@@QAE@XZ", reinterpret_cast<void**>(&g_ini.ctor)},
+        {"??1INI_Reader@@QAE@XZ", reinterpret_cast<void**>(&g_ini.dtor)},
+        {"?open@INI_Reader@@QAE_NPBD_N@Z", reinterpret_cast<void**>(&g_ini.open)},
+        {"?close@INI_Reader@@QAEXXZ", reinterpret_cast<void**>(&g_ini.close)},
+        {"?reset@INI_Reader@@QAEXXZ", reinterpret_cast<void**>(&g_ini.reset)},
+        {"?read_header@INI_Reader@@QAE_NXZ", reinterpret_cast<void**>(&g_ini.readHeader)},
+        {"?is_header@INI_Reader@@QAE_NPBD@Z", reinterpret_cast<void**>(&g_ini.isHeader)},
+        {"?read_value@INI_Reader@@QAE_NXZ", reinterpret_cast<void**>(&g_ini.readValue)},
+        {"?is_value@INI_Reader@@QAE_NPBD@Z", reinterpret_cast<void**>(&g_ini.isValue)},
+        {"?get_value_string@INI_Reader@@QAEPBDI@Z", reinterpret_cast<void**>(&g_ini.str)},
+        {"?get_value_int@INI_Reader@@QAEHI@Z", reinterpret_cast<void**>(&g_ini.num)},
+        {"?get_num_parameters@INI_Reader@@QBEIXZ", reinterpret_cast<void**>(&g_ini.count)},
+        {"?get_header_ptr@INI_Reader@@QAEPBDXZ", reinterpret_cast<void**>(&g_ini.headerName)},
+        {"?get_name_ptr@INI_Reader@@QAEPBDXZ", reinterpret_cast<void**>(&g_ini.valueName)},
+        {"?get_line_num@INI_Reader@@QBEHXZ", reinterpret_cast<void**>(&g_ini.lineNum)},
+        {"?get_state@INI_Reader@@QBEXAAUState@1@@Z", reinterpret_cast<void**>(&g_ini.getState)},
+        {"?set_state@INI_Reader@@QAEXABUState@1@@Z", reinterpret_cast<void**>(&g_ini.setState)},
+    };
+    for (const Name& name : names) {
+        *name.slot = reinterpret_cast<void*>(GetProcAddress(common, name.name));
+        if (*name.slot == nullptr) {
+            printf("FAIL Common.dll has no %s\n", name.name);
+            return false;
+        }
+    }
+    HMODULE msvcrt = LoadLibraryA("msvcrt.dll");
+    g_crt.fopen = reinterpret_cast<void* (__cdecl*)(const char*, const char*)>(GetProcAddress(msvcrt, "fopen"));
+    g_crt.fputs = reinterpret_cast<int (__cdecl*)(const char*, void*)>(GetProcAddress(msvcrt, "fputs"));
+    g_crt.fclose = reinterpret_cast<int (__cdecl*)(void*)>(GetProcAddress(msvcrt, "fclose"));
+    return g_crt.fopen != nullptr && g_crt.fputs != nullptr && g_crt.fclose != nullptr;
+}
+
+// The retail INI_Reader object is at least 0x1565 bytes. Give it 0x2000.
+void* OpenReader(const std::string& path)
+{
+    void* reader = calloc(1, 0x2000);
+    g_ini.ctor(reader);
+    if (!g_ini.open(reader, path.c_str(), false)) {
+        printf("FAIL INI_Reader::open %s\n", path.c_str());
+    }
+    return reader;
+}
+
+void CloseReader(void* reader)
+{
+    g_ini.close(reader);
+    g_ini.dtor(reader);
+    free(reader);
+}
+
+// ---------------------------------------------------------------------------
+// The fake world
+// ---------------------------------------------------------------------------
+
+std::vector<std::string> g_calls;
+unsigned g_nextFlid = 200;
+bool g_single = true;
+int g_cash = 500;
+unsigned g_msn = 0;
+unsigned g_system = SystemLi01;
+int g_rankMoney = 0;
+bool g_scriptsJoin = true;
+
+namespace {
+
+struct FakeScript {
+    unsigned    player;
+    void*       events;
+    std::string script;
+    int         prio;
+    bool        started;
+    bool        destroyed;
+    bool        joins;
+    int         loadedAccepted;
+    unsigned    loadedTrigger;
+};
+
+std::map<unsigned, FakeScript> g_scripts;
+void* g_host = nullptr;
+float g_assets = 13350.0f;
+
+struct PendingTimer { unsigned flid; ol::TimerData data; float seconds; };
+std::vector<PendingTimer> g_timers;
+unsigned char g_lastOffer[0x60] = {};
+
+void Record(const std::string& call)
+{
+    g_calls.push_back(call);
+}
+
+// A mission script calls vtable slot 0 of its events object: a member call (this, kind, chapter, flid).
+void ScriptEvent(void* events, unsigned kind, unsigned chapter, unsigned flid)
+{
+    using Slot0 = ol::MemberCall<void, void*, unsigned, unsigned, unsigned>;
+    Slot0 handler = (*reinterpret_cast<Slot0* const*>(events))[0];
+    handler(events, kind, chapter, flid);
+}
+
+// In this fake world the plugin is the only other controller of a broadcast.
+void Broadcast(int msg, const void* data)
+{
+    HostMessage(msg, data);
+}
+
+// Content sends PlayerMissionChanged first and updates the server copy after it.
+void JoinMission(unsigned flid, const FakeScript& script)
+{
+    unsigned message[2] = {flid, script.player};
+    Broadcast(ol::MsgMissionChanged, message);
+    g_msn = flid;
+}
+
+void LeaveMission(const FakeScript& script)
+{
+    unsigned message[2] = {0, script.player};
+    Broadcast(ol::MsgMissionChanged, message);
+    g_msn = 0;
+}
+
+// The fake script reads its own block as a retail script does: from the start of the
+// reader to the first [BStoryMissionDone]. It saves and restores the reader state.
+void ScriptLoad(unsigned flid, FakeScript& script, void* reader)
+{
+    ol::ReaderState state;
+    g_ini.getState(reader, state);
+    g_ini.reset(reader);
+    script.loadedAccepted = -1;
+    script.loadedTrigger = 0;
+    while (g_ini.readHeader(reader)) {
+        if (g_ini.isHeader(reader, "BStoryMissionDone"))
+            break;
+        if (g_ini.isHeader(reader, "MissionState")) {
+            while (g_ini.readValue(reader)) {
+                if (g_ini.isValue(reader, "mission_accepted"))
+                    script.loadedAccepted = g_ini.num(reader, 0);
+            }
+        } else if (g_ini.isHeader(reader, "TriggerSave")) {
+            while (g_ini.readValue(reader)) {
+                if (g_ini.isValue(reader, "trigger"))
+                    script.loadedTrigger = static_cast<unsigned>(g_ini.num(reader, 0));
+            }
+        }
+    }
+    g_ini.setState(reader, state);
+    Record(Format("script %u load accepted=%d trigger=%u", flid, script.loadedAccepted, script.loadedTrigger));
+    if (script.loadedAccepted == 1) {
+        ScriptEvent(script.events, ol::EventAccepted, 0, flid);
+        JoinMission(flid, script);
+    }
+}
+
+unsigned __cdecl FakeCreate(const char* dll, const char* name, const void* parms, int prio)
+{
+    const unsigned char* bytes = static_cast<const unsigned char*>(parms);
+    FakeScript script = {};
+    script.player = *reinterpret_cast<const unsigned*>(bytes + 4);
+    script.events = *reinterpret_cast<void* const*>(bytes + 8);
+    script.script = reinterpret_cast<const char*>(bytes + 0xC);
+    script.prio = prio;
+    script.joins = g_scriptsJoin;
+    unsigned flid = g_nextFlid++;
+    g_scripts[flid] = script;
+    const char* eventsAt = script.events == static_cast<char*>(g_host) + 4 ? "host+4" : "OTHER";
+    Record(Format("create dll=%s name=%s prio=%d player=%u events=%s script=%s -> %u", dll, name, prio,
+                  script.player, eventsAt, script.script.c_str(), flid));
+    return flid;
+}
+
+void __cdecl FakeDestroy(unsigned flid)
+{
+    Record(Format("destroy %u", flid));
+    auto found = g_scripts.find(flid);
+    if (found == g_scripts.end() || found->second.destroyed)
+        return;
+    found->second.destroyed = true;
+    unsigned copy = flid;
+    Broadcast(ol::MsgDestroyed, &copy);
+}
+
+int __cdecl FakeSend(const unsigned& flid, int msg, const void* data)
+{
+    Record(Format("send %u 0x%x", flid, msg));
+    if ((flid & ol::IdMask) == 0) {
+        Broadcast(msg, data);
+        return 0;
+    }
+    if (flid == PluginFlid) {
+        HostMessage(msg, data);
+        return 0;
+    }
+    auto found = g_scripts.find(flid);
+    if (found == g_scripts.end())
+        return -2;
+    FakeScript& script = found->second;
+    if (script.destroyed)
+        return 0;
+    if (msg == ol::MsgMissionStart) {
+        script.started = true;
+    } else if (msg == ol::MsgOfferResponse) {
+        const ol::OfferResponse& response = *static_cast<const ol::OfferResponse*>(data);
+        Record(Format("script %u response offer=%u kind=%u accepted=%u player=%u started=%d", flid,
+                      response.offerId, response.kind, response.accepted, response.player, script.started ? 1 : 0));
+        if (response.accepted && response.player == script.player && response.offerId == flid) {
+            ScriptEvent(script.events, ol::EventAccepted, 0, flid);
+            if (script.joins)
+                JoinMission(flid, script);
+        }
+    } else if (msg == ol::MsgPlayerLoad) {
+        const ol::LoadData& load = *static_cast<const ol::LoadData*>(data);
+        ScriptLoad(flid, script, load.reader);
+    }
+    return 0;
+}
+
+int __cdecl FakeSetTimer(const unsigned& flid, const void* data, float seconds)
+{
+    const ol::TimerData& timer = *static_cast<const ol::TimerData*>(data);
+    Record(Format("timer flid=%u code=%u arg=%u seconds=%.1f", flid, timer.code, timer.arg, seconds));
+    g_timers.push_back({flid, timer, seconds});
+    return 0;
+}
+
+bool __cdecl FakeSinglePlayer() { return g_single; }
+
+int __cdecl FakeGetBaseId(unsigned& id, const char* nickname)
+{
+    id = _stricmp(nickname, "Li01_01_Base") == 0 ? BaseManhattan : 0;
+    return 0;
+}
+
+int __cdecl FakeGetSystemId(unsigned& id, const char* nickname)
+{
+    id = _stricmp(nickname, "Li01") == 0 ? SystemLi01 : 0;
+    return 0;
+}
+
+int __cdecl FakeGetSystem(const unsigned&, unsigned& system) { system = g_system; return 0; }
+int __cdecl FakeGetMsnId(unsigned, unsigned& mission) { mission = g_msn; return 0; }
+int __cdecl FakeInspectCash(const unsigned&, int& cash) { cash = g_cash; return 0; }
+int __cdecl FakeGetAssetValue(const unsigned&, float& value) { value = g_assets; return 0; }
+int __cdecl FakeGetRankMoney(const unsigned&, int& money) { money = g_rankMoney; return 0; }
+
+unsigned TextId(const unsigned char* fmtText)
+{
+    return *reinterpret_cast<const unsigned*>(fmtText + 4);
+}
+
+unsigned long __cdecl FakeOfferCreate(const void* desc)
+{
+    memcpy(g_lastOffer, desc, sizeof(g_lastOffer));
+    const unsigned* words = static_cast<const unsigned*>(desc);
+    const unsigned char* bytes = static_cast<const unsigned char*>(desc);
+    Record(Format("offer create base=%u id=0x%08X kind=%u icon=%u title=%u summary=%u briefing=%u reward=%u filter=%u",
+                  words[0], words[1], words[2], words[3], TextId(bytes + 0x10), TextId(bytes + 0x28),
+                  TextId(bytes + 0x40), words[0x58 / 4], words[0x5C / 4]));
+    return OfferHandle;
+}
+
+void __cdecl FakeOfferDestroy(unsigned long* handle)
+{
+    Record(Format("offer destroy %lu", *handle));
+    *handle = 0xFFFFFFFFul;
+}
+
+void __cdecl FakeOfferAnswer(unsigned long handle, bool accepted, const void* reason, unsigned player)
+{
+    Record(Format("offer answer handle=%lu accepted=%d reason=%u player=%u", handle, accepted ? 1 : 0,
+                  TextId(static_cast<const unsigned char*>(reason)), player));
+}
+
+bool KnownScript(unsigned flid)
+{
+    auto found = g_scripts.find(flid);
+    bool ok = found != g_scripts.end() && found->second.events != nullptr && !found->second.destroyed;
+    if (!ok)
+        Check(false, Format("script %u exists (test cannot go on)", flid));
+    return ok;
+}
+
+}  // namespace
+
+int CallIndex(const std::string& text)
+{
+    for (size_t i = 0; i < g_calls.size(); ++i) {
+        if (g_calls[i].find(text) != std::string::npos)
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
+bool HasCall(const std::string& text)
+{
+    return CallIndex(text) >= 0;
+}
+
+// Server.dll calls vtable slot 0 of a controller: a member call (this, msg, data).
+void HostMessage(int msg, const void* data)
+{
+    if (g_host == nullptr)
+        return;
+    using Slot0 = ol::MemberCall<void, void*, int, const void*>;
+    Slot0 handler = (*reinterpret_cast<Slot0* const*>(g_host))[0];
+    handler(g_host, msg, data);
+}
+
+// Timer expiry: a targeted message to the controller that set the timer, outside any broadcast.
+void FireTimers()
+{
+    std::vector<PendingTimer> due;
+    due.swap(g_timers);
+    for (const PendingTimer& timer : due) {
+        if (timer.flid == PluginFlid)
+            HostMessage(ol::MsgTimer, &timer.data);
+    }
+}
+
+// Retail order at SUCCEED: reward (worth message), leave the mission (message, then the
+// server copy), event 3, then the controller destroys itself (destroyed message).
+void ScriptSucceed(unsigned flid, int reward)
+{
+    if (!KnownScript(flid))
+        return;
+    FakeScript& script = g_scripts[flid];
+    g_cash += reward;
+    unsigned player = script.player;
+    Broadcast(ol::MsgWorthChanged, &player);
+    LeaveMission(script);
+    ScriptEvent(script.events, ol::EventSucceeded, 0, flid);
+    FakeDestroy(flid);
+}
+
+void ScriptFail(unsigned flid)
+{
+    if (!KnownScript(flid))
+        return;
+    FakeScript& script = g_scripts[flid];
+    LeaveMission(script);
+    FakeDestroy(flid);
+}
+
+// Loads the fake Server.dll and gives it the functions of the fake world. The plugin finds
+// the fake Server.dll by name, so it must be loaded before CreateInstance.
+bool InstallFakeServer(const std::string& path)
+{
+    HMODULE fake = LoadLibraryA(path.c_str());
+    if (fake == nullptr) {
+        printf("FAIL cannot load %s\n", path.c_str());
+        return false;
+    }
+    typedef void (__cdecl* InstallFn)(const FakeTable*);
+    InstallFn install = reinterpret_cast<InstallFn>(GetProcAddress(fake, "Fake_Install"));
+    FakeTable table = {FakeCreate, FakeDestroy, FakeSend, FakeSetTimer, FakeSinglePlayer, FakeGetBaseId,
+                       FakeGetSystemId, FakeGetSystem, FakeGetMsnId, FakeInspectCash, FakeGetAssetValue,
+                       FakeGetRankMoney, FakeOfferCreate, FakeOfferDestroy, FakeOfferAnswer};
+    install(&table);
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// The plugin and its log
+// ---------------------------------------------------------------------------
+
+std::string g_pluginPath;   // root\DLLS\BIN\olmissions.dll
+std::string g_binDir;       // root\DLLS\BIN\ (with backslash)
+std::string g_saveDir;      // root\saves\ (with backslash)
+
+namespace {
+HMODULE g_plugin = nullptr;
+size_t g_logMark = 0;
+}  // namespace
+
+std::string ReadFileText(const std::string& path)
+{
+    std::string text;
+    FILE* file = nullptr;
+    if (fopen_s(&file, path.c_str(), "rb") != 0 || file == nullptr)
+        return text;
+    char buffer[4096];
+    size_t n;
+    while ((n = fread(buffer, 1, sizeof(buffer), file)) > 0) {
+        for (size_t i = 0; i < n; ++i) {
+            if (buffer[i] != '\r')   // text mode writes CR LF; compare with LF only
+                text.push_back(buffer[i]);
+        }
+    }
+    fclose(file);
+    return text;
+}
+
+std::string NewLog()
+{
+    std::string text = ReadFileText(g_binDir + "olmissions.log");
+    std::string fresh = g_logMark <= text.size() ? text.substr(g_logMark) : text;
+    g_logMark = text.size();
+    return fresh;
+}
+
+namespace {
+void ResetWorld()
+{
+    g_scripts.clear();
+    g_timers.clear();
+    g_calls.clear();
+    g_single = true;
+    g_cash = 500;
+    g_assets = 13350.0f;
+    g_msn = 0;
+    g_system = SystemLi01;
+    g_rankMoney = 0;
+    g_scriptsJoin = true;
+}
+}  // namespace
+
+bool StartSession(const char* listName)
+{
+    ResetWorld();
+    g_plugin = LoadLibraryA(g_pluginPath.c_str());
+    if (g_plugin == nullptr) {
+        Check(false, Format("LoadLibrary %s (error %lu)", g_pluginPath.c_str(), GetLastError()));
+        return false;
+    }
+    typedef void* (__cdecl* CreateFn)(unsigned, const char*, const void*);
+    CreateFn create = reinterpret_cast<CreateFn>(GetProcAddress(g_plugin, "CreateInstance"));
+    if (create == nullptr) {
+        Check(false, "GetProcAddress CreateInstance");
+        return false;
+    }
+    g_host = create(PluginFlid, listName, nullptr);
+    return g_host != nullptr;
+}
+
+void EndSession()
+{
+    typedef void (__cdecl* DestroyFn)(void*);
+    DestroyFn destroy = reinterpret_cast<DestroyFn>(GetProcAddress(g_plugin, "DestroyInstance"));
+    destroy(g_host);
+    g_host = nullptr;
+    FreeLibrary(g_plugin);
+    g_plugin = nullptr;
+}
+
+void Login()
+{
+    unsigned player = Player;
+    HostMessage(ol::MsgPlayerLogin, &player);
+}
+
+// Writes a save the way the server does: the server's own [Player] data, then the
+// PlayerSave broadcast (Story first, then the plugin, then the plugin's LOWEST script).
+std::string WriteSave(const char* name, const char* storyBlock, const char* scriptBlock)
+{
+    std::string path = g_saveDir + name;
+    void* file = g_crt.fopen(path.c_str(), "w+t");
+    // Restart.fl has a plain-text description, every other save has hex text.
+    g_crt.fputs(strcmp(name, "restart.fl") == 0 ? "[Player]\nDescription = NewPlayer\nmoney = 500\n\n"
+                                                : "[Player]\ndescription = 004F004C\nmoney = 500\nbase = Li01_01_Base\n\n",
+                file);
+    g_crt.fputs(storyBlock, file);
+    ol::SaveData save = {Player, file};
+    HostMessage(ol::MsgPlayerSave, &save);
+    if (scriptBlock != nullptr)
+        g_crt.fputs(scriptBlock, file);
+    g_crt.fputs("[Time]\nseconds = 100\n", file);
+    g_crt.fclose(file);
+    return path;
+}
+
+// Opens the save with the retail INI_Reader and broadcasts PlayerLoad, as the server does.
+void LoadSave(const std::string& path, const char* label)
+{
+    void* reader = OpenReader(path);
+    g_ini.readHeader(reader);   // the reader is not at the start when the broadcast comes
+    int lineBefore = g_ini.lineNum(reader);
+    std::string headerBefore = g_ini.headerName(reader);
+    ol::LoadData load = {Player, reader};
+    HostMessage(ol::MsgPlayerLoad, &load);
+    int lineAfter = g_ini.lineNum(reader);
+    std::string headerAfter = g_ini.headerName(reader);
+    Check(lineBefore == lineAfter && headerBefore == headerAfter,
+          Format("%s: reader position restored after the load (line %d -> %d, [%s] -> [%s])", label, lineBefore,
+                 lineAfter, headerBefore.c_str(), headerAfter.c_str()));
+    CloseReader(reader);
+}
+
+void Launch(unsigned base)
+{
+    ol::LaunchData launch = {Player, base};
+    HostMessage(ol::MsgPlayerLaunch, &launch);
+}
+
+const char* const StoryNewGame = "[StoryInfo]\nship_bought = false\nMission = Mission_01a\nMissionNum = 1\ndelta_worth = -1.000000\ndebug = 0\n\n";
+const char* const StoryFree = "[StoryInfo]\nship_bought = true\nMission = No_Mission\nMissionNum = 42\ndelta_worth = -1.000000\ndebug = 0\n\n";
+const char* const StoryGate5 = "[StoryInfo]\nship_bought = true\nMission = No_Mission\nMissionNum = 5\ndelta_worth = 15850.000000\ndebug = 0\n\n";
+const char* const StoryGate5Open = "[StoryInfo]\nship_bought = true\nMission = No_Mission\nMissionNum = 5\ndelta_worth = 10000.000000\ndebug = 0\n\n";
+const char* const StoryMission02 = "[StoryInfo]\nship_bought = true\nMission = Mission_02\nMissionNum = 7\ndelta_worth = -1.000000\ndebug = 0\n\n";
+const char* const ScriptBlockKeySave =
+    "[MissionState]\nmission_accepted = 1\natt_clamp = true\ntradelane_attacks = false\nscan_clamp = true\n"
+    "gcs_clamp = false\nhostile_clamp = true\nrandom_pop = true\nmsn_offer = 22220\nmsn_title = 22200\n"
+    "\n[TriggerSave]\ntrigger = 3412339617\n[BStoryMissionDone]\n\n";
+
+// A save made in a running plugin mission, written by the plugin itself.
+std::string MakeFreeTimeSaveWithRunning(const char* name)
+{
+    // The plugin must be in the running phase when this is called.
+    return WriteSave(name, StoryFree, ScriptBlockKeySave);
+}
+
+// Starts olt01 by a launch from Manhattan in free time. Returns the script id or 0.
+unsigned StartByLaunch(const char* label)
+{
+    Launch(BaseManhattan);
+    FireTimers();
+    int create = CallIndex("create dll=Content.dll name=GenericMission");
+    if (create < 0) {
+        Check(false, Format("%s: script created", label));
+        return 0;
+    }
+    return g_nextFlid - 1;
+}
+
+void WriteTextFile(const std::string& path, const std::string& text)
+{
+    FILE* file = nullptr;
+    if (fopen_s(&file, path.c_str(), "wb") != 0 || file == nullptr) {
+        Check(false, Format("write %s", path.c_str()));
+        return;
+    }
+    fwrite(text.data(), 1, text.size(), file);
+    fclose(file);
+}
+
+// A save with the given [OLMissions] body after the free-time story block.
+std::string WriteOlSave(const char* name, const std::string& olMissions)
+{
+    std::string path = g_saveDir + name;
+    void* file = g_crt.fopen(path.c_str(), "w+t");
+    g_crt.fputs("[Player]\ndescription = 004F004C\nmoney = 500\nbase = Li01_01_Base\n\n", file);
+    g_crt.fputs(StoryFree, file);
+    g_crt.fputs(("[OLMissions]\nversion = 1\n" + olMissions + "\n").c_str(), file);
+    g_crt.fputs("[Time]\nseconds = 100\n", file);
+    g_crt.fclose(file);
+    return path;
+}
+
+}  // namespace harness
