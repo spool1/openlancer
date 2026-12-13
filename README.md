@@ -46,6 +46,7 @@ The repo is one folder in a larger workspace. The game data stays outside the re
   OpenLancer\         this repo
     assets\icon\            the icon of the programs: openlancer.svg and the files of tools/make_icon.py
     external\Librelancer\   submodule (see docs/UPSTREAM.md)
+    native\olmissions\      the mission plugin for the retail games
     release\                the texts and the license data of a binary release (tools/release.ps1)
     tests\
     tools\
