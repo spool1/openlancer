@@ -58,14 +58,14 @@ size_t CountOf(const std::string& text, const std::string& part)
 }
 
 // ---------------------------------------------------------------------------
-// Retail Common.dll and msvcrt.dll
+// Common.dll and msvcrt.dll
 // ---------------------------------------------------------------------------
 
-RetailIni g_ini = {};
+CommonIni g_ini = {};
 Crt g_crt = {};
 
-// gameDir: the copies of the game DLLs in the test root, with a trailing backslash.
-bool LoadRetail(const std::string& gameDir)
+// gameDir: the copies of the DLLs in the test root, with a trailing backslash.
+bool LoadCommon(const std::string& gameDir)
 {
     std::string commonPath = gameDir + "Common.dll";
     HMODULE common = LoadLibraryExA(commonPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
@@ -106,7 +106,8 @@ bool LoadRetail(const std::string& gameDir)
     return g_crt.fopen != nullptr && g_crt.fputs != nullptr && g_crt.fclose != nullptr;
 }
 
-// The retail INI_Reader object is at least 0x1565 bytes. Give it 0x2000.
+// The INI_Reader object of a game is at least 0x1565 bytes. Give it 0x2000. The fake
+// INI_Reader keeps its data on the heap and needs less.
 void* OpenReader(const std::string& path)
 {
     void* reader = calloc(1, 0x2000);
@@ -541,7 +542,7 @@ std::string WriteSave(const char* name, const char* storyBlock, const char* scri
     return path;
 }
 
-// Opens the save with the retail INI_Reader and broadcasts PlayerLoad, as the server does.
+// Opens the save with the INI_Reader of Common.dll and broadcasts PlayerLoad, as the server does.
 void LoadSave(const std::string& path, const char* label)
 {
     void* reader = OpenReader(path);

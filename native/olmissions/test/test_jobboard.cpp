@@ -24,7 +24,7 @@ void TestJobBoard()
     HostMessage(ol::MsgBaseEnter, &enter);
     log = NewLog();
     Check(HasCall(Format("offer create base=%u id=0x80000001 kind=3 icon=1 title=22200 summary=22220 briefing=22220 reward=5000 filter=1", BaseManhattan)),
-          "BaseEnter: offer description built with the retail FmtStr (ids 22200, 22220), kind 3, filter = player");
+          "BaseEnter: offer description built with the FmtStr of Common.dll (ids 22200, 22220), kind 3, filter = player");
     Check(Has(log, "offer create olt01"), "offer logged");
 
     // Refusal while another mission is live.

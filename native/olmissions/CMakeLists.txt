@@ -13,12 +13,14 @@
 #
 # Tests:
 #   ctest --test-dir <build folder> -C Release --output-on-failure
+# olmissions_harness runs "harness run" with the fake Common.dll and the fake Server.dll of the
+# build. It needs no game files and never skips, so CI can run it.
 # olmissions_retail_base and olmissions_retail_hde run the harness with the game DLLs of
 # <OPENLANCER_BASE>\EXE and <OPENLANCER_HDE>\EXE, the variables of the retail tests of the repo.
-# Each entry runs two processes: "harness run" (the offline tests with the Common.dll of the
-# game and a fake Server.dll) and "harness retail" (the Server.dll of the game loads the
-# plugin). The harness copies the game DLLs into a test root below the build folder and never
-# writes into the game folder. An entry skips when its variable is not set.
+# Each retail entry runs two processes: "harness run" (the offline tests with the Common.dll
+# of the game and a fake Server.dll) and "harness retail" (the Server.dll of the game loads
+# the plugin). The harness copies the game DLLs into a test root below the build folder and never
+# writes into the game folder. A retail entry skips when its variable is not set.
 cmake_minimum_required(VERSION 3.29)
 
 # Only the Release configuration exists, so no build of the plugin has debug data.
@@ -64,14 +66,36 @@ set_target_properties(fake_server PROPERTIES OUTPUT_NAME server)
 target_compile_options(fake_server PRIVATE ${OLMISSIONS_DLL_OPTIONS})
 target_compile_definitions(fake_server PRIVATE _HAS_EXCEPTIONS=0)
 
-# harness.exe loads server.dll from its own folder. All three targets go to the same folder.
-add_executable(harness test/harness.cpp test/harness_core.cpp test/test_launch.cpp test/test_saves.cpp
-                       test/test_story.cpp test/test_gates.cpp test/test_jobboard.cpp test/test_limits.cpp)
+# The fake Common.dll of the harness. It exports the INI_Reader and FmtStr members that the
+# plugin and the harness find, with its own small INI reader behind them. It goes into its own
+# folder, <build folder>/fake, because the harness copies every DLL of a DLL folder into its
+# test root. So the fake never sits next to the game DLLs of a retail entry.
+add_library(fake_common SHARED test/fake_common.cpp)
+set_target_properties(fake_common PROPERTIES
+    OUTPUT_NAME common
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/fake"
+    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/fake")
+target_include_directories(fake_common PRIVATE src)
+target_compile_options(fake_common PRIVATE ${OLMISSIONS_DLL_OPTIONS})
+target_compile_definitions(fake_common PRIVATE _HAS_EXCEPTIONS=0)
+
+# harness.exe loads server.dll from its own folder. The plugin, the fake Server.dll and the
+# harness go to the same folder.
+add_executable(harness
+    test/harness.cpp test/harness_core.cpp
+    test/test_launch.cpp test/test_saves.cpp test/test_story.cpp test/test_gates.cpp
+    test/test_jobboard.cpp test/test_limits.cpp)
 target_include_directories(harness PRIVATE src)
 target_compile_options(harness PRIVATE /W4 /WX /EHsc)
-add_dependencies(harness olmissions fake_server)
+add_dependencies(harness olmissions fake_server fake_common)
 
 enable_testing()
+
+# The offline tests with no game files: the fake Common.dll and the fake Server.dll.
+add_test(NAME olmissions_harness
+         COMMAND harness run fake $<TARGET_FILE_DIR:fake_common> $<TARGET_FILE:olmissions>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/test/data)
+set_tests_properties(olmissions_harness PROPERTIES TIMEOUT 120)
 
 # One entry for each game. The game name names the test root of the harness.
 foreach(game base hde)

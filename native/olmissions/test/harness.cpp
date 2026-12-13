@@ -1,7 +1,8 @@
 // harness.cpp - offline test of olmissions.dll without a game boot.
 //
-// The harness loads the real olmissions.dll, the Common.dll of a game (INI_Reader and
-// FmtStr) and msvcrt.dll (the save FILE*). A fake Server.dll forwards the game functions
+// The harness loads the real olmissions.dll, a Common.dll (INI_Reader and FmtStr) and
+// msvcrt.dll (the save FILE*). The Common.dll is the DLL of a game or the fake Common.dll of
+// the build (fake_common.cpp), which needs no game files. A fake Server.dll forwards the game functions
 // to harness_core.cpp, which keeps a small fake world: one player, cash, the live mission
 // id, timers and fake mission scripts. The fake scripts send the messages in the order of
 // the retail game (accept, success, save, load).
@@ -18,10 +19,11 @@
 //   harness.exe retail <game name> <DLL folder> <olmissions.dll> <data folder>
 //   harness.exe script <game name> <DLL folder> <ini file>
 // run:    the offline tests with the Common.dll of the DLL folder and the fake Server.dll.
+//         The DLL folder is the EXE folder of a game or the fake folder of the build.
 // retail: the retail Server.dll of the DLL folder loads the plugin (the loader test).
 // script: prints an INI file as the INI_Reader of the DLL folder reads it.
 // The game name is part of the name of the test root: root-<game name>, retail-<game name>
-// or script-<game name>, for example root-base or retail-hde.
+// or script-<game name>, for example root-base, root-fake or retail-hde.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -137,7 +139,7 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
         !CopyTo(dataFolder + "\\olt01.ini", dataDir + "olt01.ini"))
         return 2;
 
-    if (!LoadRetail(test.gameDir))
+    if (!LoadCommon(test.gameDir))
         return 2;
     if (!CheckLoadedCopy("Common.dll", test.gameDir))
         return 1;
@@ -162,7 +164,7 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
 int DumpScript(const std::string& game, const std::string& dllFolder, const std::string& path)
 {
     TestRoot test;
-    if (!MakeTestRoot("script", game, dllFolder, test) || !LoadRetail(test.gameDir))
+    if (!MakeTestRoot("script", game, dllFolder, test) || !LoadCommon(test.gameDir))
         return 2;
     if (!CheckLoadedCopy("Common.dll", test.gameDir))
         return 1;

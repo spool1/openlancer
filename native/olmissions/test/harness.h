@@ -26,11 +26,13 @@ bool Has(const std::string& text, const std::string& part);
 size_t CountOf(const std::string& text, const std::string& part);
 
 // ---------------------------------------------------------------------------
-// Retail Common.dll and msvcrt.dll
+// Common.dll and msvcrt.dll
 // ---------------------------------------------------------------------------
 
+// Common.dll is the DLL of a game or the fake Common.dll of the build.
+
 // The INI_Reader members of Common.dll. The first parameter is the reader.
-struct RetailIni {
+struct CommonIni {
     ol::MemberCall<void, void*>                          ctor;
     ol::MemberCall<void, void*>                          dtor;
     ol::MemberCall<bool, void*, const char*, bool>       open;
@@ -56,10 +58,10 @@ struct Crt {
     int   (__cdecl* fclose)(void*);
 };
 
-extern RetailIni g_ini;
+extern CommonIni g_ini;
 extern Crt g_crt;
 
-bool LoadRetail(const std::string& gameDir);
+bool LoadCommon(const std::string& gameDir);
 void* OpenReader(const std::string& path);
 void CloseReader(void* reader);
 

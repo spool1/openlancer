@@ -35,7 +35,7 @@ void TestSaveLoad()
     Check(create >= 0 && first != flid, "load: a new script is created from the saved path (new id)");
     Check(create < load && load < start, "order: Create, then PlayerLoad, then MissionStart");
     Check(HasCall(Format("script %u load accepted=1 trigger=3412339617", flid)),
-          "the script gets the retail reader and finds its own [MissionState] and [TriggerSave]");
+          "the script gets the reader of Common.dll and finds its own [MissionState] and [TriggerSave]");
     Check(Has(log, Format("event kind=1 chapter=0 flid=%u ours=%u (rejoined)", flid, flid)), "event 1 (rejoined) reaches the plugin");
     Check(Has(log, Format("start (reload) olt01 flid=%u script=missions\\olplugin\\olt01.ini msn=%u rejoin=yes", flid, flid)),
           "reload logged, the script is the live mission again");
