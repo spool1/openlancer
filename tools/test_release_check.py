@@ -25,11 +25,12 @@ def write(path, data):
         f.write(data.encode("utf-8") if isinstance(data, str) else data)
 
 
-def fake_pe(imports=(), pdb=None):
-    """A small PE32+ file with one section: an import table and, with pdb, an embedded portable PDB."""
+def fake_pe(imports=(), pdb=None, machine=0x8664, exports=(), resource_types=()):
+    """A small PE file with one section: an import table, an export table, the root folder of the resources and, with
+    pdb, an embedded portable PDB. The machine 0x14C (x86) gives a PE32 file, another machine a PE32+ file."""
     section_rva, section_raw, section_size = 0x1000, 0x200, 0x800
     body = bytearray(section_size)
-    import_rva = debug_rva = 0
+    import_rva = debug_rva = export_rva = resource_rva = 0
     if imports:
         import_rva = section_rva
         names_at = 0x100
@@ -44,22 +45,48 @@ def fake_pe(imports=(), pdb=None):
         debug_rva = section_rva + 0x300
         struct.pack_into("<IIHHIIII", body, 0x300, 0, 0, 0x100, 0x100, rc.EMBEDDED_PDB, len(blob),
                          section_rva + blob_at, section_raw + blob_at)
+    if exports:
+        export_rva = section_rva + 0x500
+        struct.pack_into("<I", body, 0x500 + 24, len(exports))
+        struct.pack_into("<I", body, 0x500 + 32, section_rva + 0x540)
+        names_at = 0x580
+        for i, name in enumerate(exports):
+            struct.pack_into("<I", body, 0x540 + 4 * i, section_rva + names_at)
+            body[names_at:names_at + len(name) + 1] = name.encode("ascii") + b"\0"
+            names_at += len(name) + 1
+    if resource_types:
+        resource_rva = section_rva + 0x700
+        struct.pack_into("<HH", body, 0x700 + 12, 0, len(resource_types))
+        for i, kind in enumerate(resource_types):
+            struct.pack_into("<II", body, 0x710 + 8 * i, kind, 0x80000000)
+    pe32 = machine == 0x14C
+    optional_size = 224 if pe32 else 240
     data = bytearray(section_raw + section_size)
     data[0:2] = b"MZ"
     struct.pack_into("<I", data, 0x3C, 0x40)
     data[0x40:0x44] = b"PE\0\0"
     coff = 0x44
-    struct.pack_into("<HHIIIHH", data, coff, 0x8664, 1, 0, 0, 0, 240, 0x22)
+    struct.pack_into("<HHIIIHH", data, coff, machine, 1, 0, 0, 0, optional_size, 0x22)
     optional = coff + 20
-    struct.pack_into("<H", data, optional, 0x20B)
-    directories = optional + 112
+    struct.pack_into("<H", data, optional, 0x10B if pe32 else 0x20B)
+    directories = optional + (96 if pe32 else 112)
+    struct.pack_into("<II", data, directories, export_rva, 40 if exports else 0)
     struct.pack_into("<II", data, directories + 8, import_rva, 40 if imports else 0)
+    struct.pack_into("<II", data, directories + 16, resource_rva, 16 + 8 * len(resource_types) if resource_types else 0)
     struct.pack_into("<II", data, directories + 48, debug_rva, 28 if pdb is not None else 0)
-    table = optional + 240
+    table = optional + optional_size
     data[table:table + 8] = b".rdata\0\0"
     struct.pack_into("<IIII", data, table + 8, section_size, section_rva, section_size, section_raw)
     data[section_raw:] = body
     return bytes(data)
+
+
+def fake_plugin(**changes):
+    """A fake olmissions.dll that follows each rule of the plugin check. The changes replace arguments of fake_pe."""
+    values = dict(machine=0x14C, imports=("KERNEL32.dll",), exports=("CreateInstance", "DestroyInstance"),
+                  resource_types=(16, 24))
+    values.update(changes)
+    return fake_pe(**values)
 
 
 def fake_version_resource(file_version, product):
@@ -298,6 +325,67 @@ class PeTests(unittest.TestCase):
     def test_the_version_resource(self):
         data = fake_version_resource("0.1.0.0", "0.1.0-preview+abc1234")
         self.assertEqual(("0.1.0.0", "0.1.0-preview+abc1234"), rc.version_info(data))
+
+
+class PluginTests(unittest.TestCase):
+    """The check of the mission plugin olmissions.dll for the retail games."""
+
+    def test_a_plugin_that_follows_each_rule_passes(self):
+        data = fake_plugin(exports=("DestroyInstance", "CreateInstance"), resource_types=(3, 16, 24))
+        pe = rc.PE(data)
+        self.assertEqual(0x14C, pe.machine)
+        self.assertEqual(["DestroyInstance", "CreateInstance"], pe.exports())
+        self.assertEqual([3, 16, 24], pe.resource_types())
+        self.assertEqual([], rc.plugin_problems(data))
+        self.assertEqual([], rc.plugin_problems(fake_plugin(imports=("kernel32.dll",))))
+
+    def test_a_64_bit_dll_fails(self):
+        self.assertEqual(0x8664, rc.PE(fake_pe()).machine)
+        self.assertEqual(["plugin: the machine is 0x8664, not x86 (0x14C)"],
+                         rc.plugin_problems(fake_plugin(machine=0x8664)))
+
+    def test_other_exports_fail(self):
+        for exports, text in ((("CreateInstance",), "CreateInstance"),
+                              (("CreateInstance", "DestroyInstance", "Extra"), "CreateInstance, DestroyInstance, Extra"),
+                              ((), "none")):
+            with self.subTest(exports):
+                self.assertEqual([f"plugin: the exports are {text}, not CreateInstance and DestroyInstance"],
+                                 rc.plugin_problems(fake_plugin(exports=exports)))
+
+    def test_other_imports_fail(self):
+        for imports, text in ((("KERNEL32.dll", "VCRUNTIME140.dll"), "KERNEL32.dll, VCRUNTIME140.dll"),
+                              (("USER32.dll",), "USER32.dll"),
+                              ((), "none")):
+            with self.subTest(imports):
+                self.assertEqual([f"plugin: the imports are {text}, not only KERNEL32.dll"],
+                                 rc.plugin_problems(fake_plugin(imports=imports)))
+
+    def test_a_dll_without_a_version_resource_fails(self):
+        for kinds in ((), (24,)):
+            with self.subTest(kinds):
+                self.assertEqual(["plugin: no version resource"], rc.plugin_problems(fake_plugin(resource_types=kinds)))
+
+    def test_a_file_that_is_not_a_pe_file_fails(self):
+        self.assertEqual(["plugin: not a PE file"], rc.plugin_problems(b"plain text"))
+
+    def test_the_command_gives_the_versions_and_the_hash_or_the_problems(self):
+        with tempfile.TemporaryDirectory() as folder:
+            good = fake_plugin() + fake_version_resource("1.2.3.0", "1.2.3-beta.1+abc1234")
+            write(os.path.join(folder, "olmissions.dll"), good)
+            write(os.path.join(folder, "bad.dll"), fake_plugin(machine=0x8664, resource_types=()))
+            for name, expected_code, lines in (
+                    ("olmissions.dll", 0,
+                     [f"olmissions.dll: file version 1.2.3.0, product version 1.2.3-beta.1+abc1234, "
+                      f"SHA-256 {hashlib.sha256(good).hexdigest()}", "release plugin: 0 problem(s)"]),
+                    ("bad.dll", 1,
+                     ["plugin: the machine is 0x8664, not x86 (0x14C)", "plugin: no version resource",
+                      "release plugin: 2 problem(s)"])):
+                with self.subTest(name):
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        code = rc.main(["plugin", os.path.join(folder, name)])
+                    self.assertEqual(expected_code, code)
+                    self.assertEqual(lines, out.getvalue().splitlines())
 
 
 class MergeTests(unittest.TestCase):

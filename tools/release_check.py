@@ -19,6 +19,9 @@ Usage:
   python tools/release_check.py zip <stage> <zip> --repo <clone> --time <unix time> [--forbid <text>]...
       Writes the zip with one top folder, sorted entries and one fixed time. Then it runs the checks a, b and c on the
       zip entries.
+  python tools/release_check.py plugin <dll>
+      Checks the mission plugin olmissions.dll, which the retail games load: x86 code, the exports CreateInstance and
+      DestroyInstance, only imports from KERNEL32.dll, and a version resource. It prints the versions and the SHA-256.
 
 tools/release.ps1 runs these steps in a clean clone. A real release needs every text without a "[if built]", "[W4]"
 or "[F5]" mark, and every component of release/third-party.json without a "status". --dry-run allows both.
@@ -64,6 +67,12 @@ SKIPPED_SOURCE_FOLDER = re.compile(
     r"(?:^|/)(?:tests?|examples?|demos?|docs?|benchmarks?|samples?|tools|tutorials?|bin|obj|emscripten|\.git)(?:/|$)",
     re.IGNORECASE)
 EMBEDDED_PDB = 17
+# The mission plugin of the retail games (native/olmissions). The games are 32-bit, and the plugin links the static
+# runtime, so a player needs no other DLL.
+PLUGIN_MACHINE = 0x14C
+PLUGIN_EXPORTS = ["CreateInstance", "DestroyInstance"]
+PLUGIN_IMPORT = "kernel32.dll"
+RT_VERSION = 16
 RULE = "-" * 72
 
 
@@ -509,6 +518,7 @@ class PE:
             raise ValueError("no PE header")
         self.data = data
         coff = pe + 4
+        self.machine = struct.unpack_from("<H", data, coff)[0]
         sections = struct.unpack_from("<H", data, coff + 2)[0]
         optional_size = struct.unpack_from("<H", data, coff + 16)[0]
         optional = coff + 20
@@ -529,15 +539,39 @@ class PE:
     def directory(self, index):
         return struct.unpack_from("<II", self.data, self.directories + 8 * index)
 
+    def text(self, rva):
+        """The text with a zero at its end at the RVA."""
+        at = self.offset(rva)
+        return self.data[at:self.data.index(b"\0", at)].decode("ascii", "replace")
+
     def imports(self):
         """The names of the DLLs that the file imports."""
         rva, _ = self.directory(1)
         names, at = [], self.offset(rva) if rva else None
         while at is not None and self.data[at:at + 20] != b"\0" * 20:
-            name_at = self.offset(struct.unpack_from("<I", self.data, at + 12)[0])
-            names.append(self.data[name_at:self.data.index(b"\0", name_at)].decode("ascii", "replace"))
+            names.append(self.text(struct.unpack_from("<I", self.data, at + 12)[0]))
             at += 20
         return names
+
+    def exports(self):
+        """The names of the functions that the file exports."""
+        rva, _ = self.directory(0)
+        at = self.offset(rva) if rva else None
+        if at is None:
+            return []
+        count, names_rva = struct.unpack_from("<I4xI", self.data, at + 24)
+        names_at = self.offset(names_rva)
+        return [self.text(struct.unpack_from("<I", self.data, names_at + 4 * i)[0]) for i in range(count)]
+
+    def resource_types(self):
+        """The type ids of the root folder of the resources, for example 16 for a version resource."""
+        rva, _ = self.directory(2)
+        at = self.offset(rva) if rva else None
+        if at is None:
+            return []
+        named, ids = struct.unpack_from("<HH", self.data, at + 12)
+        entries = at + 16 + 8 * named
+        return [struct.unpack_from("<I", self.data, entries + 8 * i)[0] for i in range(ids)]
 
     def embedded_pdbs(self):
         """The decompressed embedded portable PDBs: debug entries of type 17, "MPDB", size, then deflate data."""
@@ -577,6 +611,27 @@ def version_info(data):
             end += 2
         product = data[at:end].decode("utf-16-le", "replace")
     return file_version, product
+
+
+def plugin_problems(data):
+    """The problems of the mission plugin olmissions.dll. The retail games load only a 32-bit DLL, and they call only
+    CreateInstance and DestroyInstance. A player has no Visual C++ runtime for 32-bit programs, so the plugin imports
+    only from KERNEL32.dll. The version resource tells a player which of two plugin files is newer."""
+    pe = pe_or_none(data)
+    if pe is None:
+        return ["plugin: not a PE file"]
+    problems = []
+    if pe.machine != PLUGIN_MACHINE:
+        problems.append(f"plugin: the machine is 0x{pe.machine:X}, not x86 (0x{PLUGIN_MACHINE:X})")
+    exports = sorted(pe.exports())
+    if exports != PLUGIN_EXPORTS:
+        problems.append(f"plugin: the exports are {', '.join(exports) or 'none'}, not {' and '.join(PLUGIN_EXPORTS)}")
+    imports = pe.imports()
+    if [name.lower() for name in imports] != [PLUGIN_IMPORT]:
+        problems.append(f"plugin: the imports are {', '.join(imports) or 'none'}, not only KERNEL32.dll")
+    if RT_VERSION not in pe.resource_types():
+        problems.append("plugin: no version resource")
+    return problems
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -971,6 +1026,8 @@ def main(argv):
     p.add_argument("--repo", required=True)
     p.add_argument("--time", required=True, type=int)
     p.add_argument("--forbid", action="append", default=[])
+    p = sub.add_parser("plugin")
+    p.add_argument("dll")
     args = parser.parse_args(argv)
 
     if args.command == "name":
@@ -993,6 +1050,14 @@ def main(argv):
                         args.dry_run)
     elif args.command == "stage":
         problems = check_stage(args.stage, args.repo, args.version, args.forbid)
+    elif args.command == "plugin":
+        with open(args.dll, "rb") as f:
+            data = f.read()
+        problems = plugin_problems(data)
+        if not problems:
+            file_version, product = version_info(data)
+            print(f"{os.path.basename(args.dll)}: file version {file_version}, product version {product}, "
+                  f"SHA-256 {hashlib.sha256(data).hexdigest()}")
     else:
         write_zip(args.stage, args.zip, args.time)
         problems = check_zip(args.zip, args.repo, args.forbid)
