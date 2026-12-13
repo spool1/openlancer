@@ -35,6 +35,7 @@ void TestStoryHandOff()
     if (!StartSession("olmissions.ini"))
         return Check(false, "session start");
     Login();
+    g_rankMoney = 10000;   // what Story sets from delta_worth before the plugin runs
     LoadSave(WriteSave("f5open.fl", StoryGate5Open, nullptr), "F5 open");
     NewLog();
     Launch(BaseManhattan);

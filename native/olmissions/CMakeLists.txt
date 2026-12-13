@@ -54,7 +54,7 @@ set(CMAKE_VS_GLOBALS "VcpkgEnabled=false")
 # No C++ exceptions and no RTTI in the DLLs that the game loads.
 set(OLMISSIONS_DLL_OPTIONS /W4 /WX /EHs-c- /GR-)
 
-add_library(olmissions SHARED src/olmissions.cpp src/olmissions.def)
+add_library(olmissions SHARED src/olmissions.cpp src/story.cpp src/olmissions.def)
 target_compile_options(olmissions PRIVATE ${OLMISSIONS_DLL_OPTIONS} /Brepro)
 target_compile_definitions(olmissions PRIVATE _HAS_EXCEPTIONS=0)
 target_link_options(olmissions PRIVATE /Brepro /DYNAMICBASE /NXCOMPAT)

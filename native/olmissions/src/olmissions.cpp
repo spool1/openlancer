@@ -18,6 +18,7 @@
 #include <new>
 
 #include "game_api.h"
+#include "story.h"
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
@@ -153,6 +154,7 @@ const int MaxDone = 64;
 const unsigned OfferIdBase = 0x80000001u;   // bit 31 set: no script id can be equal to it
 const unsigned OfferKind = 3;               // BaseSupport acts on 1 and 2 only
 const unsigned TimerStartEntry = 1;
+const unsigned TimerStoryCheck = 2;
 const unsigned long NoOffer = 0xFFFFFFFFul;
 const unsigned TextAlreadyHaveMission = 0x730;
 
@@ -267,16 +269,6 @@ int ReadMissionList(const char* listName, ListEntry* entries)
     return count;
 }
 
-bool IsStoryGate(int missionNum)
-{
-    static const int gates[] = {5, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39};
-    for (int gate : gates) {
-        if (gate == missionNum)
-            return true;
-    }
-    return false;
-}
-
 // ---------------------------------------------------------------------------
 // The host: one instance for each server session
 // ---------------------------------------------------------------------------
@@ -336,7 +328,8 @@ private:
     void OnBaseEnter(const ol::BaseData& base);
     void OnBaseExit(const ol::BaseData& base);
     void OnOfferResponse(const ol::OfferResponse& response);
-    void OnStoryCheck(unsigned liveMission, const char* reason);
+    void OnStoryCheck(unsigned liveMission, const char* reason, bool storyTest);
+    void RunStoryCheck();
 
     // Steps
     void ReadSave(void* reader, SaveInfo& info);
@@ -349,8 +342,8 @@ private:
 
     // Gates and state queries
     const char* FirstClosedGate(const ListEntry& entry, Phase requiredPhase);
-    bool StoryGateOpen(unsigned liveMission);
     unsigned LiveMission();
+    int RankMoney();
     double Worth();
     int Cash();
     bool IsDone(const char* nick) const;
@@ -379,12 +372,12 @@ private:
     char        done_[MaxDone][32] = {};
     int         doneCount_ = 0;
 
-    // Mirror of the story state from the last load
-    bool        storyLine_ = false;     // a Mission line other than No_Mission exists
-    char        storyMission_[64] = {};
-    int         storyMissionNum_ = 0;
-    float       storyDeltaWorth_ = -1.0f;
-    bool        storyStarted_ = false;  // Story started a mission in this session
+    ol::StoryMirror story_;
+
+    // The kinds of the last messages, to see the end of a mission: the current message and
+    // the two before it.
+    enum class Recent { Other, Worth, Leave };
+    Recent      recent_[3] = {Recent::Other, Recent::Other, Recent::Other};
 };
 
 OlHost::OlHost(unsigned flid, const char* name) : flid_(flid)
@@ -405,6 +398,16 @@ void OlHost::OnMessage(int msg, const void* data)
 {
     if (phase_ == Phase::Passive && msg != ol::MsgPlayerLogin)
         return;
+    recent_[2] = recent_[1];
+    recent_[1] = recent_[0];
+    recent_[0] = Recent::Other;
+    if (msg == ol::MsgWorthChanged && *static_cast<const unsigned*>(data) == player_) {
+        recent_[0] = Recent::Worth;
+    } else if (msg == ol::MsgMissionChanged) {
+        const ol::MissionChanged& changed = *static_cast<const ol::MissionChanged*>(data);
+        if (changed.player == player_ && (changed.mission & ol::IdMask) == 0)
+            recent_[0] = Recent::Leave;
+    }
     switch (msg) {
     case ol::MsgPlayerLogin:
         OnLogin(*static_cast<const unsigned*>(data));
@@ -435,20 +438,22 @@ void OlHost::OnMessage(int msg, const void* data)
         break;
     case ol::MsgWorthChanged:
         if (*static_cast<const unsigned*>(data) == player_)
-            OnStoryCheck(LiveMission(), "worth");
+            OnStoryCheck(LiveMission(), "worth", true);
         break;
     case ol::MsgMissionChanged: {
         // Content sends this message before it updates the server copy of the live
         // mission. So the message value is the current live mission, not GetMsnID.
         const ol::MissionChanged& changed = *static_cast<const ol::MissionChanged*>(data);
         if (changed.player == player_)
-            OnStoryCheck(changed.mission & ol::IdMask, "mission");
+            OnStoryCheck(changed.mission & ol::IdMask, "mission", true);
         break;
     }
     case ol::MsgAbortMission: {
         const ol::AbortData& abort = *static_cast<const ol::AbortData*>(data);
-        if (abort.player == player_)
+        if (abort.player == player_) {
             Log("abort mission=%u (ours=%u)", abort.mission, scriptFlid_);
+            story_.NoteAbort();
+        }
         break;
     }
     default:
@@ -515,32 +520,27 @@ void OlHost::OnLoad(const ol::LoadData& load)
     phase_ = Phase::Idle;
     pendingIndex_ = -1;
     doneCount_ = 0;
-    storyLine_ = false;
-    storyMission_[0] = '\0';
-    storyMissionNum_ = 0;
-    storyDeltaWorth_ = -1.0f;
-    storyStarted_ = false;
+    story_.Clear();
 
     SaveInfo info = {};
     ReadSave(load.reader, info);
 
     // Story runs before this plugin. Story sets the rank money from delta_worth.
-    int rankMoney = 0;
-    api_.getRankMoney(player_, rankMoney);
-    bool storyFirst = rankMoney == static_cast<int>(storyDeltaWorth_);
+    int rankMoney = RankMoney();
+    bool storyFirst = rankMoney == static_cast<int>(story_.Target());
     char done[512];
     DoneList(done, sizeof(done));
     Log("load player=%u story(mission=%s line=%d num=%d delta=%.1f) rankmoney=%d story_first=%s worth=%.1f "
         "msn=%u done=%s running=%s save='%s'",
-        player_, storyMission_[0] ? storyMission_ : "-", storyLine_ ? 1 : 0, storyMissionNum_,
-        static_cast<double>(storyDeltaWorth_), rankMoney, storyFirst ? "yes" : "unknown", Worth(), LiveMission(),
+        player_, story_.Mission()[0] ? story_.Mission() : "-", story_.MissionMayExist() ? 1 : 0, story_.Stage(),
+        static_cast<double>(story_.Target()), rankMoney, storyFirst ? "yes" : "unknown", Worth(), LiveMission(),
         done, info.running[0] ? info.running : "-", info.name);
 
     if (info.running[0] == '\0')
         return;
-    if (storyLine_) {
+    if (story_.MissionMayExist()) {
         Log("load conflict: running=%s but story mission %s exists, plugin mission dropped", info.running,
-            storyMission_);
+            story_.Mission());
         return;
     }
     // The save is data that a player can edit. Check its script path as the list read does.
@@ -567,16 +567,12 @@ void OlHost::ReadSave(void* reader, SaveInfo& info)
             }
         } else if (api_.iniIsHeader(reader, "StoryInfo")) {
             while (api_.iniReadValue(reader)) {
-                if (api_.iniIsValue(reader, "Mission")) {
-                    const char* mission = api_.iniString(reader, 0);
-                    strncpy_s(storyMission_, mission, _TRUNCATE);
-                    if (_stricmp(mission, "No_Mission") != 0)
-                        storyLine_ = true;
-                } else if (api_.iniIsValue(reader, "MissionNum")) {
-                    storyMissionNum_ = api_.iniInt(reader, 0);
-                } else if (api_.iniIsValue(reader, "delta_worth")) {
-                    storyDeltaWorth_ = api_.iniFloat(reader, 0);
-                }
+                if (api_.iniIsValue(reader, "Mission"))
+                    story_.ReadMission(api_.iniString(reader, 0));
+                else if (api_.iniIsValue(reader, "MissionNum"))
+                    story_.ReadStage(api_.iniInt(reader, 0));
+                else if (api_.iniIsValue(reader, "delta_worth"))
+                    story_.ReadTarget(api_.iniFloat(reader, 0));
             }
         } else if (api_.iniIsHeader(reader, "OLMissions")) {
             while (api_.iniReadValue(reader)) {
@@ -657,6 +653,10 @@ void OlHost::OnLaunch(const ol::LaunchData& launch)
 
 void OlHost::OnTimer(const ol::TimerData& timer)
 {
+    if (timer.code == TimerStoryCheck) {
+        RunStoryCheck();
+        return;
+    }
     if (timer.code != TimerStartEntry)
         return;
     int index = static_cast<int>(timer.arg);
@@ -756,10 +756,23 @@ void OlHost::ReloadScript(const char* nick, const char* script, void* reader)
 
 void OlHost::OnDestroyed(unsigned flid)
 {
-    if (scriptFlid_ == 0 || flid != scriptFlid_)
+    if (scriptFlid_ != 0 && flid == scriptFlid_) {
+        Log("destroyed flid=%u nick=%s ended=%s", flid, runningNick_, succeeded_ ? "success" : "fail or abort");
+        ClearRun();
         return;
-    Log("destroyed flid=%u nick=%s ended=%s", flid, runningNick_, succeeded_ ? "success" : "fail or abort");
-    ClearRun();
+    }
+    // The end of a mission: the player left it, and then its controller ended. While a story
+    // mission can exist, this can be the story mission. The story handles the end after this
+    // message. So the check runs from a timer, outside every message.
+    if (recent_[1] != Recent::Leave || !story_.CanFollowEnd())
+        return;
+    double worth = Worth();
+    bool rewardFirst = recent_[2] == Recent::Worth;
+    story_.NoteEnd(worth, rewardFirst);
+    ol::TimerData timer = {TimerStoryCheck, 0};
+    int result = api_.setTimer(flid_, timer, 0.0f);
+    Log("story end seen: flid=%u mission=%s worth=%.1f reward_first=%s check=%s", flid, story_.Mission(), worth,
+        rewardFirst ? "yes" : "no", result == 0 ? "timer" : "next gate check");
 }
 
 void OlHost::ClearRun()
@@ -913,14 +926,11 @@ double OlHost::Worth()
     return static_cast<double>(cash) + static_cast<double>(assets);
 }
 
-// True when Story's own test would start a mission now.
-bool OlHost::StoryGateOpen(unsigned liveMission)
+int OlHost::RankMoney()
 {
-    if (storyDeltaWorth_ == -1.0f || storyMissionNum_ == 42 || !IsStoryGate(storyMissionNum_))
-        return false;
-    if (liveMission != 0)
-        return false;
-    return Worth() >= static_cast<double>(storyDeltaWorth_);
+    int money = 0;
+    api_.getRankMoney(player_, money);
+    return money;
 }
 
 const char* OlHost::FirstClosedGate(const ListEntry& entry, Phase requiredPhase)
@@ -930,12 +940,16 @@ const char* OlHost::FirstClosedGate(const ListEntry& entry, Phase requiredPhase)
     // the story in that case.
     if (phase_ == Phase::Passive || player_ == 0 || !apiOk_ || !api_.singlePlayer())
         return "single_player";
-    if (storyLine_)
-        return "story_mission";
+    // A gate check never comes inside the end of a story mission. So the story has set the
+    // money for the next rank, and a waiting check can run now.
+    RunStoryCheck();
     unsigned live = LiveMission();
+    OnStoryCheck(live, "gate", false);
+    if (story_.MissionMayExist())
+        return "story_mission";
     if (live != 0)
         return "live_mission";
-    if (storyStarted_ || StoryGateOpen(live))
+    if (story_.NextCanStart(Worth(), live))
         return "story_next";
     if (phase_ != requiredPhase)
         return "other_mission";
@@ -944,15 +958,38 @@ const char* OlHost::FirstClosedGate(const ListEntry& entry, Phase requiredPhase)
     return nullptr;
 }
 
-void OlHost::OnStoryCheck(unsigned liveMission, const char* reason)
+// Follows a start of the story. storyTest is true for the worth and mission messages: the
+// story runs its own start test on them. The money for the next rank also shows a start.
+void OlHost::OnStoryCheck(unsigned liveMission, const char* reason, bool storyTest)
 {
-    if (storyLine_ || storyStarted_)
+    if (story_.MissionMayExist())
         return;
-    if (!StoryGateOpen(liveMission))
+    int rankMoney = RankMoney();
+    bool byTest = storyTest && story_.NextCanStart(Worth(), liveMission);
+    if (!byTest && !story_.RankShowsStart(rankMoney))
         return;
-    storyStarted_ = true;
-    Log("story starts a mission at gate %d (%s, worth=%.1f delta=%.1f)", storyMissionNum_, reason, Worth(),
-        static_cast<double>(storyDeltaWorth_));
+    int gate = story_.Stage();
+    double target = static_cast<double>(story_.Target());
+    story_.MarkStart();
+    Log("story starts a mission at gate %d (%s, worth=%.1f delta=%.1f rankmoney=%d): mission=%s num=%d", gate,
+        byTest ? reason : "rank money", Worth(), target, rankMoney, story_.Mission(), story_.Stage());
+}
+
+// The check after the end of a mission. It runs from its timer or from the next gate check.
+void OlHost::RunStoryCheck()
+{
+    if (!story_.EndPending())
+        return;
+    int rankMoney = RankMoney();
+    ol::StoryEnd end = story_.CheckEnd(rankMoney);
+    const char* effect = "no start until the next load";
+    if (end == ol::StoryEnd::Window || end == ol::StoryEnd::AfterStory)
+        effect = "the gates use the new stage";
+    else if (end == ol::StoryEnd::Follow)
+        effect = "a story mission exists";
+    Log("story check: %s (rankmoney=%d expected=%d): %s. story(mission=%s line=%d num=%d delta=%.1f)",
+        ol::StoryEndName(end), rankMoney, story_.ExpectedRankMoney(), effect, story_.Mission(),
+        story_.MissionMayExist() ? 1 : 0, story_.Stage(), static_cast<double>(story_.Target()));
 }
 
 bool OlHost::IsDone(const char* nick) const
