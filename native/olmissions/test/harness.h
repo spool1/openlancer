@@ -87,10 +87,14 @@ extern unsigned g_msn;
 extern unsigned g_system;
 extern int g_rankMoney;
 extern bool g_scriptsJoin;
+extern float g_assets;
+// The fake Story of a test. It gets each broadcast before the plugin. ResetWorld clears it.
+extern void (*g_storyHook)(int msg, const void* data);
 
 int CallIndex(const std::string& text);
 bool HasCall(const std::string& text);
 void HostMessage(int msg, const void* data);
+void Broadcast(int msg, const void* data);
 void FireTimers();
 void ScriptSucceed(unsigned flid, int reward);
 void ScriptFail(unsigned flid);
@@ -132,6 +136,7 @@ void TestNewGame();           // test_launch.cpp
 void TestStartAndSuccess();   // test_launch.cpp
 void TestSaveLoad();          // test_saves.cpp
 void TestStoryHandOff();      // test_story.cpp
+void TestStoryOrder();        // test_story_order.cpp
 void TestGatesAndEdges();     // test_gates.cpp
 void TestJobBoard();          // test_jobboard.cpp
 void TestLimits();            // test_limits.cpp

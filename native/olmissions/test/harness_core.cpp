@@ -137,6 +137,8 @@ unsigned g_msn = 0;
 unsigned g_system = SystemLi01;
 int g_rankMoney = 0;
 bool g_scriptsJoin = true;
+float g_assets = 13350.0f;
+void (*g_storyHook)(int msg, const void* data) = nullptr;
 
 namespace {
 
@@ -154,7 +156,6 @@ struct FakeScript {
 
 std::map<unsigned, FakeScript> g_scripts;
 void* g_host = nullptr;
-float g_assets = 13350.0f;
 
 struct PendingTimer { unsigned flid; ol::TimerData data; float seconds; };
 std::vector<PendingTimer> g_timers;
@@ -171,12 +172,6 @@ void ScriptEvent(void* events, unsigned kind, unsigned chapter, unsigned flid)
     using Slot0 = ol::MemberCall<void, void*, unsigned, unsigned, unsigned>;
     Slot0 handler = (*reinterpret_cast<Slot0* const*>(events))[0];
     handler(events, kind, chapter, flid);
-}
-
-// In this fake world the plugin is the only other controller of a broadcast.
-void Broadcast(int msg, const void* data)
-{
-    HostMessage(msg, data);
 }
 
 // Content sends PlayerMissionChanged first and updates the server copy after it.
@@ -380,6 +375,15 @@ void HostMessage(int msg, const void* data)
     handler(g_host, msg, data);
 }
 
+// The fake Story of a test, when it has one, gets a broadcast before the plugin. Story is
+// created after the plugin with the same priority, so it comes first in the controller list.
+void Broadcast(int msg, const void* data)
+{
+    if (g_storyHook != nullptr)
+        g_storyHook(msg, data);
+    HostMessage(msg, data);
+}
+
 // Timer expiry: a targeted message to the controller that set the timer, outside any broadcast.
 void FireTimers()
 {
@@ -485,6 +489,7 @@ void ResetWorld()
     g_system = SystemLi01;
     g_rankMoney = 0;
     g_scriptsJoin = true;
+    g_storyHook = nullptr;
 }
 }  // namespace
 

@@ -83,7 +83,7 @@ target_compile_definitions(fake_common PRIVATE _HAS_EXCEPTIONS=0)
 # harness go to the same folder.
 add_executable(harness
     test/harness.cpp test/harness_core.cpp
-    test/test_launch.cpp test/test_saves.cpp test/test_story.cpp test/test_gates.cpp
+    test/test_launch.cpp test/test_saves.cpp test/test_story.cpp test/test_story_order.cpp test/test_gates.cpp
     test/test_jobboard.cpp test/test_limits.cpp)
 target_include_directories(harness PRIVATE src)
 target_compile_options(harness PRIVATE /W4 /WX /EHsc)
