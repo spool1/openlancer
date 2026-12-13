@@ -1,0 +1,36 @@
+// olmissions.rc - the version resource of olmissions.dll.
+// CMakeLists.txt makes olmissions_version.h from the version of the build and the copyright of
+// src/Directory.Build.props. A player can see the versions in the file properties. A later
+// release has a higher file version.
+
+#include <winver.h>
+
+#include "olmissions_version.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION OLMISSIONS_FILE_VERSION
+ PRODUCTVERSION OLMISSIONS_FILE_VERSION
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "OpenLancer mission plugin for the retail games"
+            VALUE "FileVersion", OLMISSIONS_FILE_VERSION_TEXT
+            VALUE "InternalName", "olmissions"
+            VALUE "LegalCopyright", OLMISSIONS_COPYRIGHT
+            VALUE "OriginalFilename", "olmissions.dll"
+            VALUE "ProductName", "OpenLancer"
+            VALUE "ProductVersion", OLMISSIONS_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

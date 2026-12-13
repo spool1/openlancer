@@ -18,6 +18,7 @@
 #include <new>
 
 #include "game_api.h"
+#include "olmissions_version.h"
 #include "story.h"
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
@@ -1029,7 +1030,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(instance);
         InitPaths();
-        Log("attach dll=%solmissions.dll", g_dllDir);
+        Log("attach dll=%solmissions.dll version=%s", g_dllDir, OLMISSIONS_VERSION_TEXT);
     } else if (reason == DLL_PROCESS_DETACH) {
         Log("detach");
     }

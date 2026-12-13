@@ -480,6 +480,51 @@ std::string NewLog()
 }
 
 namespace {
+
+// The product version text and the file version a.b.c.d of the version resource of a DLL. Both
+// stay empty when the DLL has no version resource. The resource of the plugin has one string
+// block, US English with Unicode (040904b0).
+void ReadDllVersion(const std::string& path, std::string& product, std::string& file)
+{
+    DWORD unused = 0;
+    DWORD size = GetFileVersionInfoSizeA(path.c_str(), &unused);
+    if (size == 0)
+        return;
+    std::vector<char> data(size);
+    if (!GetFileVersionInfoA(path.c_str(), 0, size, data.data()))
+        return;
+    void* value = nullptr;
+    UINT length = 0;
+    if (VerQueryValueA(data.data(), "\\StringFileInfo\\040904b0\\ProductVersion", &value, &length) && length > 0)
+        product = static_cast<const char*>(value);
+    if (VerQueryValueA(data.data(), "\\", &value, &length) && length >= sizeof(VS_FIXEDFILEINFO)) {
+        const VS_FIXEDFILEINFO* fixed = static_cast<const VS_FIXEDFILEINFO*>(value);
+        if (fixed->dwSignature == VS_FFI_SIGNATURE)
+            file = Format("%u.%u.%u.%u", HIWORD(fixed->dwFileVersionMS), LOWORD(fixed->dwFileVersionMS),
+                          HIWORD(fixed->dwFileVersionLS), LOWORD(fixed->dwFileVersionLS));
+    }
+}
+
+}  // namespace
+
+void CheckAttachVersion(const std::string& log, const std::string& pluginPath)
+{
+    std::string product;
+    std::string file;
+    ReadDllVersion(pluginPath, product, file);
+    Check(!product.empty(), "the plugin DLL has a version resource with a product version");
+    Check(Has(log, "olmissions.dll version=" + product + "\n"),
+          Format("the attach line names the product version (%s)", product.c_str()));
+    // The build makes the file version from the number part of the version: 1.2.3-beta.1 gives 1.2.3.0.
+    unsigned major = 0;
+    unsigned minor = 0;
+    unsigned patch = 0;
+    bool numbers = sscanf_s(product.c_str(), "%u.%u.%u", &major, &minor, &patch) == 3;
+    Check(numbers && file == Format("%u.%u.%u.0", major, minor, patch),
+          Format("the file version (%s) is the number part of the product version", file.c_str()));
+}
+
+namespace {
 void ResetWorld()
 {
     g_scripts.clear();

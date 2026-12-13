@@ -253,7 +253,7 @@ int RetailLoader(const std::string& game, const std::string& dllFolder, const st
     Check(flid != 0, Format("retail pub::Controller::Create loads the plugin and keeps it: flid=%u", flid));
     g_binDir = bin;
     std::string log = NewLog();
-    Check(Has(log, "attach dll="), "plugin attach logged");
+    CheckAttachVersion(log, plugin);
     Check(Has(log, Format("CreateInstance flid=%u name=olmissions.ini parms=00000000", flid)),
           "retail Create calls CreateInstance(flid, name, NULL)");
     Check(Has(log, "missions=1 (olt01) api=ok"), "all 29 game functions found in this game's Server.dll, Common.dll, msvcrt.dll");

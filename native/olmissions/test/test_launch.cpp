@@ -14,7 +14,7 @@ void TestNewGame()
     if (!StartSession("olmissions.ini"))
         return Check(false, "session start");
     std::string log = NewLog();
-    Check(Has(log, "attach dll="), "DllMain logs attach");
+    CheckAttachVersion(log, g_pluginPath);
     Check(Has(log, "CreateInstance flid=100 name=olmissions.ini parms=00000000"), "CreateInstance gets flid, name, NULL parms");
     Check(Has(log, "list olt01 start=launch base=Li01_01_Base system=Li01 delay=3.0 script=missions\\olplugin\\olt01.ini file=found"),
           "mission list read, script file found under DATA");

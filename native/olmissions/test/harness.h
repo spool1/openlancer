@@ -113,6 +113,8 @@ extern std::string g_saveDir;
 
 std::string ReadFileText(const std::string& path);
 std::string NewLog();
+// Checks the attach line of the plugin log against the version resource of the plugin DLL.
+void CheckAttachVersion(const std::string& log, const std::string& pluginPath);
 bool StartSession(const char* listName);
 void EndSession();
 void Login();

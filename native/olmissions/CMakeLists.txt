@@ -9,7 +9,7 @@
 #   cmake -S native/olmissions -B <build folder> -A Win32
 #   cmake --build <build folder> --config Release
 # The DLL is <build folder>\Release\olmissions.dll. The build is always a Release build with
-# /Brepro: the same source gives the same DLL bytes, and the DLL holds no PDB path.
+# /Brepro: the same source and version give the same DLL bytes, and the DLL holds no PDB path.
 #
 # Tests:
 #   ctest --test-dir <build folder> -C Release --output-on-failure
@@ -51,10 +51,59 @@ set(CMAKE_CXX_STANDARD_LIBRARIES "kernel32.lib")
 # include folders, its libraries or its copy step to this build.
 set(CMAKE_VS_GLOBALS "VcpkgEnabled=false")
 
+# The version resource. A release gives its version text, for example 1.0.0-beta.1+abc1234. When the
+# text is empty, the build takes the version of src/Directory.Build.props (VersionPrefix and
+# VersionSuffix), as the .NET programs do. The product version is the text. The file version is its
+# number part with a fourth part 0 (1.0.0-beta.1 gives 1.0.0.0), so a later release has a higher
+# file version. The copyright also comes from src/Directory.Build.props.
+set(OLMISSIONS_VERSION "" CACHE STRING
+    "The version text of a release. Empty: the version of src/Directory.Build.props.")
+set(version_props "${CMAKE_CURRENT_SOURCE_DIR}/../../src/Directory.Build.props")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${version_props}")
+file(READ "${version_props}" props_text)
+if(NOT props_text MATCHES "<Copyright>([^<\"]+)</Copyright>")
+    message(FATAL_ERROR "src/Directory.Build.props has no Copyright.")
+endif()
+string(STRIP "${CMAKE_MATCH_1}" version_copyright)
+set(version_text "${OLMISSIONS_VERSION}")
+if(version_text STREQUAL "")
+    if(NOT props_text MATCHES "<VersionPrefix>([^<]*)</VersionPrefix>")
+        message(FATAL_ERROR "src/Directory.Build.props has no VersionPrefix.")
+    endif()
+    string(STRIP "${CMAKE_MATCH_1}" version_text)
+    if(props_text MATCHES "<VersionSuffix>([^<]*)</VersionSuffix>")
+        string(STRIP "${CMAKE_MATCH_1}" version_suffix)
+        if(NOT version_suffix STREQUAL "")
+            string(APPEND version_text "-${version_suffix}")
+        endif()
+    endif()
+endif()
+# Only the characters of a version text, so the text is safe in a C string and in the resource.
+if(NOT version_text MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)([-+][0-9A-Za-z.+-]*)?$")
+    message(FATAL_ERROR "The version '${version_text}' is not of the form 1.2.3, 1.2.3-suffix or 1.2.3+commit.")
+endif()
+set(version_numbers "${CMAKE_MATCH_1},${CMAKE_MATCH_2},${CMAKE_MATCH_3},0")
+foreach(number ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3})
+    if(number GREATER 65535)
+        message(FATAL_ERROR "The version '${version_text}' has a part over 65535. A file version cannot hold it.")
+    endif()
+endforeach()
+string(REPLACE "," "." version_file_text "${version_numbers}")
+message(STATUS "olmissions version ${version_text}, file version ${version_file_text}")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/olmissions_version.h" CONTENT
+"// Made by CMakeLists.txt from the version of the build. Do not edit.
+#pragma once
+#define OLMISSIONS_VERSION_TEXT \"${version_text}\"
+#define OLMISSIONS_FILE_VERSION ${version_numbers}
+#define OLMISSIONS_FILE_VERSION_TEXT \"${version_file_text}\"
+#define OLMISSIONS_COPYRIGHT \"${version_copyright}\"
+")
+
 # No C++ exceptions and no RTTI in the DLLs that the game loads.
 set(OLMISSIONS_DLL_OPTIONS /W4 /WX /EHs-c- /GR-)
 
-add_library(olmissions SHARED src/olmissions.cpp src/story.cpp src/olmissions.def)
+add_library(olmissions SHARED src/olmissions.cpp src/story.cpp src/olmissions.def src/olmissions.rc)
+target_include_directories(olmissions PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(olmissions PRIVATE ${OLMISSIONS_DLL_OPTIONS} /Brepro)
 target_compile_definitions(olmissions PRIVATE _HAS_EXCEPTIONS=0)
 target_link_options(olmissions PRIVATE /Brepro /DYNAMICBASE /NXCOMPAT)
@@ -87,6 +136,8 @@ add_executable(harness
     test/test_jobboard.cpp test/test_limits.cpp)
 target_include_directories(harness PRIVATE src)
 target_compile_options(harness PRIVATE /W4 /WX /EHsc)
+# The harness reads the version resource of the plugin. The plugin itself imports only KERNEL32.
+target_link_libraries(harness PRIVATE version)
 add_dependencies(harness olmissions fake_server fake_common)
 
 enable_testing()
