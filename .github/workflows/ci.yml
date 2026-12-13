@@ -48,7 +48,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The test of the issue forms reads YAML. The CMake install below runs only when the cache has no natives.
+      # The test of the issue forms and the test of this file read YAML.
       - name: Install PyYAML
         run: python -m pip install --disable-pip-version-check "PyYAML==6.0.3"
 
@@ -83,9 +83,9 @@ jobs:
             external/Librelancer/src/CommonVersion.props
           key: natives-v1-${{ runner.os }}-${{ env.FORK_SHA }}
 
-      # docs/UPSTREAM.md asks for CMake 4.2 or later, because the build selects the newest Visual Studio.
+      # docs/UPSTREAM.md asks for CMake 4.2 or later, because the build selects the newest Visual Studio. The install
+      # runs in each run, also when the cache has the natives, because the mission plugin builds in each run.
       - name: Install CMake
-        if: steps.natives.outputs.cache-hit != 'true'
         run: |
           python -m pip install --disable-pip-version-check "cmake>=4.2,<5"
           cmake --version
@@ -107,6 +107,15 @@ jobs:
             external/Librelancer/src/LLShaderCompiler/bin
             external/Librelancer/src/CommonVersion.props
           key: natives-v1-${{ runner.os }}-${{ env.FORK_SHA }}
+
+      # The command of the local check in CONTRIBUTING.md, in Windows PowerShell as in tools/release.ps1. Only the exit
+      # code tells if the build failed, because a tool can write warnings to stderr. The retail tests of CTest skip.
+      - name: Build and test the mission plugin
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          powershell -NoProfile -ExecutionPolicy Bypass -File native\olmissions\build.ps1 -BuildDir "$env:RUNNER_TEMP\olmissions"
+          exit $LASTEXITCODE
 
       - name: Build OpenLancer
         run: dotnet build OpenLancer.slnx --configuration Debug

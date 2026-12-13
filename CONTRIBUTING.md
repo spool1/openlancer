@@ -56,6 +56,8 @@ Use a build folder outside the repository. The script writes only into the build
 
 The product version of the DLL is the version in `src/Directory.Build.props`, for example 1.0.0-dev. A release gives its version with `-Version`, for example `-Version 1.0.0-beta.1+abc1234`. The file version is the number part with a fourth part 0, for example 1.0.0.0. The plugin writes its version into its log.
 
+CI runs the same command in Windows PowerShell in each run. `tools/release.ps1` runs the script with the version of the release and the commit, and puts the DLL into `tools\olmissions` of the release zip. The stage check of the release then checks the DLL again and compares its versions with the release.
+
 ## Run the tests
 
 Run these commands before each pull request:
@@ -71,7 +73,7 @@ python tools/content_scan.py
 When you change `native/olmissions`, also run its build script (see "Build"). CTest runs these tests of the plugin:
 
 - `olmissions_harness` runs the plugin with a fake `Common.dll` and a fake `Server.dll`. It needs no game files.
-- `olmissions_retail_base` and `olmissions_retail_hde` run the plugin with the DLLs of your own game. Set `OPENLANCER_BASE` to the folder of the retail game data and `OPENLANCER_HDE` to the folder of the HD Edition. Each folder holds `EXE`. The tests copy the game DLLs into the build folder and never write into the game folder. Without a variable, its test skips.
+- `olmissions_retail_base` and `olmissions_retail_hde` run the plugin with the DLLs of your own game. Set `OPENLANCER_BASE` to the folder of the retail game data and `OPENLANCER_HDE` to the folder of the HD Edition. Each folder holds `EXE`. The tests copy the game DLLs into the build folder and never write into the game folder. Without a variable, its test skips. CI has no game files, so these two tests skip in CI.
 
 The test of the issue forms, `tools/test_issue_forms.py`, needs PyYAML (`python -m pip install PyYAML==6.0.3`). Without PyYAML, the tests that read the forms skip.
 

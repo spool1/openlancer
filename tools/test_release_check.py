@@ -15,6 +15,11 @@ import zipfile
 from unittest import mock
 import zlib
 
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import release_check as rc  # noqa: E402
 
@@ -1017,6 +1022,31 @@ class ReleaseScriptTests(unittest.TestCase):
     def test_the_publish_names_the_engine_commit(self):
         """Help > About shows the engine commit."""
         self.assertIn('"-p:OpenLancerEngineCommit=$forkSha"', self.step("5. Publish"))
+
+
+class PluginBuildTests(unittest.TestCase):
+    """native/olmissions/build.ps1 is the one build of the plugin for developers, CI and the release."""
+
+    COMMAND = r"powershell -NoProfile -ExecutionPolicy Bypass -File native\olmissions\build.ps1 -BuildDir"
+
+    def test_contributing_gives_the_command_of_the_local_check(self):
+        with open(os.path.join(REPO, "CONTRIBUTING.md"), encoding="utf-8") as f:
+            self.assertIn(self.COMMAND + " <build folder>", f.read())
+
+    @unittest.skipIf(yaml is None, "PyYAML is not installed. Install it with: python -m pip install PyYAML==6.0.3")
+    def test_ci_runs_the_command_in_windows_powershell_after_the_cmake_install(self):
+        """CI installs CMake in each run, because the plugin builds in each run, also when the cache has the natives.
+        Only the exit code tells if the build failed."""
+        with open(os.path.join(REPO, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            steps = yaml.safe_load(f)["jobs"]["build-test"]["steps"]
+        names = [step.get("name") for step in steps]
+        cmake = steps[names.index("Install CMake")]
+        plugin = steps[names.index("Build and test the mission plugin")]
+        self.assertNotIn("if", cmake)
+        self.assertLess(names.index("Install CMake"), names.index("Build and test the mission plugin"))
+        self.assertEqual("powershell", plugin["shell"])
+        self.assertEqual(["$ErrorActionPreference = 'Continue'", self.COMMAND + ' "$env:RUNNER_TEMP\\olmissions"',
+                          "exit $LASTEXITCODE"], plugin["run"].splitlines())
 
 
 if __name__ == "__main__":
