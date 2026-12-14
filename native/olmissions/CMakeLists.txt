@@ -154,6 +154,14 @@ add_test(NAME olmissions_harness
                  ${CMAKE_CURRENT_SOURCE_DIR}/test/data)
 set_tests_properties(olmissions_harness PROPERTIES TIMEOUT 120)
 
+# The shared scenario file of the plugin and OpenLancer Play, with the fake DLLs. It needs no
+# game files.
+get_filename_component(OLMISSIONS_SCENARIOS "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/parity/olmissions-scenarios.json"
+                       ABSOLUTE)
+add_test(NAME olmissions_scenarios
+         COMMAND harness scenarios fake $<TARGET_FILE_DIR:fake_common> $<TARGET_FILE:olmissions> ${OLMISSIONS_SCENARIOS})
+set_tests_properties(olmissions_scenarios PROPERTIES TIMEOUT 120)
+
 # One entry for each game. The game name names the test root of the harness.
 foreach(game base hde)
     string(TOUPPER "OPENLANCER_${game}" variable)

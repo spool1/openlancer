@@ -73,6 +73,7 @@ python tools/content_scan.py
 When you change `native/olmissions`, also run its build script (see "Build"). CTest runs these tests of the plugin:
 
 - `olmissions_harness` runs the plugin with a fake `Common.dll` and a fake `Server.dll`. It needs no game files.
+- `olmissions_scenarios` runs each scenario of `tests/parity/olmissions-scenarios.json` with the same fake DLLs. A scenario sends game messages to the plugin and compares its decisions and its save section with the file. The file uses only game messages and decisions, so that OpenLancer Play can run the same scenarios with its mission lists.
 - `olmissions_retail_base` and `olmissions_retail_hde` run the plugin with the DLLs of your own game. Set `OPENLANCER_BASE` to the folder of the retail game data and `OPENLANCER_HDE` to the folder of the HD Edition. Each folder holds `EXE`. The tests copy the game DLLs into the build folder and never write into the game folder. Without a variable, its test skips. CI has no game files, so these two tests skip in CI.
 
 The test of the issue forms, `tools/test_issue_forms.py`, needs PyYAML (`python -m pip install PyYAML==6.0.3`). Without PyYAML, the tests that read the forms skip.

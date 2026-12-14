@@ -1,0 +1,421 @@
+{
+  "about": [
+    "The shared scenarios of the new story missions. The mission plugin of the retail games (native/olmissions) and the mission lists of OpenLancer Play must give the same decisions in each scenario.",
+    "The file has no game data. Each scenario gives its mission lists and the script paths that the lists use. The runner writes each list to DATA\\MODS\\<mod folder>\\ol_missions.ini. It makes a stub file below DATA for each script path.",
+    "The fake world has the bases Oltest_Base and Oltest_Other_Base and the systems Oltest_System and Oltest_Other_System. Each session starts in Oltest_System. The worth of the player is a number of credits. The ship has no value.",
+    "Each step is one message, 'msg'. The messages:",
+    "login: a new server session starts, and the player logs in. The session before it ends.",
+    "load: the player loads a save. 'story' gives the [StoryInfo] values: mission, stage (MissionNum) and delta_worth. 'worth' gives the worth. 'ol_missions' gives the lines of an [OLMissions] section.",
+    "In 'story' of a load, next_mission and next_stage name the story mission that the story starts when the worth gets to delta_worth. A load with \"save\": \"last\" loads the last save of the scenario.",
+    "launch: the player leaves 'base'. The base exit comes first, then the launch.",
+    "base_enter: the player docks at 'base'.",
+    "offer_accept: the player accepts the job-board offer of the mission 'link'.",
+    "timer: each timer that waits comes now.",
+    "worth: the worth of the player changes to 'worth'.",
+    "set: the world changes, and the plugin gets no message. 'single_player' is true or false. 'system' is the system of the player.",
+    "story_accept: the player accepts the story mission. It becomes the live mission.",
+    "story_end: the story mission ends. 'result' is success or failure. A failure changes no story value.",
+    "At a success, the game pays 'reward', the player leaves the mission, and its controller ends. Then the story sets 'story': mission and stage.",
+    "In 'story' of a success, mission No_Mission opens a window. Then delta_worth becomes the worth plus 'gap', and next_mission and next_stage name the next story mission. Another mission name starts that story mission at once.",
+    "success and failure: the running new mission ends. A success pays 'reward'.",
+    "save: the game writes a save. 'ol_missions' gives the expected lines of its [OLMissions] section in order, with no empty line.",
+    "'decide' is the list of the decisions that the message causes, in order. A step with no 'decide' expects no decision.",
+    "Each decision is '<event> <link> <action> gate=<gate>'. These are the first four words after 'decide' in a decision line of the plugin log.",
+    "event is launch, timer, base_enter or accept. action is start, offer or wait. gate is open, or the first gate that is closed.",
+    "'gates' gives the order of the gate check. system applies only at the start timer of a launch link. story_mission comes before live_mission, so a live story mission gives story_mission.",
+    "A link with test = true skips the gates done, window, after and worth.",
+    "At a launch, the first launch link of the base with all gates open starts. When no link is open, the decision names the first link that is not done. When each link is done, it names the first link.",
+    "At a base enter, each job-board link of the base gets one decision, offer or wait. When a gate from single_player to other_mission is closed, only the first job-board link gets a decision.",
+    "A scenario stops at its first failed step."
+  ],
+  "gates": ["single_player", "story_mission", "live_mission", "story_next", "other_mission", "done", "window", "after", "worth", "system"],
+  "scenarios": [
+    {
+      "name": "launch_start",
+      "about": "A launch starts the mission after its delay. While it runs, a launch gives live_mission. After its success, the done gate is closed, and the save keeps the success.",
+      "lists": {
+        "scen_launch": [
+          "[OLMission]",
+          "nickname = scen_launch",
+          "script = missions\\scenarios\\launch.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "delay = 3"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\launch.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_launch start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_launch start gate=open"]},
+        {"msg": "save", "ol_missions": ["version = 2", "running = scen_launch", "script = missions\\scenarios\\launch.ini"]},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_launch wait gate=live_mission"]},
+        {"msg": "success", "reward": 5000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_launch wait gate=done"]},
+        {"msg": "save", "ol_missions": ["version = 2", "done = scen_launch"]}
+      ]
+    },
+    {
+      "name": "story_gates",
+      "about": "A story mission closes story_mission. A worth at the story target closes story_next. A stage outside the windows of the link closes window. Each case starts a new session.",
+      "lists": {
+        "scen_window": [
+          "[OLMission]",
+          "nickname = scen_window",
+          "script = missions\\scenarios\\window.ini",
+          "first_window = after_m01",
+          "last_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "delay = 3"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\window.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "Mission_02", "stage": 7, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_window wait gate=story_mission"]},
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 5, "delta_worth": 10000}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_window wait gate=story_next"]},
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 9, "delta_worth": 25050}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_window wait gate=window"]},
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 5, "delta_worth": 15850}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_window start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_window start gate=open"]}
+      ]
+    },
+    {
+      "name": "worth_gate",
+      "about": "worth_min closes the worth gate until the worth of the player gets to it.",
+      "lists": {
+        "scen_worth": [
+          "[OLMission]",
+          "nickname = scen_worth",
+          "script = missions\\scenarios\\worth.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "worth_min = 20000"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\worth.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_worth wait gate=worth"]},
+        {"msg": "worth", "worth": 20000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_worth start gate=open"]}
+      ]
+    },
+    {
+      "name": "timer_gates",
+      "about": "While the start timer waits, a launch gives other_mission. At the start timer of a launch link, the player must be in the system of the launch, else the gate system is closed.",
+      "lists": {
+        "scen_timer": [
+          "[OLMission]",
+          "nickname = scen_timer",
+          "script = missions\\scenarios\\timer.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "delay = 3"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\timer.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_timer start gate=open"]},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_timer wait gate=other_mission"]},
+        {"msg": "set", "system": "Oltest_Other_System"},
+        {"msg": "timer", "decide": ["timer scen_timer wait gate=system"]},
+        {"msg": "set", "system": "Oltest_System"},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_timer start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_timer start gate=open"]}
+      ]
+    },
+    {
+      "name": "single_player",
+      "about": "A game that is not a single-player game closes single_player.",
+      "lists": {
+        "scen_single": [
+          "[OLMission]",
+          "nickname = scen_single",
+          "script = missions\\scenarios\\single.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\single.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "set", "single_player": false},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_single wait gate=single_player"]},
+        {"msg": "set", "single_player": true},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_single start gate=open"]}
+      ]
+    },
+    {
+      "name": "test_key",
+      "about": "A link with test = true starts outside its window, below its worth_min and with an after line that names no link. It also starts again after its success.",
+      "lists": {
+        "scen_test": [
+          "[OLMission]",
+          "nickname = scen_test",
+          "script = missions\\scenarios\\test.ini",
+          "first_window = after_m01",
+          "last_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "worth_min = 1000000",
+          "after = scen_missing",
+          "test = true"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\test.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_test start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_test start gate=open"]},
+        {"msg": "success", "reward": 5000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_test start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_test start gate=open"]},
+        {"msg": "save", "ol_missions": ["version = 2", "done = scen_test", "running = scen_test", "script = missions\\scenarios\\test.ini"]}
+      ]
+    },
+    {
+      "name": "after_chain",
+      "about": "Two lists in two mod folders. chain_b comes first and has an after line for chain_a. The first open link starts, so the chain keeps its order. The decision names chain_b while chain_a waits for its worth.",
+      "lists": {
+        "scen_chain_1": [
+          "[OLMission]",
+          "nickname = chain_b",
+          "script = missions\\scenarios\\chain_b.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "after = chain_a"
+        ],
+        "scen_chain_2": [
+          "[OLMission]",
+          "nickname = chain_a",
+          "script = missions\\scenarios\\chain_a.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "worth_min = 20000"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\chain_a.ini", "missions\\scenarios\\chain_b.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch chain_b wait gate=after"]},
+        {"msg": "worth", "worth": 25000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch chain_a start gate=open"]},
+        {"msg": "timer", "decide": ["timer chain_a start gate=open"]},
+        {"msg": "success", "reward": 1000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch chain_b start gate=open"]},
+        {"msg": "timer", "decide": ["timer chain_b start gate=open"]},
+        {"msg": "success", "reward": 1000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch chain_b wait gate=done"]},
+        {"msg": "save", "ol_missions": ["version = 2", "done = chain_a", "done = chain_b"]}
+      ]
+    },
+    {
+      "name": "job_board",
+      "about": "Two job-board offers at one base. An accept removes both offers and starts the mission from a timer. At the next base enter, the done link waits and the other link gets its offer again.",
+      "lists": {
+        "scen_board": [
+          "[OLMission]",
+          "nickname = board_a",
+          "script = missions\\scenarios\\board_a.ini",
+          "first_window = after_m01",
+          "start = jobboard",
+          "base = Oltest_Base",
+          "offer_title = 1",
+          "offer_text = 2",
+          "offer_briefing = 3",
+          "offer_icon = 1",
+          "offer_reward = 1000",
+          "",
+          "[OLMission]",
+          "nickname = board_b",
+          "script = missions\\scenarios\\board_b.ini",
+          "first_window = after_m01",
+          "start = jobboard",
+          "base = Oltest_Base",
+          "offer_title = 4",
+          "offer_text = 5",
+          "offer_briefing = 6",
+          "offer_icon = 2",
+          "offer_reward = 2000"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\board_a.ini", "missions\\scenarios\\board_b.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "base_enter", "base": "Oltest_Base", "decide": ["base_enter board_a offer gate=open", "base_enter board_b offer gate=open"]},
+        {"msg": "offer_accept", "link": "board_b", "decide": ["accept board_b start gate=open"]},
+        {"msg": "timer", "decide": ["timer board_b start gate=open"]},
+        {"msg": "launch", "base": "Oltest_Base"},
+        {"msg": "success", "reward": 2000},
+        {"msg": "base_enter", "base": "Oltest_Base", "decide": ["base_enter board_a offer gate=open", "base_enter board_b wait gate=done"]},
+        {"msg": "offer_accept", "link": "board_a", "decide": ["accept board_a start gate=open"]},
+        {"msg": "timer", "decide": ["timer board_a start gate=open"]},
+        {"msg": "save", "ol_missions": ["version = 2", "done = board_b", "running = board_a", "script = missions\\scenarios\\board_a.ini"]}
+      ]
+    },
+    {
+      "name": "save_load_running",
+      "about": "A save during the mission keeps the running mission. A load of that save in a new session starts the script again, and the mission is live again.",
+      "lists": {
+        "scen_reload": [
+          "[OLMission]",
+          "nickname = scen_reload",
+          "script = missions\\scenarios\\reload.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\reload.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_reload start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_reload start gate=open"]},
+        {"msg": "save", "ol_missions": ["version = 2", "running = scen_reload", "script = missions\\scenarios\\reload.ini"]},
+        {"msg": "login"},
+        {"msg": "load", "save": "last"},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_reload wait gate=live_mission"]},
+        {"msg": "success", "reward": 5000},
+        {"msg": "save", "ol_missions": ["version = 2", "done = scen_reload"]}
+      ]
+    },
+    {
+      "name": "repair",
+      "about": "A save of version 1 names a running mission, but the save has no accepted mission state. The script then is not the live mission. The plugin sends the accept again from a timer after the load.",
+      "lists": {
+        "scen_repair": [
+          "[OLMission]",
+          "nickname = scen_repair",
+          "script = missions\\scenarios\\repair.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\repair.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850,
+         "ol_missions": ["version = 1", "running = scen_repair", "script = missions\\scenarios\\repair.ini"]},
+        {"msg": "timer"},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_repair wait gate=live_mission"]},
+        {"msg": "save", "ol_missions": ["version = 2", "running = scen_repair", "script = missions\\scenarios\\repair.ini"]},
+        {"msg": "success", "reward": 5000},
+        {"msg": "save", "ol_missions": ["version = 2", "done = scen_repair"]}
+      ]
+    },
+    {
+      "name": "story_hand_off",
+      "about": "The reward of the new mission takes the worth to the story target. The story starts Mission_02 when the player leaves the new mission. After the success of Mission_02 a window opens, and the next link of the chain starts.",
+      "lists": {
+        "scen_handoff": [
+          "[OLMission]",
+          "nickname = handoff_a",
+          "script = missions\\scenarios\\handoff_a.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "",
+          "[OLMission]",
+          "nickname = handoff_b",
+          "script = missions\\scenarios\\handoff_b.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base",
+          "after = handoff_a"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\handoff_a.ini", "missions\\scenarios\\handoff_b.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 5, "delta_worth": 15850, "next_mission": "Mission_02", "next_stage": 7}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch handoff_a start gate=open"]},
+        {"msg": "timer", "decide": ["timer handoff_a start gate=open"]},
+        {"msg": "success", "reward": 5000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch handoff_a wait gate=story_mission"]},
+        {"msg": "save", "ol_missions": ["version = 2", "done = handoff_a"]},
+        {"msg": "story_accept"},
+        {"msg": "story_end", "result": "success", "reward": 1000, "story": {"mission": "No_Mission", "stage": 9, "gap": 5200, "next_mission": "Mission_03", "next_stage": 10}},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch handoff_b start gate=open"]},
+        {"msg": "timer", "decide": ["timer handoff_b start gate=open"]}
+      ]
+    },
+    {
+      "name": "story_tracking",
+      "about": "The plugin follows the story in one session with no load. The success of Mission_06 starts Mission_07 at once. The success of Mission_07 opens a window. The reward of the new mission then takes the worth to the target, and the story starts Mission_08.",
+      "lists": {
+        "scen_track": [
+          "[OLMission]",
+          "nickname = scen_track",
+          "script = missions\\scenarios\\track.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\track.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "Mission_06", "stage": 19, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_track wait gate=story_mission"]},
+        {"msg": "story_accept"},
+        {"msg": "story_end", "result": "success", "reward": 1000, "story": {"mission": "Mission_07", "stage": 22}},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_track wait gate=story_mission"]},
+        {"msg": "story_accept"},
+        {"msg": "story_end", "result": "success", "reward": 1000, "story": {"mission": "No_Mission", "stage": 24, "gap": 36000, "next_mission": "Mission_08", "next_stage": 25}},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_track start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_track start gate=open"]},
+        {"msg": "worth", "worth": 60000},
+        {"msg": "success", "reward": 1000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_track wait gate=story_mission"]}
+      ]
+    },
+    {
+      "name": "story_failure",
+      "about": "After the failure of a story mission, the story does nothing until a load. So the gate story_mission stays closed.",
+      "lists": {
+        "scen_fail": [
+          "[OLMission]",
+          "nickname = scen_fail",
+          "script = missions\\scenarios\\fail.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\fail.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "Mission_02", "stage": 7, "delta_worth": -1}, "worth": 13850},
+        {"msg": "story_accept"},
+        {"msg": "story_end", "result": "failure"},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_fail wait gate=story_mission"]},
+        {"msg": "timer"},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_fail wait gate=story_mission"]}
+      ]
+    }
+  ]
+}
