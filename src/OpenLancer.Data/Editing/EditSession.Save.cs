@@ -206,6 +206,10 @@ public sealed partial class EditSession
     /// of the line (see <see cref="Thn.SpaceCutsceneChecks"/>). A mission problem of a lower mod or of the base game is a
     /// warning by the origin rule (decision D551), so it does not block. The Console shows the warnings of the
     /// scripts.</item>
+    /// <item>The errors of the link checks of the missions outside the story slots (see <see cref="MissionLinkChecks"/>):
+    /// an error of a section of a mission list of the active mod, for example a script that does not exist or the line
+    /// <c>test = true</c>, and a conversation of a linked script of the active mod that another script also has. The
+    /// same problem of a lower mod is a warning.</item>
     /// <item>The errors of the format checks and of the content checks that the active mod adds (milestone M11, see
     /// <see cref="TargetProblems"/>). They run for a tier-1 mod that names a retail target. For example, a good with the
     /// price 0 crashes the retail game.</item>
@@ -316,6 +320,10 @@ public sealed partial class EditSession
         // check of M11, so the gate keeps the mission problem with its rule and its origin (decision D556).
         foreach (var problem in Missions.SaveErrors(active.Id))
             Add(problem);
+
+        // The link checks of the mission lists and of the linked scripts. Only a problem of the active mod is an error.
+        foreach (var check in Missions.LinkChecks())
+            Add(check.Problem);
 
         // The format checks and the content checks of the retail targets (milestone M11).
         foreach (var problem in TargetProblems())

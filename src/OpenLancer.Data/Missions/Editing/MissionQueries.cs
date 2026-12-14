@@ -500,12 +500,14 @@ public sealed class MissionQueries
     }
 
     /// <summary>The problems of a script that show, with their origin, rule and reference. A problem of the base game
-    /// shows only on request, as in the Console (decision D551).</summary>
+    /// shows only on request, as in the Console (decision D551). The problems of a script include the problems of its
+    /// links in the mission lists (see <see cref="MissionLinkChecks"/>).</summary>
     /// <param name="baseGame">True to give the problems of the base game too.</param>
     public IReadOnlyList<Problem> GetProblems(ScriptRef script, bool baseGame = false)
     {
         var model = editor.Model(script.Path);
-        return [.. (baseGame ? model.Problems : Shown(model.Problems)).Select(p => ProblemOf(session, model.Script, p))];
+        var problems = model.Problems.Concat(editor.LinkProblemsOf(model.Script));
+        return [.. (baseGame ? problems : Shown(problems)).Select(p => ProblemOf(session, model.Script, p))];
     }
 
     /// <summary>The problem of a diagnostic of a script, with the reference of its line or its item.</summary>

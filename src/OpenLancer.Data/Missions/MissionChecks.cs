@@ -35,13 +35,14 @@ public static class MissionChecks
     /// graph file of the mod gives them, so <see cref="Prefabs.PrefabLinks"/> adds them, not <see cref="Run"/>. V09, V10
     /// and V14 are the voice rules of the comm lines (see <see cref="SpeakerVoices"/>). SC01, SC02 and SC05 are the
     /// script checks of a cutscene that a line plays in space (see <see cref="SpaceCutsceneChecks"/>). SC03, SC04 and
-    /// G07 are the checks of the line in its mission: the anchor, its spawn and the end of the camera.</summary>
+    /// G07 are the checks of the line in its mission: the anchor, its spawn and the end of the camera. L01 to L14 are the
+    /// link checks of the missions outside the story slots (see <see cref="MissionLinkChecks"/>).</summary>
     public static readonly IReadOnlyList<string> Rules =
     [
         "M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "M11", "M12", "M13", "M14", "M15", "M16",
         "M17", "M18", "M19", "M20", "M21", "M22", "M23", "M24", "M25", "M26", "M27", "M28", "G01", "G02", "G03", "G04",
         "G05", "G06", "G07", "P01", "P02", "P03", "V09", "V10", "V14", SpaceCutsceneChecks.NoViewRule,
-        SpaceCutsceneChecks.MonitorsRule, "SC03", "SC04", SpaceCutsceneChecks.StandInsRule,
+        SpaceCutsceneChecks.MonitorsRule, "SC03", "SC04", SpaceCutsceneChecks.StandInsRule, .. MissionLinkChecks.Rules,
     ];
 
     /// <summary>The action that plays a cutscene in space.</summary>
@@ -51,7 +52,7 @@ public static class MissionChecks
     private static readonly HashSet<string> ErrorRules =
     [
         "M01", "M02", "M05", "M06", "M07", "M08", "M09", "M11", "M12", "M13", "M16", "M17", "M18", "M21", "M22", "M23",
-        "M27", "V09", SpaceCutsceneChecks.NoViewRule,
+        "M27", "V09", SpaceCutsceneChecks.NoViewRule, .. MissionLinkChecks.ErrorRules,
     ];
 
     /// <summary>True for a rule that reads the voice data outside the script: V09 and V14. A mod that changes the voice

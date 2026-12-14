@@ -72,14 +72,36 @@ public static class MissionOrigins
                 result.Add(BaseGame(problem));
                 continue;
             }
-            var (mod, evidence) = ModOf(problem, script, ledger, removedBy);
-            var origin = mod == null ? MessageOrigin.SomeMod : MessageOrigin.Mod(mod, evidence);
-            var severity = mod != null && mod == activeModId && problem.Rule != null
-                ? MissionChecks.SeverityOf(problem.Rule)
-                : DiagnosticSeverity.Warning;
-            result.Add(problem with { Severity = severity, Origin = origin });
+            var (mod, evidence) = ModOf(problem, script.Path, script.ModId, ledger, removedBy);
+            result.Add(WithMod(problem, mod, evidence, activeModId));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Gives a problem of a file that only mods have, for example a mission list, its origin and its severity (rule 3).
+    /// The mod is the last mod that changes the section of the problem, else the last mod that changes the file, else
+    /// the mod of the file.
+    /// </summary>
+    /// <param name="path">The install path of the file.</param>
+    /// <param name="fileMod">The mod of the file when the ledger does not know the file, for example a new file of
+    /// W.</param>
+    /// <param name="activeModId">The active mod, or null for a profile without an active mod.</param>
+    internal static Diagnostic OfModFile(Diagnostic problem, string path, string? fileMod, IMissionLedger ledger,
+        string? activeModId)
+    {
+        var (mod, evidence) = ModOf(problem, path, fileMod, ledger, null);
+        return WithMod(problem, mod, evidence, activeModId);
+    }
+
+    // A problem of the active mod keeps the severity of its rule. A problem of another mod is a warning.
+    private static Diagnostic WithMod(Diagnostic problem, string? mod, ModEvidence evidence, string? activeModId)
+    {
+        var origin = mod == null ? MessageOrigin.SomeMod : MessageOrigin.Mod(mod, evidence);
+        var severity = mod != null && mod == activeModId && problem.Rule != null
+            ? MissionChecks.SeverityOf(problem.Rule)
+            : DiagnosticSeverity.Warning;
+        return problem with { Severity = severity, Origin = origin };
     }
 
     private static Diagnostic BaseGame(Diagnostic problem) =>
@@ -87,15 +109,15 @@ public static class MissionOrigins
 
     /// <summary>The mod of a problem with the evidence. It is the last mod that changes the section of the problem, else
     /// the mod that removes or renames a name of its line. Else it is the last mod that changes the whole file.</summary>
-    private static (string? Mod, ModEvidence Evidence) ModOf(Diagnostic problem, MissionScriptInfo script,
+    private static (string? Mod, ModEvidence Evidence) ModOf(Diagnostic problem, string path, string? fileMod,
         IMissionLedger ledger, Func<Diagnostic, string?>? removedBy)
     {
         if (problem.Target is { } target && ledger.ModsThatChangeSection(target.Path, target.Id) is [.., var last])
             return (last, ModEvidence.Section);
         if (removedBy?.Invoke(problem) is { } remover)
             return (remover, ModEvidence.Name);
-        if (ledger.ModsThatChangeFile(script.Path) is [.., var file])
+        if (ledger.ModsThatChangeFile(path) is [.., var file])
             return (file, ModEvidence.File);
-        return (script.ModId, ModEvidence.File);
+        return (fileMod, ModEvidence.File);
     }
 }

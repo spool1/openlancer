@@ -201,6 +201,9 @@ public sealed class MissionTrigger
     /// <summary>True when the condition key is the key, without letter case.</summary>
     public bool ConditionIs(string key) => Condition?.Key.Equals(key, StringComparison.OrdinalIgnoreCase) == true;
 
+    /// <summary>True when the condition waits for the accept of the mission (<c>Cnd_MsnResponse = accept</c>).</summary>
+    public bool WaitsForAccept => ConditionIs("Cnd_MsnResponse") && MissionIndex.Is(Condition!.Value(0), "accept");
+
     public override string ToString() => Nickname;
 }
 

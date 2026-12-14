@@ -399,7 +399,7 @@ public sealed record StartPlan
         // The list runner accepts a new mission at once when it starts the mission. So a checkpoint of a new mission
         // always comes after the accept.
         var accepted = host.Slot == null && replay.Kind == StartKind.Checkpoint ||
-                       story.Any(t => t != replay.Chosen && IsAccept(t));
+                       story.Any(t => t != replay.Chosen && t.WaitsForAccept);
         var notes = (host.Slot?.Notes ?? []).Select(n => MissionSchema.Retail.SlotNotes.GetValueOrDefault(n))
             .OfType<string>();
         // A restore trigger at the root of the replay rebuilds the triggers of a checkpoint, but not the rest of the
@@ -550,11 +550,6 @@ public sealed record StartPlan
             ? new StartPlace(StartPlaceKind.Base, null, link.Base, Vector3.Zero, Quaternion.Identity,
                 missionStart ? LinkPlaceSource(link.Nickname) : LinkFallbackSource(link.Nickname))
             : null;
-
-    /// <summary>True for a trigger whose condition waits for the accept of the mission
-    /// (<c>Cnd_MsnResponse = accept</c>).</summary>
-    private static bool IsAccept(MissionTrigger trigger) =>
-        trigger.ConditionIs("Cnd_MsnResponse") && MissionIndex.Is(trigger.Condition!.Value(0), "accept");
 }
 
 /// <summary>

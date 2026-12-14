@@ -531,6 +531,8 @@ public sealed class MissionLinkCommandsTests
     {
         var ws = new TestWorkspace();
         ws.WriteBase(SlotScript, Story);
+        // The base of the links, so the link checks find it.
+        LinkCheckData.WriteLinkBase(ws);
         ws.Mod("low", new Dictionary<string, string>
         {
             [@"files\DATA\MODS\low\ol_missions.ini"] = LowList,

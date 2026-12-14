@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Ini;
@@ -253,6 +254,36 @@ public sealed partial class MissionEditor
         return scripts.Where(p => removes || Changes(p) || Changes(session.ShipBuildFileOf(p)))
             .SelectMany(p => Model(p).Problems.Where(d => d.Severity == DiagnosticSeverity.Error)).ToList();
     }
+
+    /// <summary>
+    /// The problems of the link checks that read more than one file, with the unsaved edits of the session (see
+    /// <see cref="MissionLinkChecks"/>): the problems of each section of the mission lists of W, and the conversations of
+    /// a linked script of the active mod that another script of W also has. The analysis of a script holds its other
+    /// link problems. Call it on the UI thread.
+    /// </summary>
+    /// <param name="script">The install path of the only script whose conversations the check reads, or null for each
+    /// linked script.</param>
+    internal IReadOnlyList<MissionLinkCheck> LinkChecks(string? script = null)
+    {
+        var inputs = world.Inputs().WithOverlay(session.MissionOverlay());
+        var sections = MissionLinkChecks.Sections(inputs.Links, inputs.World, inputs.Ledger, inputs.ActiveModId);
+        if (inputs.Links.Lists.Count == 0)
+            return sections;
+        var scripts = ScriptPaths();
+        var linked = scripts
+            .Where(p => script == null || VfsPath.Comparer.Equals(p, script))
+            .Where(p => MissionLinkChecks.ChecksScript(MissionRun.Info(inputs, p), inputs.Links, inputs.ActiveModId))
+            .Select(p => Model(p).Analysis);
+        var dialogs = MissionLinkChecks.Dialogs(linked,
+            scripts.Select(p => (p, session.OpenDocument(p)?.Working ?? Array.Empty<Section>())), inputs.Ledger, inputs.ActiveModId);
+        return [.. sections, .. dialogs];
+    }
+
+    /// <summary>The problems of <see cref="LinkChecks"/> of a script: the problems of each section that names the
+    /// script, and its conversations that another script also has.</summary>
+    /// <param name="script">The install path of the script in normal form.</param>
+    internal IEnumerable<Diagnostic> LinkProblemsOf(string script) =>
+        LinkChecks(script).Where(c => VfsPath.Comparer.Equals(c.Script, script)).Select(c => c.Problem);
 
     /// <summary>The model of a state of a script, from the cache or a new analysis, with the linked prefab instances of
     /// the graph file (section 5 of the M6b design).</summary>

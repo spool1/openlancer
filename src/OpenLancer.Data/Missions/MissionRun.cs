@@ -207,9 +207,24 @@ public sealed record MissionRunResult(int Generation, IReadOnlyList<MissionScrip
     /// names of the edit view.</summary>
     public MissionWorld? BaseWorld { get; init; }
 
-    /// <summary>The problems of all scripts.</summary>
+    /// <summary>
+    /// The problems of the link checks that read more than one file (see <see cref="MissionLinkChecks"/>): the problems
+    /// of each section of the mission lists, and the conversations of a linked script that another script also has. The
+    /// analysis of a script holds its other link problems.
+    /// </summary>
+    public IReadOnlyList<MissionLinkCheck> LinkChecks { get; init; } = [];
+
+    /// <summary>The problems of all scripts and of the mission lists.</summary>
     public IEnumerable<Diagnostic> Problems => Scripts.Select(s => Analyses.GetValueOrDefault(s.Path))
-        .OfType<MissionAnalysis>().SelectMany(a => a.Problems);
+        .OfType<MissionAnalysis>().SelectMany(a => a.Problems).Concat(LinkChecks.Select(c => c.Problem));
+
+    /// <summary>The problems of <see cref="LinkChecks"/> of a script: the problems of each section that names the
+    /// script, and its conversations that another script also has.</summary>
+    /// <param name="path">The install path of the script.</param>
+    public IEnumerable<Diagnostic> LinkProblemsOf(string path) =>
+        VfsPath.Normalize(path) is { } normal
+            ? LinkChecks.Where(c => VfsPath.Comparer.Equals(c.Script, normal)).Select(c => c.Problem)
+            : [];
 
     /// <summary>The analysis of a script, or null.</summary>
     public MissionAnalysis? Of(string path) => VfsPath.Normalize(path) is { } normal ? Analyses.GetValueOrDefault(normal) : null;
@@ -248,8 +263,16 @@ public static class MissionRun
         var shipFiles = NpcShipFiles.Find(inputs.DataPath, folder => inputs.EditView.GetDirectories(folder),
             analyses.Values.Select(a => (a.Script.Path, (IReadOnlyList<Section>?)a.Document.Sections.Select(s => s.Section).ToList())));
         var (shipBuilds, baseShipBuilds) = ReadShipBuilds(inputs, shipFiles, analyses);
+        var ordered = scripts.Select(s => analyses.GetValueOrDefault(s.Path)).OfType<MissionAnalysis>().ToList();
+        var linkChecks = MissionLinkChecks.Sections(inputs.Links, inputs.World, inputs.Ledger, inputs.ActiveModId)
+            .Concat(MissionLinkChecks.Dialogs(
+                ordered.Where(a => MissionLinkChecks.ChecksScript(a.Script, inputs.Links, inputs.ActiveModId)),
+                ordered.Select(a => (a.Script.Path, (IReadOnlyList<Section>)a.Document.Sections.Select(s => s.Section).ToList())),
+                inputs.Ledger, inputs.ActiveModId))
+            .ToList();
         return new MissionRunResult(inputs.Generation, scripts, analyses, shipFiles, watch.Elapsed)
         {
+            LinkChecks = linkChecks,
             StoryItems = ReadStoryItems(inputs),
             ShipBuilds = shipBuilds,
             BaseShipBuilds = baseShipBuilds,
@@ -409,6 +432,8 @@ public static class MissionRun
     {
         var index = MissionIndex.Build(document, inputs.Schema, inputs.CheckWorld, inputs.Coverage);
         var problems = MissionChecks.Run(index, inputs.Options);
+        if (MissionLinkChecks.ChecksScript(script, inputs.Links, inputs.ActiveModId))
+            problems = [.. problems, .. MissionLinkChecks.ScriptProblems(index)];
         var run = baseRun != null ? baseRun(script) : ChangedBaseRun(inputs, script);
         if (run == null && script.State == MissionScriptState.BaseGame && inputs.BaseWorld is { } names &&
             (NamesRemovedName(index, names) || HasChangedVoice(problems, names)))

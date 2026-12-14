@@ -17,7 +17,12 @@ namespace OpenLancer.Data.Missions;
 /// <param name="Window">The window of the engine table: its list value and its story stage.</param>
 /// <param name="Label">The plain name, for example "After Mission 3" or "After the story".</param>
 /// <param name="Next">The slot of the story mission that starts next, or null after the story.</param>
-public sealed record StoryWindow(MissionWindow Window, string Label, StorySlot? Next);
+public sealed record StoryWindow(MissionWindow Window, string Label, StorySlot? Next)
+{
+    /// <summary>The worth gap of the window: the credits that the worth of the player must grow by before the story
+    /// starts its next mission. Null after the story, because that window stays open.</summary>
+    public int? WorthGap { get; init; }
+}
 
 /// <summary>
 /// One mission list: its path, its mod and the read of each of its <c>[OLMission]</c> sections. An offer text of a list
@@ -28,7 +33,27 @@ public sealed record StoryWindow(MissionWindow Window, string Label, StorySlot? 
 /// <param name="Mod">The mod folder of the list, below <c>DATA\MODS</c>.</param>
 /// <param name="Sections">The read of each <c>[OLMission]</c> section in file order, also of a section that the engine
 /// reader skips.</param>
-public sealed record MissionListFile(string Path, string Mod, IReadOnlyList<MissionLinkRead> Sections);
+public sealed record MissionListFile(string Path, string Mod, IReadOnlyList<MissionLinkRead> Sections)
+{
+    /// <summary>
+    /// The identity of the section at an index, as the editor gives it to the section of the list file. The nickname is
+    /// the key of the section when the section has one nickname line with one value. A nickname with a ',' or a ';' is
+    /// not one value, and the link checks tell that the reader skips such a nickname.
+    /// </summary>
+    /// <param name="index">The index of the section in <see cref="Sections"/>.</param>
+    public SectionIdentity IdentityOf(int index)
+    {
+        var key = KeyOf(Sections[index].Section);
+        var ordinal = Sections.Take(index).Count(s => string.Equals(KeyOf(s.Section), key, StringComparison.OrdinalIgnoreCase));
+        return new SectionIdentity(MissionListSection.Type, key, null, ordinal);
+    }
+
+    private static string? KeyOf(MissionListSection section) =>
+        section.Lines.Where(l => l.Key.Equals(MissionLinkFields.Keys.Nickname, StringComparison.OrdinalIgnoreCase))
+            .Take(2).ToList() is [{ Value: { Length: > 0 } value }] && value.AsSpan().IndexOfAny(',', ';') < 0
+            ? value
+            : null;
+}
 
 /// <summary>
 /// The links of the mission lists of the mods: the missions outside the story slots. Each mod with such missions has one
@@ -44,15 +69,20 @@ public sealed class MissionListLinks
     private readonly MissionList list;
     private readonly Dictionary<string, ListLink> byScript;
 
-    private MissionListLinks(MissionList list, Dictionary<string, ListLink> byScript, IReadOnlyList<MissionListFile> lists)
+    // The data folder with the separator at the end, or null for no links.
+    private readonly string? dataPath;
+
+    private MissionListLinks(MissionList list, Dictionary<string, ListLink> byScript, IReadOnlyList<MissionListFile> lists,
+        string? dataPath)
     {
         this.list = list;
         this.byScript = byScript;
+        this.dataPath = dataPath;
         Lists = lists;
     }
 
     /// <summary>No links.</summary>
-    public static MissionListLinks Empty { get; } = new(new MissionList(), [], []);
+    public static MissionListLinks Empty { get; } = new(new MissionList(), [], [], null);
 
     /// <summary>The story windows in the order of the story.</summary>
     public static IReadOnlyList<StoryWindow> Windows => StoryWindows.Value;
@@ -88,7 +118,7 @@ public sealed class MissionListLinks
             if (VfsPath.Normalize(dataPath + link.Script) is { } path)
                 byScript.TryAdd(path, link);
         }
-        return new MissionListLinks(list, byScript, lists);
+        return new MissionListLinks(list, byScript, lists, dataPath);
     }
 
     /// <summary>
@@ -148,6 +178,18 @@ public sealed class MissionListLinks
     /// gives a link that names the script of a story slot.</summary>
     public ListLink? Find(string nickname) => list.Find(nickname);
 
+    /// <summary>The install path in normal form of the script of a section, or null when the section has no script or
+    /// its path is not a path of the game data. The engine reader looks for the script below the DATA folder.</summary>
+    public string? ScriptOf(MissionLinkRead section) =>
+        dataPath != null && section.Fields.Script is { } script ? VfsPath.Normalize(dataPath + script) : null;
+
+    /// <summary>True when a section of a list names the script, also a section that the engine reader skips. So the
+    /// script is a new mission that the mod means to link, also while its link has a problem.</summary>
+    /// <param name="path">The install path of the script.</param>
+    public bool Names(string path) =>
+        VfsPath.Normalize(path) is { } normal &&
+        Lists.Any(l => l.Sections.Any(s => VfsPath.Comparer.Equals(ScriptOf(s), normal)));
+
     /// <summary>
     /// The nickname of a script without a link: <c>&lt;mod id&gt;_&lt;file name&gt;</c>, with the file name of the
     /// script without its extension, in lower case. A script without a mod uses the file name alone. A ',' or a ';'
@@ -201,7 +243,10 @@ public sealed class MissionListLinks
         var before = SlotOf(items.Take(window.Stage + 1).LastOrDefault(i => i.Mission != null)?.Mission);
         var next = SlotOf(items.Skip(window.Stage + 1).FirstOrDefault(i => i.Mission != null)?.Mission);
         var label = next == null || before == null ? "After the story" : $"After {PlainName(before)}";
-        return new StoryWindow(window, label, next);
+        return new StoryWindow(window, label, next)
+        {
+            WorthGap = next != null && before?.Next is { Kind: NextMissionKind.Worth, Credits: var credits } ? credits : null,
+        };
     }
 
     private static StorySlot? SlotOf(string? controller) => controller == null

@@ -332,7 +332,7 @@ public sealed partial class MissionChecksTests
         Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("SC03"));
         Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("SC04"));
         Assert.Equal(DiagnosticSeverity.Warning, MissionChecks.SeverityOf("G07"));
-        Assert.Equal(46, MissionChecks.Rules.Count);
+        Assert.Equal(60, MissionChecks.Rules.Count);
     }
 
     [Fact]
