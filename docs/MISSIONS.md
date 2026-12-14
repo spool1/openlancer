@@ -45,6 +45,32 @@ Open a row to see the triggers and the bundle of the mission. The bundle row "Vo
 
 The toggle "base-game messages" shows the problems that the base game has too. They are hidden by default, because a mod does not cause them. The Console and all mission views use the same toggle.
 
+### The Mission link page
+
+The Mission link page of the Inspector shows the link of the open mission to the story. A link is one section of the mission list of the mod. [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md tells the format. The info icon of the page tells what a link is and what it writes.
+
+| Field | What it does |
+|---|---|
+| Script | The open mission. You cannot change this field. |
+| Nickname | The name of the link. Saves name the mission by it. The editor makes it at the first change, and it never changes. |
+| First window, Last window | The story windows in which the game can start the mission. When you pick no last window, it is After the story. |
+| Start | "At a launch from a base" or "On the job board of a base". |
+| Base | The base of the start. Pick a base of the loaded data. |
+| Delay | For a launch start: the seconds from the launch to the start of the mission, from 0 to 60. An empty field gives 3 seconds. |
+| Worth at least | The worth in credits that the player needs. An empty field gives no rule. |
+| Missions done first | One row for each new mission that must have a success first. Each row has a picker of the new missions with a link, and a Remove button. Add adds a row. The order of the rows has no effect. |
+| Offer title, Offer text, Briefing | For a start on the job board: the texts of the offer. Type plain text. The editor writes it into the texts of the mod. A line break in the briefing starts a new paragraph. |
+| Offer icon | For a start on the job board: one of the six icons of the job board. |
+| Shown reward | For a start on the job board: the reward that the offer shows. The script pays its own reward. |
+
+A field that has no effect for the start does not show. The delay shows only for a launch start, and the offer fields show only for a start on the job board.
+
+Each change of a field writes the link, and each change is one Undo step. The game does not start a link without a first window, a start and a base. A start on the job board also needs the offer title, the offer text, the briefing and the offer icon. Until these fields have values, a change writes nothing. The fields keep your values, and the reason shows at its field. Click Discard to show the values of the link again. "Remove link" removes the link from the list. The script stays.
+
+The problems of the link checks show at their fields, and the problems of the script rules show at the field Script. A row of "Missions done first" whose mission has no link shows "Missing". Remove that row before you change another field. The closed section Advanced shows the section of the link as read-only raw INI with the marks of the checks. To change the list by hand, edit the list file in a text editor.
+
+The page is read-only for the script of a story slot, for a script that is not a whole file of the active mod, and for a link in the list of another mod. The note at the top tells why.
+
 ## The Mission tab
 
 The Mission tab shows the open mission as a graph. The Scene part is at its right, and a splitter is between them. The toolbar has the mission menu, the switch between Graph and Raw INI, the toggle "Dry run" and the chip "Play start". It also has the lens, "Show lines", "Frame all", the search, the menu Systems, the toggle Library, "Add..." and the toggle Scene.
