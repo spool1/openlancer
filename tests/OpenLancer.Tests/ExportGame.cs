@@ -8,6 +8,7 @@ using OpenLancer.Data.Export;
 using OpenLancer.Data.Games;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.Mods;
+using OpenLancer.Data.Overlay;
 
 namespace OpenLancer.Tests;
 
@@ -44,6 +45,34 @@ internal sealed class ExportGame : IDisposable
     public static readonly string[] HdDlls =
         ["InfoCards.dll", "MiscText.dll", "NameResources.dll", "EquipResources.dll", "OfferBribeResources.dll",
          "MiscTextInfo2.dll", "Controls.dll"];
+
+    /// <summary>A hand-written <c>[Initial SP DLLs]</c> section in the form of the retail game: a path line, comments and
+    /// an empty line between the <c>DLL</c> lines.</summary>
+    public const string SpDlls = """
+        [Initial SP DLLs]
+        path = ..\dlls\bin
+        DLL = Core.dll, FirstSupport, HIGHEST
+        ; a comment between the lines
+        DLL = Core.dll, SecondSupport, NORMAL
+
+        DLL = Core.dll, LastPop, LOWEST ; the last controller
+
+        """;
+
+    /// <summary>The section of <see cref="SpDlls"/> in the form of HD Edition: one more line of an added DLL at the
+    /// end.</summary>
+    public const string HdSpDlls = SpDlls + """
+        DLL = names.dll, pilot 2 2-2
+
+        """;
+
+    /// <summary>A hand-written <c>[Initial MP DLLs]</c> section.</summary>
+    public const string MpDlls = """
+        [Initial MP DLLs]
+        path = ..\dlls\bin
+        DLL = Core.dll, FirstSupport, HIGHEST
+
+        """;
 
     public ExportGame(bool hd = false)
     {
@@ -96,6 +125,16 @@ internal sealed class ExportGame : IDisposable
         foreach (var (path, text) in files)
             Write(Path.Combine(folder, path), text);
         return Data.Mods.Mod.Load(folder);
+    }
+
+    /// <summary>Puts sections before <c>[Resources]</c> in <c>freelancer.ini</c> of the game.</summary>
+    /// <param name="sections">The text of the sections, or null for <see cref="SpDlls"/> (<see cref="HdSpDlls"/> in
+    /// HD Edition) and <see cref="MpDlls"/>.</param>
+    public void AddInitialDlls(string? sections = null)
+    {
+        var text = File.ReadAllText(Game.PathOf(ModOverlay.FreelancerIniPath)).Replace("\r\n", "\n");
+        Game.Write(ModOverlay.FreelancerIniPath,
+            text.Replace("[Resources]", (sections ?? (IsHd ? HdSpDlls : SpDlls) + MpDlls) + "[Resources]"));
     }
 
     /// <summary>A mod with one patch of the goods.</summary>
