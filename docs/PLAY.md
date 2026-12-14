@@ -216,7 +216,7 @@ Each profile has a play folder next to the profile file: `<profile folder>\<prof
 | `lancer.ini` | The game settings of the play. The game options write it, so the volumes and the graphics options stay between plays. The game always starts in a window with the debug view. |
 | `saves\` | The saves of the player, `AutoSave.fl` of the reloads, and the files of the scripts. |
 | `start\start.fl` | The start save of the last mission play (see "Play a mission"). |
-| `start\layer\` | The test layer of the last mission play: a mod folder with the setup triggers of an approximate start. It is not a mod of the profile, and an export never holds it. |
+| `start\layer\` | The test layer of the last mission play: a mod folder with the setup triggers of an approximate start, or with `test = true` for the link of a start "From the link". It is not a mod of the profile, and an export never holds it. |
 | `captures\` | The images of the game that an agent asks for with the tool `play_capture`. The editor deletes each image after it reads it. |
 
 The main menu of the game is not part of a play. When you quit to the menu, the menu lists the saves of `Documents\SavedGames\OpenLancer`, and New Game saves there. The key map is in that folder too.
@@ -249,6 +249,13 @@ A script without a story slot plays as a new mission, as the mission list of a m
 - At the mission start, the suggested start place is docked at the base of the link. A later start uses the place of the script. When no line of the script gives a place, it also uses the base of the link.
 - At the mission start, the game sends the accept after the load, as the plugin does when it starts the mission. The Play log shows this accept as a "repair" line, because the start save has no accept. This is the expected start. A checkpoint start already has the accept. Another start has it when its path passes the accept.
 - The Console and the banner above the graph name the new mission by its nickname, for example "OpenLancer plays ol_rescue from Mission start." The graph shows the live view of the new mission (see "The live view" in [MISSIONS.md](MISSIONS.md)).
+
+A start "From the link" plays a script with a link as the game starts it. The play starts docked at the base of the link, at the stage of the first window of the link. No mission runs at the load. The test layer of the play gives the link `test = true` in the mission list of its mod. So the rules of the success, the windows, `after` and the worth do not apply. The mod does not change. Then the start rule of the link starts the mission:
+
+- For a link with the start "launch", launch from the base. The mission starts after the delay of the link.
+- For a link with the start "jobboard", open the job board of the base. It shows the offer of the link. Accept the offer to start the mission.
+
+The script of a story slot and a script without a link have no start "From the link".
 
 A start in the linked game (Ctrl+F5) comes with a later version.
 
