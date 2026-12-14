@@ -199,7 +199,7 @@ internal sealed class PlayMenu(EditorWindow window)
         var script = window.Missions.OpenPath;
         var analysis = script == null ? null : window.Missions.Analysis(script);
         if (!MenuItems.BeginMenu($"{EditorIcons.Play}   Play mission",
-                analysis == null ? "Open a mission in the Mission tab." : MenuItems.NoGameData(window.Session),
+                analysis == null ? NoMission : MenuItems.NoGameData(window.Session),
                 "Play a mission in OpenLancer."))
         {
             return;
@@ -273,6 +273,38 @@ internal sealed class PlayMenu(EditorWindow window)
             ? (reason, null)
             : (null, host.Link!.Start == MissionStart.JobBoard ? JobBoardLinkTip : LaunchLinkTip);
 
+    /// <summary>The reason of the submenus "Play mission" and "Play mission in the game" while no mission is
+    /// open.</summary>
+    internal const string NoMission = "Open a mission in the Mission tab.";
+
+    // The parts of the tooltips of "From the link in <game>" (section 6.6 of the mission list design).
+    private const string GameLinkInstall = "Save the active mod, install the mods of the profile into the play copy, and " +
+                                           "start its game. Only the mission list of the play copy gets test = true " +
+                                           "for this link. The mod does not change. Load a saved game in a story " +
+                                           "window, when no mission runs. ";
+
+    private const string GameLinkLater = " A play from a trigger in the game comes with a later version.";
+
+    /// <summary>The tooltip of "From the link in &lt;game&gt;" for a link with the start "launch".</summary>
+    internal const string GameLaunchLinkTip = GameLinkInstall + "Then launch from the base of the link. The mission " +
+                                              "starts after the delay of the link." + GameLinkLater;
+
+    /// <summary>The tooltip of "From the link in &lt;game&gt;" for a link with the start "jobboard".</summary>
+    internal const string GameJobBoardLinkTip = GameLinkInstall + "Then accept the offer of the link on the job board " +
+                                                "of its base." + GameLinkLater;
+
+    /// <summary>The tooltip of the submenu "Play mission in the game".</summary>
+    internal const string GameMissionTip = "Play the open mission in the play copy of a linked game.";
+
+    /// <summary>The state of "From the link in &lt;game&gt;": the reason of <see cref="LinkItem"/> when the script has no
+    /// link of its own, else the reason of Play in the game (no profile or busy), else the tooltip of the start rule of
+    /// the link.</summary>
+    /// <param name="block">Why Play in the game cannot start now, or null.</param>
+    internal static (string? Reason, string? Tooltip) GameLinkItem(string script, StartHost host, string? block) =>
+        LinkItem(script, host) is { Reason: { } reason } ? (reason, null)
+        : block != null ? (block, null)
+        : (null, host.Link!.Start == MissionStart.JobBoard ? GameJobBoardLinkTip : GameLaunchLinkTip);
+
     /// <summary>The reason of Stop while no game runs.</summary>
     internal const string NoGameRuns = "No game runs.";
 
@@ -316,7 +348,7 @@ internal sealed class PlayMenu(EditorWindow window)
         var targets = games.Targets;
         var last = games.LastTarget;
         var block = window.Session == null ? MenuItems.NoProfile
-            : games.Busy ? "A game or the test server of a play copy runs, or Play in the game prepares one."
+            : games.Busy ? GamePlay.BusyReason
             : null;
         if (targets.Count == 0)
         {
@@ -332,6 +364,8 @@ internal sealed class PlayMenu(EditorWindow window)
                 games.Play(target);
             }
         }
+
+        GameMissionMenu(targets, block);
 
         var servers = targets.Where(t => t.HasServer).ToList();
         if (MenuItems.BeginMenu($"{EditorIcons.SatelliteDish}   Host test server",
@@ -365,6 +399,34 @@ internal sealed class PlayMenu(EditorWindow window)
         {
             games.StopServer();
         }
+    }
+
+    /// <summary>
+    /// The submenu "Play mission in the game" while a mission is open (section 6.6 of the mission list design): "From the
+    /// link in &lt;game&gt;" for each play target. Its install gives the link <c>test = true</c> only in the mission list
+    /// of the play copy. A play from a trigger in the game comes with a later version.
+    /// </summary>
+    /// <param name="block">Why Play in the game cannot start now, or null.</param>
+    private void GameMissionMenu(IReadOnlyList<PlayTarget> targets, string? block)
+    {
+        var script = window.Missions.OpenPath;
+        var analysis = script == null ? null : window.Missions.Analysis(script);
+        if (!MenuItems.BeginMenu($"{EditorIcons.Rocket}   Play mission in the game",
+                analysis == null ? NoMission : targets.Count == 0 ? GamePlay.NoTarget : null, GameMissionTip))
+        {
+            return;
+        }
+
+        foreach (var target in targets)
+        {
+            var (reason, tooltip) = GameLinkItem(script!, analysis!.Script.Host, block);
+            if (MenuItems.Item($"From the link in {target.Name}##link-{target.Root}", reason, tooltip))
+            {
+                window.GamePlay.PlayFromLink(target, script!);
+            }
+        }
+
+        ImGui.EndMenu();
     }
 
     /// <summary>The Play at base list: the bases of the open system first, then the other bases by system (section

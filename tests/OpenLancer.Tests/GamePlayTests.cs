@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using OpenLancer.Data;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Games;
+using OpenLancer.Data.Missions.Run;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.PlayCopies;
 using OpenLancer.Data.Publishing;
@@ -17,6 +18,7 @@ using OpenLancer.Editor.Dialogs;
 using OpenLancer.Editor.Editing;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Play;
+using OpenLancer.Runtime.Play;
 using OpenLancer.Studio;
 using Xunit;
 using static OpenLancer.Tests.PlayGame;
@@ -193,6 +195,19 @@ internal sealed class FakeGameHost : IGamePlayHost
     public void ChooseFolder(Action<string> chosen) => Chooser = chosen;
 
     public IReadOnlyList<string> ProtectedFolders() => Protected;
+
+    /// <summary>The host of each mission script by its install path. Another script has no model.</summary>
+    public Dictionary<string, StartHost> MissionHosts { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The problem of a script without a host.</summary>
+    public const string NoModel = "The script is not a mission script of the game data.";
+
+    public StartHost? MissionHostOf(string script, out string? problem)
+    {
+        var host = MissionHosts.GetValueOrDefault(script);
+        problem = host == null ? NoModel : null;
+        return host;
+    }
 
     public void QueueUIThread(Action work) => Ui.QueueUIThread(work);
 }
@@ -410,6 +425,80 @@ public sealed class GamePlayTests : IAsyncDisposable
                         PlayCopyTexts.PluginInstalled(local.Game.CopyPath(ExportGame.PluginLogPath)), local.Console);
         Assert.Contains(MissionPlugin.PreviewText, local.Console.Single(c => c.Contains(ExportGame.PluginLogPath)));
     }
+
+    /// <summary>
+    /// "Play mission in the game > From the link" (section 6.6 of the mission list design) puts <c>test = true</c> for
+    /// the link only into the list of the play copy. The Console names the link, its start rule and the next step. The
+    /// mod folder does not change. The next Play in the game installs the list without the line, also when the profile
+    /// did not change. A play of the profile before it does not change the mod either.
+    /// </summary>
+    [Fact]
+    public async Task FromTheLinkGivesTheLinkTestTrueOnlyInTheListOfThePlayCopy()
+    {
+        await using var local = new GamePlayRig(plugin: true);
+        local.Game.Export.AddInitialDlls();
+        var mod = local.Game.Export.ListMod();
+        local.Open(mod);
+        local.Host.MissionHosts[ExportGame.ListScript] = StartHost.NewMission(ExportGame.ListLink);
+        var before = ModFiles(mod);
+        bool? Test() => ExportGame.Section(ExportGame.Parse(File.ReadAllText(local.Game.CopyPath(ExportGame.ListPath))),
+            "m_one")["test"]?[0].ToBoolean();
+
+        local.Plays.Play(local.Target);
+        await local.RunAsync(() => local.Starts.Count == 1, "the start of the game");
+        Assert.Null(Test());
+        local.Starts[0].Exit(0);
+        await local.RunAsync(() => !local.Plays.Checking, "the check after the exit");
+
+        local.Plays.PlayFromLink(local.Target, ExportGame.ListScript);
+        await local.RunAsync(() => local.Starts.Count == 2, "the start of the game from the link");
+        Assert.True(Test());
+        Assert.Equal(before, ModFiles(mod));
+        Assert.Contains($"Play in Freelancer 1.0: {GamePlay.LinkNote(ExportGame.ListLink)}", local.Console);
+        Assert.Contains("At a launch from li01_01_base", GamePlay.LinkNote(ExportGame.ListLink));
+        Assert.True(Directory.Exists(PlayFolder.GameLayerPath(local.Host.Session!.ProfilePath)));
+        local.Starts[1].Exit(0);
+        await local.RunAsync(() => !local.Plays.Checking, "the check after the exit");
+
+        local.Plays.Play(local.Target);
+        await local.RunAsync(() => local.Starts.Count == 3, "the start of the game without the link");
+        Assert.Null(Test());
+        Assert.Equal(before, ModFiles(mod));
+        Assert.Single(local.Console, c => c.Contains(GamePlay.LinkNote(ExportGame.ListLink)));
+    }
+
+    /// <summary>"From the link" stops before the install with the reason of the plan: a script without a link, the script
+    /// of a story slot, or a script that the edits do not have.</summary>
+    [Fact]
+    public async Task FromTheLinkStopsWithTheReasonOfThePlan()
+    {
+        await using var local = new GamePlayRig(plugin: true);
+        local.Game.Export.AddInitialDlls();
+        local.Open(local.Game.Export.ListMod());
+        local.Host.MissionHosts[ExportGame.ListScript] = StartHost.NewMission("m_two");
+        local.Host.MissionHosts[@"DATA\MISSIONS\M02\m02.ini"] = StartPlanTests.Host;
+
+        local.Plays.PlayFromLink(local.Target, ExportGame.ListScript);
+        await local.RunAsync(() => local.Console.Count(c => c.StartsWith("Play did not start.")) == 1, "the refusal");
+        local.Plays.PlayFromLink(local.Target, @"DATA\MISSIONS\M02\m02.ini");
+        await local.RunAsync(() => local.Console.Count(c => c.StartsWith("Play did not start.")) == 2, "the refusal");
+        local.Plays.PlayFromLink(local.Target, @"DATA\MISSIONS\none.ini");
+        await local.RunAsync(() => local.Console.Count(c => c.StartsWith("Play did not start.")) == 3, "the refusal");
+
+        Assert.Equal(
+        [
+            $"Play did not start. {StartPlan.NoLinkReason}",
+            $"Play did not start. {StartPlan.SlotLinkReason("M99")}",
+            $"Play did not start. {FakeGameHost.NoModel}",
+        ], local.Console.Where(c => c.StartsWith("Play did not start.")));
+        Assert.Empty(local.Starts);
+        Assert.False(Directory.Exists(local.Game.CopyFolder));
+    }
+
+    /// <summary>The path and the text of each file of a mod folder.</summary>
+    private static Dictionary<string, string> ModFiles(Mod mod) =>
+        Directory.EnumerateFiles(mod.Folder, "*", SearchOption.AllDirectories)
+            .ToDictionary(f => Path.GetRelativePath(mod.Folder, f), File.ReadAllText);
 
     [Fact]
     public void AValidationErrorStopsPlay()

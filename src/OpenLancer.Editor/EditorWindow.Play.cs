@@ -120,6 +120,9 @@ internal sealed partial class EditorWindow : IPlayEditor, IGamePlayHost, IMissio
     IReadOnlyList<string> IGamePlayHost.ProtectedFolders() =>
         PlayCopy.ProtectedFolders(Settings.WorkspaceOrDefault, Session?.Profile);
 
+    StartHost? IGamePlayHost.MissionHostOf(string script, out string? problem) =>
+        ((IMissionPlayEditor)this).ModelOf(script, out problem)?.Host;
+
     string? IMissionPlayEditor.ProfilePath => Session?.Profile.FilePath;
 
     EditorSettings IMissionPlayEditor.Settings => Settings;

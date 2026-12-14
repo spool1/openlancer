@@ -5,10 +5,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Games;
+using OpenLancer.Data.Missions;
+using OpenLancer.Data.Missions.Run;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.PlayCopies;
 using OpenLancer.Data.Publishing;
@@ -18,7 +21,9 @@ using OpenLancer.Editor.Dialogs;
 using OpenLancer.Editor.Editing;
 using OpenLancer.Editor.Logs;
 using OpenLancer.Editor.Ui;
+using OpenLancer.Runtime.Play;
 using OpenLancer.Studio;
+using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Editor.Play;
 
@@ -44,6 +49,10 @@ internal interface IGamePlayHost : IPlayHost
     /// <summary>The folders that a play copy must not overlap (decision D309): the workspace, the mod folders of the
     /// open profile and the OpenLancer repo.</summary>
     IReadOnlyList<string> ProtectedFolders();
+
+    /// <summary>The host of a mission script in the edits of the open profile: its story slot, or its new mission with
+    /// its link. Null when the script has no model, and the problem tells why.</summary>
+    StartHost? MissionHostOf(string script, out string? problem);
 }
 
 /// <summary>A mod that a play installs, for the record of a test play (decision D569 of the M11c design).</summary>
@@ -108,6 +117,20 @@ internal sealed class GamePlay : IDisposable, IGameStop
     internal const string ReloadNote = "The game does not load changes while it runs. Stop the game and play again.";
 
     internal const string NoTarget = "Link a game folder with its game program in File > Game link.";
+
+    /// <summary>The reason of the Play in the game items while a game, a test server or an install of a play copy
+    /// runs.</summary>
+    internal const string BusyReason = "A game or the test server of a play copy runs, or Play in the game prepares one.";
+
+    /// <summary>The Console note after the install of "Play mission in the game &gt; From the link": the link, its
+    /// base, its start rule and the next step in the game.</summary>
+    internal static string LinkNote(ListLink link) =>
+        $"The mission list of the play copy has test = true for link {link.Nickname}. Its start rule: " +
+        $"{MissionStoryOrder.StartText(link)}. Load a saved game in a story window, when no mission runs. " +
+        (link.Start == MissionStart.JobBoard
+            ? $"Then accept the offer of the link on the job board of {link.Base}."
+            : $"Then launch from {link.Base}.") +
+        " The mod folder does not change. The next Play in the game installs the list without this line.";
 
     /// <summary>The shortest run of the game that counts as a test play.</summary>
     internal static readonly TimeSpan TestPlayTime = TimeSpan.FromSeconds(60);
@@ -226,6 +249,16 @@ internal sealed class GamePlay : IDisposable, IGameStop
     /// <summary>Plays the profile in a linked game: Play in &lt;game&gt; and Ctrl+F5. It runs at the next
     /// <see cref="Update"/> without an open field edit, drag or dialog.</summary>
     public void Play(PlayTarget target) => Request(new Job(target, JobKind.Game));
+
+    /// <summary>
+    /// "Play mission in the game &gt; From the link" (section 6.6 of the mission list design): Play in the game with the
+    /// test layer of a start from the link of the script. After the save, the plan of the start from the link gives the
+    /// layer. The merge puts <c>test = true</c> for this link into the mission list of the play copy only. The mod folder
+    /// does not change, and the next Play in the game installs the list without the line.
+    /// </summary>
+    /// <param name="script">The install path of the mission script.</param>
+    public void PlayFromLink(PlayTarget target, string script) =>
+        Request(new Job(target, JobKind.Game) { LinkScript = script });
 
     /// <summary>Plays in the last game target, or in the first one (decision D324).</summary>
     public void PlayLast()
@@ -555,6 +588,25 @@ internal sealed class GamePlay : IDisposable, IGameStop
             }
         }
 
+        if (request.LinkScript is { } script)
+        {
+            // The plan reads the link of the saved edits, as a mission play in OpenLancer does.
+            if (host.MissionHostOf(script, out var problem) is not { } startHost)
+            {
+                Refuse(problem!);
+                return;
+            }
+
+            var plan = StartPlan.MakeFromLink(script, startHost);
+            if (!plan.CanStart)
+            {
+                Refuse(plan.Reason!);
+                return;
+            }
+
+            request.Link = plan;
+        }
+
         request.Save = host.Session?.Saves ?? 0;
         job = request;
         CheckGate();
@@ -671,7 +723,8 @@ internal sealed class GamePlay : IDisposable, IGameStop
             installed = new Installed(
                 [.. profile.Mods.Select(m => PlayedMod.Of(m, profilePath!, fingerprints)).OfType<PlayedMod>()],
                 Alone: profile.Mods.Count == 1);
-            var build = PlayBuild.Run(request.Target.Game, profile.Mods, strings, thn, Plugin(), requirePlugin: true);
+            var build = PlayBuild.Run(request.Target.Game, profile.Mods, strings, thn, Plugin(), requirePlugin: true,
+                testLayer: request.Link is { } plan ? LinkLayer(profilePath!, plan) : null);
             problems.AddRange(build.Problems);
             if (build.HasErrors)
             {
@@ -709,6 +762,15 @@ internal sealed class GamePlay : IDisposable, IGameStop
             copy.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Writes the test layer of a start from the link into the play folder of the profile, in place of the
+    /// layer of the last such start, and loads it as a mod.</summary>
+    private static Mod LinkLayer(string profilePath, StartPlan plan)
+    {
+        var folder = PlayFolder.GameLayerPath(profilePath);
+        TestLayer.Write(folder, plan);
+        return Mod.Load(folder);
     }
 
     /// <summary>The end of the worker on the UI thread: the problems, a question for another folder, or the start of the
@@ -767,6 +829,12 @@ internal sealed class GamePlay : IDisposable, IGameStop
         {
             Log(ConsoleSeverity.Info, $"Play in {request.Target.Name}: {PlayCopyTexts.PluginInstalled(copy.PluginLogPath)}");
         }
+
+        if (request.Link?.Host.Link is { } link)
+        {
+            Log(ConsoleSeverity.Info, $"Play in {request.Target.Name}: {LinkNote(link)}");
+        }
+
         if (request.Target.Note is { } note)
         {
             Log(ConsoleSeverity.Warning, $"Play in {request.Target.Name}: {note}");
@@ -1205,6 +1273,14 @@ internal sealed class GamePlay : IDisposable, IGameStop
 
         /// <summary>The worker of steps 4 and 5, or null while the gate waits.</summary>
         public Task<Prepared>? Task { get; set; }
+
+        /// <summary>The script of "Play mission in the game &gt; From the link", or null for a play of the
+        /// profile.</summary>
+        public string? LinkScript { get; init; }
+
+        /// <summary>The plan of the start from the link of <see cref="LinkScript"/> after the save. Its test layer
+        /// merges after the mods of the profile.</summary>
+        public StartPlan? Link { get; set; }
     }
 
     /// <summary>The result of the worker.</summary>

@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using OpenLancer.Data.Export;
+using OpenLancer.Data.Missions.Run;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Overlay;
 using OpenLancer.Data.PlayCopies;
@@ -17,7 +18,7 @@ namespace OpenLancer.Tests;
 /// </summary>
 public sealed partial class PlayCopyTests
 {
-    private static readonly string ListPath = @"DATA\MODS\m\ol_missions.ini";
+    private const string ListPath = ExportGame.ListPath;
 
     private static readonly byte[] GameLog = Encoding.ASCII.GetBytes("a log line of the game\r\n");
 
@@ -113,5 +114,34 @@ public sealed partial class PlayCopyTests
         Assert.Empty(copy.Install(game.Build(GoodsMod()), null).Problems);
         Assert.Equal("a log line of the play copy\r\n", File.ReadAllText(copy.PluginLogPath));
         Assert.Equal(before, Stamps(game.Root));
+    }
+
+    /// <summary>"Play mission in the game > From the link" merges the test layer after the mods, only for its build. The
+    /// list of the play copy then has <c>test = true</c> for the link, and the mod does not change.</summary>
+    [Fact]
+    public void TheTestLayerOfAStartFromTheLinkGivesTheLinkTestTrueInThePlayCopy()
+    {
+        game.Export.AddInitialDlls();
+        var mod = game.Export.ListMod();
+        var list = Path.Combine(mod.Folder, "files", ListPath);
+        var before = File.ReadAllText(list);
+        var plan = StartPlan.MakeFromLink(ExportGame.ListScript, StartHost.NewMission(ExportGame.ListLink));
+        var folder = Path.Combine(game.Game.Folder, "layer");
+        TestLayer.Write(folder, plan);
+        var layer = Mod.Load(folder);
+        var report = game.Export.Report();
+        using var copy = game.Make();
+
+        var build = PlayBuild.Run(report, [mod], TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator,
+            game.Export.Plugin(), requirePlugin: true, testLayer: layer);
+        var result = copy.Install(build.Files, "test.json");
+
+        Assert.False(build.HasErrors, string.Join("\n", build.Problems));
+        Assert.Empty(result.Problems);
+        var link = ExportGame.Section(ExportGame.Parse(File.ReadAllText(game.CopyPath(ListPath))), "m_one");
+        Assert.True(link["test"]?[0].ToBoolean());
+        Assert.Equal(ExportGame.ListLink.Base, link["base"]?[0].ToString());
+        Assert.Equal(ExportGame.PluginLine, CopyDllLines()[^1]);
+        Assert.Equal(before, File.ReadAllText(list));
     }
 }

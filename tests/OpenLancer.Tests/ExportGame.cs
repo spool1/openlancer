@@ -4,11 +4,13 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using LibreLancer.Data.Ini;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Games;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Overlay;
+using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Tests;
 
@@ -83,6 +85,25 @@ internal sealed class ExportGame : IDisposable
         start = launch
         base = li01_01_base
         """;
+
+    /// <summary>The install path of the list of <see cref="ListMod"/> with its default id.</summary>
+    public const string ListPath = @"DATA\MODS\m\ol_missions.ini";
+
+    /// <summary>The install path of the script of the link of <see cref="ListText"/>.</summary>
+    public const string ListScript = @"DATA\missions\m\one.ini";
+
+    /// <summary>The link of <see cref="ListText"/> in the list of <see cref="ListMod"/>, as the engine reader gives
+    /// it.</summary>
+    public static readonly ListLink ListLink = new()
+    {
+        Nickname = "m_one",
+        Script = @"missions\m\one.ini",
+        Base = "li01_01_base",
+        Mod = "m",
+        Start = MissionStart.Launch,
+        FirstWindow = MissionWindow.Find("after_m03")!,
+        LastWindow = MissionWindow.Find("after_story")!,
+    };
 
     /// <summary>The bytes of the plugin file of <see cref="Plugin"/>.</summary>
     public static readonly byte[] PluginBytes = Encoding.ASCII.GetBytes("not a real plugin");

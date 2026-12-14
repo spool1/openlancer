@@ -10,6 +10,7 @@ using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Editor.Play;
+using OpenLancer.Editor.Ui;
 using OpenLancer.Runtime.Play;
 using Xunit;
 
@@ -189,6 +190,40 @@ public sealed class PlayMenuTests
             PlayMenu.LinkItem(@"DATA\MISSIONS\XTEST\test.ini", StartHost.NewMission(StartPlanTests.Link)));
     }
 
+    /// <summary>
+    /// "Play mission in the game > From the link in &lt;game&gt;" (section 6.6 of the mission list design) is off with the
+    /// reason of "From the link" for a script without a link of its own, and else with the reason of Play in the game.
+    /// Its tooltip tells the install of the test line, the next step for the start rule of the link, and that a play
+    /// from a trigger in the game comes later.
+    /// </summary>
+    [Fact]
+    public void TheItemFromTheLinkInTheGameTellsTheNextStepOrWhyItIsOff()
+    {
+        var path = MissionTestData.Path;
+        var launch = StartHost.NewMission(StartPlanTests.Link);
+        var board = StartHost.NewMission(StartPlanTests.Link with { Start = MissionStart.JobBoard });
+        var other = @"DATA\MISSIONS\XTEST\test.ini";
+
+        Assert.Equal((null, PlayMenu.GameLaunchLinkTip), PlayMenu.GameLinkItem(path, launch, null));
+        Assert.Equal((null, PlayMenu.GameJobBoardLinkTip), PlayMenu.GameLinkItem(path, board, null));
+        Assert.Equal((GamePlay.BusyReason, null), PlayMenu.GameLinkItem(path, launch, GamePlay.BusyReason));
+        Assert.Equal((MenuItems.NoProfile, null), PlayMenu.GameLinkItem(path, board, MenuItems.NoProfile));
+        Assert.Equal((StartPlan.SlotLinkReason("M99"), null),
+            PlayMenu.GameLinkItem(path, StartPlanTests.Host, GamePlay.BusyReason));
+        Assert.Equal((StartPlan.NoLinkReason, null), PlayMenu.GameLinkItem(path, StartHost.NewMission("ol_test"), null));
+        Assert.Equal((StartPlan.OtherScriptReason("ol_rescue", @"missions\test\test.ini"), null),
+            PlayMenu.GameLinkItem(other, launch, null));
+        foreach (var tip in new[] { PlayMenu.GameLaunchLinkTip, PlayMenu.GameJobBoardLinkTip })
+        {
+            Assert.Contains("Only the mission list of the play copy gets test = true for this link.", tip);
+            Assert.Contains("Load a saved game in a story window", tip);
+            Assert.EndsWith("A play from a trigger in the game comes with a later version.", tip);
+        }
+
+        Assert.Contains("launch from the base of the link", PlayMenu.GameLaunchLinkTip);
+        Assert.Contains("accept the offer of the link on the job board", PlayMenu.GameJobBoardLinkTip);
+    }
+
     [Fact]
     public void TheTextsOfTheChecksPassTheSteLint()
     {
@@ -198,6 +233,9 @@ public sealed class PlayMenuTests
             PlayChecks.NotInScene("ol_sys"), PlayChecks.NoBase("ol_base_01"), PlayChecks.SaveFirst("ol_base_02"),
             PlayChecks.NewBasesNote, PlayMenu.LaunchLinkTip, PlayMenu.JobBoardLinkTip, StartPlan.SlotLinkReason("M02"),
             StartPlan.NoLinkReason, StartPlan.OtherScriptReason("ol_rescue", @"missions\test\test.ini"),
+            PlayMenu.NoMission, PlayMenu.GameLaunchLinkTip, PlayMenu.GameJobBoardLinkTip, PlayMenu.GameMissionTip,
+            GamePlay.BusyReason, GamePlay.LinkNote(StartPlanTests.Link),
+            GamePlay.LinkNote(StartPlanTests.Link with { Start = MissionStart.JobBoard, Delay = 3 }),
         ];
 
         Assert.Empty(texts.SelectMany(t => SteLint.Problems(t)));

@@ -44,10 +44,14 @@ public static class PlayBuild
     /// <param name="requirePlugin">True for an install into a play copy. Then a mission list without a plugin file is an
     /// error, because the game stops at the main menu when its line names a plugin file that does not exist. The check
     /// of <c>oltool validate --target</c> installs nothing, so it does not set it.</param>
+    /// <param name="testLayer">The test layer of "Play mission in the game &gt; From the link", or null (see
+    /// <see cref="Missions.Run.TestLayer"/>). It merges after the mods only for this build. It is not a mod of the
+    /// profile, so <see cref="Refusal"/> does not apply to it.</param>
     public static PlayBuildResult Run(GameReport game, IReadOnlyList<Mod> mods, IStringResourceWriter stringWriter,
-        IThnEvaluator thn, MissionPlugin? plugin = null, bool requirePlugin = false)
+        IThnEvaluator thn, MissionPlugin? plugin = null, bool requirePlugin = false, Mod? testLayer = null)
     {
-        var files = TargetBuild.Run(game.Base!, mods, ModOverlay.StringsDllName, stringWriter, thn, routeTables: true,
+        IReadOnlyList<Mod> merged = testLayer == null ? mods : [.. mods, testLayer];
+        var files = TargetBuild.Run(game.Base!, merged, ModOverlay.StringsDllName, stringWriter, thn, routeTables: true,
             pluginLine: true, plugin: plugin);
         List<Diagnostic> problems = [.. files.Diagnostics];
         if (requirePlugin && files.NeedsPlugin)

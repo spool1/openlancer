@@ -38,6 +38,11 @@ public static class PlayFolder
     /// The play loads it after the mods of the play.</summary>
     public static string TestLayerPath(string profilePath) => Path.Combine(Of(profilePath), StartName, "layer");
 
+    /// <summary>The test layer of "Play mission in the game &gt; From the link": <c>start\game-layer</c> in the play
+    /// folder. It holds the link with <c>test = true</c>. Play in the game merges it after the mods of the profile, only
+    /// for the install of that item. It is a folder of its own, so a mission play in OpenLancer keeps its layer.</summary>
+    public static string GameLayerPath(string profilePath) => Path.Combine(Of(profilePath), StartName, "game-layer");
+
     /// <summary>The folder of the images of the agent tool <c>play_capture</c>: <c>captures\</c> in the play folder. The
     /// game writes each image there, and the editor reads it from there only and deletes it after the read.</summary>
     public static string CapturesPath(string profilePath) => Path.Combine(Of(profilePath), CapturesName);
