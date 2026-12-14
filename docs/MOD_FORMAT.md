@@ -1356,6 +1356,37 @@ The log also names each line that the plugin ignores: an unknown key, a line wit
 
 `test = true` is only for a test of one mission. A link with it can start also after a success, outside its windows, before its `after` missions and below its `worth_min`. An exported mod must not have it.
 
+### The plugin line
+
+The game loads the plugin from this line in the section `[Initial SP DLLs]` of `EXE/freelancer.ini`:
+
+```ini
+DLL = olmissions.dll, olmissions, NORMAL
+```
+
+Each mod with new missions has the same line. When two mods add it, the game creates the plugin two times. The first plugin is active and reads all mission lists. Each other plugin does nothing, and the log tells it. So two mods with the line give one active plugin.
+
+### The save section
+
+The plugin keeps its state in each save of the player, in the section `[OLMissions]` after `[StoryInfo]`:
+
+```ini
+[OLMissions]
+version = 2
+done = mymod_intro
+running = mymod_rescue
+script = missions\mymod\rescue.ini
+```
+
+| Key | Value |
+|---|---|
+| `version` | The form of the section. The plugin writes 2. It also reads 1, which has the same keys. For a higher version, it reads the keys that it knows and writes a log line. |
+| `done` | The nickname of a new mission with a success. The section has one `done` line for each such mission, with no limit on the count. |
+| `running` | The nickname of the new mission that runs. The save has this line only while a new mission runs. |
+| `script` | The script path of the running mission. At a load, the plugin starts this script again, so a later change of the list does not stop the running mission. |
+
+After a load, the script of `script` is usually the live mission of the player again. If it is not, the plugin accepts the mission again, as at a start, and writes a log line. This occurs for a save that has `mission_accepted = 0` in the `[MissionState]` of the script, for example a save that the game makes during the accept.
+
 ## Rules
 
 - INI content and THN content in a mod must be ASCII. Text in `strings.json` can use any characters.
