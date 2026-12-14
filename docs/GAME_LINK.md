@@ -172,6 +172,7 @@ oltool playcopy remove <play copy>
 ```
 
 - `install` merges all mods of the profile on the files of the game and runs the format checks. Then it makes or updates the play copy and installs the files. It prints the play copy and its game program. It never starts a program. `--into` selects the folder of the play copy. That folder must not overlap the folder of the profile file, a mod folder or the OpenLancer repo. `--full-copy` makes real copies of all files. FLMM and a drop-in zip write into game files, so test them only in a full copy.
+- When the mods have a mission list, `install` also installs the mission plugin `olmissions.dll` and its line in `[Initial SP DLLs]` of `EXE\freelancer.ini` (see "New missions" in [PLAY.md](PLAY.md)). It takes the plugin from the folder `tools\olmissions` next to `oltool.exe`. Without that file, the install stops with the reason and the exit code 1, and the play copy does not change. After an install with the plugin, `install` prints the place of the plugin log in the play copy and the preview note.
 - `uninstall` gives each installed file of the play copy its kind of the make again.
 - `playcopy check` prints each difference and the numbers of links and real files. The exit code is 1 when it finds a difference.
 - `playcopy remove` deletes the play copy. It refuses a folder without a valid record of a play copy.

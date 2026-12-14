@@ -266,10 +266,11 @@ WHAT DOES NOT WORK YET
   without a story slot as a new mission. The part "Play a mission" of
   the Play page tells how. The export adds the plugin and its line in
   EXE\freelancer.ini to each retail package of a mod with a mission
-  list. Keep the plugin in its folder, or the export refuses these
-  packages. OpenLancer did not confirm the new missions in a play test
-  of the retail games yet. The part "Mission lists" of the mod format
-  page tells more:
+  list. Play in the game (Ctrl+F5) adds them to the play copy. Keep
+  the plugin in its folder, or the export refuses these packages and
+  Play in the game stops. OpenLancer did not confirm the new missions
+  in a play test of the retail games yet. The part "Mission lists" of
+  the mod format page tells more:
 https://github.com/spool1/openlancer/blob/@DOCS_REF@/docs/MOD_FORMAT.md
 
 

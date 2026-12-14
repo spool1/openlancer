@@ -1438,6 +1438,7 @@ A mod does not add this line with a patch, because a patch of `freelancer.ini` c
 - The export takes the plugin from the folder `tools\olmissions` next to the program. The package has it at `DLLS\BIN\olmissions.dll`. A mod does not hold this file.
 - The drop-in zip holds the merged `freelancer.ini` with the line. Its README gives the line and its place, so a player can add it to their own `freelancer.ini`.
 - The FLMM package adds the line with an operation of its script (see "FLMM package").
+- Play in the game (Ctrl+F5) and `oltool install` add the same line and the plugin file to the play copy (see "New missions" in [PLAY.md](PLAY.md)). `oltool validate --target` merges with the line too, but it installs nothing and does not need the plugin file.
 
 When the section has the line two times, the game creates the plugin two times. The first plugin is active and reads all mission lists. Each other plugin does nothing, and the log tells it. So two lines give one active plugin.
 

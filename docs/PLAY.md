@@ -407,6 +407,16 @@ Play in the game differs from Play in OpenLancer:
 - The retail game reads its files only at its start. A save while the game runs gives the note "The game does not load changes while it runs. Stop the game and play again."
 - The game starts at its main menu. It has no start at the camera and no admin commands.
 
+### New missions
+
+When the mods have a mission list, Play in the game also installs the mission plugin of the retail games, `olmissions.dll`. The merge adds its line to `[Initial SP DLLs]` of `EXE\freelancer.ini` in the play copy. The plugin starts the new missions of the lists in the game. See "Mission lists" in [MOD_FORMAT.md](MOD_FORMAT.md#mission-lists).
+
+- The plugin is a real file at `DLLS\BIN\olmissions.dll` of the play copy. Your game folder does not change.
+- The editor takes the plugin from the folder `tools\olmissions` next to the editor, as the release has it. Without that file, Play stops with the reason. The game stops at the main menu when its line names a plugin file that is not there. A source build gets the plugin from its build script (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+- The Console names the log of the plugin in the play copy, `DLLS\BIN\olmissions.log`. The plugin writes the reason for each skipped link there. The play copy never copies the plugin log of your game, and an install keeps the log of the play copy.
+- An install without a mission list removes the plugin and its line from the play copy.
+- The new missions in the retail games are a preview. OpenLancer did not confirm them in a play test of the retail games yet. The Console tells this after each install with the plugin.
+
 ### Saves
 
 | Game | Where the saves go |

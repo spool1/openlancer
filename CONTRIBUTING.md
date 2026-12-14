@@ -58,12 +58,12 @@ The product version of the DLL is the version in `src/Directory.Build.props`, fo
 
 CI runs the same command in Windows PowerShell in each run. `tools/release.ps1` runs the script with the version of the release and the commit, and puts the DLL into `tools\olmissions` of the release zip. The stage check of the release then checks the DLL again and compares its versions with the release.
 
-The export takes the plugin from `tools\olmissions\olmissions.dll` next to the program, as the release has it. A source build has no such file. Without it, the export of a mod with a mission list refuses the packages of each retail target. To export such a mod from a source build:
+The export, Play in the game (Ctrl+F5) and `oltool install` take the plugin from `tools\olmissions\olmissions.dll` next to the program, as the release has it. A source build has no such file. Without it, the export of a mod with a mission list refuses the packages of each retail target. Play in the game and `oltool install` of such a mod stop with the reason. To export or play such a mod from a source build:
 
 1. Build the plugin with the script above.
 2. Copy `Release\olmissions.dll` of the build folder into the folder `tools\olmissions` next to the program. For the editor, that is the folder of `OpenLancer.Editor.exe`. For `oltool`, it is the folder of `oltool.exe`.
 
-The editor reads the file again at each export, so a copy while the editor runs counts.
+The editor reads the file again at each export and at each Play in the game, so a copy while the editor runs counts.
 
 ## Run the tests
 
