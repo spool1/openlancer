@@ -707,7 +707,8 @@ internal static class Program
             Err.WriteLine(refusal);
             return ExitProblems;
         }
-        var build = PlayBuild.Run(report, profile.Mods, DllStringResourceWriter.Instance, ThornEvaluator.Instance);
+        var build = PlayBuild.Run(report, profile.Mods, DllStringResourceWriter.Instance, ThornEvaluator.Instance,
+            MissionPlugin.Installed, requirePlugin: true);
         foreach (var problem in build.Problems)
             Err.WriteLine(problem);
         if (build.HasErrors)
@@ -735,6 +736,8 @@ internal static class Program
         Out.WriteLine($"Program: {copy.ProgramPath ?? "none"}");
         Out.WriteLine($"Installed {build.Files.Files.Count} files: {result.Written} written, {result.Restored} restored. " +
                       $"The play copy has {result.Links} links and {result.Copies} real files.");
+        if (build.Files.Plugin != null)
+            Out.WriteLine(PlayCopyTexts.PluginInstalled(copy.PluginLogPath));
         return ExitOk;
     }
 
