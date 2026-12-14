@@ -107,7 +107,8 @@ public sealed class MissionWorkspaceTests
 
     /// <summary>
     /// The Mission link page follows a change of the link before the next run: the change of the page gives a new result,
-    /// and the page of the new result shows the new value. The selection of the page stays after a run.
+    /// and the page of the new result shows the new value. The selection of the page stays after a run. The chip
+    /// "Link: {state}" of the Mission tab shows the new value too.
     /// </summary>
     [Fact]
     public void TheMissionLinkPageShowsAChangeOfTheLinkBeforeTheNextRun()
@@ -126,6 +127,10 @@ public sealed class MissionWorkspaceTests
 
         Assert.Equal(("After Mission 3", "After Mission 5"), (Page(run).FirstWindowText, Page(changed).FirstWindowText));
         Assert.Equal(item, MissionWorkspace.Valid(changed, item));
+        // The chip of the Mission tab follows the change too, and still shows the page.
+        Assert.Equal(("Link: After Mission 3 or later", "Link: After Mission 5 or later"),
+            (MissionLinkWays.Chip(run, LinkCheckData.Good)!.Text, MissionLinkWays.Chip(changed, LinkCheckData.Good)!.Text));
+        Assert.Equal(item, MissionLinkWays.Chip(changed, LinkCheckData.Good)!.Page);
 
         static MissionLinkPageModel Page(MissionRunResult result) =>
             MissionLinkPageModel.Of(LinkCheckData.Good, new LinkPageContext(result) { ActiveMod = "act" });

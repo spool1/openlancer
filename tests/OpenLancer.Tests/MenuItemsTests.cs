@@ -120,7 +120,7 @@ public sealed class MenuItemsTests
         [
             typeof(EditorWindow), typeof(PlayMenu), typeof(AgentMenu), typeof(HelpMenu), typeof(SceneEdits),
             typeof(HierarchyPanel), typeof(AssetsPanel), typeof(InspectorPanel), typeof(DatabaseTable),
-            typeof(GraphView), typeof(CutsceneBrowser), typeof(TimelinePanel),
+            typeof(GraphView), typeof(CutsceneBrowser), typeof(TimelinePanel), typeof(MissionsBrowser),
         ];
         Assert.All(menus, m => Assert.Contains(m, helper));
         Assert.Contains(calls, c => HasEnabledFlag(c.Callee) && c.Value == 1);

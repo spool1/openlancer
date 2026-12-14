@@ -345,6 +345,7 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
         }
 
         ItemTooltip.Show(row.Script.ModId is { } mod ? $"{row.ScriptText}\nMod: {mod}" : row.ScriptText);
+        RowMenu(row, analysis != null);
         Cell(1, row.ScriptText, null);
         Cell(2, row.Link, row.LinkTooltip);
         Cell(3, row.StartStage, row.StartTooltip);
@@ -371,6 +372,28 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
         }
 
         ImGui.PopID();
+    }
+
+    /// <summary>The menu of a row: "Link to the story..." selects the link of the script, so the Inspector shows the
+    /// Mission link page. On the row of a story slot, the item is off and its tooltip gives the reason.</summary>
+    /// <param name="read">True when the run has an analysis of the script.</param>
+    private void RowMenu(MissionRow row, bool read)
+    {
+        if (!ImGui.BeginPopupContextItem("##row-menu"))
+        {
+            return;
+        }
+
+        EditorTheme.PushMenuColors();
+        var item = MissionLinkWays.MenuItem(row.Script, read);
+        if (MenuItems.Item(EditorIcons.Link, item.Text, item.Reason, item.Tooltip))
+        {
+            selected = row.Script.Path;
+            window.Selection = item.Page;
+        }
+
+        EditorTheme.PopMenuColors();
+        ImGui.EndPopup();
     }
 
     private static void Cell(int column, string text, string? tooltip)

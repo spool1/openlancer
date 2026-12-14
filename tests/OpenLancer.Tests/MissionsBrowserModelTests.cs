@@ -1,4 +1,5 @@
 using System.Linq;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Mods;
 using OpenLancer.Editor.Missions;
@@ -130,6 +131,75 @@ public sealed class MissionsBrowserModelTests
             everyRow.Where(p => p.Part.Kind == StoryOrderKind.Window).Select(p => p.Part.Title));
         Assert.Equal(rows.Count, everyRow.Sum(p => p.Rows.Count));
     }
+
+    /// <summary>
+    /// The item "Link to the story..." of the row menu and the chip "Link: {state}" of the Mission tab select the link of
+    /// the script, so the Inspector shows the Mission link page. The item is off on the row of a story slot and gives
+    /// the reason, and the script of a story slot has no chip. The chip names the windows of the link, or "Not
+    /// linked".
+    /// </summary>
+    [Fact]
+    public void TheRowMenuAndTheChipShowTheMissionLinkPageOfANewMission()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.GoodLink);
+        var result = MissionRun.Execute(ws.Session("act").Missions.RunInputs());
+        var page = MissionRef.LinkOf(LinkCheckData.Good);
+
+        var item = MissionLinkWays.MenuItem(Info(result, LinkCheckData.Good), read: true);
+        Assert.Equal((MissionLinkWays.MenuLabel, null, MissionLinkWays.MenuTip, page),
+            (item.Text, item.Reason, item.Tooltip, item.Page));
+        Assert.Equal(MissionItemKind.Link, item.Page.Kind);
+        // A run keeps the selection, so the Inspector keeps the page.
+        Assert.Equal(page, MissionWorkspace.Valid(result, item.Page));
+        Assert.Null(MissionLinkWays.MenuItem(Info(result, LinkCheckData.Unlinked), read: true).Reason);
+        Assert.Equal(MissionLinkWays.SlotReason("M01a"), MissionLinkWays.MenuItem(Info(result, Script), read: true).Reason);
+        Assert.Equal(MissionLinkWays.NotReadReason,
+            MissionLinkWays.MenuItem(Info(result, LinkCheckData.Unlinked), read: false).Reason);
+
+        var chip = MissionLinkWays.Chip(result, LinkCheckData.Good, MissionStoryOrderTests.Manhattan)!;
+        Assert.Equal(("Link: After Mission 3 or later", page, 0), (chip.Text, chip.Page, chip.Errors));
+        Assert.Contains("Start: 3 s after the player launches from Planet Manhattan (li01_01_base).", chip.Tooltip);
+        Assert.EndsWith($"\n{MissionLinkWays.ChipClick}", chip.Tooltip);
+        Assert.True(MissionLinkPageModel.Of(chip.Page.Script, new LinkPageContext(result) { ActiveMod = "act" }).Linked);
+        var unlinked = MissionLinkWays.Chip(result, LinkCheckData.Unlinked)!;
+        Assert.Equal(("Link: Not linked", MissionRef.LinkOf(LinkCheckData.Unlinked)), (unlinked.Text, unlinked.Page));
+        Assert.Null(MissionLinkWays.Chip(result, Script));
+    }
+
+    /// <summary>The chip counts the errors of the link checks of its script: the errors of its section in the mission
+    /// list and the errors of the script rules. A warning does not count.</summary>
+    [Fact]
+    public void TheChipCountsTheErrorsOfTheLinkChecks()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.Link("base = li99_99_base") +
+                                               LinkCheckData.Section("act_save", @"missions\act\save.ini") +
+                                               LinkCheckData.PlainLink());
+        var result = MissionRun.Execute(ws.Session("act").Missions.RunInputs());
+
+        Assert.Equal(1, MissionLinkWays.Chip(result, LinkCheckData.Good)!.Errors);
+        Assert.Equal(1, MissionLinkWays.Chip(result, LinkCheckData.SaveAtAccept)!.Errors);
+        Assert.Equal(0, MissionLinkWays.Chip(result, LinkCheckData.Plain)!.Errors);
+        Assert.Equal(0, MissionLinkWays.Chip(result, LinkCheckData.Unlinked)!.Errors);
+        Assert.Equal("The link has an error. The Mission link page shows each error at its field.",
+            MissionLinkWays.ErrorsTip(1));
+        Assert.StartsWith("The link has 2 errors.", MissionLinkWays.ErrorsTip(2));
+    }
+
+    /// <summary>The texts of the ways to the Mission link page pass the STE lint.</summary>
+    [Fact]
+    public void TheTextsOfTheWaysToTheLinkPagePassTheSteLint()
+    {
+        string[] texts =
+        [
+            MissionLinkWays.MenuTip, MissionLinkWays.NotReadReason, MissionLinkWays.ChipClick,
+            MissionLinkWays.SlotReason("M01a"), MissionLinkWays.ErrorsTip(1), MissionLinkWays.ErrorsTip(3),
+        ];
+
+        Assert.Empty(texts.SelectMany(t => SteLint.Problems(t)));
+    }
+
+    private static MissionScriptInfo Info(MissionRunResult result, string path) =>
+        result.Scripts.Single(s => VfsPath.Comparer.Equals(s.Path, path));
 
     [Fact]
     public void ABundleTooltipSaysWhatADoubleClickDoes()

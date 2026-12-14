@@ -59,6 +59,9 @@ internal sealed class MissionView : IDisposable
     // True when the search field of the graph takes the keyboard in the next frame: Ctrl+F, or after Enter.
     private bool focusSearch;
 
+    // The chip of the link of the open mission, until the run or the open mission changes.
+    private (MissionRunResult? Result, string? Script, LinkPageWay? Way) linkChip;
+
     public MissionView(EditorWindow window, MissionWorkspace missions)
     {
         this.window = window;
@@ -146,6 +149,10 @@ internal sealed class MissionView : IDisposable
             {
                 ImGui.SameLine();
                 PlayStartChip(open);
+                if (result != null)
+                {
+                    LinkChip(result, open);
+                }
             }
 
             GraphToolbar(scale);
@@ -302,6 +309,43 @@ internal sealed class MissionView : IDisposable
 
     /// <summary>The tooltip of the warning chip after the chip of the play start: the lead and the reason.</summary>
     internal static string ChoiceProblemTip(string problem) => $"{ChoiceProblemLead}\n{problem}";
+
+    /// <summary>
+    /// The chip "Link: {state}" of the toolbar, after the chip of the play start (section 4.7 of the mission list
+    /// design). A click selects the link of the open mission, and the Inspector shows the Mission link page. When the
+    /// link checks find errors, a warning chip follows. The script of a story slot has no chip.
+    /// </summary>
+    private void LinkChip(MissionRunResult result, string script)
+    {
+        if (!ReferenceEquals(linkChip.Result, result) || !string.Equals(linkChip.Script, script, StringComparison.Ordinal))
+        {
+            var session = window.Session;
+            linkChip = (result, script, MissionLinkWays.Chip(result, script,
+                session == null ? null : nickname => MissionsBrowser.BaseNameOf(session, nickname)));
+        }
+
+        if (linkChip.Way is not { } way)
+        {
+            return;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button($"{EditorIcons.Link}  {way.Text}##link"))
+        {
+            window.Selection = way.Page;
+        }
+
+        ItemTooltip.Show(way.Tooltip);
+        if (way.Errors > 0)
+        {
+            ImGui.SameLine();
+            Chip.Flow([new ChipItem(EditorIcons.ExclamationTriangle.ToString(), ChipLook.GreyWarning)]);
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.ForTooltip))
+            {
+                ItemTooltip.Wrapped(MissionLinkWays.ErrorsTip(way.Errors));
+            }
+        }
+    }
 
     /// <summary>The info icon of the banner of the rules (section 8.5 of the M6c design).</summary>
     internal static readonly HelpText RulesHelp = new("Rules differ",
@@ -975,6 +1019,7 @@ internal sealed class MissionView : IDisposable
         Graph.Reset();
         State.Reset();
         links.Reset();
+        linkChip = default;
     }
 
     public void Dispose()
