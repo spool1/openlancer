@@ -36,10 +36,43 @@ CODE_SPAN = re.compile(r"`[^`\n]*`")
 CONTRACTION = re.compile(r"(?i)\b(?:\w+n't|\w+'(?:re|ve|ll|m|d)|(?:it|that|there|what|here|let)'s)\b")
 # The verbs that start a command in the steps of the pages.
 IMPERATIVES = {"ask", "attach", "click", "close", "copy", "correct", "do", "dock", "double-click", "download", "drag",
-               "extract", "fly", "get", "go", "install", "link", "make", "open", "paste", "press", "read", "remove",
-               "repair", "run", "select", "start", "type", "wait", "write"}
+               "extract", "fly", "get", "go", "install", "launch", "link", "load", "make", "open", "paste", "press",
+               "read", "remove", "repair", "run", "select", "start", "type", "wait", "write"}
+MISSIONS = "docs/MISSIONS.md"
+# The section of MISSIONS.md about the missions outside the 14 story slots (#86), and its parts in their order.
+NEW_MISSIONS = "## Missions outside the story slots"
+NEW_MISSION_PARTS = ("What a new mission is", "The story windows", "Link a new mission", "Play a new mission",
+                     "Ship a new mission", "Rules for the script of a new mission", "Known limits of new missions")
+# The words of the part "Ship a new mission" about the plugin: the line, its place, the file, the packages, the remove
+# order and the preview note.
+NEW_MISSION_SHIP = ("DLL = olmissions.dll, olmissions, NORMAL", "`[Initial SP DLLs]`", "`EXE\\freelancer.ini`",
+                    "`DLLS\\BIN\\olmissions.dll`", "`tools\\olmissions`", "drop-in zip", "FLMM package",
+                    "remove the plugin line first", "are a preview")
+# One phrase of each known limit of new missions. The last three are: a random mission of the job board holds the story
+# in OpenLancer Play (#111), a save with an unknown story mission, and the refusal text of the job board.
+NEW_MISSION_LIMITS = ("only in a story window", "One new mission runs at a time", "does not move the story",
+                      "bar character", "at a new game", "job board is optional", "no name in the load list",
+                      "conversation nicknames", "59 characters", "multiplayer", "FLMM package carries no new mission",
+                      "only when no new mission runs", "until the next load", "HD Edition loads other plugins",
+                      "a preview until a play test", "play from a trigger in the linked game",
+                      "cannot abort a random mission of the job board", "story mission that the story does not know",
+                      "refusal text always tells that the player has a mission")
+# The links of the section to the parts that it does not copy.
+NEW_MISSION_LINKS = ("MOD_FORMAT.md#mission-lists", "MOD_FORMAT.md#mission-lists-in-openlancer-play",
+                     "#the-mission-link-page", "#the-missions-tab", "MCP.md#link-a-new-mission",
+                     "PLAY.md#play-a-mission", "#play-from-a-trigger", "PLAY.md#new-missions", "MOD_FORMAT.md#export",
+                     "MOD_FORMAT.md#the-plugin-line", "MOD_FORMAT.md#drop-in-zip",
+                     "MOD_FORMAT.md#flmm-package-preview", "MOD_FORMAT.md#mission-lists-in-the-editor")
+# The texts that the help pages had before Play, Ctrl+F5 and the export carried new missions. No page may say them.
+OLD_MISSION_TEXTS = re.compile(r"(?i)only (?:for |the )*(?:scripts of )?(?:the )?14 story|"
+                               r"(?:export|Ctrl\+F5|Play in the game) does not (?:install|add|carry) the plugin|"
+                               r"A start in the linked game \(Ctrl\+F5\) comes with a later version")
+# The pages for players and modders that must have no semicolon, no contraction and no internal ID.
+STE_PAGES = PAGES + (MISSIONS,)
+# The labels of the private plans, for example G7, ML07, MQ13, L07 or OQ6. A help page gives plain reasons instead.
+PLAN_LABEL = re.compile(r"\b(?:G\d|ML\d{2}|MQ\d+|L\d{2}|OQ\d+|W\d)\b")
 # The sections of the other pages whose numbered steps must have one command each.
-STEP_SECTIONS = (("docs/MCP.md", "## Make a new system with an agent"),)
+STEP_SECTIONS = (("docs/MCP.md", "## Make a new system with an agent"), (MISSIONS, NEW_MISSIONS))
 AGENT_TOOLS = "src/OpenLancer.Studio/Agent/agent-tools.json"
 # An argument of an agent tool in a help text, for example: Give `export_mod` the argument `"formats": ["drop_in"]`.
 TOOL_ARGUMENT = re.compile(r'`(\w+)` the argument `"(\w+)":')
@@ -312,6 +345,26 @@ def developer_problems(text):
     return problems
 
 
+def new_mission_problems(text):
+    """The problems of the section "Missions outside the story slots" of a Markdown text: no section, parts that are
+    missing or in another order, plugin words that the part "Ship a new mission" does not have, limits that the part
+    "Known limits of new missions" does not name, and links to the other parts that the section does not have."""
+    found = section(text, NEW_MISSIONS)
+    if found is None:
+        return [f"no section {NEW_MISSIONS}"]
+    problems = []
+    parts = re.findall(r"^### +(.+?) *$", FENCE.sub("", found), re.M)
+    if parts != list(NEW_MISSION_PARTS):
+        problems.append(f"parts {parts}")
+    ship = section(found, "### Ship a new mission") or ""
+    problems += [f"Ship a new mission: no {words}" for words in NEW_MISSION_SHIP if words not in ship]
+    limits = section(found, "### Known limits of new missions") or ""
+    problems += [f"Known limits of new missions: no {words}" for words in NEW_MISSION_LIMITS if words not in limits]
+    targets = LINK.findall(FENCE.sub("", found))
+    problems += [f"no link {target}" for target in NEW_MISSION_LINKS if target not in targets]
+    return problems
+
+
 class HelpPageTests(unittest.TestCase):
     def test_each_page_exists_and_the_content_scan_allows_it(self):
         for page in PAGES:
@@ -517,16 +570,71 @@ class HelpPageTests(unittest.TestCase):
 
     def test_the_pages_name_no_internal_id(self):
         pattern = internal_ids(REPO)
-        for page in PAGES:
-            lines = enumerate(read(page).split("\n"), 1)
-            found = [(n, m.group(0)) for n, line in lines for m in pattern.finditer(line)]
+        for page in STE_PAGES:
+            lines = list(enumerate(read(page).split("\n"), 1))
+            found = [(n, m.group(0)) for n, line in lines for ids in (pattern, PLAN_LABEL) for m in ids.finditer(line)]
             self.assertEqual([], found, page)
 
+    def test_the_pattern_of_the_plan_labels_finds_only_the_labels(self):
+        for label in ("G1", "G9", "ML07", "MQ13", "L07", "OQ6", "W4"):
+            self.assertEqual(label, PLAN_LABEL.search(f"the rule ({label}) stops it").group(0), label)
+        for text in ("Mission 1", "M02", "Li01_01_Base", "OL-0104", "SHA-256", "CC0", "Gate 7", "L0", "MLX07"):
+            self.assertIsNone(PLAN_LABEL.search(text), text)
+
     def test_the_pages_have_no_semicolon_and_no_contraction(self):
-        for page in PAGES:
+        for page in STE_PAGES:
             text = prose(read(page))
             self.assertNotIn(";", text, page)
             self.assertEqual([], CONTRACTION.findall(text), page)
+
+    def test_the_missions_page_tells_the_new_missions_with_the_plugin_line_and_the_limits(self):
+        text = read(MISSIONS)
+        self.assertEqual([], new_mission_problems(text))
+        self.assertEqual([], link_problems(MISSIONS))
+        limits = section(text, "# The mission studio").split("\n## ")[0]
+        self.assertIn("](#known-limits-of-new-missions)", limits)
+
+    def test_a_section_of_the_new_missions_without_its_parts_has_problems(self):
+        self.assertEqual([f"no section {NEW_MISSIONS}"], new_mission_problems("# Page\n## Other\n"))
+        text = "\n".join([
+            "# Page",
+            NEW_MISSIONS,
+            "### Link a new mission",
+            "### What a new mission is",
+            "### Ship a new mission",
+            "[Drop-in zip](MOD_FORMAT.md#drop-in-zip)",
+            "```ini",
+            "DLL = olmissions.dll, olmissions, NORMAL",
+            "### Not a part",
+            "[In code](PLAY.md#new-missions)",
+            "```",
+            "### Known limits of new missions",
+            "- The script path has at most 59 characters.",
+            "## Next",
+            "- Only in a story window.",
+        ])
+        problems = new_mission_problems(text)
+        self.assertEqual("parts ['Link a new mission', 'What a new mission is', 'Ship a new mission', "
+                         "'Known limits of new missions']", problems[0])
+        self.assertNotIn("Ship a new mission: no DLL = olmissions.dll, olmissions, NORMAL", problems)
+        self.assertIn("Ship a new mission: no `[Initial SP DLLs]`", problems)
+        self.assertNotIn("Known limits of new missions: no 59 characters", problems)
+        for words in ("only in a story window", "cannot abort a random mission of the job board",
+                      "story mission that the story does not know",
+                      "refusal text always tells that the player has a mission"):
+            self.assertIn(f"Known limits of new missions: no {words}", problems)
+        self.assertNotIn("no link MOD_FORMAT.md#drop-in-zip", problems)
+        self.assertIn("no link PLAY.md#new-missions", problems)
+
+    def test_no_help_page_limits_play_and_the_export_to_the_story_slots(self):
+        for page in OTHER_PAGES + (README, README_FIRST):
+            self.assertEqual([], OLD_MISSION_TEXTS.findall(prose(read(page))), page)
+        for text in ("OpenLancer can start only the scripts of the 14 story slots.",
+                     "Play from a trigger works only for the 14 story missions.",
+                     "In this version, the export does not install the plugin.",
+                     "A start in the linked game (Ctrl+F5) comes with a later version."):
+            self.assertIsNotNone(OLD_MISSION_TEXTS.search(text), text)
+        self.assertIsNone(OLD_MISSION_TEXTS.search("The 14 story missions come first, in the order of the game."))
 
     def test_the_readme_links_both_pages_for_players_and_in_the_help_menu(self):
         readme = read(README)
