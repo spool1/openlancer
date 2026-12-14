@@ -1313,6 +1313,10 @@ offer_reward = 8000
 
 In the mod folder, write a text placeholder in place of each text id of an offer (see "Text: strings.json"). The game gets the text ids.
 
+Many `jobboard` links can name the same base. When the player enters the base, its job board shows one offer for each of these links that can start, in list order. A mission with a success shows no offer. When the player leaves the base or loads a save, the job board removes the offers.
+
+When the player accepts an offer, its mission starts. Only one new mission runs at a time, so the job board then removes the other offers of new missions. When a rule stops a mission after its offer shows, the job board refuses the mission. The game uses the same refusal while the player has a mission. Then all offers stay.
+
 A window is a time in which no story mission runs. The story then waits until the worth of the player gets to a fixed sum, and starts its next mission. A new mission can start only in a window.
 
 | Window | Time |
