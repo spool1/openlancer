@@ -56,6 +56,10 @@ namespace OpenLancer.Data.Export;
 /// <para>A change that the operations cannot express puts the whole merged file into the package. A whole file
 /// cannot hold mod text, so such a change with mod text is a refusal. Each refusal names the drop-in zip, which always
 /// carries the new content.</para>
+/// <para>The mission plugin (<see cref="MissionPlugin"/>) is a whole file. Its line is a <c>sectionappend</c> after
+/// the last <c>DLL</c> line of the last <c>[Initial SP DLLs]</c>. Its anchor is the shortest run of lines that ends at
+/// that line and that FLMM finds once, because <c>[Initial MP DLLs]</c> has some of the same lines. A mission list and
+/// the script of a new mission are whole files, so mod text in them is a refusal.</para>
 /// <para>A new <c>[Base]</c> of <c>universe.ini</c> goes directly before the first <c>[system]</c> (see
 /// <see cref="UniverseOrder"/>). An <c>append</c> puts a section at the end of the file, and a
 /// <c>sectionreplace</c> cannot change a header line. So the new bases are one <c>filereplace</c>. Its
@@ -137,29 +141,52 @@ internal sealed partial class FlmmScript
                 AddIni(file);
                 return;
             case TargetFileKind.Ini when HasPlaceholder(file.Merged!.Sections):
-                Refuse(file.Path, "the whole file holds mod text. FLMM reads its text macros only in script operations");
+                Refuse(file.Path, WholeFileText(file.Path));
                 return;
+            case TargetFileKind.Plugin:
+                // FLMM copies the plugin at an activate and removes it at a deactivate. AddFreelancerIni adds its line.
             default:
                 files.Add((DiskPath(file.Path), file.Bytes));
                 return;
         }
     }
 
-    /// <summary>The <c>[Data]</c> lines of the mod. FLMM adds its own <c>[Resources]</c> line, and a package never holds a
-    /// whole <c>freelancer.ini</c>.</summary>
+    /// <summary>The reason of the refusal of a new whole INI file with mod text. A mission list and the script of a new
+    /// mission get their own reason (question MQ13 of the mission design).</summary>
+    private string WholeFileText(string path)
+    {
+        const string macros = "FLMM reads its text macros only in script operations";
+        const string missions = $"{macros}, so an FLMM package carries new missions only without mod text";
+        if (Mod.IsMissionListPath(path))
+            return $"the mission list holds mod text, for example an offer text. {missions}";
+        return target.MissionLists.Count > 0 && target.Overlay.MissionLinks().Names(path)
+            ? $"the script of a new mission holds mod text, for example a title. {missions}"
+            : $"the whole file holds mod text. {macros}";
+    }
+
+    /// <summary>The <c>[Data]</c> lines of the mod and the line of the mission plugin. FLMM adds its own
+    /// <c>[Resources]</c> line, and a package never holds a whole <c>freelancer.ini</c>.</summary>
     private void AddFreelancerIni(TargetFile file)
     {
         var diff = file.Diff!;
         var raw = RawIni.Scan(file.BaseBytes!, out _);
         var data = new List<(string Key, string Line)>();
+        (int Base, string Line)? plugin = null;
         foreach (var pair in diff.Changed)
         {
             var section = diff.MergedSections[pair.Merged];
-            if (section.Name.Equals("Resources", StringComparison.OrdinalIgnoreCase) && !pair.Removed.Any() &&
-                !pair.Changed.Any() && pair.Inserted.All(j => IsOwnDll(section[j])))
+            var onlyInserted = !pair.Removed.Any() && !pair.Changed.Any();
+            if (section.Name.Equals("Resources", StringComparison.OrdinalIgnoreCase) && onlyInserted &&
+                pair.Inserted.All(j => IsOwnDll(section[j])))
                 continue;
-            if (!section.Name.Equals(DataSection, StringComparison.OrdinalIgnoreCase) || pair.Removed.Any() ||
-                pair.Changed.Any())
+            // The overlay adds the plugin line as the only change of the section (see MissionPlugin).
+            if (section.Name.Equals(MissionPlugin.SectionName, StringComparison.OrdinalIgnoreCase) && onlyInserted &&
+                pair.Inserted.ToList() is [var line] && MissionPlugin.Names(section[line]))
+            {
+                plugin = (pair.Base, IniLines.Line(section[line]));
+                continue;
+            }
+            if (!section.Name.Equals(DataSection, StringComparison.OrdinalIgnoreCase) || !onlyInserted)
             {
                 Refuse(file.Path, $"it changes [{section.Name}] of freelancer.ini. The package can only add [Data] lines");
                 return;
@@ -171,7 +198,7 @@ internal sealed partial class FlmmScript
             Refuse(file.Path, "it adds or removes a section of freelancer.ini. The package can only add [Data] lines");
             return;
         }
-        if (data.Count == 0)
+        if (data.Count == 0 && plugin == null)
             return;
         if (raw == null || raw.Sections.Count != diff.BaseSections.Count)
         {
@@ -180,6 +207,8 @@ internal sealed partial class FlmmScript
         }
 
         var text = new RawText(raw);
+        if (plugin is { } pluginLine && !AddPluginLine(file.Path, text, pluginLine.Base, pluginLine.Line))
+            return;
         foreach (var group in data.GroupBy(d => d.Key, StringComparer.OrdinalIgnoreCase))
         {
             // The anchor is the raw last line of the key in [Data].
@@ -202,6 +231,34 @@ internal sealed partial class FlmmScript
     private bool IsOwnDll(Entry entry) =>
         entry.Name.Equals("DLL", StringComparison.OrdinalIgnoreCase) && entry.Count == 1 &&
         entry[0].ToString().Equals(target.Options.StringsDllName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Adds the <c>sectionappend</c> of the plugin line after the last <c>DLL</c> line of its section, where the
+    /// overlay puts it. The anchor is the shortest run of lines below the header that ends at that line and that FLMM
+    /// finds once. In the retail games, <c>[Initial MP DLLs]</c> has the same last lines, so the run can be longer than
+    /// one line. Returns false after a refusal.
+    /// </summary>
+    /// <param name="section">The index of the section in the game file.</param>
+    /// <param name="line">The plugin line.</param>
+    private bool AddPluginLine(string path, RawText text, int section, string line)
+    {
+        var raw = text.Raw;
+        var rawSection = raw.Sections[section];
+        var last = rawSection.Entries.LastOrDefault(i => raw.RawKey(i).Equals("DLL", StringComparison.OrdinalIgnoreCase), -1);
+        var anchor = last < 0 ? null : text.ShortestAnchor(rawSection.Header, last);
+        if (anchor == null)
+        {
+            problems.Add(Diagnostic.Error(path,
+                $"The FLMM package cannot add the line of the mission plugin to [{MissionPlugin.SectionName}] of " +
+                "freelancer.ini. " + (last < 0
+                    ? "The section has no DLL line, so FLMM has no place for the line."
+                    : "FLMM can find each run of lines that ends at the last DLL line of the section at more than one place.") +
+                " Use the drop-in zip. Its README gives the line and its place."));
+            return false;
+        }
+        Operation(path, new Op("sectionappend", anchor, [], [line], $"[{MissionPlugin.SectionName}]"));
+        return true;
+    }
 
     /// <summary>The operations of a merged INI file, or the whole merged file when an operation cannot express a
     /// change.</summary>
@@ -621,6 +678,20 @@ internal sealed partial class FlmmScript
         /// file, else null.</summary>
         public IReadOnlyList<string>? AnchorOf(int from, int to) =>
             Finds(0, Raw.Lines.Count - 1, from, to) ? Raw.Lines.GetRange(from, to - from + 1) : null;
+
+        /// <summary>The shortest run of raw lines that ends at line <paramref name="to"/>, starts at line
+        /// <paramref name="first"/> or later and that FLMM finds in the whole file (see <see cref="AnchorOf"/>), else
+        /// null. A run does not start at an empty line, because no FLMM test had an anchor that starts with one. When FLMM
+        /// finds a run once, it also finds the run with the line before it once, so the next run is valid too.</summary>
+        public IReadOnlyList<string>? ShortestAnchor(int first, int to)
+        {
+            for (var from = to; from >= first; from--)
+            {
+                if (!string.IsNullOrWhiteSpace(Raw.Lines[from]) && AnchorOf(from, to) is { } anchor)
+                    return anchor;
+            }
+            return null;
+        }
 
         /// <summary>True when the text of the raw lines <paramref name="from"/> to <paramref name="to"/> occurs once in
         /// the whole file, with exact letter case and with any letter case. The <c>dest</c> of a <c>filereplace</c>

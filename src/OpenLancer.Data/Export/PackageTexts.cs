@@ -170,8 +170,6 @@ public static class PackageTexts
                 lines.AddRange(BankLines(files));
                 if (files != null && entries.Any(e => VfsPath.Comparer.Equals(e, ModOverlay.FreelancerIniPath)))
                     lines.AddRange(FreelancerIniLines(target, files, flmmPackage));
-                if (files?.Plugin is { } plugin)
-                    lines.AddRange(PluginLines(plugin));
                 break;
             case PackageForm.Flmm:
                 lines.Add("Install:");
@@ -191,6 +189,9 @@ public static class PackageTexts
                 lines.Add($"1. Remove the mod from the profile, and delete its folder {mod.Id}.");
                 break;
         }
+        // Only the build of a retail target adds the plugin.
+        if (files?.Plugin is { } plugin)
+            lines.AddRange(PluginLines(plugin, form));
         if (texts.Changes.Count > 0)
         {
             lines.Add("");
@@ -474,10 +475,11 @@ public static class PackageTexts
     }
 
     /// <summary>
-    /// The README lines of a package with the mission plugin: what the plugin does, its version and its SHA-256, the
-    /// preview note, and the rules for two mods with new missions and for a remove.
+    /// The README lines of a package with the mission plugin: what the plugin does, its version and its SHA-256, and the
+    /// preview note. The drop-in zip also gives the rules for two mods with new missions and the order of a remove. FLMM
+    /// installs and removes the plugin and its line itself.
     /// </summary>
-    private static IEnumerable<string> PluginLines(MissionPlugin plugin)
+    private static IEnumerable<string> PluginLines(MissionPlugin plugin, PackageForm form)
     {
         yield return "";
         yield return "New missions:";
@@ -485,9 +487,18 @@ public static class PackageTexts
                      $@"{MissionPlugin.InstallPath}, starts them. The game loads the plugin from the line " +
                      $"\"{MissionPlugin.Line}\", the last DLL line of [{MissionPlugin.SectionName}] in " +
                      $@"{ModOverlay.FreelancerIniPath}.";
+        if (form == PackageForm.Flmm)
+            yield return "FLMM copies the plugin and adds its line when you activate the mod. When you deactivate the mod, " +
+                         "FLMM removes them.";
         yield return PluginFacts(plugin);
         if (!MissionPlugin.Checked)
             yield return MissionPlugin.PreviewText;
+        if (form == PackageForm.Flmm)
+        {
+            yield return "Deactivate the mod only when no new mission runs in your game. A save with a running new " +
+                         "mission loads without that mission.";
+            yield break;
+        }
         yield return $"When two mods have {MissionPlugin.FileName}, keep the file with the highest file version. The " +
                      "Details tab of the properties of the file shows the version.";
         yield return "Remove the mod only when no new mission runs in your game. A save with a running new mission loads " +
