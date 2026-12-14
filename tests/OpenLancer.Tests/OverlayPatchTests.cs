@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using LibreLancer.Data.Ini;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data;
 using OpenLancer.Data.Overlay;
+using OpenLancer.Data.Strings;
 using Xunit;
 
 namespace OpenLancer.Tests;
@@ -193,6 +195,54 @@ public sealed class OverlayPatchTests
         Assert.Empty(overlay.Diagnostics);
         var gamma = TestWorkspace.Sections(overlay, @"DATA\MODS\m\goods.ini").Single();
         Assert.Equal(overlay.StringIds.DllIndex * 65536 + 1, gamma["ids_name"]![0].ToInt32());
+    }
+
+    /// <summary>
+    /// The mission list of a mod lands at <c>DATA\MODS\&lt;mod id&gt;\ol_missions.ini</c> in the file system of the
+    /// overlay, where the server finds it. The overlay replaces the text placeholders of the offer with text ids, and
+    /// the list keeps one <c>after</c> line for each mission.
+    /// </summary>
+    [Fact]
+    public void TheMissionListOfAModGetsTheTextIdsInPlaceOfItsPlaceholders()
+    {
+        using var ws = Workspace();
+        var overlay = ws.Build(ws.Mod("m", new()
+        {
+            [@"files\DATA\MODS\m\ol_missions.ini"] = """
+                [OLMission]
+                nickname = m_escort
+                script = missions\m\escort.ini
+                first_window = after_m03
+                start = jobboard
+                base = ol_base_a
+                after = m_intro
+                after = m_rescue
+                offer_title = $str:escort_title
+                offer_text = $str:escort_text
+                offer_briefing = $ifc:escort_briefing
+                offer_icon = 2
+                """,
+            [@"files\DATA\MISSIONS\M\escort.ini"] = "[Mission]\n",
+            ["strings.json"] = """
+                { "strings": { "escort_title": "Escort", "escort_text": "Fly with the convoy." },
+                  "infocards": { "escort_briefing": "<RDL/>" } }
+                """,
+        }));
+        var fs = overlay.CreateFileSystem();
+
+        var lists = MissionList.Read(fs, @"EXE\..\data\");
+
+        Assert.Empty(overlay.Diagnostics);
+        Assert.True(fs.FileExists(@"DATA\MODS\m\ol_missions.ini"));
+        var link = Assert.Single(lists.Links);
+        Assert.Equal(("m_escort", "m", MissionStart.JobBoard), (link.Nickname, link.Mod, link.Start));
+        Assert.Equal(["m_intro", "m_rescue"], link.After);
+        Assert.Equal(new MissionText((uint)Id(StringKind.String, "escort_title")), link.OfferTitle);
+        Assert.Equal(new MissionText((uint)Id(StringKind.String, "escort_text")), link.OfferText);
+        Assert.Equal(new MissionText((uint)Id(StringKind.Infocard, "escort_briefing")), link.OfferBriefing);
+
+        int Id(StringKind kind, string key) =>
+            overlay.StringIds.TryGet("m", new StringPlaceholder(kind, key), out var id) ? id.Value : -1;
     }
 
     [Fact]
