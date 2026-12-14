@@ -393,7 +393,7 @@ bool Scenario::Step(const JsonValue& step, int number)
     std::vector<std::string> expected;
     if (!ExpectedDecisions(step, expected))
         return false;
-    if (msg != "login" && msg != "load" && !session_)
+    if (msg != "login" && !session_)
         return Error(step, "a login must come first");
 
     bool ok = false;
@@ -513,8 +513,6 @@ bool Scenario::DoLoad(const JsonValue& step, const std::string& label)
 {
     if (!Keys(step, {"msg", "decide", "about", "save", "story", "worth", "ol_missions"}))
         return false;
-    if (!session_)
-        return Error(step, "a load needs a login first");
     FakeStory story;
     int cash = 0;
     std::string path;
