@@ -54,15 +54,20 @@ internal sealed class GamePlayRig : IAsyncDisposable
     public const string GoodsPatch = "[Good]\nnickname = lf_hull\nprice = 5600\n";
 
     /// <param name="strings">The writer of the text DLL of the merge, or null for the fake writer.</param>
-    public GamePlayRig(bool hd = false, IStringResourceWriter? strings = null)
+    /// <param name="plugin">True to give Play the fake mission plugin. Else Play has no plugin.</param>
+    public GamePlayRig(bool hd = false, IStringResourceWriter? strings = null, bool plugin = false)
     {
         Game = new PlayGame(hd);
+        var file = plugin ? Game.Export.Plugin() : null;
         Plays = new GamePlay(Host, (info, exited) =>
         {
             var process = new FakeGameProcess();
             Starts.Add((info, exited, process));
             return process;
-        }, strings ?? TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator, () => Now);
+        }, strings ?? TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator, () => Now)
+        {
+            Plugin = () => file,
+        };
         var report = Game.Export.Report();
         Host.Games.Add(report);
         Host.Settings.Games.Add(new LinkedGame(report.Root!, DateTime.UtcNow, report.Name, report.Build));
@@ -369,6 +374,41 @@ public sealed class GamePlayTests : IAsyncDisposable
         Assert.Empty(rig.Starts);
         Assert.False(Directory.Exists(rig.Game.CopyFolder));
         Assert.Null(rig.Plays.GameStatus);
+    }
+
+    /// <summary>The game stops at the main menu when freelancer.ini names the plugin and the plugin file is not there. So
+    /// Play of a mission list without the plugin stops with the reason before the play copy exists.</summary>
+    [Fact]
+    public async Task AMissionListWithoutThePluginStopsPlay()
+    {
+        rig.Game.Export.AddInitialDlls();
+        rig.Open(rig.Game.Export.ListMod());
+
+        rig.Plays.Play(rig.Target);
+        await rig.RunAsync(() => rig.Console.Any(c => c.StartsWith("Play did not start.")), "the refusal");
+
+        Assert.Contains(rig.Host.Log.Entries, e => e.Severity == ConsoleSeverity.Error &&
+                                                   e.Message.EndsWith(PlayCopyTexts.PluginMissing("Freelancer 1.0")));
+        Assert.Empty(rig.Starts);
+        Assert.False(Directory.Exists(rig.Game.CopyFolder));
+    }
+
+    /// <summary>Play of a mission list installs the plugin and its line, and the Console names the log of the plugin in
+    /// the play copy.</summary>
+    [Fact]
+    public async Task AMissionListGetsThePluginAndTheConsoleNamesItsLog()
+    {
+        await using var local = new GamePlayRig(plugin: true);
+        local.Game.Export.AddInitialDlls();
+        local.Open(local.Game.Export.ListMod());
+
+        local.Plays.Play(local.Target);
+        await local.RunAsync(() => local.Starts.Count == 1, "the start of the game");
+
+        Assert.Equal(ExportGame.PluginBytes, File.ReadAllBytes(local.Game.CopyPath(MissionPlugin.InstallPath)));
+        Assert.Contains("Play in Freelancer 1.0: " +
+                        PlayCopyTexts.PluginInstalled(local.Game.CopyPath(MissionPlugin.LogPath)), local.Console);
+        Assert.Contains(MissionPlugin.PreviewText, local.Console.Single(c => c.Contains(MissionPlugin.LogPath)));
     }
 
     [Fact]

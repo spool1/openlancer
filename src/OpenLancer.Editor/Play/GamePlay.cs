@@ -157,6 +157,9 @@ internal sealed class GamePlay : IDisposable, IGameStop
     /// <summary>Runs on the UI thread when the history of a mod got a test play.</summary>
     public event Action? PlaysRecorded;
 
+    /// <summary>Gives the mission plugin of the program at each install, or null. The tests give a fake.</summary>
+    internal Func<MissionPlugin?> Plugin { get; init; } = () => MissionPlugin.Installed;
+
     private enum JobKind
     {
         Game,
@@ -668,7 +671,7 @@ internal sealed class GamePlay : IDisposable, IGameStop
             installed = new Installed(
                 [.. profile.Mods.Select(m => PlayedMod.Of(m, profilePath!, fingerprints)).OfType<PlayedMod>()],
                 Alone: profile.Mods.Count == 1);
-            var build = PlayBuild.Run(request.Target.Game, profile.Mods, strings, thn);
+            var build = PlayBuild.Run(request.Target.Game, profile.Mods, strings, thn, Plugin(), requirePlugin: true);
             problems.AddRange(build.Problems);
             if (build.HasErrors)
             {
@@ -697,6 +700,7 @@ internal sealed class GamePlay : IDisposable, IGameStop
                 Install = result,
                 Made = made,
                 Files = files.Files.Count,
+                HasPlugin = files.Plugin != null,
                 Installed = installed,
             };
         }
@@ -759,6 +763,10 @@ internal sealed class GamePlay : IDisposable, IGameStop
         Log(ConsoleSeverity.Info, $"Play in {request.Target.Name}: OpenLancer installed " +
                                   $"{(prepared.Files == 1 ? "1 file" : $"{prepared.Files} files")}. " +
                                   (request.Kind == JobKind.Server ? "The test server starts." : "The game starts."));
+        if (prepared.HasPlugin)
+        {
+            Log(ConsoleSeverity.Info, $"Play in {request.Target.Name}: {PlayCopyTexts.PluginInstalled(copy.PluginLogPath)}");
+        }
         if (request.Target.Note is { } note)
         {
             Log(ConsoleSeverity.Warning, $"Play in {request.Target.Name}: {note}");
@@ -1219,6 +1227,9 @@ internal sealed class GamePlay : IDisposable, IGameStop
 
         /// <summary>The number of files of the install.</summary>
         public int Files { get; init; }
+
+        /// <summary>True when the install has the mission plugin.</summary>
+        public bool HasPlugin { get; init; }
 
         /// <summary>The mods of the install, with their fingerprints.</summary>
         public Installed Installed { get; init; } = Installed.None;
