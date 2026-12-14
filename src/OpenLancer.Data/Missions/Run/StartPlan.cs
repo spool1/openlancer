@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 using LibreLancer.Data;
 using LibreLancer.Data.Schema.MissionLists;
+using OpenLancer.Data.Editing;
 using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Data.Missions.Run;
@@ -360,6 +362,9 @@ public sealed record StartPlan
         };
         if (replay.Refusal != StartRefusal.None)
             return plan with { Refusal = replay.Refusal, Reason = replay.Reason };
+        // The list reader skips a link with such a path, so only a new mission without a link can have this problem.
+        if (host is { Slot: null, Link: null } && ScriptPathProblem(plan.Script) is { } pathProblem)
+            return plan with { Refusal = StartRefusal.SaveProblem, Reason = pathProblem };
 
         var story = StoryPath(index, replay.Chosen);
         // The list runner accepts a new mission at once when it starts the mission. So a checkpoint of a new mission
@@ -404,6 +409,24 @@ public sealed record StartPlan
     /// </summary>
     internal static IReadOnlyList<MissionTrigger> StoryPath(MissionIndex index, MissionTrigger? chosen) =>
         chosen == null ? [] : StartGraph.Of(index).StoryPath(chosen);
+
+    /// <summary>
+    /// The reason when a save of the game cannot keep the script path of a new mission, or null. These are the rules of
+    /// <see cref="MissionList.ScriptProblem"/> that do not need the files of the game. Play checks the file too.
+    /// </summary>
+    /// <param name="script">The install path of the script.</param>
+    internal static string? ScriptPathProblem(string script)
+    {
+        var value = ContentPaths.DataValue(script) ?? script;
+        // The engine counts the UTF-8 bytes, as the mission plugin does.
+        if (Encoding.UTF8.GetByteCount(value) > MissionList.MaxScriptPath)
+            return $"The path of the script below DATA has more than {MissionList.MaxScriptPath} characters, so a save " +
+                   "of the game cannot keep it. Use a shorter folder name or file name.";
+        if (value.AsSpan().IndexOfAny(',', ';') >= 0)
+            return "The path of the script has a ',' or a ';', so a save of the game cannot keep it. Rename the folder " +
+                   "or the file.";
+        return null;
+    }
 
     /// <summary>The source of the suggested place at the mission start of a new mission with a link.</summary>
     public static string LinkPlaceSource(string link) =>

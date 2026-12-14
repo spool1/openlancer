@@ -1319,6 +1319,27 @@ public sealed class StartPlanTests
         Assert.Equal(StartPlan.Make(index, Host, MissionStartPoint.MissionStart).Place, plan.Place);
     }
 
+    /// <summary>A save of the game keeps the script path of a new mission on one line in a buffer of 60 bytes. So the plan
+    /// of a script without a link refuses a path that the save cannot keep, before the launch. A link never has such a
+    /// path, because the list reader skips the link.</summary>
+    [Theory]
+    [InlineData(@"DATA\MISSIONS\SIDE\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ini", "has more than 59 characters")]
+    [InlineData(@"DATA\MISSIONS\SIDE\a,b.ini", "has a ',' or a ';'")]
+    [InlineData(@"DATA\MISSIONS\SIDE\a;b.ini", "has a ',' or a ';'")]
+    public void ANewMissionWithoutALinkRefusesAScriptPathThatASaveCannotKeep(string path, string reason)
+    {
+        var index = MissionIndex.Build(Document(Script, path), MissionSchema.Retail, MissionWorld.Empty,
+            FullCoverage.Instance);
+
+        var plan = StartPlan.Make(index, StartHost.NewMission("ol_test"), MissionStartPoint.MissionStart);
+
+        Assert.Equal(StartRefusal.SaveProblem, plan.Refusal);
+        Assert.Contains(reason, plan.Reason);
+        Assert.Equal(StartRefusal.None, StartPlan.Make(index, Host, MissionStartPoint.MissionStart).Refusal);
+        Assert.Equal(StartRefusal.None,
+            StartPlan.Make(Index(Script), StartHost.NewMission("ol_test"), MissionStartPoint.MissionStart).Refusal);
+    }
+
     /// <summary>
     /// An approximate start of a new mission whose path passes the accept (section 5.4 of the mission list design): the
     /// start comes after the accept, and the stage does not change, because a new mission does not move the story. The
