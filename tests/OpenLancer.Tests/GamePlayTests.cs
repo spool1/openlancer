@@ -407,8 +407,8 @@ public sealed class GamePlayTests : IAsyncDisposable
 
         Assert.Equal(ExportGame.PluginBytes, File.ReadAllBytes(local.Game.CopyPath(MissionPlugin.InstallPath)));
         Assert.Contains("Play in Freelancer 1.0: " +
-                        PlayCopyTexts.PluginInstalled(local.Game.CopyPath(MissionPlugin.LogPath)), local.Console);
-        Assert.Contains(MissionPlugin.PreviewText, local.Console.Single(c => c.Contains(MissionPlugin.LogPath)));
+                        PlayCopyTexts.PluginInstalled(local.Game.CopyPath(ExportGame.PluginLogPath)), local.Console);
+        Assert.Contains(MissionPlugin.PreviewText, local.Console.Single(c => c.Contains(ExportGame.PluginLogPath)));
     }
 
     [Fact]

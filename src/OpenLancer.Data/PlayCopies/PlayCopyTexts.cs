@@ -90,7 +90,7 @@ public static class PlayCopyTexts
     /// <param name="log">The full path of the plugin log in the play copy (<see cref="PlayCopy.PluginLogPath"/>).</param>
     public static string PluginInstalled(string log) =>
         $"New missions: OpenLancer installed the mission plugin {MissionPlugin.FileName} and its line in " +
-        $"[{MissionPlugin.SectionName}] of EXE\\freelancer.ini. The plugin writes its log to {log}." +
+        $"[{MissionPlugin.SectionName}] of freelancer.ini. The plugin writes its log to {log}." +
         (MissionPlugin.Checked ? "" : $" {MissionPlugin.PreviewText}");
 
     /// <summary>A size in bytes for the user, for example "4.3 GB".</summary>

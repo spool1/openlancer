@@ -161,6 +161,6 @@ public sealed class OltoolInstallPluginTests
         var ini = ExportGame.Parse(File.ReadAllText(game.CopyPath(ModOverlay.FreelancerIniPath)));
         Assert.Equal(ExportGame.PluginLine, ExportGame.DllLines(ini, MissionPlugin.SectionName)[^1]);
         Assert.True(File.Exists(game.CopyPath(@"DATA\MODS\m\ol_missions.ini")));
-        Assert.Contains(PlayCopyTexts.PluginInstalled(game.CopyPath(MissionPlugin.LogPath)), output);
+        Assert.Contains(PlayCopyTexts.PluginInstalled(game.CopyPath(ExportGame.PluginLogPath)), output);
     }
 }

@@ -82,7 +82,8 @@ public sealed class PlayCopy : IDisposable
     public string? ServerPath => FileIn(ProgramFolder, "FLServer.exe");
 
     /// <summary>The full path of the log of the mission plugin in the play copy. The game writes it.</summary>
-    public string PluginLogPath => Path.Combine(Root, PathRules.WithDiskCase(Root, Source.ToDisk(MissionPlugin.LogPath)));
+    public string PluginLogPath =>
+        Path.Combine(Root, PathRules.WithDiskCase(Root, Source.ToDisk(MissionPlugin.LogPathIn(Source.Layout))));
 
     /// <summary>True when the saves of the game go into the play copy (decision D314).</summary>
     public bool SavesInCopy => Record.Own.Count > 0;

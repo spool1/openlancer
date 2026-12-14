@@ -134,7 +134,7 @@ public sealed class PlayCopyRetailTests(ITestOutputHelper output)
         {
             var path = Path.Combine(root, relative);
             var stamp = HardLinks.Instance.Stamp(path);
-            var text = PlayCopyPlan.KindOf(relative, GameLayout.Standard, PlayCopyMode.Links) == PlayCopyKind.Copy;
+            var text = PlayCopyPlan.KindOf(relative, GameBase.Standard(root), PlayCopyMode.Links) == PlayCopyKind.Copy;
             result[relative] = $"{stamp.Size} {stamp.Attributes} {stamp.CreationTime.Ticks} {stamp.WriteTime.Ticks}" +
                                (text ? " " + DataDigest.HashFile(path) : "");
         }

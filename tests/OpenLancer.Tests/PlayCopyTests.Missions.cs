@@ -52,7 +52,7 @@ public sealed partial class PlayCopyTests
         Assert.Contains(MissionPlugin.InstallPath, copy.Record.Installed.Keys);
         Assert.Equal(gameIni, File.ReadAllBytes(game.Game.PathOf(ModOverlay.FreelancerIniPath)));
         Assert.Equal(before, Stamps(game.Root));
-        Assert.Equal(game.CopyPath(MissionPlugin.LogPath), copy.PluginLogPath);
+        Assert.Equal(game.CopyPath(ExportGame.PluginLogPath), copy.PluginLogPath);
     }
 
     /// <summary>The game writes the log of the plugin into the play copy. An install and the checks keep it. An install
@@ -101,12 +101,12 @@ public sealed partial class PlayCopyTests
     [InlineData(PlayCopyMode.Full)]
     public void ThePlayCopyDoesNotTakeThePluginLogOfTheGame(PlayCopyMode mode)
     {
-        game.Game.WriteBytes(MissionPlugin.LogPath, GameLog);
+        game.Game.WriteBytes(ExportGame.PluginLogPath, GameLog);
         var before = Stamps(game.Root);
         using var copy = game.Make(mode);
 
         Assert.False(File.Exists(copy.PluginLogPath));
-        Assert.DoesNotContain(MissionPlugin.LogPath, copy.Record.Entries.Keys);
+        Assert.DoesNotContain(ExportGame.PluginLogPath, copy.Record.Entries.Keys);
         File.WriteAllText(copy.PluginLogPath, "a log line of the play copy\r\n");
 
         Assert.Empty(copy.Check().Problems);

@@ -270,6 +270,64 @@ public sealed class SourceBuildTests : IDisposable
             GameDetector.Detect(build.CopyFolder, cancel: TestContext.Current.CancellationToken).Error);
     }
 
+    /// <summary>A source build loads the DLLs of [Initial SP DLLs] from bin, the folder of its program (path = .). So
+    /// Play in the game puts the mission plugin into bin of the play copy, and the plugin writes its log there. The play
+    /// copy does not take the plugin log of the build.</summary>
+    [Fact]
+    public void ThePlayCopyHasTheMissionPluginInBin()
+    {
+        build.Write(@"bin\freelancer.ini", SourceBuildGame.FreelancerIni.Replace("[Resources]", SpDlls + "[Resources]"));
+        build.Write(@"bin\olmissions.log", "a log line of the build");
+        var mod = Mod.Load(WriteListMod());
+        using var copy = PlayCopy.Make(build.Base, build.CopyFolder, PlayCopyMode.Links, "source-vanilla-1.1");
+
+        var result = PlayBuild.Run(build.Detect(), [mod], TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator,
+            Plugin(), requirePlugin: true);
+        var install = copy.Install(result.Files, null);
+
+        Assert.False(result.HasErrors, string.Join("\n", result.Problems));
+        Assert.Empty(install.Problems);
+        Assert.Equal(@"EXE\olmissions.dll", Assert.Single(result.Files.Files, f => f.Kind == TargetFileKind.Plugin).Path);
+        Assert.Equal(ExportGame.PluginBytes, File.ReadAllBytes(Path.Combine(build.CopyFolder, @"bin\olmissions.dll")));
+        Assert.False(Path.Exists(Path.Combine(build.CopyFolder, "DLLS")));
+        var ini = ExportGame.Parse(File.ReadAllText(Path.Combine(build.CopyFolder, @"bin\freelancer.ini")));
+        Assert.Equal(ExportGame.PluginLine, ExportGame.DllLines(ini, MissionPlugin.SectionName)[^1]);
+        Assert.Equal(Path.Combine(build.CopyFolder, @"bin\olmissions.log"), copy.PluginLogPath);
+        Assert.False(File.Exists(copy.PluginLogPath));
+        Assert.DoesNotContain(@"bin\olmissions.log", copy.Record.Entries.Keys);
+        Assert.Empty(copy.Check().Problems);
+    }
+
+    /// <summary>The <c>[Initial SP DLLs]</c> section of a source build. Its DLLs are in bin, next to the program.</summary>
+    private const string SpDlls = """
+        [Initial SP DLLs]
+        path = .
+        DLL = Core.dll, FirstSupport, HIGHEST
+        DLL = Core.dll, LastPop, LOWEST
+
+        """;
+
+    /// <summary>Writes <see cref="ExportGame.PluginBytes"/> as the plugin file of a test program folder, and gives that
+    /// plugin.</summary>
+    private MissionPlugin Plugin()
+    {
+        var folder = Path.Combine(build.Folder, "program");
+        var file = Path.Combine(folder, MissionPlugin.ReleaseFolder, MissionPlugin.FileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, ExportGame.PluginBytes);
+        return MissionPlugin.NextTo(folder)!;
+    }
+
+    /// <summary>A mod with the mission list <see cref="ExportGame.ListText"/>.</summary>
+    private string WriteListMod()
+    {
+        var folder = Path.Combine(build.Folder, "mods", "m");
+        Directory.CreateDirectory(Path.Combine(folder, @"files\DATA\MODS\m"));
+        File.WriteAllText(Path.Combine(folder, ModManifest.FileName), """{ "id": "m", "formatVersion": 2 }""");
+        File.WriteAllText(Path.Combine(folder, @"files\DATA\MODS\m\ol_missions.ini"), ExportGame.ListText);
+        return folder;
+    }
+
     /// <summary>A mod with a goods patch and a whole file in the EXE folder, which goes to bin in a source
     /// build.</summary>
     private string WriteMod()

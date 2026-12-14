@@ -26,7 +26,7 @@ internal readonly record struct PlannedFile(PlayCopyKind Kind, long Size, DateTi
 /// <c>DATA_EXTRA</c>, <c>EXE</c>, <c>EBUEula.dll</c> and <c>EULA.RTF</c> are real copies. The source code and the
 /// other folders are not in the copy.</para>
 /// <para>A full copy has real copies only. The walk never goes into a link to a folder.</para>
-/// <para>The log of the mission plugin (<see cref="MissionPlugin.LogPath"/>) is never in a play copy. The game of the
+/// <para>The log of the mission plugin (<see cref="MissionPlugin.LogPathIn"/>) is never in a play copy. The game of the
 /// play copy writes its own log.</para>
 /// </remarks>
 internal static class PlayCopyPlan
@@ -38,11 +38,14 @@ internal static class PlayCopyPlan
 
     /// <summary>The kind of a file of the game in a play copy, or null when the play copy leaves it out.</summary>
     /// <param name="relative">The path relative to the game root, with <c>\</c>.</param>
-    public static PlayCopyKind? KindOf(string relative, GameLayout layout, PlayCopyMode mode)
+    /// <param name="game">The game of the play copy.</param>
+    /// <param name="mode">The mode of the play copy.</param>
+    public static PlayCopyKind? KindOf(string relative, GameBase game, PlayCopyMode mode)
     {
         // The game in the play copy writes its own plugin log. A link to the log of the game would change the game.
-        if (relative.Equals(MissionPlugin.LogPath, StringComparison.OrdinalIgnoreCase))
+        if (relative.Equals(game.ToDisk(MissionPlugin.LogPathIn(game.Layout)), StringComparison.OrdinalIgnoreCase))
             return null;
+        var layout = game.Layout;
         var parts = relative.Split('\\');
         var extension = Path.GetExtension(relative);
         if (parts.Length == 1)
@@ -73,7 +76,7 @@ internal static class PlayCopyPlan
         var plan = new SortedDictionary<string, PlannedFile>(VfsPath.Comparer);
         foreach (var file in Files(game.Root))
         {
-            if (KindOf(file.Relative, game.Layout, mode) is { } kind)
+            if (KindOf(file.Relative, game, mode) is { } kind)
                 plan[file.Relative] = new PlannedFile(kind, file.Info.Length, file.Info.LastWriteTimeUtc);
         }
         return plan;

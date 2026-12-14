@@ -29,12 +29,31 @@ public sealed class MissionPlugin
     /// <summary>The file name of the plugin.</summary>
     public const string FileName = "olmissions.dll";
 
-    /// <summary>The install path of the plugin in the game.</summary>
-    public const string InstallPath = @"DLLS\BIN\" + FileName;
+    /// <summary>The install path of the plugin in an installed game. The packages of the retail games use it.</summary>
+    public const string InstallPath = InstalledGameFolder + FileName;
 
-    /// <summary>The path of the log that the plugin writes in the game. The game writes it, so a play copy does not copy
-    /// it from the game.</summary>
-    public const string LogPath = @"DLLS\BIN\olmissions.log";
+    /// <summary>The folder of the DLLs of <see cref="SectionName"/> in an installed game: <c>path = ..\dlls\bin</c> of the
+    /// section.</summary>
+    private const string InstalledGameFolder = @"DLLS\BIN\";
+
+    /// <summary>The folder of the DLLs of <see cref="SectionName"/> in a source build of the game: <c>path = .</c> of the
+    /// section, so the folder of the program. The layout maps <c>EXE\</c> to <c>bin\</c> (see
+    /// <see cref="GameBase.ToDisk"/>).</summary>
+    private const string SourceBuildFolder = @"EXE\";
+
+    /// <summary>The file name of the log that the plugin writes next to its file.</summary>
+    private const string LogName = "olmissions.log";
+
+    /// <summary>The install path of the plugin in a game of the layout, in the folder from which the game loads the DLLs
+    /// of <see cref="SectionName"/>.</summary>
+    public static string InstallPathIn(GameLayout layout) => DllFolder(layout) + FileName;
+
+    /// <summary>The install path of the log that the plugin writes in a game of the layout. The game writes it, so a play
+    /// copy does not copy it from the game.</summary>
+    public static string LogPathIn(GameLayout layout) => DllFolder(layout) + LogName;
+
+    private static string DllFolder(GameLayout layout) =>
+        layout == GameLayout.SourceBuild ? SourceBuildFolder : InstalledGameFolder;
 
     /// <summary>The folder of the plugin next to the programs, as the release has it.</summary>
     public const string ReleaseFolder = @"tools\olmissions";

@@ -215,29 +215,29 @@ public static class TargetBuild
         }
         routes?.Finish(files, diagnostics);
         var lists = overlay.MissionLists().Select(l => l.Path).ToList();
-        var added = pluginLine && plugin != null && lists.Count > 0 && AddPlugin(files, plugin, baseFs, diagnostics);
+        var added = pluginLine && plugin != null && lists.Count > 0 &&
+                    AddPlugin(files, plugin, gameBase.Layout, baseFs, diagnostics);
         return new TargetFiles(overlay.Base, overlay, files, diagnostics, lists, added ? plugin : null);
     }
 
-    /// <summary>Adds the plugin file at its place in the ordinal order of the install paths. A mod file at the install
-    /// path of the plugin is an error, because a package can hold only one file at a path.</summary>
+    /// <summary>Adds the plugin file at its place in the ordinal order of the install paths. The place depends on the
+    /// layout of the game (see <see cref="MissionPlugin.InstallPathIn"/>). A mod file at the install path of the plugin
+    /// is an error, because a package can hold only one file at a path.</summary>
     /// <returns>True when the build has the plugin file.</returns>
-    private static bool AddPlugin(List<TargetFile> files, MissionPlugin plugin, FileSystem baseFs,
+    private static bool AddPlugin(List<TargetFile> files, MissionPlugin plugin, GameLayout layout, FileSystem baseFs,
         List<Diagnostic> diagnostics)
     {
-        if (files.Any(f => VfsPath.Comparer.Equals(f.Path, MissionPlugin.InstallPath)))
+        var path = MissionPlugin.InstallPathIn(layout);
+        if (files.Any(f => VfsPath.Comparer.Equals(f.Path, path)))
         {
-            diagnostics.Add(Diagnostic.Error(MissionPlugin.InstallPath,
-                $"The mod has a file at {MissionPlugin.InstallPath}, the place of the mission plugin of OpenLancer. " +
+            diagnostics.Add(Diagnostic.Error(path,
+                $"The mod has a file at {path}, the place of the mission plugin of OpenLancer. " +
                 "Remove the file from the mod. OpenLancer adds the plugin itself."));
             return false;
         }
-        var at = files.FindIndex(f => StringComparer.OrdinalIgnoreCase.Compare(f.Path, MissionPlugin.InstallPath) > 0);
+        var at = files.FindIndex(f => StringComparer.OrdinalIgnoreCase.Compare(f.Path, path) > 0);
         files.Insert(at < 0 ? files.Count : at,
-            new TargetFile(MissionPlugin.InstallPath, TargetFileKind.Plugin, plugin.Bytes)
-            {
-                HasBase = baseFs.FileExists(MissionPlugin.InstallPath),
-            });
+            new TargetFile(path, TargetFileKind.Plugin, plugin.Bytes) { HasBase = baseFs.FileExists(path) });
         return true;
     }
 
