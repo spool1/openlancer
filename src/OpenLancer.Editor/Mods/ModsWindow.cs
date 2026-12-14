@@ -267,11 +267,12 @@ internal sealed partial class ModsWindow : IDisposable
     /// Export dialog use it, so both count the same steps and show the same recommended items.
     /// </summary>
     /// <param name="speechServiceAudio">The result of <see cref="ChecklistInput.HasSpeechServiceAudio"/>.</param>
+    /// <param name="missionList">The result of <see cref="ChecklistInput.HasMissionList"/>.</param>
     public ChecklistInput ChecklistInputOf(ModManifest manifest, PublishSettings settings, PublishHistory history,
-        string content, string page, bool speechServiceAudio)
+        string content, string page, bool speechServiceAudio, bool missionList)
     {
         return ChecklistInput.Of(manifest, settings, history, content, page, LinkedReports, PlayTargets(manifest),
-            speechServiceAudio);
+            speechServiceAudio) with { MissionList = missionList };
     }
 
     /// <summary>The retail targets that "Play this mod alone" can start for a mod: the targets of its linked games with

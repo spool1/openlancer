@@ -49,11 +49,11 @@ public sealed class PublishChecklistTests
 
     private static PublishChecklist Of(ModManifest? manifest = null, PublishSettings? settings = null,
         PublishHistory? history = null, Func<ExportTarget, string?>? baseOf = null, string content = Content,
-        string page = Page, bool speechService = false)
+        string page = Page, bool speechService = false, bool missionList = false)
     {
         manifest ??= Manifest();
         return PublishChecklist.Of(new ChecklistInput(manifest, settings ?? Settings, history ?? History(manifest), content,
-            page, baseOf ?? (_ => Base), [ExportTarget.Vanilla], speechService));
+            page, baseOf ?? (_ => Base), [ExportTarget.Vanilla], speechService) { MissionList = missionList });
     }
 
     private static ChecklistStep Step(PublishChecklist checklist, string name) => checklist.Steps.Single(s => s.Name == name);
@@ -294,6 +294,58 @@ public sealed class PublishChecklistTests
         Assert.Equal("This mod has voice lines or sounds from a speech service. Say so on the mod page.", item.Text);
         Assert.Equal((ChecklistAction.GoTo, PublishField.Description), (item.Button!.Action, item.Button.Field));
         Assert.True(checklist.AllComplete);
+    }
+
+    /// <summary>A mod with a mission list and a retail target gets a recommended item: the retail packages carry the
+    /// mission plugin, and the mod page must name it. While the owner play test is open, the item calls the retail route
+    /// a preview. Go to selects the description. The item does not count. A mod with only the target OpenLancer needs no
+    /// plugin, so it gets no item.</summary>
+    [Fact]
+    public void AMissionListWithARetailTargetGivesThePluginItem()
+    {
+        var checklist = Of(missionList: true);
+
+        var item = Assert.Single(checklist.Recommended);
+        Assert.Equal("This mod has new missions. In the retail games, they need the mission plugin olmissions.dll, and " +
+                     "each retail package carries it. The retail route of the new missions is a preview. Name the plugin " +
+                     "and its SHA-256 on the mod page. The README of each retail package gives them.", item.Text);
+        Assert.Equal(PublishChecklist.MissionPluginItem, item.Text);
+        Assert.Equal((ChecklistAction.GoTo, PublishField.Description), (item.Button!.Action, item.Button.Field));
+        Assert.True(checklist.AllComplete);
+        var openLancer = Manifest(targets: ModTargets.OpenLancer);
+        Assert.Empty(Of(openLancer, history: History(openLancer), missionList: true).Recommended);
+        Assert.Empty(Of().Recommended);
+    }
+
+    /// <summary>The mission list comes from the saved mod: a whole list or a patch of a list in <c>DATA\MODS\&lt;mod
+    /// folder&gt;</c>. A file with the same name in another folder is not a list. The read of the checklist and the
+    /// read of the Export dialog give the same result.</summary>
+    [Fact]
+    public void TheMissionListComesFromTheSavedMod()
+    {
+        using var workspace = new PublishWorkspace();
+        var folder = workspace.Mod("m");
+        bool Has(string path)
+        {
+            var file = Path.Combine(folder, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "[OLMission]\n");
+            var has = ChecklistInput.HasMissionList(folder);
+            Assert.Equal(has, Mod.Load(folder).HasMissionList);
+            Assert.Equal(has, ChecklistInput.Read(Mod.Load(folder), workspace.Exports("m"), [], [], out _).MissionList);
+            Assert.Equal(has, ExportDialog.ReadChecklistFiles(Mod.Load(folder), PublishSettings.Empty,
+                workspace.Exports("m"), new ModFingerprint()).MissionList);
+            File.Delete(file);
+            return has;
+        }
+
+        Assert.False(ChecklistInput.HasMissionList(folder));
+        Assert.True(Has(@"files\DATA\MODS\m\ol_missions.ini"));
+        Assert.True(Has(@"files\data\mods\other\OL_MISSIONS.INI"));
+        Assert.True(Has(@"patches\DATA\MODS\m\ol_missions.ini"));
+        Assert.False(Has(@"files\DATA\ol_missions.ini"));
+        Assert.False(Has(@"files\DATA\MODS\ol_missions.ini"));
+        Assert.False(ChecklistInput.HasMissionList(Path.Combine(workspace.Root, "no mod")));
     }
 
     /// <summary>The source of the audio comes from the saved editor file of the voices. A line or a sound from a speech

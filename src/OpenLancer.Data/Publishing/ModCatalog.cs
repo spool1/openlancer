@@ -92,6 +92,9 @@ public sealed record ModRow(string Folder, ModGroup Group, int? Place, ModManife
     /// <see cref="ChecklistInput.HasSpeechServiceAudio"/>).</summary>
     public bool SpeechServiceAudio { get; init; }
 
+    /// <summary>True when the saved mod has a mission list (see <see cref="ChecklistInput.HasMissionList"/>).</summary>
+    public bool MissionList { get; init; }
+
     public bool Has(ChipKind kind) => Chips.Any(c => c.Kind == kind);
 }
 
@@ -231,12 +234,13 @@ public static class ModCatalog
         var historyFolder = PublishHistory.FolderOf(input.Workspace, manifest.Id);
         var (history, historyProblem) = PublishHistory.Load(historyFolder, manifest.Id);
         string content = "", page = "";
-        var speechService = false;
+        var (speechService, missionList) = (false, false);
         try
         {
             content = input.Fingerprints.Content(manifest, folder);
             page = input.Fingerprints.Page(manifest, folder, settings);
             speechService = ChecklistInput.HasSpeechServiceAudio(folder);
+            missionList = ChecklistInput.HasMissionList(folder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -286,6 +290,7 @@ public static class ModCatalog
             Content = content,
             Page = page,
             SpeechServiceAudio = speechService,
+            MissionList = missionList,
         };
     }
 

@@ -71,6 +71,10 @@ public sealed record ChecklistInput(
     /// retail target without a linked game.</summary>
     public GameLinkWay LinkWay { get; init; } = GameLinkWay.Editor;
 
+    /// <summary>True when the saved mod has a mission list (see <see cref="Mod.HasMissionList"/>). The checklist then
+    /// recommends to name the mission plugin on the mod page.</summary>
+    public bool MissionList { get; init; }
+
     /// <summary>
     /// The input of a mod with the bases of the linked games: each retail target takes the base key of its base (see
     /// <see cref="ExportTarget.BaseIn"/>). The Mods window, the Export dialog, <c>oltool publish</c> and the agent tool
@@ -98,6 +102,24 @@ public sealed record ChecklistInput(
         == true;
 
     /// <summary>
+    /// True when the saved mod of a folder has a mission list (see <see cref="Mod.HasMissionList"/>). A mod that does not
+    /// load gives false, because the checklist cannot tell. It reads the folder, so a window calls it on a worker thread.
+    /// </summary>
+    /// <exception cref="IOException">The folder cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The folder cannot be read.</exception>
+    public static bool HasMissionList(string modFolder)
+    {
+        try
+        {
+            return Mod.Load(modFolder).HasMissionList;
+        }
+        catch (ModLoadException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// The input of a mod from its saved files: its <c>publish.json</c>, the publish history of a folder and the
     /// fingerprints of the files of the mod. <c>oltool publish</c> and the agent tool <c>publish_checklist</c> read it
     /// here. The fingerprints read each file of the mod, so a window calls it on a worker thread.
@@ -117,7 +139,7 @@ public sealed record ChecklistInput(
         var fingerprint = new ModFingerprint();
         return Of(mod.Manifest, publish.Settings, history.History, fingerprint.Content(mod.Manifest, mod.Folder),
             fingerprint.Page(mod.Manifest, mod.Folder, publish.Settings), reports, playTargets,
-            HasSpeechServiceAudio(mod.Folder));
+            HasSpeechServiceAudio(mod.Folder)) with { MissionList = mod.HasMissionList };
     }
 }
 
@@ -138,6 +160,13 @@ public sealed record PublishChecklist(IReadOnlyList<ChecklistStep> Steps, IReadO
     /// made the audio. Go to selects the description, the main text of the page.</summary>
     public const string SpeechServiceItem =
         "This mod has voice lines or sounds from a speech service. Say so on the mod page.";
+
+    /// <summary>The recommended item of a mod with a mission list and a retail target. The mod page must name the mission
+    /// plugin, because each retail package carries it. Go to selects the description.</summary>
+    public static string MissionPluginItem =>
+        $"This mod has new missions. In the retail games, they need the mission plugin {MissionPlugin.FileName}, and " +
+        "each retail package carries it." + (MissionPlugin.Checked ? "" : " The retail route of the new missions is a preview.") +
+        " Name the plugin and its SHA-256 on the mod page. The README of each retail package gives them.";
 
     public static PublishChecklist Of(ChecklistInput input)
     {
@@ -285,6 +314,8 @@ public sealed record PublishChecklist(IReadOnlyList<ChecklistStep> Steps, IReadO
         }
         if (input.SpeechServiceAudio)
             items.Add(new ChecklistItem(SpeechServiceItem, GoTo(PublishField.Description)));
+        if (input.MissionList && targets.Any(t => t.IsRetail))
+            items.Add(new ChecklistItem(MissionPluginItem, GoTo(PublishField.Description)));
         if (input.History.Published.Count > 0 && settings.PageUrl.Length == 0)
             items.Add(new ChecklistItem("Add the page link after the upload.", GoTo(PublishField.PageUrl)));
         if (!FlmmPackage.Checked && input.History.ValidExports(version).Any(e => e.Packages.Any(p => p.Form == PackageForms.Flmm)))

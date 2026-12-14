@@ -67,6 +67,10 @@ internal sealed class ExportDialog : ModalDialog
     // The retail target whose export the game plays after the export, or null for Export alone.
     private ExportTarget? playTarget;
 
+    // The mission plugin next to the editor when the dialog opened, or null. The note of a mod with new missions reads
+    // it, so a plugin that the user copies there counts at the next open.
+    private MissionPlugin? plugin;
+
     public ExportDialog(EditorWindow window)
     {
         this.window = window;
@@ -77,7 +81,11 @@ internal sealed class ExportDialog : ModalDialog
     }
 
     /// <summary>What the publish checklist reads from the files of the mod.</summary>
-    internal sealed record ChecklistFiles(PublishHistory History, string Content, string Page, bool SpeechServiceAudio);
+    internal sealed record ChecklistFiles(PublishHistory History, string Content, string Page, bool SpeechServiceAudio)
+    {
+        /// <summary>True when the saved mod has a mission list (see <see cref="Mod.HasMissionList"/>).</summary>
+        public bool MissionList { get; init; }
+    }
 
     protected override string Title => mod == null
         ? "Export mod###export"
@@ -99,6 +107,7 @@ internal sealed class ExportDialog : ModalDialog
         this.workspace = workspace;
         bases = reports;
         (result, recorded, error, asking, playTarget) = (null, null, null, null, null);
+        plugin = MissionPlugin.Installed;
         Load(modFolder);
         if (mod is { } loaded)
         {
@@ -174,11 +183,14 @@ internal sealed class ExportDialog : ModalDialog
         // service does not show, and the fingerprints stay.
         try
         {
-            return new ChecklistFiles(history, content, page, ChecklistInput.HasSpeechServiceAudio(mod.Folder));
+            return new ChecklistFiles(history, content, page, ChecklistInput.HasSpeechServiceAudio(mod.Folder))
+            {
+                MissionList = mod.HasMissionList,
+            };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new ChecklistFiles(history, content, page, false);
+            return new ChecklistFiles(history, content, page, false) { MissionList = mod.HasMissionList };
         }
     }
 
@@ -194,7 +206,7 @@ internal sealed class ExportDialog : ModalDialog
         checklistRead = null;
         checklistSummary = read.IsCompletedSuccessfully
             ? PublishChecklist.Of(window.Mods.ChecklistInputOf(loaded.Manifest, settings, read.Result.History,
-                read.Result.Content, read.Result.Page, read.Result.SpeechServiceAudio)).Summary
+                read.Result.Content, read.Result.Page, read.Result.SpeechServiceAudio, read.Result.MissionList)).Summary
             : $"OpenLancer could not read the mod: {ErrorText.Of(read.Exception!.GetBaseException())}";
     }
 
@@ -232,6 +244,7 @@ internal sealed class ExportDialog : ModalDialog
         }
 
         Targets(mod);
+        PluginNote(mod);
         ImGui.Spacing();
         ImGui.Text("Packages");
         ImGui.SameLine();
@@ -359,6 +372,20 @@ internal sealed class ExportDialog : ModalDialog
                 ImGui.Text(target.IsRetail ? BaseText(target.BaseIn(bases)!) : "the mod folder");
         }
         ImGui.EndTable();
+    }
+
+    /// <summary>The note of a mod with new missions at the checked retail targets: the packages carry the mission
+    /// plugin, or the export refuses them because the editor has no plugin. The tooltip gives the details.</summary>
+    private void PluginNote(Mod exported)
+    {
+        if (MissionPlugin.ExportNote(exported.HasMissionList, targets.Select(ExportTarget.Find).OfType<ExportTarget>(),
+                plugin) is not { } note)
+            return;
+        if (note.Refused)
+            ImGui.TextColored(EditorTheme.Warning, $"{EditorIcons.ExclamationTriangle}  {note.Text}");
+        else
+            CardLayout.Dim(note.Text);
+        ImGui.SetItemTooltip(note.Tooltip);
     }
 
     private static string BaseText(GameReport report) =>
