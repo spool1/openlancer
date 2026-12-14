@@ -1366,6 +1366,22 @@ The log also names each line that the plugin ignores: an unknown key, a line wit
 
 `test = true` is only for a test of one mission. A link with it can start also after a success, outside its windows, before its `after` missions and below its `worth_min`. An exported mod must not have it.
 
+### Mission lists in the editor
+
+The editor writes the list of the active mod. The agent program uses the commands `set_mission_link` and `remove_mission_link` of the tool `mission_edit` (see "The mission tools" in [MCP.md](MCP.md)). The editor does not change the list of another mod.
+
+- The first link makes the list `DATA/MODS/<mod id>/ol_missions.ini` as a whole file of the active mod in `files/`. The list needs no `[Data]` line.
+- A new link gets the nickname `<mod id>_<file name>`, for example `mymod_rescue` for `rescue.ini`. When a section of a list already has this nickname, the editor adds a number, for example `mymod_rescue_2`. The editor does not change a good nickname later, because saves keep it.
+- A change of a link keeps the place of its section in the list. The editor writes the keys in the order of the table above.
+- The editor writes the title and the text of an offer into `strings.json` of the mod. The line gets a `$str:` placeholder, for example `$str:mymod_rescue.offer_title`. The briefing goes into `strings.json` as an infocard, and its line gets a `$ifc:` placeholder. When a line already has a placeholder of the same kind, the editor keeps its key.
+- For each `after` mission, you give its script. The editor writes the nickname of the link of that script.
+- The editor refuses each link that the plugin skips, with the reason. It also refuses a script of a story slot and a script that is not a whole file of the active mod. It refuses an `after` mission without a link, and an `after` mission that makes a loop, because no mission of a loop can start.
+- The editor also refuses a `delay` outside 0 to 60, the offer keys of a `launch` start, and a `delay` of a `jobboard` start. The plugin uses such a value, but it has no effect or it changes.
+- The editor does not remove a link of a story slot script, or of a script that is not a whole file of the active mod. Remove such a link in a text editor.
+- The plugin skips a link with a bad nickname, or with the nickname of an earlier link. A change of such a link in the editor gives it a new nickname.
+- A delete of a script also removes the links of the script from the list of the active mod. One Undo gives both back.
+- When the last link goes, the list file goes too.
+
 ### Mission lists in OpenLancer Play
 
 OpenLancer Play reads the mission lists of the mods of the play with the rules of the plugin. Play leaves out two rules, because they depend on the folder of the retail game:
