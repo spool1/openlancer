@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using LibreLancer.Data.Ini;
@@ -18,10 +19,18 @@ namespace OpenLancer.Data.Missions;
 /// <param name="Next">The slot of the story mission that starts next, or null after the story.</param>
 public sealed record StoryWindow(MissionWindow Window, string Label, StorySlot? Next);
 
+/// <summary>One mission list: its path, its mod and the read of each of its <c>[OLMission]</c> sections.</summary>
+/// <param name="Path">The install path of the list.</param>
+/// <param name="Mod">The mod folder of the list, below <c>DATA\MODS</c>.</param>
+/// <param name="Sections">The read of each <c>[OLMission]</c> section in file order, also of a section that the engine
+/// reader skips.</param>
+public sealed record MissionListFile(string Path, string Mod, IReadOnlyList<MissionLinkRead> Sections);
+
 /// <summary>
 /// The links of the mission lists of the mods: the missions outside the story slots. Each mod with such missions has one
 /// list, <c>DATA\MODS\&lt;mod folder&gt;\ol_missions.ini</c>. The engine reader reads the lists, with the rules of the
-/// game and of OpenLancer Play.
+/// game and of OpenLancer Play. The lists also keep each section with its read (see <see cref="MissionLinkFields"/>), so
+/// the link checks also see the sections that the reader skips.
 /// </summary>
 public sealed class MissionListLinks
 {
@@ -31,14 +40,15 @@ public sealed class MissionListLinks
     private readonly MissionList list;
     private readonly Dictionary<string, ListLink> byScript;
 
-    private MissionListLinks(MissionList list, Dictionary<string, ListLink> byScript)
+    private MissionListLinks(MissionList list, Dictionary<string, ListLink> byScript, IReadOnlyList<MissionListFile> lists)
     {
         this.list = list;
         this.byScript = byScript;
+        Lists = lists;
     }
 
     /// <summary>No links.</summary>
-    public static MissionListLinks Empty { get; } = new(new MissionList(), []);
+    public static MissionListLinks Empty { get; } = new(new MissionList(), [], []);
 
     /// <summary>The story windows in the order of the story.</summary>
     public static IReadOnlyList<StoryWindow> Windows => StoryWindows.Value;
@@ -47,6 +57,10 @@ public sealed class MissionListLinks
     /// script of a story slot, and this list keeps it. The game never starts such a link as a new mission, so use
     /// <see cref="MissionScriptInfo.Link"/> for the link of a script.</summary>
     public IReadOnlyList<ListLink> All => list.Links;
+
+    /// <summary>The lists in the order of the engine reader: the order of the mod folders. A list that the game cannot
+    /// open is not in it, because the reader skips its mod.</summary>
+    public IReadOnlyList<MissionListFile> Lists { get; }
 
     /// <summary>
     /// Reads the lists of a file system. A text placeholder of the mod (<c>$str:</c> or <c>$ifc:</c>) can take the place
@@ -62,6 +76,7 @@ public sealed class MissionListLinks
         // The engine reader needs the data folder with the separator at the end. A data folder at the install root has
         // no separator.
         var dataPath = data.Length == 0 ? "" : data + "\\";
+        var lists = ReadSections(files, dataPath);
         var list = MissionList.Read(files, dataPath, textPlaceholders: true);
         var byScript = new Dictionary<string, ListLink>(VfsPath.Comparer);
         foreach (var link in list.Links)
@@ -70,7 +85,38 @@ public sealed class MissionListLinks
             if (VfsPath.Normalize(dataPath + link.Script) is { } path)
                 byScript.TryAdd(path, link);
         }
-        return new MissionListLinks(list, byScript);
+        return new MissionListLinks(list, byScript, lists);
+    }
+
+    /// <summary>The sections of each list, in the order of the engine reader. The reader looks for the script of a link
+    /// below the DATA folder.</summary>
+    private static List<MissionListFile> ReadSections(FileSystem files, string dataPath)
+    {
+        var mods = dataPath + "MODS";
+        var folders = files.GetDirectories(mods);
+        Array.Sort(folders, StringComparer.OrdinalIgnoreCase);
+        var result = new List<MissionListFile>();
+        foreach (var folder in folders)
+        {
+            var path = $"{mods}\\{folder}\\{MissionList.FileName}";
+            if (!files.FileExists(path))
+                continue;
+            byte[] bytes;
+            try
+            {
+                bytes = files.ReadAllBytes(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The engine reader skips the mod of such a list too, and its log tells the reason.
+                continue;
+            }
+            var sections = MissionListSection.Parse(bytes)
+                .Select(s => MissionLinkFields.Read(s, script => files.FileExists(dataPath + script)))
+                .ToList();
+            result.Add(new MissionListFile(VfsPath.Normalize(path) ?? path, folder, sections));
+        }
+        return result;
     }
 
     /// <summary>The link of a script, or null. When two links name the script, the first link in list order. This method
