@@ -235,7 +235,7 @@ internal sealed partial class FlmmScript
     /// <summary>
     /// Adds the <c>sectionappend</c> of the plugin line after the last <c>DLL</c> line of its section, where the
     /// overlay puts it. The anchor is the shortest run of lines below the header that ends at that line and that FLMM
-    /// finds once. In the retail games, <c>[Initial MP DLLs]</c> has the same last lines, so the run can be longer than
+    /// finds once. In the retail game, <c>[Initial MP DLLs]</c> ends with the same lines, so the run can be longer than
     /// one line. Returns false after a refusal.
     /// </summary>
     /// <param name="section">The index of the section in the game file.</param>
