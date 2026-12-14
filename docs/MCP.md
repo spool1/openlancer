@@ -1085,6 +1085,12 @@ The result gives `inverse`: a mission command that reverts the call. To revert t
 
 Each script has a version. It starts at 1 and grows at each edit, undo and redo of the script. The result of each edit call gives the versions of the scripts that it changed in `versions`. A rename of an object that changes the mission lines that name it gives them too. `list_missions` gives the version and the state of each script. The state `replaced` means that a whole file of a mod gives the script. A new script of the active mod is a whole file, so it has the state `replaced` too, also when the base game has no such script.
 
+`list_missions` and `get_mission` give the slot state of each script in `slot_state`. `story_slot` tells that a story slot loads the script. `linked` tells that a link of a mission list starts the script as a new mission. Then `link` gives the link in the form of the arguments of `mission_set_link`, so a read feeds a change. The offer texts are plain text. `after_missing` gives each nickname of `after` that no link has. `not_linked` tells that the game never starts the script. The problems of `get_mission` include the problems of the link.
+
+With `order: true`, `list_missions` gives the scripts in story order, as the story order of the Missions tab shows them. Then `story_order` gives the parts in order: each story mission, each story window with its new missions, and the scripts without a link. A window part gives its window in `window`, for example `after_m03`, as `first_window` takes it.
+
+The result of a call with `create_script` gives `play`: one plain text for each new script, by its path. The text tells how the game starts the script, and the story stage where `mission_play` and F5 play it. For a script without a link, the text tells to link it with `mission_set_link`. In `edit_batch`, the batch gives `play` with the state after the last step.
+
 `mission_edit` can be a step of `edit_batch`. The strict check of the missions runs once, at the end of the batch. So a step can start a trigger that a later step adds. Each mission step gives its own `inverse` and `row_moves` in `steps`, and the batch gives no inverse. The `row_moves` of a step count from the rows before that step. One undo reverts the whole batch.
 
 One call has at most 100 commands. A `command_group` counts as one command of the 100, and each step of `edit_batch` has its own limit too. One call also runs at most 1000 mission commands in all. This budget counts each command, and each command in a `command_group` at each level. It also counts each command of each mission step of `edit_batch`, and the commands that the trigger tools and the generic tools make. The budget is not a setting, so the editor does not stop for a long time on one call.
@@ -1350,7 +1356,7 @@ This call offers a new mission on the job board of `li01_01_base`. The offer sta
 
 The result gives the plan in `plan`: the status, the kind of the start, the story state, the start place and the setup triggers. It also gives the replay path and the warnings. A plan that cannot start is data: `status` is `refused`, and `reason` tells why. For example, a path to the trigger that passes a trigger without a condition gives `refused`.
 
-A script without a story slot plays as a new mission, and its plan has no `slot`. A script without a link also gives `refused` when a save of the game cannot keep its path. A trigger that the script does not have gives `not_found`. A trigger of another script gives `invalid_argument`. A `prefab:` reference as `script` gives `invalid_argument` too, because a play starts only a mission script.
+A script without a story slot plays as a new mission, and its plan has no `slot`. `host` names the host of the play: `story_slot` with the slot, or `new_mission` with the nickname of the new mission. The `link` of a new mission gives the windows and the start of its link. The agent tools have no start from the link. The Play menu of the editor has it. A script without a link also gives `refused` when a save of the game cannot keep its path. A trigger that the script does not have gives `not_found`. A trigger of another script gives `invalid_argument`. A `prefab:` reference as `script` gives `invalid_argument` too, because a play starts only a mission script.
 
 #### The generic tools on mission items
 
@@ -1777,7 +1783,7 @@ These cases are special to `mission_play`:
 - The player gets the ship of the Ship field of the play start of the script, as with F5. Without a pick in the field, the player gets the ship of the profile. "The Play start page" in [MISSIONS.md](MISSIONS.md) tells about the field. When the edit view does not have that ship package or its ship, the tool gives `refused` with the reason.
 - When you clear the group Missions or the group Play, the tool gives `not_available`.
 
-The result gives the state of Play, the start, the kind and the name of the start, and the warnings of the plan. Play makes the plan from the saved script. When the saved script does not have the trigger of the start, the game plays the mission start, and `start` is `mission_start`.
+The result gives the state of Play, the start, the kind and the name of the start, the host, and the warnings of the plan. Play makes the plan from the saved script. When the saved script does not have the trigger of the start, the game plays the mission start, and `start` is `mission_start`.
 
 `mission_play_trace` gives the trigger changes of the mission of the OpenLancer game, oldest first: each trigger that starts, runs or stops. It works only in the editor host, and it changes nothing. Each change has a sequence number in its play, its time in seconds and the `trg:` reference of its trigger. The number of the play grows at each start of a game and at each start again of a mission play.
 
