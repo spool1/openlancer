@@ -18,7 +18,7 @@ namespace OpenLancer.Tests;
 /// links. Also the own edit of HD Edition, the lock and the remove. Each test proves that the files of the game keep their
 /// bytes, attributes and times. The fake game is in a temporary folder on the volume of the test.
 /// </summary>
-public sealed class PlayCopyTests : IDisposable
+public sealed partial class PlayCopyTests : IDisposable
 {
     private const string GoodsPatch = "[Good]\nnickname = lf_hull\nprice = 5600\n";
 

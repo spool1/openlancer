@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenLancer.Data.Export;
 
 namespace OpenLancer.Data.PlayCopies;
 
@@ -79,6 +80,18 @@ public static class PlayCopyTexts
     public static string ReadMeFull(string source) =>
         $"This folder is an OpenLancer play copy of {source}. It is a full copy, so a change in this folder does not " +
         "change your game. OpenLancer removes this folder when you click Remove play copy in File > Game link.";
+
+    /// <summary>The error of an install of mods with a mission list, when the program has no mission plugin.</summary>
+    public static string PluginMissing(string game) =>
+        $"The mods have a mission list, so the play copy of {game} needs the mission plugin. The game stops at the " +
+        $"main menu when freelancer.ini names the plugin and the plugin file is not there. {MissionPlugin.MissingText}";
+
+    /// <summary>The note after an install that added the mission plugin, with the place of its log in the play copy.</summary>
+    /// <param name="log">The full path of the plugin log in the play copy (<see cref="PlayCopy.PluginLogPath"/>).</param>
+    public static string PluginInstalled(string log) =>
+        $"New missions: OpenLancer installed the mission plugin {MissionPlugin.FileName} and its line in " +
+        $"[{MissionPlugin.SectionName}] of EXE\\freelancer.ini. The plugin writes its log to {log}." +
+        (MissionPlugin.Checked ? "" : $" {MissionPlugin.PreviewText}");
 
     /// <summary>A size in bytes for the user, for example "4.3 GB".</summary>
     public static string Size(long bytes) => bytes switch

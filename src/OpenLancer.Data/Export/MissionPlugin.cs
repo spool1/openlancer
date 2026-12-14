@@ -32,6 +32,10 @@ public sealed class MissionPlugin
     /// <summary>The install path of the plugin in the game.</summary>
     public const string InstallPath = @"DLLS\BIN\" + FileName;
 
+    /// <summary>The path of the log that the plugin writes in the game. The game writes it, so a play copy does not copy
+    /// it from the game.</summary>
+    public const string LogPath = @"DLLS\BIN\olmissions.log";
+
     /// <summary>The folder of the plugin next to the programs, as the release has it.</summary>
     public const string ReleaseFolder = @"tools\olmissions";
 

@@ -36,12 +36,23 @@ public static class PlayBuild
     }
 
     /// <summary>Merges the mods on the files of the game and runs the format checks and the content checks of its
-    /// target. The files get the route tables of the game when the mods change the routes. The merge only reads the
-    /// game folder.</summary>
+    /// target. The files get the route tables of the game when the mods change the routes. They get the line of the
+    /// mission plugin, and the plugin file when the build has one, when the mods have a mission list. The merge only
+    /// reads the game folder.</summary>
+    /// <param name="plugin">The mission plugin of the program, or null. An install gives
+    /// <see cref="MissionPlugin.Installed"/>.</param>
+    /// <param name="requirePlugin">True for an install into a play copy. Then a mission list without a plugin file is an
+    /// error, because the game stops at the main menu when its line names a plugin file that does not exist. The check
+    /// of <c>oltool validate --target</c> installs nothing, so it does not set it.</param>
     public static PlayBuildResult Run(GameReport game, IReadOnlyList<Mod> mods, IStringResourceWriter stringWriter,
-        IThnEvaluator thn)
+        IThnEvaluator thn, MissionPlugin? plugin = null, bool requirePlugin = false)
     {
-        var files = TargetBuild.Run(game.Base!, mods, ModOverlay.StringsDllName, stringWriter, thn, routeTables: true);
-        return new PlayBuildResult(files, [.. files.Diagnostics, .. FormatChecks.Run(files), .. TargetChecks.Run(files)]);
+        var files = TargetBuild.Run(game.Base!, mods, ModOverlay.StringsDllName, stringWriter, thn, routeTables: true,
+            pluginLine: true, plugin: plugin);
+        List<Diagnostic> problems = [.. files.Diagnostics];
+        if (requirePlugin && files.NeedsPlugin)
+            problems.Add(Diagnostic.Error(mods.FirstOrDefault(m => m.HasMissionList)?.Folder ?? files.MissionLists[0],
+                PlayCopyTexts.PluginMissing(game.Name)));
+        return new PlayBuildResult(files, [.. problems, .. FormatChecks.Run(files), .. TargetChecks.Run(files)]);
     }
 }

@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Text.Json;
+using OpenLancer.Data.Export;
+using OpenLancer.Data.Mods;
 using OpenLancer.Data.Validation;
 using Xunit;
 
@@ -23,9 +25,11 @@ public sealed class OltoolValidateTargetTests : IDisposable
         OltoolExportTests.RunAsync(arguments);
 
     /// <summary>A profile on the fake game with one mod that patches the goods.</summary>
-    private string Profile(string patch)
+    private string Profile(string patch) => ProfileOf(game, game.GoodsMod(patch));
+
+    /// <summary>A profile on a fake game with one mod.</summary>
+    private static string ProfileOf(ExportGame game, Mod mod)
     {
-        var mod = game.GoodsMod(patch);
         var profile = Path.Combine(game.Game.Folder, "profiles", "test.json");
         Directory.CreateDirectory(Path.GetDirectoryName(profile)!);
         File.WriteAllText(profile, JsonSerializer.Serialize(new { @base = game.Root, mods = new[] { mod.Folder } }));
@@ -76,6 +80,33 @@ public sealed class OltoolValidateTargetTests : IDisposable
         Assert.True(exit == 0, errors);
         Assert.Contains($"Note: {TargetChecks.GameplayNote}", output);
         Assert.Contains("Validation OK", output);
+    }
+
+    /// <summary>The check merges with the line of the mission plugin, as an install does. It installs nothing, so it
+    /// does not need the plugin file. The test program has no plugin.</summary>
+    [Fact]
+    public async Task AMissionListNeedsNoPluginFile()
+    {
+        ProgramPlugin.SkipWhenInstalled();
+        game.AddInitialDlls();
+        var profile = ProfileOf(game, game.ListMod());
+
+        var (exit, output, errors) = await RunAsync("validate", profile, "--target", "vanilla-1.1", "--game", game.Root);
+
+        Assert.True(exit == 0, errors);
+        Assert.DoesNotContain(MissionPlugin.FileName, errors);
+        Assert.Contains("Validation OK", output);
+
+        using (var noSection = new ExportGame())
+        {
+            noSection.Game.WriteBytes(@"EXE\Common.dll", FakeGame.VersionDll(new Version(1, 0, 1223, 11)));
+            var other = await RunAsync("validate", ProfileOf(noSection, noSection.ListMod()), "--target", "vanilla-1.1",
+                "--game", noSection.Root);
+
+            // Without [Initial SP DLLs], the game cannot load the plugin, so the check gives the error of the line.
+            Assert.Equal(1, other.Exit);
+            Assert.Contains(MissionPlugin.SectionName, other.Errors);
+        }
     }
 
     [Fact]
