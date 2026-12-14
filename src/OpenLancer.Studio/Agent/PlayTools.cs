@@ -72,6 +72,10 @@ public sealed record MissionPlayView(AgentPlayStatus Play, string Script, string
 {
     /// <summary>The warnings of the plan of the play.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    /// <summary>The host of the play: the story slot, or the new mission with its link. Null when Play made no
+    /// plan.</summary>
+    public StartHostView? Host { get; init; }
 }
 
 /// <summary>The result of <c>play_capture</c>, beside its image.</summary>

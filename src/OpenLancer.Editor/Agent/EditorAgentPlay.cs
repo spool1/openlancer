@@ -235,6 +235,7 @@ internal sealed class EditorAgentPlay(IAgentPlayEditor editor) : IAgentPlay
             RunJson.StartText(request.Script, start), kind, plan?.StartName ?? StartPlan.NameOf(kind, start))
         {
             Warnings = plan?.Warnings ?? [],
+            Host = plan == null ? null : RunJson.HostView(plan.Host),
         };
     }
 

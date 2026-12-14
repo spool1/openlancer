@@ -78,6 +78,26 @@ public sealed record CompanionView(string Object, IReadOnlyList<string> Signs, C
     public string? PointTrigger { get; init; }
 }
 
+/// <summary>The kind of the host of a play in JSON.</summary>
+public enum StartHostKind
+{
+    /// <summary>The story slot that loads the script.</summary>
+    StorySlot,
+
+    /// <summary>A new mission outside the story slots, with its link or without a link.</summary>
+    NewMission,
+}
+
+/// <summary>The host of a play in JSON (section 5.2 of the mission list design): the story slot, or the new mission.</summary>
+/// <param name="Name">The story slot, for example <c>M02</c>, or the nickname of the new mission. A save keeps the state
+/// of the mission under this name.</param>
+public sealed record StartHostView(StartHostKind Kind, string Name)
+{
+    /// <summary>The windows and the start of the link of a new mission, for example "After Mission 3 or later: At a
+    /// launch from li01_01_base, after 3 s", or null for a story slot and for a new mission without a link.</summary>
+    public string? Link { get; init; }
+}
+
 /// <summary>A setup trigger of a plan in JSON: its nickname and its lines as INI text.</summary>
 public sealed record SetupTriggerView(string Nickname, IReadOnlyList<string> Lines);
 
@@ -96,6 +116,9 @@ public sealed record StartPlanView(string Script, long Version, string Start, st
 
     /// <summary>The story slot, for example <c>M02</c>, or null.</summary>
     public string? Slot { get; init; }
+
+    /// <summary>The host of the play: the story slot, or the new mission with its link.</summary>
+    public StartHostView? Host { get; init; }
 
     /// <summary>The story stage of the start save.</summary>
     public int Stage { get; init; }
@@ -247,6 +270,7 @@ public static partial class RunJson
         {
             Reason = plan.Reason,
             Slot = plan.Host.Slot?.Slot,
+            Host = HostView(plan.Host),
             Path = plan.Path.Select(Ref).ToList(),
             ActiveSet = plan.ActiveSet.Select(Ref).ToList(),
             Warnings = plan.Warnings,
@@ -290,6 +314,13 @@ public static partial class RunJson
             },
         };
     }
+
+    /// <summary>The JSON form of the host of a play. The link names its base by the nickname.</summary>
+    public static StartHostView HostView(StartHost host) =>
+        new(host.Slot != null ? StartHostKind.StorySlot : StartHostKind.NewMission, host.Name)
+        {
+            Link = host.Link is { } link ? MissionStoryOrder.LinkText(link) : null,
+        };
 
     private static string SystemRef(string system) => ItemRefs.Format(new ItemReference(ItemRefKind.System, system));
 

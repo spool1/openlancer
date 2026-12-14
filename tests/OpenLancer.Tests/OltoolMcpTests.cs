@@ -559,6 +559,8 @@ public sealed class OltoolMcpTests
 
             Assert.Equal(("ready", "mission_start"), (Text(newMission, "status"), Text(newMission, "kind")));
             Assert.False(newMission.TryGetProperty("slot", out var slot) && slot.ValueKind != JsonValueKind.Null);
+            Assert.Equal("new_mission", Text(newMission.GetProperty("host"), "kind"));
+            Assert.EndsWith("my_test", Text(newMission.GetProperty("host"), "name"));
             Assert.StartsWith("This script has no story slot and no link.",
                 created.GetProperty("play").GetProperty(test).GetString());
             Assert.Equal(($"msn:{Story}", "M02", "act"), (Text(picked, "ref"), Text(picked, "slot"), Text(picked, "mod_id")));

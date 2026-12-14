@@ -265,6 +265,26 @@ public sealed partial class AgentPlayToolTests
 
         Assert.Equal(("approximate", Trigger("t_kill")), ((string?)result["kind"], (string?)result["start"]));
         Assert.Equal(MissionStartPoint.At("t_kill"), Assert.Single(editor.MissionRequests).Start.Request.Start);
+        Assert.Equal(("new_mission", "ol_test", null),
+            ((string?)result["host"]!["kind"], (string?)result["host"]!["name"], result["host"]!["link"]));
+    }
+
+    /// <summary>The result names the host of the play (plan note P9): the story slot, or the new mission with the
+    /// windows and the start of its link.</summary>
+    [Fact]
+    public void TheResultNamesTheHostOfThePlay()
+    {
+        var (slotHost, _) = Editor();
+        var (linkHost, editor) = Editor();
+        editor.Host = StartHost.NewMission(StartPlanTests.Link);
+
+        var slot = Ok(slotHost, "mission_play", MissionStart)["host"]!;
+        var link = Ok(linkHost, "mission_play", MissionStart)["host"]!;
+
+        Assert.Equal(("story_slot", StartPlanTests.Host.Name, null),
+            ((string?)slot["kind"], (string?)slot["name"], slot["link"]));
+        Assert.Equal(("new_mission", "ol_rescue", "After Mission 3 or later: At a launch from ol_base_b"),
+            ((string?)link["kind"], (string?)link["name"], (string?)link["link"]));
     }
 
     /// <summary>A start that the plan refuses gives refused with the reason of the plan, before the question. A trigger

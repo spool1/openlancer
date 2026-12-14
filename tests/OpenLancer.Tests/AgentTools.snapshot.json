@@ -61913,6 +61913,37 @@
                 ],
                 "description": "The story slot of the script, for example M02, or none for a new mission."
               },
+              "host": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "story_slot",
+                      "new_mission"
+                    ],
+                    "description": "story_slot for the script of a story slot, or new_mission for a script without a story slot."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The story slot, for example M02, or the nickname of the new mission. A save keeps the state of the mission under this name."
+                  },
+                  "link": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The windows and the start of the link of a new mission, for example After Mission 3 or later: At a launch from li01_01_base. None without a link."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ],
+                "description": "The host of the play: the story slot, or the new mission with its link."
+              },
               "stage": {
                 "type": "integer",
                 "description": "The story stage of the start save."
@@ -62379,6 +62410,37 @@
               "type": "string"
             },
             "description": "The warnings of the plan of the play, for example a place that the editor cannot find."
+          },
+          "host": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "story_slot",
+                  "new_mission"
+                ],
+                "description": "story_slot for the script of a story slot, or new_mission for a script without a story slot."
+              },
+              "name": {
+                "type": "string",
+                "description": "The story slot, for example M02, or the nickname of the new mission. A save keeps the state of the mission under this name."
+              },
+              "link": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The windows and the start of the link of a new mission, for example After Mission 3 or later: At a launch from li01_01_base. None without a link."
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "description": "The host of the play: the story slot, or the new mission with its link."
           },
           "rev": {
             "type": "string",

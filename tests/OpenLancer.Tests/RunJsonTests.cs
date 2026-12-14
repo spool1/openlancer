@@ -275,6 +275,27 @@ public sealed class RunJsonTests
         Assert.Contains("\"target\":\"openlancer\"", json);
     }
 
+    /// <summary>The plan names its host (plan note P9): the story slot, or the new mission with the windows and the
+    /// start of its link, or without a link. A refused plan names its host too.</summary>
+    [Fact]
+    public void ThePlanNamesItsHost()
+    {
+        var index = MissionTestData.Index(StartPlanTests.NoConditionPath);
+        StartHostView Host(StartHost host) => RunJson.View(StartPlan.Make(index, host, MissionStartPoint.MissionStart), 1).Host!;
+        var refused = RunJson.View(StartPlan.Make(index, StartPlanTests.Host, MissionStartPoint.At("s_chosen")), 1);
+
+        Assert.Equal(new StartHostView(StartHostKind.StorySlot, StartPlanTests.Host.Name), Host(StartPlanTests.Host));
+        Assert.Equal(new StartHostView(StartHostKind.NewMission, "ol_test"), Host(StartHost.NewMission("ol_test")));
+        Assert.Equal(new StartHostView(StartHostKind.NewMission, "ol_rescue")
+        {
+            Link = "After Mission 3 or later: At a launch from ol_base_b",
+        }, Host(StartHost.NewMission(StartPlanTests.Link)));
+        Assert.Equal((StartPlanStatus.Refused, StartHostKind.StorySlot), (refused.Status, refused.Host!.Kind));
+        Assert.Contains("\"host\":{\"kind\":\"new_mission\",\"name\":\"ol_test\"}",
+            JsonSerializer.Serialize(RunJson.View(StartPlan.Make(index, StartHost.NewMission("ol_test"),
+                MissionStartPoint.MissionStart), 1), EditJson.Options));
+    }
+
     [Fact]
     public void TheStartRequestReadsItsFields()
     {
