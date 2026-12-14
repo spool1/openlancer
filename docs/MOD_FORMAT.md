@@ -1264,7 +1264,9 @@ An entry of the saved `audio/lines.json` can have the source `speech_service`. T
 
 A mod can add new missions outside the 14 story slots of the game. The mission list of the mod tells when and where each new mission starts. The mission plugin of the retail games, `olmissions.dll`, reads the lists.
 
-OpenLancer Play also reads the lists (see "Mission lists in OpenLancer Play"). In this version, the export does not install the plugin yet. The release has the plugin in the folder `tools\olmissions`. To test a list in the game, install the plugin by hand in a copy of the game (see "The plugin line").
+OpenLancer Play also reads the lists (see "Mission lists in OpenLancer Play"). The export adds the plugin and its line to each package of a retail target (see "The plugin line" and "Export"). The release has the plugin in the folder `tools\olmissions`. To test a list in a retail game, install the drop-in zip in a copy of the game.
+
+The new missions in the retail games are a preview. OpenLancer did not confirm them in a play test of the retail games yet. The README of each package, the publish checklist and the Export dialog tell this.
 
 The list of a mod is the whole file `DATA/MODS/<mod id>/ol_missions.ini`. Put it in `files/` of the mod. The plugin finds the lists itself, so `freelancer.ini` needs no `[Data]` line for them. The plugin reads the list of each folder in `DATA/MODS` in the order of the folder names. Upper-case and lower-case letters have the same place in this order.
 
@@ -1428,7 +1430,13 @@ The plugin file is `DLLS/BIN/olmissions.dll` in the game folder. The game loads 
 DLL = olmissions.dll, olmissions, NORMAL
 ```
 
-A mod does not add this line with a patch, because a patch of `freelancer.ini` can add only `[Data]` lines. The export of a later version adds the plugin and the line. In this version, add them by hand to a copy of the game.
+A mod does not add this line with a patch, because a patch of `freelancer.ini` can add only `[Data]` lines. The export adds the line and the plugin file to a package of a retail target when the merged data has a mission list:
+
+- The line goes after the last `DLL` line of the last `[Initial SP DLLs]` section. The game creates the plugins of the section in the order of the lines, so the plugin starts after the controllers of the game.
+- When the file of the game already has the line, the export adds no second line. A warning tells when that line is not the last `DLL` line.
+- When the file of the game has no `[Initial SP DLLs]` section, the export gives an error.
+- The export takes the plugin from the folder `tools\olmissions` next to the program. The package has it at `DLLS\BIN\olmissions.dll`. A mod does not hold this file.
+- The README of the package gives the line and its place, so a player can add it to their own `freelancer.ini`.
 
 When the section has the line two times, the game creates the plugin two times. The first plugin is active and reads all mission lists. Each other plugin does nothing, and the log tells it. So two lines give one active plugin.
 
@@ -1508,6 +1516,8 @@ The page of the selected mod has these parts:
 | Export made | The exports of the current version with the current content and texts have a package for each target. |
 
 The recommended items tell what makes the Nexus page better, for example a description, the authors and screenshots. When an entry of the saved `audio/lines.json` has the source `speech_service`, the item "This mod has voice lines or sounds from a speech service. Say so on the mod page." shows. Its **Go to** selects the description. The checklist cannot read the page, so the item stays while the mod has such audio. The README of each package also tells the players about the speech service (see "README, Nexus page and checklist").
+
+When the saved mod has a mission list and a retail target, an item tells that the retail packages carry the mission plugin `olmissions.dll`. It also tells that the retail route of the new missions is a preview. Name the plugin and its SHA-256 on the mod page. The README of each retail package gives them. **Go to** selects the description. The item stays while the mod has a list.
 
 The Settings tab edits a draft, as the import settings of Unity do. A changed field has a blue bar and a blue label until you click **Apply**. **Revert** drops the changes. A change of the selected mod or of the active mod asks first: Apply, Revert or Cancel. A close of the window, of the profile or of the editor asks the same. The title of the window has `*` while the draft has changes.
 
@@ -2562,7 +2572,7 @@ When the deploy folder path has characters outside ASCII, lancer.exe reads the p
 
 The export makes the packages that players install. It merges one mod on the files of a target game, checks the result and writes the packages. The internal patch format stays the working format of the editor. Open the export in the editor with **Mod > Export mod...** or with **Export...** of the Mods window, or run `oltool export`.
 
-The Export dialog needs an open profile that holds the mod, because it runs the save gate of the mod (see below). The dialog reads the mod from its folder when it opens, so it uses the applied display name, version and targets. It shows the display name with **Change...**, which opens the Mods window at that field, and the publish checklist. It writes into the version folder of the output folder, and it tells that folder. After the export, it records the packages in the publish history, and it tells the next step: the upload to Nexus and the mark "published". When the Mods window has unapplied publish settings of the mod, the export asks to apply them first.
+The Export dialog needs an open profile that holds the mod, because it runs the save gate of the mod (see below). The dialog reads the mod from its folder when it opens, so it uses the applied display name, version and targets. It shows the display name with **Change...**, which opens the Mods window at that field, and the publish checklist. A mod with a mission list gets a note below the targets when you check a retail target. The note tells that each retail package carries the mission plugin. While the play test of the retail route is open, the note calls the route a preview. When the editor has no plugin, the note tells before the export that the export refuses the retail packages. The tooltip of the note gives the SHA-256 of the plugin, its line, or the reason of the refusal. The dialog reads the plugin each time it opens. It writes into the version folder of the output folder, and it tells that folder. After the export, it records the packages in the publish history, and it tells the next step: the upload to Nexus and the mark "published". When the Mods window has unapplied publish settings of the mod, the export asks to apply them first.
 
 Each export runs the save gate of the mod first (see "The save gate"). When the gate finds an error, the export writes nothing. It gives the errors of a save after this text: "The export of mod '<id>' stopped. The save gate refuses the mod with <n> errors, so a save of the mod stops too." An example is a patch with `ol.delete` of a costume that an unchanged retail cutscene loads for a DEFORMABLE without `userprops.Actor`. The Export dialog, the agent tool `export_mod` and `oltool export` give the same errors:
 
@@ -2603,6 +2613,7 @@ A package holds only the files of the mod and the merged files that the mod chan
 - A changed cutscene is Lua text. The export writes the number of each THN name that only Librelancer defines, for example `SUBTITLE`. A whole cutscene file of the mod goes into the package as it is.
 - When the mod changes the routes between the systems, a package of a retail target holds the three route tables of the game (see "Route tables").
 - The text of the mod goes into `EXE\ol_<mod id>.dll`. Its index follows the rule of the retail game: 1 plus the number of `DLL` lines in all `[Resources]` sections. A line counts also when its DLL does not exist. On HD Edition 0.7.1 the index is 8, and on the retail game it is 7. The new `DLL` line goes after the last `DLL` line of the last `[Resources]` section.
+- When the merged data has a mission list, a package of a retail target holds the mission plugin `DLLS\BIN\olmissions.dll`. It also holds the merged `freelancer.ini` with the plugin line (see "The plugin line"). It also holds the list, the scripts and the text of the mod. A package of the target OpenLancer holds no plugin, because OpenLancer Play reads the lists itself.
 - The voices file, the sounds file and the base scene files of the mod are new INI files. The voice banks and the WAV files of the sounds are whole files of the mod. The package holds them (see "Voices and sounds" and "Base scene files"). It also holds the merged `freelancer.ini` with their `[Data]` lines, and the merged `specific_npc.ini` with the new characters. The editor folder `audio/` is not in a package.
 - The package leaves out hidden and system files, names that start with `.`, `Thumbs.db`, `desktop.ini`, `*.oltmp`, `*.tmp` and names that end with `~`. The export gives a warning for each.
 
@@ -2611,6 +2622,13 @@ The export refuses these files:
 - A whole `EXE\freelancer.ini`, `EXE\dacom.ini`, `EXE\dacomsrv.ini` or `EXE\flplusplus.ini` of the mod, for a retail target. Use a patch with `ol.append`.
 - A whole INI file or cutscene of the mod with the same content as the file of the game in another form.
 - A file with the bytes of a file of a build manifest (`data-manifest`).
+- A file of the mod at `DLLS\BIN\olmissions.dll`, the place of the mission plugin.
+
+The export also refuses a mod with a mission list in these cases:
+
+- A link of a list of the mod has `test = true`. Only Play writes this line. The export then writes no package for any target.
+- The program has no plugin in `tools\olmissions` next to it. The export then refuses the packages of each retail target. The game stops at the main menu with the line and without the plugin. The reason tells how to get the plugin. In a source build, build it with `native/olmissions/build.ps1` (see [CONTRIBUTING.md](../CONTRIBUTING.md)). The Mods window checks and "Play this mod alone" show the same error.
+- In this version, the FLMM package refuses the plugin line, with the reason that it changes `[Initial SP DLLs]` of `freelancer.ini`. The drop-in zip carries the new missions.
 
 A whole INI file or cutscene of the mod that replaces a file of the game with changes gives a warning. It undoes the changes of HD Edition and of other mods in that file.
 
@@ -2654,6 +2672,8 @@ The content checks of the retail game also run on each export (see "Content chec
 ### Drop-in zip
 
 `<mod id>-<version>-<target>.zip` has the folders `DATA` and `EXE` at its top, with the letter case of the folders of the game, and the README. The player copies the files of the list to a backup folder, then extracts the zip into the game folder. A drop-in zip replaces whole files, so it does not combine with other mods that change the same files. When the mod changes the routes, the zip holds the three route tables (see "Route tables"). Two mods with the same voice name write the same bank path (see "Voice banks"). So their packages conflict at that file, as drop-in zips and as FLMM packages. The README of a drop-in zip and of an FLMM package names each bank of the mod and tells the player about this conflict.
+
+When the zip holds the mission plugin, the README tells what the plugin does and gives its version and its SHA-256. The plugin has no signature, so a player can compare the SHA-256 with the mod page. The README also gives the preview note. When two mods have `olmissions.dll`, it tells the player to keep the file with the highest file version. It tells the player to remove the mod only when no new mission runs. A save with a running new mission loads without that mission. It gives the order of a remove: first the plugin line, then the plugin, the lists and the scripts. The game stops at the main menu when it has the line and not the plugin.
 
 When the zip holds `EXE\freelancer.ini`, the README gives each line that the mod adds, with its place. A player can add these lines to their own file, and keep the options of their installer. Two OpenLancer mods with text do not work together as drop-in zips, because both use the same text index. When the export also makes the FLMM package, the README tells the player to use it for that. The FLMM package refuses some changes. Then the README does not name it.
 
@@ -2699,7 +2719,7 @@ OpenLancer ran one FLMM test, with a hand-made test package in FLMM 1.31 on vani
 
 Each package has `<mod id> README.txt`. It gives the display name, the version, the authors, the summary and the description. It also gives the requirements, the install and remove steps, the changes and the credits. Then come the permissions, the page link and the notice of the Game Content Usage Rules of Microsoft. An entry of the saved `audio/lines.json` can have the source `speech_service`. Then the README also says that a speech service made some of the voice lines or sounds. The FLMM script has the display name, the authors, the summary, the description and the page link in its header.
 
-The output folder also gets `nexus-page.txt` and `CHECKLIST.txt`. `nexus-page.txt` has one block for each field of a Nexus page, with the name of the field: the mod name, the version, the author, the category, the summary, the description in BBCode with the install steps, the requirements, the files with a description of each, the changelog, the permissions and credits, the tags and the images. Copy each block into its field. "Files" lists each valid package of the version in the folder, also of an earlier export, so two exports for two targets give one page. The checklist has the changes of the version and one line for each entry that the mod adds, changes or removes, for testers. For example: "Good 'lf_hull': price 6600 -> 5600." No text of an export has a date.
+The output folder also gets `nexus-page.txt` and `CHECKLIST.txt`. `nexus-page.txt` has one block for each field of a Nexus page, with the name of the field: the mod name, the version, the author, the category, the summary, the description in BBCode with the install steps, the requirements, the files with a description of each, the changelog, the permissions and credits, the tags and the images. Copy each block into its field. "Files" lists each valid package of the version in the folder, also of an earlier export, so two exports for two targets give one page. The checklist has the changes of the version and one line for each entry that the mod adds, changes or removes, for testers. For example: "Good 'lf_hull': price 6600 -> 5600." A package with the mission plugin gets a line with the SHA-256 of the plugin. A mission list gets a line for each link that the game keeps, in list order. The line gives the nickname, the script, and the windows and the start in the words of the column Link of the Missions tab. An `after` rule and a worth rule are also in the line. For example: "New mission m_one. Script: missions\m\one.ini. After Mission 3 or later: At a launch from li01_01_base, after 3 s." No text of an export has a date.
 
 The listed screenshots go into `screenshots\` of the output folder for the Nexus upload, with the names `01-<name>.<ext>` in list order. They do not go into the drop-in zip or the FLMM package, because a player extracts these into the game folder. The export deletes no file in `screenshots\`. An image of an earlier list stays there, and the "Images" block of `nexus-page.txt` names only the images of the current list.
 

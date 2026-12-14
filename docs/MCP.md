@@ -1725,6 +1725,8 @@ The result tells each package and if the export wrote it. `recorded` tells if th
 
 When one form refuses, the other form still exports, and the result tells the refusal. A mod with a new system exports as a drop-in zip, because the FLMM form refuses a new INI file with mod text. Give `"formats": ["drop_in"]` to make only the zip.
 
+A mod with a mission list needs the mission plugin for a retail target. Each retail package then carries `DLLS\BIN\olmissions.dll` and its line in `[Initial SP DLLs]` of `freelancer.ini`. `CHECKLIST.txt` in the folder of the version names the plugin with its SHA-256. It also gives each link of the list with its script, its windows and its start. The README of the drop-in zip gives the version and the SHA-256 of the plugin. When the program has no plugin in `tools\olmissions`, the export refuses the retail packages, and the result tells the reason. The export also refuses a mod whose list has a link with `test = true`. In this version, the FLMM form refuses the plugin line, so the drop-in zip carries the new missions. "The plugin line" in `docs/MOD_FORMAT.md` tells more.
+
 A mod with a new base of `base_create` exports in both forms. The drop-in zip holds the base file, the room copies and each merged file. The FLMM form puts the new `[Base]` before the first `[system]` and copies the base file and the room copies. "Bases" in `docs/MOD_FORMAT.md` tells more.
 
 The FLMM form writes each line end of a text as `\n`, as the read-me of FLMM tells. It keeps the quotes of a text plain, as a sample mod of FLMM does. So it holds the names of two or three lines of the copied bartenders and dealers and of `base_set_characters`. It also holds each infocard of the editor, for example the infocard that `scene_place_wreck` writes.
@@ -1741,7 +1743,7 @@ An export can take minutes. A client that asks for progress gets a progress noti
 
 ### The publish checklist
 
-`publish_checklist` gives the steps of the publish checklist of the active mod, as the Mods window and `oltool publish --json` give them. Each step is done, or tells what is missing and why. The checklist reads the saved files, so it does not count unsaved edits. The result then has a note. The tool changes nothing, so it also works while you pause the agent edits.
+`publish_checklist` gives the steps of the publish checklist of the active mod, as the Mods window and `oltool publish --json` give them. Each step is done, or tells what is missing and why. The checklist reads the saved files, so it does not count unsaved edits. The result then has a note. The tool changes nothing, so it also works while you pause the agent edits. A mod with a mission list and a retail target gets a recommended item: the retail packages carry the mission plugin. Name the plugin and its SHA-256 on the mod page. The README of each retail package gives them.
 
 ### Play
 
