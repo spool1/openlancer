@@ -74,10 +74,12 @@ const unsigned PluginFlid = 100;
 const unsigned Player = 1;
 const unsigned BaseManhattan = 0x1001;
 const unsigned BaseOther = 0x1002;
+const unsigned BaseTest = 0x1003;
 const unsigned SystemLi01 = 0x2001;
 const unsigned SystemOther = 0x2002;
-// The fake Server.dll knows the base OtherBaseNick as BaseOther.
+// The fake Server.dll knows the base OtherBaseNick as BaseOther and TestBaseNick as BaseTest.
 const char* const OtherBaseNick = "Oltest_Other_Base";
+const char* const TestBaseNick = "Oltest_Base";
 // The handle of the first offer of a session. Each next offer gets the next number.
 const unsigned long FirstOfferHandle = 77;
 
@@ -98,6 +100,10 @@ extern void (*g_storyHook)(int msg, const void* data);
 // ResetWorld sets 0.
 extern int g_timerResult;
 
+// The id of a base nickname in the fake world, or 0 when the fake world does not know it.
+unsigned BaseIdOf(const char* nickname);
+// The newest fake script that is not destroyed, or 0. Only the plugin makes fake scripts.
+unsigned NewestScript();
 int CallIndex(const std::string& text);
 bool HasCall(const std::string& text);
 // Server.dll sends a message to one controller: slot 0 of that instance.
@@ -186,5 +192,13 @@ void TestSeveralOffers();     // test_jobboard.cpp
 void TestLists();             // test_lists.cpp
 void TestLimits();            // test_limits.cpp
 void TestInstances();         // test_instances.cpp
+
+// ---------------------------------------------------------------------------
+// The scenario file (scenarios.cpp)
+// ---------------------------------------------------------------------------
+
+// Runs each scenario of the file against the plugin of g_pluginPath. The test root must have
+// DLLS\BIN, DATA and DATA\MODS, and the fake Server.dll must be installed.
+void RunScenarioFile(const std::string& path);
 
 }  // namespace harness

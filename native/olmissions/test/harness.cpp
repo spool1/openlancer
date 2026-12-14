@@ -17,15 +17,19 @@
 // Usage:
 //   harness.exe run <game name> <DLL folder> <olmissions.dll> <data folder>
 //   harness.exe retail <game name> <DLL folder> <olmissions.dll> <data folder>
+//   harness.exe scenarios <game name> <DLL folder> <olmissions.dll> <scenario file>
 //   harness.exe script <game name> <DLL folder> <ini file>
 // The data folder holds the test mods (MODS\<mod>\ol_missions.ini) and the test script
 // (MISSIONS\olplugin\olt01.ini). The harness copies them into DATA of its test root.
-// run:    the offline tests with the Common.dll of the DLL folder and the fake Server.dll.
-//         The DLL folder is the EXE folder of a game or the fake folder of the build.
-// retail: the retail Server.dll of the DLL folder loads the plugin (the loader test).
-// script: prints an INI file as the INI_Reader of the DLL folder reads it.
-// The game name is part of the name of the test root: root-<game name>, retail-<game name>
-// or script-<game name>, for example root-base, root-fake or retail-hde.
+// run:       the offline tests with the Common.dll of the DLL folder and the fake Server.dll.
+//            The DLL folder is the EXE folder of a game or the fake folder of the build.
+// retail:    the retail Server.dll of the DLL folder loads the plugin (the loader test).
+// scenarios: the scenarios of the shared scenario file (scenarios.cpp), with the Common.dll of
+//            the DLL folder and the fake Server.dll. Each scenario writes its own lists and
+//            scripts into DATA of the test root.
+// script:    prints an INI file as the INI_Reader of the DLL folder reads it.
+// The game name is part of the name of the test root: root-<game name>, retail-<game name>,
+// scenarios-<game name> or script-<game name>, for example root-base, root-fake or retail-hde.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -101,18 +105,27 @@ bool MakeTestRoot(const char* prefix, const std::string& game, const std::string
     return ok;
 }
 
-// Makes DLLS\BIN and DATA in the test root and copies the test script into DATA. Each session
-// copies the test mods that it needs (UseTestMods).
-bool MakeGameFolders(const TestRoot& test, const std::string& dataFolder)
+// Makes DLLS\BIN, DATA and DATA\MODS in the test root and deletes the plugin log of an
+// earlier run.
+void MakeRootFolders(const TestRoot& test)
 {
     const std::string& root = test.root;
     g_binDir = root + "DLLS\\BIN\\";
     g_dataDir = root + "DATA\\";
-    g_fixtureDir = dataFolder + "\\";
-    std::string scripts = g_dataDir + "MISSIONS\\OLPLUGIN\\";
-    for (const std::string& dir : {root + "DLLS\\", g_binDir, g_dataDir, g_dataDir + "MISSIONS\\", scripts, g_dataDir + "MODS\\"})
+    for (const std::string& dir : {root + "DLLS\\", g_binDir, g_dataDir, g_dataDir + "MODS\\"})
         CreateDirectoryA(dir.c_str(), nullptr);
     DeleteFileA((g_binDir + "olmissions.log").c_str());
+}
+
+// Makes the folders of the test root and copies the test script into DATA. Each session
+// copies the test mods that it needs (UseTestMods).
+bool MakeGameFolders(const TestRoot& test, const std::string& dataFolder)
+{
+    MakeRootFolders(test);
+    g_fixtureDir = dataFolder + "\\";
+    std::string scripts = g_dataDir + "MISSIONS\\OLPLUGIN\\";
+    for (const std::string& dir : {g_dataDir + "MISSIONS\\", scripts})
+        CreateDirectoryA(dir.c_str(), nullptr);
     return CopyTo(g_fixtureDir + "MISSIONS\\olplugin\\olt01.ini", scripts + "olt01.ini");
 }
 
@@ -137,6 +150,29 @@ bool CheckLoadedCopy(const char* module, const std::string& gameDir)
     return ok;
 }
 
+// The setup of the offline modes after the folders: the save folder, the copy of the plugin,
+// the Common.dll of the test root and the fake Server.dll. Returns 0, or the exit code.
+int PrepareOffline(const TestRoot& test, const std::string& pluginDll)
+{
+    g_saveDir = test.root + "saves\\";
+    CreateDirectoryA(g_saveDir.c_str(), nullptr);
+    g_pluginPath = g_binDir + "olmissions.dll";
+    if (!CopyTo(pluginDll, g_pluginPath))
+        return 2;
+    if (!LoadCommon(test.gameDir))
+        return 2;
+    if (!CheckLoadedCopy("Common.dll", test.gameDir))
+        return 1;
+    return InstallFakeServer(ExeDir() + "server.dll") ? 0 : 2;
+}
+
+int Result()
+{
+    printf("\nRESULT %s: %d passed, %d failed (plugin log: %solmissions.log)\n", g_fail == 0 ? "PASS" : "FAIL", g_pass,
+           g_fail, g_binDir.c_str());
+    return g_fail == 0 ? 0 : 1;
+}
+
 int RunTests(const std::string& game, const std::string& dllFolder, const std::string& pluginDll,
              const std::string& dataFolder)
 {
@@ -145,19 +181,8 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
         return 2;
     if (!MakeGameFolders(test, dataFolder))
         return 2;
-    g_saveDir = test.root + "saves\\";
-    CreateDirectoryA(g_saveDir.c_str(), nullptr);
-    g_pluginPath = g_binDir + "olmissions.dll";
-    if (!CopyTo(pluginDll, g_pluginPath))
-        return 2;
-
-    if (!LoadCommon(test.gameDir))
-        return 2;
-    if (!CheckLoadedCopy("Common.dll", test.gameDir))
-        return 1;
-
-    if (!InstallFakeServer(ExeDir() + "server.dll"))
-        return 2;
+    if (int code = PrepareOffline(test, pluginDll))
+        return code;
 
     TestNewGame();
     TestStartAndSuccess();
@@ -173,10 +198,20 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
     TestLists();
     TestLimits();
     TestInstances();
+    return Result();
+}
 
-    printf("\nRESULT %s: %d passed, %d failed (plugin log: %solmissions.log)\n", g_fail == 0 ? "PASS" : "FAIL", g_pass,
-           g_fail, g_binDir.c_str());
-    return g_fail == 0 ? 0 : 1;
+int RunScenarios(const std::string& game, const std::string& dllFolder, const std::string& pluginDll,
+                 const std::string& scenarioFile)
+{
+    TestRoot test;
+    if (!MakeTestRoot("scenarios", game, dllFolder, test))
+        return 2;
+    MakeRootFolders(test);
+    if (int code = PrepareOffline(test, pluginDll))
+        return code;
+    RunScenarioFile(scenarioFile);
+    return Result();
 }
 
 // Prints every section and value of an INI file as the INI_Reader of the game sees it.
@@ -346,10 +381,13 @@ int main(int argc, char** argv)
         return harness::RunTests(argv[2], argv[3], argv[4], argv[5]);
     if (argc == 6 && strcmp(argv[1], "retail") == 0)
         return harness::RetailLoader(argv[2], argv[3], argv[4], argv[5]);
+    if (argc == 6 && strcmp(argv[1], "scenarios") == 0)
+        return harness::RunScenarios(argv[2], argv[3], argv[4], argv[5]);
     if (argc == 5 && strcmp(argv[1], "script") == 0)
         return harness::DumpScript(argv[2], argv[3], argv[4]);
     printf("usage: harness.exe run <game name> <DLL folder> <olmissions.dll> <data folder>\n"
            "       harness.exe retail <game name> <DLL folder> <olmissions.dll> <data folder>\n"
+           "       harness.exe scenarios <game name> <DLL folder> <olmissions.dll> <scenario file>\n"
            "       harness.exe script <game name> <DLL folder> <ini file>\n");
     return 2;
 }

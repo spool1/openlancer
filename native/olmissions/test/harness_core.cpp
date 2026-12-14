@@ -300,10 +300,7 @@ bool __cdecl FakeSinglePlayer() { return g_single; }
 
 int __cdecl FakeGetBaseId(unsigned& id, const char* nickname)
 {
-    if (_stricmp(nickname, "Li01_01_Base") == 0)
-        id = BaseManhattan;
-    else
-        id = _stricmp(nickname, OtherBaseNick) == 0 ? BaseOther : 0;
+    id = BaseIdOf(nickname);
     return 0;
 }
 
@@ -351,6 +348,24 @@ bool KnownScript(unsigned flid)
 }
 
 }  // namespace
+
+unsigned BaseIdOf(const char* nickname)
+{
+    if (_stricmp(nickname, "Li01_01_Base") == 0)
+        return BaseManhattan;
+    if (_stricmp(nickname, OtherBaseNick) == 0)
+        return BaseOther;
+    return _stricmp(nickname, TestBaseNick) == 0 ? BaseTest : 0;
+}
+
+unsigned NewestScript()
+{
+    for (auto script = g_scripts.rbegin(); script != g_scripts.rend(); ++script) {
+        if (!script->second.destroyed)
+            return script->first;
+    }
+    return 0;
+}
 
 int CallIndex(const std::string& text)
 {
