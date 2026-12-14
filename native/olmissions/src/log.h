@@ -21,6 +21,9 @@ const char* DataFolder();
 // cuts a line that is longer than the log buffer, and the cut line ends with "...". Each line
 // opens, appends and closes the file, so the log survives a crash. The file calls are KERNEL32
 // only, so it also works in DllMain.
+// The size limit: at the first line of a process, a log of 1 MiB or more replaces
+// olmissions.log.old, and the new log starts with a "log older=" line that names that file. The
+// plugin does not move the log while the game runs, so the log of one game is in one file.
 void Log(const char* format, ...);
 
 // Appends item to the comma list in out, for a log line. When the item does not fit, the list

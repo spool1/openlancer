@@ -140,7 +140,7 @@ bool MakeTestRoot(const char* prefix, const std::string& game, const std::string
     return ok;
 }
 
-// Makes DLLS\BIN, DATA and DATA\MODS in the test root and deletes the plugin log of an
+// Makes DLLS\BIN, DATA and DATA\MODS in the test root and deletes the plugin logs of an
 // earlier run.
 void MakeRootFolders(const TestRoot& test)
 {
@@ -150,6 +150,7 @@ void MakeRootFolders(const TestRoot& test)
     for (const std::string& dir : {root + "DLLS\\", g_binDir, g_dataDir, g_dataDir + "MODS\\"})
         CreateDirectoryA(dir.c_str(), nullptr);
     DeleteFileA((g_binDir + "olmissions.log").c_str());
+    DeleteFileA((g_binDir + "olmissions.log.old").c_str());
 }
 
 // Makes the folders of the test root and copies the test script into DATA. Each session
@@ -220,6 +221,7 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
     if (int code = PrepareOffline(test, pluginDll))
         return code;
 
+    TestLogLimit();
     TestNewGame();
     TestStartAndSuccess();
     TestSaveLoad();

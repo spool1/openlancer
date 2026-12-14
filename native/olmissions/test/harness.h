@@ -181,6 +181,7 @@ extern const char* const ScriptBlockKeySave;
 // Test groups, in the order of the run
 // ---------------------------------------------------------------------------
 
+void TestLogLimit();          // test_log.cpp
 void TestNewGame();           // test_launch.cpp
 void TestStartAndSuccess();   // test_launch.cpp
 void TestSaveLoad();          // test_saves.cpp
