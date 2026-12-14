@@ -847,11 +847,13 @@ void OlHost::RunStoryCheck()
 }
 
 // The first link with this start at this base that has no success yet and can start at all.
+// An "after" line that names no link stops a link, but not a test link: the "after" rule does
+// not apply to a test link.
 int OlHost::FindLink(StartKind start, unsigned base) const
 {
     for (size_t i = 0; i < links_.Count(); ++i) {
         const Link& link = links_[i];
-        if (link.start == start && link.baseId != 0 && link.baseId == base && !link.afterMissing &&
+        if (link.start == start && link.baseId != 0 && link.baseId == base && (!link.afterMissing || link.test) &&
             !IsDone(link.nick))
             return static_cast<int>(i);
     }
@@ -887,7 +889,8 @@ void OlHost::DoneList(char* out, size_t size) const
 }
 
 // The heap has no memory for a list or a text of the plugin. The plugin then starts nothing
-// more in this process.
+// more in this process: OnMessage drops each message other than the login while the plugin is
+// passive, and OnLogin keeps the plugin passive when memoryOk_ is false.
 void OlHost::NoMemory(const char* what)
 {
     memoryOk_ = false;

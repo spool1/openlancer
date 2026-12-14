@@ -1,5 +1,6 @@
 // test_lists.cpp - the tests of the mission lists in DATA\MODS: each key, each skip reason,
-// the ignored lines, the order of the mod folders and a list that the heap cannot hold.
+// the ignored lines, the order of the mod folders, the path limits and a list that the heap
+// cannot hold.
 // Our own code, test use only.
 
 #define WIN32_LEAN_AND_MEAN
@@ -169,6 +170,8 @@ void TestSkipReasons()
         {"olb_icon7", script + board + offers + "offer_icon = 7\n", "a jobboard link needs an offer_icon from 1 to 6"},
         {"olb_good", script + launch, ""},
         {"OLB_GOOD", script + launch, "the list of oltest_skip has a link with this nickname first"},
+        // A skipped link is not in the list. So the link of oltest_skip2 with this nickname stays.
+        {"olb_later", script + "first_window = after_m01\nbase = Li01_01_Base\n", "no start"},
     };
     std::string list;
     int skips = 0;
@@ -182,8 +185,8 @@ void TestSkipReasons()
     }
     UseTestMods({});
     WriteModList("oltest_skip", list);
-    // The second list has a link with the nickname of a link of the first list.
-    WriteModList("oltest_skip2", LaunchLink("olb_good", "delay = 9"));
+    // The second list has a link with the nickname of a good link and of a skipped link of the first list.
+    WriteModList("oltest_skip2", LaunchLink("olb_good", "delay = 9") + LaunchLink("olb_later"));
     if (!StartSessionWithMods())
         return Check(false, "session start");
     std::string log = NewLog();
@@ -199,8 +202,10 @@ void TestSkipReasons()
     Check(HasSkip(log, "olb_good", "the list of oltest_skip has a link with this nickname first"),
           "skip: a link of a later list with the nickname of an earlier link (the first list wins)");
     Check(CountOf(log, "list skip ") == static_cast<size_t>(skips + 1), Format("skip: one log line for each skipped link (%d)", skips + 1));
-    Check(Has(log, "list olb_good mod=oltest_skip start=launch") && Has(log, "links=1 (olb_good) api=ok"),
+    Check(Has(log, "list olb_good mod=oltest_skip start=launch") && Has(log, "links=2 (olb_good,olb_later) api=ok"),
           "skip: the good link of the list stays, so a bad link does not stop the list");
+    Check(HasSkip(log, "olb_later", "no start") && Has(log, "list olb_later mod=oltest_skip2 start=launch"),
+          "skip: a skipped link does not keep its nickname, so a later good link with the nickname stays");
     EndSession();
     NewLog();
 }
@@ -276,12 +281,38 @@ void TestIgnoredLines()
     Check(!HasCall("offer create"), "after: a link with an after line that names no link never shows an offer");
     EndSession();
     NewLog();
+
+    // The after rule does not apply to a test link. So an after line that names no link does not stop it.
+    UseTestMods({});
+    WriteModList("oltest_ignore", "[OLMission]\n"
+                                  "nickname = oli_testorphan\n"
+                                  "script = missions\\olplugin\\olt01.ini\n"
+                                  "first_window = after_m01\n"
+                                  "start = jobboard\n"
+                                  "base = Li01_01_Base\n"
+                                  "offer_title = 1\noffer_text = 2\noffer_briefing = 3\noffer_icon = 1\n"
+                                  "after = oli_nobody\n"
+                                  "test = true\n");
+    if (!StartSessionWithMods())
+        return Check(false, "session start with a test link");
+    log = NewLog();
+    Check(Has(log, "list oli_testorphan: after oli_nobody names no link, but oli_testorphan has test = true, so it can start"),
+          "after: a test link with a line that names no link logs that it can start");
+    Login();
+    LoadSave(WriteSave("testorphan.fl", StoryFree, nullptr), "test orphan");
+    g_calls.clear();
+    HostMessage(ol::MsgBaseEnter, &enter);
+    Check(HasCall("offer create"), "after: a test link with an after line that names no link shows its offer");
+    EndSession();
+    NewLog();
 }
 
 void TestFolderOrder()
 {
     // The order of the names with the letters as upper case: alpha, Beta, gamma, modA, mod_b.
     // An order with the letters as lower case gives mod_b before moda.
+    // NTFS gives the folders of a search in this order already. So on NTFS this check finds a
+    // wrong case fold, but not a missing sort. The sort is for other file systems, for example FAT.
     const char* folders[] = {"mod_b", "gamma", "Beta", "modA", "alpha"};
     UseTestMods({});
     for (const char* folder : folders)
@@ -319,6 +350,68 @@ void TestFolderOrder()
     NewLog();
 }
 
+// The path limits of the game folder: a deep test root whose DATA folder has 205 characters.
+// The plugin skips a link when the DATA folder and the script path have 260 characters or more,
+// and a mod when the path of its list has 260 characters or more.
+void TestLongPaths()
+{
+    const size_t DataLength = 205;   // the DATA folder of the deep root, with its backslash
+    const std::string root = g_dataDir.substr(0, g_dataDir.size() - 5);
+    if (root.size() + 2 + 5 > DataLength) {
+        printf("NOTE the test root path is too long for the test of the path limits, so it does not run\n");
+        return;
+    }
+    const std::string deep = root + std::string(DataLength - 5 - root.size() - 1, 'd') + "\\";
+    const std::string mainData = g_dataDir;
+    const std::string mainBin = g_binDir;
+    const std::string mainPlugin = g_pluginPath;
+    g_dataDir = deep + "DATA\\";
+    g_binDir = deep + "DLLS\\BIN\\";
+    g_pluginPath = g_binDir + "olmissions.dll";
+    const std::string scripts = g_dataDir + "MISSIONS\\OLPLUGIN\\";
+    for (const std::string& dir : {deep, deep + "DLLS\\", g_binDir, g_dataDir, g_dataDir + "MISSIONS\\", scripts})
+        CreateDirectoryA(dir.c_str(), nullptr);
+    DeleteFileA((g_binDir + "olmissions.log").c_str());
+    NewLog();   // the log mark of the log of the deep root
+    bool ready = g_dataDir.size() == DataLength && CopyFileA(mainPlugin.c_str(), g_pluginPath.c_str(), FALSE) &&
+                 CopyFileA((mainData + "MISSIONS\\OLPLUGIN\\olt01.ini").c_str(), (scripts + "olt01.ini").c_str(), FALSE) &&
+                 UseTestMods({});
+    if (ready) {
+        // 205 + 55 = 260 characters: skip. 205 + 54 = 259 characters: the length is good, but the file does not exist.
+        const std::string join = "missions\\olplugin\\" + std::string(33, 'j') + ".ini";
+        const std::string edge = "missions\\olplugin\\" + std::string(32, 'j') + ".ini";
+        WriteModList("oltest_long", LaunchLink("olp_good") + "[OLMission]\nnickname = olp_join\nscript = " + join +
+                                        "\nfirst_window = after_m01\nstart = launch\nbase = Li01_01_Base\n" +
+                                        "[OLMission]\nnickname = olp_edge\nscript = " + edge +
+                                        "\nfirst_window = after_m01\nstart = launch\nbase = Li01_01_Base\n");
+        // The list path is DATA + "MODS\\" + folder + "\\ol_missions.ini": 259 characters with a folder name
+        // of 33 characters, and 260 characters with 34.
+        WriteModList(std::string(33, 'm'), LaunchLink("olp_folder"));
+        CreateDirectoryA((g_dataDir + "MODS\\" + std::string(34, 'n')).c_str(), nullptr);
+        if (StartSessionWithMods()) {
+            std::string log = NewLog();
+            Check(HasSkip(log, "olp_join", "DATA folder and script path have 260 characters or more (script=" + join + ")"),
+                  "path: a link whose DATA folder and script path have 260 characters is skipped");
+            Check(HasSkip(log, "olp_edge", "script file not found (script=" + edge + ")"),
+                  "path: 259 characters of DATA folder and script path are not too long");
+            Check(Has(log, "list skip mod " + std::string(34, 'n') + ": the path of its list has 260 characters or more"),
+                  "path: a mod whose list path has 260 characters is skipped");
+            Check(Has(log, "links=2 (olp_folder,olp_good) api=ok"),
+                  "path: a list path of 259 characters is read, and the good link of the deep root stays");
+            EndSession();
+        } else {
+            Check(false, "session start in the deep test root");
+        }
+        UseTestMods({});
+    } else {
+        Check(false, "make the deep test root");
+    }
+    g_dataDir = mainData;
+    g_binDir = mainBin;
+    g_pluginPath = mainPlugin;
+    NewLog();   // the log mark of the main log again
+}
+
 void TestListTooLarge()
 {
     UseTestMods({});
@@ -354,6 +447,7 @@ void TestLists()
     TestSkipReasons();
     TestIgnoredLines();
     TestFolderOrder();
+    TestLongPaths();
     TestListTooLarge();
 }
 

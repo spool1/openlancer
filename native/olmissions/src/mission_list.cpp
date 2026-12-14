@@ -472,8 +472,9 @@ bool MissionList::ParseList(const char* mod, char* text, size_t size)
     return !inLink || Finish(mod, section);
 }
 
-// Checks one section. A good link goes into the list with copies of its texts. Returns false
-// when the heap has no memory.
+// Checks one section. A good link goes into the list with copies of its texts. A skipped link
+// is not in the list: a later good link with its nickname stays, and an "after" line that names
+// the skipped link names no link. Returns false when the heap has no memory.
 bool MissionList::Finish(const char* mod, const ListSection& section)
 {
     Link link;
@@ -544,7 +545,11 @@ void MissionList::FindMissingAfters()
             const char* name = After(link, a);
             if (Find(name) < 0) {
                 link.afterMissing = true;
-                Log("list %s: after %s names no link, so %s never starts", link.nick, name, link.nick);
+                if (link.test)
+                    Log("list %s: after %s names no link, but %s has test = true, so it can start", link.nick, name,
+                        link.nick);
+                else
+                    Log("list %s: after %s names no link, so %s never starts", link.nick, name, link.nick);
             }
         }
     }

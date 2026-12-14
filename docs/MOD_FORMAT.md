@@ -1333,11 +1333,12 @@ The rules of a list:
 - Write one `after` line for each mission. A comma list names no link.
 - A value goes to the end of its line. Do not put a comment after a value. A line that starts with `;` is a comment.
 - When a key other than `after` has two lines in a section, the last line counts.
-- When two links have the same nickname, the link of the first list wins. Upper-case and lower-case letters are the same in a nickname.
+- When two links have the same nickname, the link of the first list wins. Upper-case and lower-case letters are the same in a nickname. A link that the plugin skips (see below) does not count. A later link with its nickname stays, and an `after` line that names the skipped link names no link.
 - A nickname has at most 1000 characters. The game reads at most 1023 characters of a line of a save, and the save keeps the nickname on one line.
 - A nickname and a script path have no `,` and no `;`. The game ends a value of a save at these characters.
 - The script path has at most 59 characters. The game does not open a longer script path.
-- An `after` line that names no link stops its link. That link never starts.
+- The path of the `DATA` folder of the game and the script path have fewer than 260 characters together. The game does not open a longer path. So install the game in a folder with a short path.
+- An `after` line that names no link stops its link. That link never starts, but a link with `test = true` can start.
 - A delay below 0 becomes 0, and a delay above 60 becomes 60.
 
 The plugin skips a bad link and writes the reason in its log, `DLLS/BIN/olmissions.log` in the game folder. A link is bad when one of these is true:
@@ -1349,7 +1350,9 @@ The plugin skips a bad link and writes the reason in its log, `DLLS/BIN/olmissio
 - Its script path breaks a rule above, or the script file is not below `DATA`.
 - It is a `jobboard` link without `offer_title`, `offer_text` or `offer_briefing`, or with an `offer_icon` outside 1 to 6.
 
-The log also names each line that the plugin ignores: an unknown key, a line of an unknown section, a line without `=` and a line before the first section.
+The plugin also skips the list of a mod folder when the path of the list has 260 characters or more.
+
+The log also names each line that the plugin ignores: an unknown key, a line without `=` and a line before the first section. For an unknown section, the log has one line, and the plugin ignores each line of the section.
 
 `test = true` is only for a test of one mission. A link with it can start also after a success, outside its windows, before its `after` missions and below its `worth_min`. An exported mod must not have it.
 

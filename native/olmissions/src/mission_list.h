@@ -45,7 +45,7 @@ struct Link {
     unsigned    offerIcon;      // 1 to 6
     unsigned    offerReward;    // the credits that the offer shows
     bool        test;
-    bool        afterMissing;   // an "after" line names no link, so the link never starts
+    bool        afterMissing;   // an "after" line names no link, so the link never starts (a test link can)
     unsigned    baseId;         // the id of the base. The plugin finds it at the login.
 };
 
