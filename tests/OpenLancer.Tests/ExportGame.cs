@@ -74,6 +74,22 @@ internal sealed class ExportGame : IDisposable
 
         """;
 
+    /// <summary>A hand-written mission list with one link of a launch start, for <see cref="ListMod"/>.</summary>
+    public const string ListText = """
+        [OLMission]
+        nickname = m_one
+        script = missions\m\one.ini
+        first_window = after_m03
+        start = launch
+        base = li01_01_base
+        """;
+
+    /// <summary>The bytes of the plugin file of <see cref="Plugin"/>.</summary>
+    public static readonly byte[] PluginBytes = Encoding.ASCII.GetBytes("not a real plugin");
+
+    /// <summary>The values of the line of the mission plugin, as <see cref="DllLines"/> gives them.</summary>
+    public static string PluginLine => string.Join(", ", MissionPlugin.LineValues);
+
     public ExportGame(bool hd = false)
     {
         Game = new FakeGame();
@@ -137,6 +153,22 @@ internal sealed class ExportGame : IDisposable
             text.Replace("[Resources]", (sections ?? (IsHd ? HdSpDlls : SpDlls) + MpDlls) + "[Resources]"));
     }
 
+    /// <summary>A mod with the mission list <see cref="ListText"/>, and more files.</summary>
+    /// <param name="more">The path of each more file in the mod folder to its text.</param>
+    public Mod ListMod(string id = "m", Dictionary<string, string>? more = null) =>
+        Mod(id, new Dictionary<string, string>(more ?? []) { [$@"files\DATA\MODS\{id}\ol_missions.ini"] = ListText });
+
+    /// <summary>Writes <see cref="PluginBytes"/> as the plugin file in the release folder of a test program folder, and
+    /// gives that plugin.</summary>
+    public MissionPlugin Plugin()
+    {
+        var folder = Path.Combine(Game.Folder, "program");
+        var file = Path.Combine(folder, "tools", "olmissions", MissionPlugin.FileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, PluginBytes);
+        return MissionPlugin.NextTo(folder)!;
+    }
+
     /// <summary>A mod with one patch of the goods.</summary>
     public Mod GoodsMod(string patch, string id = "m") => Mod(id, new() { [@"patches\" + GoodsPath] = patch });
 
@@ -170,6 +202,14 @@ internal sealed class ExportGame : IDisposable
     /// <summary>A section of a parsed file by its key.</summary>
     public static Section Section(IniDocument document, string nickname) =>
         document.Sections.Single(s => s["nickname"]?[0].ToString() == nickname);
+
+    /// <summary>The values of each <c>DLL</c> line of the sections with a name, in file order.</summary>
+    public static string[] DllLines(IniDocument document, string section) =>
+        document.Sections.Where(s => s.Name.Equals(section, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(s => s)
+            .Where(e => e.Name.Equals("DLL", StringComparison.OrdinalIgnoreCase))
+            .Select(e => string.Join(", ", e.Select(v => v.ToString()!.Trim())))
+            .ToArray();
 
     private static void Write(string path, string text)
     {

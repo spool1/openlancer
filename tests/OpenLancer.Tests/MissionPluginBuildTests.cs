@@ -21,17 +21,6 @@ namespace OpenLancer.Tests;
 /// </summary>
 public sealed class MissionPluginBuildTests
 {
-    private const string List = """
-        [OLMission]
-        nickname = m_one
-        script = missions\m\one.ini
-        first_window = after_m03
-        start = launch
-        base = li01_01_base
-        """;
-
-    private static readonly byte[] PluginBytes = Encoding.ASCII.GetBytes("not a real plugin");
-
     private static readonly string[] ResourcesOfVanilla = ["InfoCards.dll"];
 
     /// <summary>A game with the sections of <c>[Initial SP DLLs]</c> and <c>[Initial MP DLLs]</c>.</summary>
@@ -42,23 +31,6 @@ public sealed class MissionPluginBuildTests
         return game;
     }
 
-    /// <summary>A mod with a mission list, and more files.</summary>
-    private static Mod ListMod(ExportGame game, string id = "m", Dictionary<string, string>? more = null)
-    {
-        var files = new Dictionary<string, string>(more ?? []) { [$@"files\DATA\MODS\{id}\ol_missions.ini"] = List };
-        return game.Mod(id, files);
-    }
-
-    /// <summary>A plugin file in the release folder of a test program folder.</summary>
-    private static MissionPlugin Plugin(ExportGame game)
-    {
-        var folder = Path.Combine(game.Game.Folder, "program");
-        var file = Path.Combine(folder, "tools", "olmissions", MissionPlugin.FileName);
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllBytes(file, PluginBytes);
-        return MissionPlugin.NextTo(folder)!;
-    }
-
     private static TargetFiles Build(ExportGame game, IReadOnlyList<Mod> mods, bool line = true,
         MissionPlugin? plugin = null) =>
         TargetBuild.Run(game.Base, mods, ModExport.DllName(mods[^1].Id), TestWorkspace.FakeDllWriter.Instance,
@@ -67,16 +39,6 @@ public sealed class MissionPluginBuildTests
     /// <summary>The changed freelancer.ini of a build, parsed from its bytes.</summary>
     private static IniDocument FreelancerIni(TargetFiles files) =>
         Parse(Text(files.File(ModOverlay.FreelancerIniPath)!.Bytes), ModOverlay.FreelancerIniPath);
-
-    /// <summary>The values of each <c>DLL</c> line of the sections with a name, in file order.</summary>
-    private static string[] DllLines(IniDocument document, string section) =>
-        document.Sections.Where(s => s.Name.Equals(section, StringComparison.OrdinalIgnoreCase))
-            .SelectMany(s => s)
-            .Where(e => e.Name.Equals("DLL", StringComparison.OrdinalIgnoreCase))
-            .Select(e => string.Join(", ", e.Select(v => v.ToString()!.Trim())))
-            .ToArray();
-
-    private static string PluginLine => string.Join(", ", MissionPlugin.LineValues);
 
     private static void AssertNoProblems(TargetFiles files) => Assert.Empty(files.Diagnostics);
 
@@ -95,9 +57,9 @@ public sealed class MissionPluginBuildTests
     public void TheLineIsTheLastDllLineOfTheGameAfterTheLastControllerAndTheOtherSectionsStay()
     {
         using var game = Game();
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         AssertNoProblems(files);
         var ini = FreelancerIni(files);
@@ -115,9 +77,9 @@ public sealed class MissionPluginBuildTests
     public void TheLineOfHdEditionComesAfterTheLineOfTheAddedDll()
     {
         using var game = Game(hd: true);
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         AssertNoProblems(files);
         var ini = FreelancerIni(files);
@@ -134,7 +96,7 @@ public sealed class MissionPluginBuildTests
         using var game = Game();
         var mod = game.GoodsMod("[Good]\nnickname = lf_hull\nprice = 5600\n");
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         AssertNoProblems(files);
         Assert.Null(files.File(ModOverlay.FreelancerIniPath));
@@ -147,9 +109,9 @@ public sealed class MissionPluginBuildTests
     public void ABuildWithoutTheFlagAndTheDefaultMergeGetNoLine()
     {
         using var game = Game();
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
-        var files = Build(game, [mod], line: false, plugin: Plugin(game));
+        var files = Build(game, [mod], line: false, plugin: game.Plugin());
         var overlay = ModOverlay.Build(game.Base, [mod], TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator,
             OverlayOptions.Default);
 
@@ -169,9 +131,9 @@ public sealed class MissionPluginBuildTests
     {
         using var game = Game();
         game.AddInitialDlls(SpDlls + "DLL = OLMISSIONS.DLL, olmissions, NORMAL\n\n");
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         AssertNoProblems(files);
         // The merge does not change freelancer.ini, so the build does not hold it.
@@ -184,9 +146,9 @@ public sealed class MissionPluginBuildTests
     {
         using var game = Game();
         game.AddInitialDlls("[Initial SP DLLs]\nDLL = olmissions.dll, olmissions, NORMAL\nDLL = Core.dll, LastPop, LOWEST\n\n");
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         var warning = Assert.Single(files.Diagnostics);
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
@@ -198,9 +160,9 @@ public sealed class MissionPluginBuildTests
     public void AGameWithoutTheSectionGivesAnError()
     {
         using var game = new ExportGame();
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         var error = Assert.Single(files.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains("No [Initial SP DLLs] section", error.Message);
@@ -211,10 +173,10 @@ public sealed class MissionPluginBuildTests
     public void AListOfALowerModAlsoCounts()
     {
         using var game = Game();
-        var low = ListMod(game, "low");
+        var low = game.ListMod("low");
         var high = game.GoodsMod("[Good]\nnickname = lf_hull\nprice = 5600\n", "high");
 
-        var files = Build(game, [low, high], plugin: Plugin(game));
+        var files = Build(game, [low, high], plugin: game.Plugin());
 
         AssertNoProblems(files);
         Assert.Equal([@"DATA\MODS\low\ol_missions.ini"], files.MissionLists, StringComparer.OrdinalIgnoreCase);
@@ -226,9 +188,9 @@ public sealed class MissionPluginBuildTests
     public void ThePluginFileHasItsKindItsBytesAndItsPlaceInTheOrderOfThePaths()
     {
         using var game = Game();
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         var plugin = files.File(MissionPlugin.InstallPath)!;
         Assert.Equal(TargetFileKind.Plugin, plugin.Kind);
@@ -245,9 +207,9 @@ public sealed class MissionPluginBuildTests
     {
         using var game = Game();
         game.Game.WriteBytes(MissionPlugin.InstallPath, Encoding.ASCII.GetBytes("an older plugin"));
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         AssertNoProblems(files);
         var plugin = files.File(MissionPlugin.InstallPath)!;
@@ -259,7 +221,7 @@ public sealed class MissionPluginBuildTests
     public void ABuildWithTheLineAndNoPluginNeedsThePluginAndGivesNoDiagnostic()
     {
         using var game = Game();
-        var mod = ListMod(game);
+        var mod = game.ListMod();
 
         var files = Build(game, [mod]);
 
@@ -274,9 +236,9 @@ public sealed class MissionPluginBuildTests
     public void AModFileAtThePathOfThePluginIsAnError()
     {
         using var game = Game();
-        var mod = ListMod(game, more: new() { [@"files\" + MissionPlugin.InstallPath] = "a plugin of the mod" });
+        var mod = game.ListMod(more: new() { [@"files\" + MissionPlugin.InstallPath] = "a plugin of the mod" });
 
-        var files = Build(game, [mod], plugin: Plugin(game));
+        var files = Build(game, [mod], plugin: game.Plugin());
 
         var error = Assert.Single(files.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Contains(MissionPlugin.InstallPath, error.Message);
@@ -288,14 +250,14 @@ public sealed class MissionPluginBuildTests
     public void TheLineDoesNotChangeTheIndexOfTheTextDllAndBothLinesAreInOneDocument()
     {
         using var game = Game();
-        var mod = ListMod(game, more: new()
+        var mod = game.ListMod(more: new()
         {
             [@"patches\" + GoodsPath] = "[Good]\nol.new = true\nnickname = ol_hull\nids_name = $str:name\n",
             ["strings.json"] = """{ "strings": { "name": "Name" } }""",
         });
 
         var without = Build(game, [mod], line: false);
-        var with = Build(game, [mod], plugin: Plugin(game));
+        var with = Build(game, [mod], plugin: game.Plugin());
 
         // The line adds no diagnostic to those of the text.
         Assert.False(with.HasErrors);
@@ -327,7 +289,7 @@ public sealed class MissionPluginBuildTests
     {
         using var game = new ExportGame();
 
-        var plugin = Plugin(game);
+        var plugin = game.Plugin();
 
         Assert.Equal(PluginBytes, plugin.Bytes);
         Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(PluginBytes)), plugin.Sha256);

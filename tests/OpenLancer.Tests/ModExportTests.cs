@@ -584,6 +584,51 @@ public sealed class ModExportTests
         Assert.DoesNotContain(openLancer, l => l.Contains("_path.ini", StringComparison.OrdinalIgnoreCase) ||
                                                l.Contains("route table", StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>The game stops at the main menu when freelancer.ini names the mission plugin and the game has no plugin
+    /// file. So without a plugin, the export refuses both forms of a retail target of a mod with a mission list.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AModWithAMissionListAndNoPluginRefusesBothFormsWithTheReason(bool hd)
+    {
+        using var game = new ExportGame(hd);
+        game.AddInitialDlls();
+        var mod = game.ListMod();
+
+        var result = ModExport.Run(game.Request(mod) with { Plugin = null });
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Problems, p => p.Message.EndsWith(MissionPlugin.MissingText, StringComparison.Ordinal));
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.StartsWith($"The mod has a mission list, so the packages for {game.Target.Name} need the mission plugin. ",
+            error.Message);
+        Assert.Contains(result.Problems, p => p.Message == ModExport.Stopped);
+        Assert.Equal([PackageForm.DropIn, PackageForm.Flmm], result.Packages.Select(p => p.Form));
+        Assert.All(result.Packages, p => Assert.Null(p.Path));
+        Assert.False(Directory.Exists(result.OutputFolder));
+    }
+
+    /// <summary>A mod without a mission list needs no plugin. Its packages are the same with and without a plugin, and
+    /// they hold no plugin file.</summary>
+    [Fact]
+    public void AModWithoutAMissionListGetsNoPluginAndItsPackagesDoNotChange()
+    {
+        using var game = new ExportGame();
+        game.AddInitialDlls();
+        var mod = game.GoodsMod(Patch);
+        var request = game.Request(mod, ExportTarget.Vanilla, ExportTarget.OpenLancer);
+
+        var with = ModExport.Run(request with { Plugin = game.Plugin() });
+        var without = ModExport.Run(request with { Plugin = null, OutputFolder = request.OutputFolder + "-without" });
+
+        Assert.True(with.Succeeded, string.Join("\n", with.Problems));
+        Assert.True(without.Succeeded, string.Join("\n", without.Problems));
+        Assert.Equal(3, with.Packages.Count);
+        Assert.Equal(with.Packages.Select(p => File.ReadAllBytes(p.Path!)), without.Packages.Select(p => File.ReadAllBytes(p.Path!)));
+        Assert.All(with.Packages.Where(p => p.Form == PackageForm.DropIn),
+            p => Assert.Equal(["DATA/EQUIPMENT/goods.ini", "m README.txt"], Entries(p.Path!)));
+    }
 }
 
 /// <summary><c>oltool export</c> and <c>oltool game --write-manifest</c> on a fake game (section 7.14 of the M11

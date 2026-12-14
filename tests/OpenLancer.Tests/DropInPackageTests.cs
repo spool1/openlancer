@@ -191,6 +191,33 @@ public sealed class DropInPackageTests
         Assert.Contains(@"- DATA\universe\shortest_legal_path.ini", Entry(zip, "conn README.txt"));
     }
 
+    /// <summary>The zip of a mod with a mission list holds the mission plugin, the list, and freelancer.ini with the line
+    /// of the plugin as the last DLL line of [Initial SP DLLs]. The game creates the controllers in the order of these
+    /// lines. The other sections keep their lines.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheZipOfAModWithAMissionListHoldsThePluginItsLineAndTheList(bool hd)
+    {
+        using var game = new ExportGame(hd);
+        game.AddInitialDlls();
+        var mod = game.ListMod();
+
+        var result = ModExport.Run(game.Request(mod) with { Forms = ExportForms.DropIn, Plugin = game.Plugin() });
+
+        Assert.True(result.Succeeded, string.Join("\n", result.Problems));
+        using var zip = ZipFile.OpenRead(result.Packages.Single().Path!);
+        Assert.Equal(["DATA/MODS/m/ol_missions.ini", "DLLS/BIN/olmissions.dll", "EXE/freelancer.ini", "m README.txt"],
+            zip.Entries.Select(e => e.FullName));
+        Assert.Equal(PluginBytes, ReadBytes(zip.GetEntry("DLLS/BIN/olmissions.dll")!));
+        Assert.Contains("nickname = m_one", Entry(zip, "DATA/MODS/m/ol_missions.ini"));
+        var ini = Parse(Entry(zip, "EXE/freelancer.ini"));
+        var gameLines = DllLines(Parse(File.ReadAllText(game.Game.PathOf(ModOverlay.FreelancerIniPath))), MissionPlugin.SectionName);
+        Assert.Equal([.. gameLines, PluginLine], DllLines(ini, MissionPlugin.SectionName));
+        Assert.Equal(["Core.dll, FirstSupport, HIGHEST"], DllLines(ini, "Initial MP DLLs"));
+        Assert.Equal(hd ? HdDlls : ["InfoCards.dll"], DllLines(ini, "Resources"));
+    }
+
     private static byte[] ReadBytes(ZipArchiveEntry entry)
     {
         using var stream = entry.Open();

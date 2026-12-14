@@ -57,6 +57,12 @@ public sealed record ExportRequest
     /// <summary>The publish settings of the mod (milestone M11c). The texts of the packages use them.</summary>
     public PublishSettings Publish { get; init; } = PublishSettings.Empty;
 
+    /// <summary>The mission plugin that the packages of a retail target get when the mod has a mission list, or null.
+    /// The default is the plugin next to the program (<see cref="MissionPlugin.Installed"/>), so each program that
+    /// builds a request exports with the same plugin. Without a plugin, the export refuses the retail packages of a mod
+    /// with a mission list.</summary>
+    public MissionPlugin? Plugin { get; init; } = MissionPlugin.Installed;
+
     public required IStringResourceWriter StringWriter { get; init; }
 
     public required IThnEvaluator Thn { get; init; }
@@ -493,9 +499,14 @@ public static class ModExport
         targetProblems.AddRange(PackageRules.RefusedFiles(mod));
         var gameBase = GameBase.Standard(report!.Root!);
         var files = TargetBuild.Run(gameBase, [mod], DllName(mod.Id), request.StringWriter, request.Thn,
-            routeTables: true);
+            routeTables: true, pluginLine: true, plugin: request.Plugin);
         prepared.SetBuild(target, files);
         targetProblems.AddRange(files.Diagnostics);
+        // The game stops at the main menu when freelancer.ini names the plugin and the game has no plugin file.
+        if (files.NeedsPlugin)
+            targetProblems.Add(Diagnostic.Error(mod.Folder,
+                $"The mod has a mission list, so the packages for {target.Name} need the mission plugin. " +
+                MissionPlugin.MissingText));
         targetProblems.AddRange(FormatChecks.Run(files));
         targetProblems.AddRange(TargetChecks.Run(files));
         if (RetailReference(request, target) is { } retail)
@@ -525,7 +536,7 @@ public static class ModExport
         if (request.Forms.HasFlag(ExportForms.Flmm))
         {
             var placeholders = TargetBuild.Run(gameBase, [mod], DllName(mod.Id), request.StringWriter, request.Thn,
-                keepPlaceholders: true, routeTables: true);
+                keepPlaceholders: true, routeTables: true, pluginLine: true, plugin: request.Plugin);
             flmm = FlmmPackage.Plan(placeholders, mod, prepared.Texts, target, request.FlmmProbe, null);
         }
         if (request.Forms.HasFlag(ExportForms.DropIn))
