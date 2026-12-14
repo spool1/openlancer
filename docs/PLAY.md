@@ -14,7 +14,7 @@ The main menu bar has a Play menu after the Mod menu. Three buttons in the middl
 |---|---|---|
 | Play button, or Play > Play from camera | F5 | Plays at the Scene camera. While a game runs, the game closes and a new game starts. In the Mission tab with an open mission, F5 and the Play button play the mission from its play start (see "Play a mission"). |
 | Play > Play at base | | Plays docked at the base that you click. |
-| Play > Play mission | | While a mission is open in the Mission tab: plays the mission from its play start, from its link, from the mission start or from a checkpoint. "Restart the mission" starts a running mission play again (see "Play a mission"). |
+| Play > Play mission | | While a mission is open in the Mission tab: plays the mission. The play starts from its play start, its link, the mission start or a checkpoint. "Restart the mission" starts a running mission play again (see "Play a mission"). |
 | Play > Ship: ... | | Shows the ship of the profile. It is not a command. |
 | Play > Use the default ship | | Sets the ship of the profile back to the default. |
 | Play > Play in HD Edition 0.7.1, and one item for each other linked game with its game program | Ctrl+F5 | Plays the profile in the play copy of that game (see "Play in the game"). Ctrl+F5 plays in the game of the last Play in the game, or in the first game. |
@@ -216,7 +216,7 @@ Each profile has a play folder next to the profile file: `<profile folder>\<prof
 | `lancer.ini` | The game settings of the play. The game options write it, so the volumes and the graphics options stay between plays. The game always starts in a window with the debug view. |
 | `saves\` | The saves of the player, `AutoSave.fl` of the reloads, and the files of the scripts. |
 | `start\start.fl` | The start save of the last mission play (see "Play a mission"). |
-| `start\layer\` | The test layer of the last mission play: a mod folder with the setup triggers of an approximate start, or with `test = true` for the link of a start "From the link". It is not a mod of the profile, and an export never holds it. |
+| `start\layer\` | The test layer of the last mission play. It is a mod folder. For an approximate start, it holds the setup triggers. For a start "From the link", it holds the link with `test = true`. It is not a mod of the profile, and an export never holds it. |
 | `captures\` | The images of the game that an agent asks for with the tool `play_capture`. The editor deletes each image after it reads it. |
 
 The main menu of the game is not part of a play. When you quit to the menu, the menu lists the saves of `Documents\SavedGames\OpenLancer`, and New Game saves there. The key map is in that folder too.

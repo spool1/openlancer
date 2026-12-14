@@ -1279,7 +1279,7 @@ last_window = after_story
 start = launch
 base = Li01_01_Base
 delay = 3
-worth_min = 20000
+worth_min = 12000
 after = mymod_intro
 
 [OLMission]
@@ -1370,7 +1370,7 @@ The log also names each line that the plugin ignores: an unknown key, a line wit
 
 ### Mission lists in the editor
 
-The editor writes the list of the active mod. In the editor, the Mission link page of the Inspector shows the link of the open mission as named fields (see "The Mission link page" in [MISSIONS.md](MISSIONS.md)). The agent program uses the tool `mission_set_link`, or the commands `set_mission_link` and `remove_mission_link` of the tool `mission_edit` (see "Link a new mission" in [MCP.md](MCP.md)). The editor does not change the list of another mod.
+The editor writes the list of the active mod. In the editor, the Mission link page of the Inspector shows the link of the open mission as named fields. See "The Mission link page" in [MISSIONS.md](MISSIONS.md). The agent program uses the tool `mission_set_link`, or the commands `set_mission_link` and `remove_mission_link` of the tool `mission_edit` (see "Link a new mission" in [MCP.md](MCP.md)). The editor does not change the list of another mod.
 
 - The first link makes the list `DATA/MODS/<mod id>/ol_missions.ini` as a whole file of the active mod in `files/`. The list needs no `[Data]` line.
 - A new link gets the nickname `<mod id>_<file name>`, for example `mymod_rescue` for `rescue.ini`. When a section of a list already has this nickname, the editor adds a number, for example `mymod_rescue_2`. The editor does not change a good nickname later, because saves keep it.
@@ -1379,7 +1379,7 @@ The editor writes the list of the active mod. In the editor, the Mission link pa
 - For each `after` mission, you give its script. The editor writes the nickname of the link of that script.
 - The editor refuses each link that the plugin skips, with the reason. It also refuses a script of a story slot and a script that is not a whole file of the active mod. It refuses an `after` mission without a link, and an `after` mission that makes a loop, because no mission of a loop can start.
 - The editor also refuses a `delay` outside 0 to 60, the offer keys of a `launch` start, and a `delay` of a `jobboard` start. The plugin uses such a value, but it has no effect or it changes.
-- The editor does not remove a link of a story slot script, or of a script that is not a whole file of the active mod. Remove such a link in a text editor.
+- The editor does not remove the link of a story slot script. It also does not remove the link of a script that is not a whole file of the active mod. Remove such a link in a text editor.
 - The plugin skips a link with a bad nickname, or with the nickname of an earlier link. A change of such a link in the editor gives it a new nickname.
 - A delete of a script also removes the links of the script from the list of the active mod. One Undo gives both back.
 - When the last link goes, the list file goes too.
@@ -2197,7 +2197,7 @@ Each save runs the save gate first, also a save with nothing to write, and also 
   The same problem of the base game is a warning, with the rule of the voice checks above. The save gate checks only the base scene files that the active mod adds or changes. A change to `specific_npc.ini`, to `mBases.ini` or to a room can break a base scene of the base game or of a lower mod. The save gate does not show this problem.
 - An error of the format checks of the export or of the content checks of the retail game, when the active mod adds it. See "Format checks" and "Content checks of the retail game". These checks run only for a tier-1 mod that names a retail target. They compare the data with the active mod with the data of the mods that load before it. They do not merge on the files of each target game. Play in the game and the export do that. For example, a good with the price 0 blocks the save, because the retail game can crash when a player buys or sells it.
 - An error of the mission checks in a mission script that the active mod changes. Examples are a trigger without a condition (rule M01) and two triggers whose names have one game id (rule M27). A line of any script that names a name that the active mod removes or renames is an error too. A mission problem that the base game or a lower mod also has is a warning, so it does not block the save.
-- An error of a link in the mission list of the active mod, or of a script of the active mod that a link names (see "Mission lists in the editor"). Examples are a link whose script does not exist and a link with `test = true`. The plugin skips a bad link, so its mission never starts. The same problem in the list of a lower mod is a warning.
+- An error of a link in the mission list of the active mod. An error of a script of the active mod that a link names is also in this group (see "Mission lists in the editor"). Examples are a link whose script does not exist and a link with `test = true`. The plugin skips a bad link, so its mission never starts. The same problem in the list of a lower mod is a warning.
 - A mission line of the active mod whose comm line is not in the voice that plays it. This includes a `[Dialog]` row of `Player` with a new line. The game plays nothing and ends the line only when another comm line plays at that time. Else a trigger that waits for it never starts, and the conversation stops (see "Voices and comm lines"). A comm line that no voice has is a "Missing" line of the mission checks. The same problem in the base version of the script is a warning.
 - A mission line of another script that the active mod breaks in the same way. The active mod changes the `[Pilot] voice` of the player, the `[Object] voice` of an object of a system, or the lines of a voice. When the base game plays the line, the save stops. When the base game also stops at the line, it is a warning.
 - A mission patch that does not merge on the game of a retail target of `mod.json` (rule T01). The check runs for each target with a linked game. It merges the lower mods of the profile on that game first, as Play in the game does. For example, the patch changes a trigger that the game of the target does not have. A section of the target that differs from the `ol.base` of the patch gives a warning (rule T02), because the changes of the target in the section go away. A target without a linked game gives one info line in the Console.

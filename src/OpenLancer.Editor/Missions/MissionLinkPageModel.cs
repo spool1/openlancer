@@ -135,8 +135,9 @@ internal sealed record MissionLinkPageModel
                                          "window, no story mission runs, and the story waits for the worth of the player.";
     public const string LastWindowTip = "The last story window in which the game can start the mission. The default is " +
                                         "After the story. That window stays open.";
-    public const string StartTip = "How the mission starts: some seconds after the player launches from the base, or " +
-                                   "when the player accepts the offer on the job board of the base.";
+    public const string StartTip = "How the mission starts. At a launch, it starts some seconds after the player " +
+                                   "launches from the base. On the job board, it starts when the player accepts the " +
+                                   "offer at the base.";
     public const string BaseTip = "The base of the start.";
     public const string DelayTip = "The seconds from the launch to the start of the mission, from 0 to 60. An empty " +
                                    "field gives 3 seconds.";

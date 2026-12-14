@@ -51,7 +51,7 @@ The Mission link page of the Inspector shows the link of a mission script to the
 
 Two ways show the page:
 
-- Right-click a row of the Missions tab, then click "Link to the story...". On the row of a story slot, the item is off, and its tooltip gives the reason.
+- Right-click a row of the Missions tab, then click "Link to the story...". On the row of a story slot, the item is off, and its tooltip gives the reason. The item is also off for a script that the editor did not read.
 - Click the toolbar chip "Link: {state}" of the Mission tab. It comes after the chip of the play start.
 
 The chip names the windows of the link, for example "Link: After Mission 3 or later", or "Link: Not linked". Its tooltip gives each part of the link, as the column Link does. When the link checks find errors, a warning chip follows it. The script of a story slot has no chip, because it cannot have a link.
@@ -66,7 +66,7 @@ The chip names the windows of the link, for example "Link: After Mission 3 or la
 | Delay | For a launch start: the seconds from the launch to the start of the mission, from 0 to 60. An empty field gives 3 seconds. |
 | Worth at least | The worth in credits that the player needs. An empty field gives no rule. |
 | Missions done first | One row for each new mission that must have a success first. Each row has a picker of the new missions with a link, and a Remove button. Add adds a row. The order of the rows has no effect. |
-| Offer title, Offer text, Briefing | For a start on the job board: the texts of the offer. Type plain text. The editor writes it into the texts of the mod. A line break in the briefing starts a new paragraph. Each change of the page writes these texts. So an offer line with a text id of the game gets a copy of the text in the mod, and a briefing with formatting becomes plain text. |
+| Offer title, Offer text, Briefing | For a start on the job board: the texts of the offer. Type plain text. The editor writes it into the texts of the mod. A line break in the briefing starts a new paragraph. Each change of the page writes these texts. So an offer line with a text id of the game gets a copy of the text in the mod. A briefing with formatting becomes plain text. |
 | Offer icon | For a start on the job board: one of the six icons of the job board. |
 | Shown reward | For a start on the job board: the reward that the offer shows. The script pays its own reward. |
 
@@ -76,11 +76,11 @@ Each change of a field writes the link, and each change is one Undo step. The ga
 
 The problems of the link checks show at their fields, and the problems of the script rules show at the field Script. A problem of a field that does not show for the start shows at the top of the page. A row of "Missions done first" whose mission has no link shows "Missing". Remove that row before you change another field. The closed section Advanced shows the section of the link as read-only raw INI with the marks of the checks. To change the list by hand, edit the list file in a text editor.
 
-The page is read-only for the script of a story slot, for a script that is not a whole file of the active mod, and for a link in the list of another mod. The note at the top tells why.
+The page is read-only for the script of a story slot and for a script that is not a whole file of the active mod. It is also read-only for a link in the list of another mod. The note at the top tells why.
 
 ## The Mission tab
 
-The Mission tab shows the open mission as a graph. The Scene part is at its right, and a splitter is between them. The toolbar has the mission menu, the switch between Graph and Raw INI, the toggle "Dry run" and the chip "Play start". It also has the lens, "Show lines", "Frame all", the search, the menu Systems, the toggle Library, "Add..." and the toggle Scene.
+The Mission tab shows the open mission as a graph. The Scene part is at its right, and a splitter is between them. The toolbar has the mission menu, the switch between Graph and Raw INI, the toggle "Dry run", the chip "Play start" and the chip "Link". It also has the lens, "Show lines", "Frame all", the search, the menu Systems, the toggle Library, "Add..." and the toggle Scene.
 
 ### The graph
 
@@ -243,7 +243,7 @@ In the Scene and Cutscene tabs, and in the Mission tab without an open mission, 
 |---|---|
 | Start | The point where Play starts the mission. Pick the mission start, a checkpoint or the trigger of the play start. |
 | Story slot or New mission | The story slot of the mission, or the nickname of a new mission outside the story slots. The start save names it. |
-| Link windows, Link start, Link base | For a new mission with a link: the story windows, the start and the base of the link. For example "After Mission 3 or later", "At a launch, after 3 s" and "Planet Manhattan (li01_01_base)". The Mission link page changes them. |
+| Link windows, Link start rule, Link base | For a new mission with a link: the story windows, the start rule and the base of the link. For example "After Mission 3 or later", "At a launch, after 3 s" and "Planet Manhattan (li01_01_base)". The Mission link page changes them. |
 | Story stage | The story stage in the start save. After the accept, it is the accept stage of the slot. A new mission does not change the stage. It plays at the stage of the first window of its link, or after the story when it has no link. |
 | Mission accepted | Yes when the start comes after the player accepts the mission. |
 | Start place | Where the player starts: the suggestion, a base that you pick, or the Scene camera. The suggestion is where the player is at this trigger in the game (see below). A base or a system that the game data does not have shows its reason under the field. The Scene camera without an open system, and a suggested Scene camera in a system that the Scene does not show, also show their reason. |

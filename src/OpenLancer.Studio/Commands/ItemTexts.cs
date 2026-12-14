@@ -88,7 +88,7 @@ internal sealed class ItemTexts(EditSession edits, Func<int, string> name, Func<
 
     /// <summary>
     /// The plain text of an offer text of a mission link: the text of a placeholder of the mod, or the text of a text id
-    /// of the game data. An infocard gives its plain text, one paragraph on each line. Each line ends with a LF, as in a
+    /// of the game data. An infocard gives its plain text, one paragraph on each line. A LF separates the lines, as in a
     /// text field. Null when the text is unknown. The Mission link page and the agent tools show offer texts with it.
     /// </summary>
     /// <param name="infocard">True for a text whose text id names an infocard: the briefing.</param>

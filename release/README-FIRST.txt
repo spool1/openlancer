@@ -152,6 +152,11 @@ WHAT WORKS IN THIS VERSION
   checks the script and runs a dry run. Play from a trigger starts Play,
   the test run of the editor, at a trigger of the mission. It does not
   start the original game.
+- Link a new mission to the story on the Mission link page. The editor
+  writes the link into the mission list of the mod. The Missions tab
+  shows the new missions in story order. Play > Play mission > From the
+  link plays a mission as the game starts it. The agent tool
+  mission_set_link also sets a link.
 - Export your mod for Freelancer 1.1 and for HD Edition 0.7.1, as a
   drop-in zip and as an FLMM package, with Mod > Export mod... The
   export checks the mod before it writes the packages. Nobody checked the

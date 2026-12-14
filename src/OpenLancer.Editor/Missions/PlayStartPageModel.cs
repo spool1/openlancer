@@ -66,15 +66,15 @@ internal sealed record PlayStartPageModel(string Script, PlayStartSetting Settin
 
     // The labels and the tooltips of the rows of the link of a new mission.
     public const string LinkWindowsLabel = "Link windows";
-    public const string LinkStartLabel = "Link start";
+    public const string LinkStartLabel = "Link start rule";
     public const string LinkBaseLabel = "Link base";
     public const string LinkWindowsTip = "The story windows of the link in the mission list. The game can start the " +
                                          "mission only while the story waits in these windows.";
     public const string LinkStartTip = "How the game starts the mission. At a launch, the mission starts some seconds " +
                                        "after the player launches from the base. On the job board, it starts when the " +
                                        "player accepts the offer.";
-    public const string LinkBaseTip = "The base of the start of the link. A play from the mission start docks the " +
-                                      "player at this base.";
+    public const string LinkBaseTip = "The base of the start of the link. For a play from the mission start, the " +
+                                      "suggested start place is this base. A place that you pick replaces it.";
     public const string AcceptTip = "The start comes after the player accepts the mission.";
     public const string PlaceTip = "Where the player starts. The suggestion is where the player is at this trigger in the " +
                                    "game: docked at a base, or in space at a point. After a launch without a point, the " +

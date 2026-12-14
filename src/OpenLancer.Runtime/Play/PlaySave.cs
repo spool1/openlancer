@@ -80,7 +80,8 @@ public static class PlaySave
     /// The save of a mission play (section 5.6 of the M6c design) is the new character at the place of the start save,
     /// with the mission parts of the start save (see <see cref="TakeMissionParts"/>). The server then loads the mission
     /// of the story, or the new mission of <c>[OLMissions]</c>. Without a saved trigger, it starts the start triggers.
-    /// When the start save has a ship, the save gets the ship lines of the start save, not the package (see
+    /// A start save of a start from the link names no running mission, so the server loads no mission at the load. The
+    /// start rule of the link starts the mission later. When the start save has a ship, the save gets the ship lines of the start save, not the package (see
     /// <see cref="GiveShip"/>).
     /// </remarks>
     /// <exception cref="ArgumentException">The data cannot start the play. The message is the reason of

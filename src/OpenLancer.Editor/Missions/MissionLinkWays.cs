@@ -35,7 +35,7 @@ internal static class MissionLinkWays
                                   "where the game starts the mission.";
 
     /// <summary>The reason of the item of the row menu for a script that the run did not read.</summary>
-    public const string NotReadReason = "The editor did not read this script, so it has no link to show.";
+    public const string NotReadReason = "The editor did not read this script, so the Mission link page cannot show it.";
 
     /// <summary>The last line of the tooltip of the chip.</summary>
     public const string ChipClick = "Click to see the link.";
