@@ -96,6 +96,12 @@ public sealed record SetMissionLink(ScriptRef Script) : MissionCommand
                        !lists.NicknameTakenBefore(at!.Value, kept)
             ? kept
             : lists.NewNickname(script);
+        // The old section names the same script. Its value keeps its letter case, so a change does not change the line.
+        // The letter case of the data folder can be different after a save.
+        var scriptValue = old?.Fields.Script is { } oldScript &&
+                          !old.Problems.Any(p => p.Key == MissionLinkFields.Keys.Script)
+            ? oldScript
+            : lists.DataValue(script);
         var start = Start?.ToLowerInvariant();
         CheckStartFields(d, start);
 
@@ -120,7 +126,7 @@ public sealed record SetMissionLink(ScriptRef Script) : MissionCommand
                 lines.Add(new MissionListLine(key, value));
         }
         Add(MissionLinkFields.Keys.Nickname, nickname);
-        Add(MissionLinkFields.Keys.Script, lists.DataValue(script));
+        Add(MissionLinkFields.Keys.Script, scriptValue);
         Add(MissionLinkFields.Keys.FirstWindow, FirstWindow);
         Add(MissionLinkFields.Keys.LastWindow, LastWindow);
         Add(MissionLinkFields.Keys.Start, Start);

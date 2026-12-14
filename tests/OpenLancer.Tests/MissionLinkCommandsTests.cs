@@ -162,6 +162,8 @@ public sealed class MissionLinkCommandsTests
 
         var lines = Lines(session, 1);
         Assert.Equal("nickname = my_escort", lines[0]);
+        // The script line keeps the letter case of the list, also when the data folder has another letter case.
+        Assert.Equal(@"script = missions\act\escort.ini", lines[1]);
         Assert.Contains("base = li01_02_base", lines);
         // The old placeholders keep their keys. The text id of the title becomes a text of the mod.
         Assert.Contains("offer_title = $str:my_escort.offer_title", lines);

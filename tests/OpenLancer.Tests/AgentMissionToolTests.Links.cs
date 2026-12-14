@@ -88,9 +88,9 @@ public sealed partial class AgentMissionToolTests
         Assert.False(session.CanUndo);
     }
 
-    /// <summary>A change keeps the nickname and the place of the hand-made link, and replaces all its lines. A remove
-    /// takes the link away and gives the new version of the script. A second remove gives not_found with
-    /// NoLink.</summary>
+    /// <summary>A change keeps the nickname, the script value and the place of the hand-made link, and replaces all its
+    /// other lines. A remove takes the link away and gives the new version of the script. A second remove gives
+    /// not_found with NoLink.</summary>
     [Fact]
     public void AChangeKeepsTheNicknameAndARemoveTakesTheLinkAway()
     {
@@ -100,7 +100,7 @@ public sealed partial class AgentMissionToolTests
         Ok(host, "mission_set_link", LaunchLink(Links.Lone, "\"last_window\": \"after_m05\", \"delay\": 10"));
 
         Assert.Equal([
-            "nickname = act_lone", @"script = MISSIONS\ACT\lone.ini", "first_window = after_m03", "last_window = after_m05",
+            "nickname = act_lone", @"script = missions\act\lone.ini", "first_window = after_m03", "last_window = after_m05",
             "start = launch", "base = li01_01_base", "delay = 10",
         ], Links.Lines(session, 0));
 
@@ -241,13 +241,17 @@ public sealed partial class AgentMissionToolTests
     [InlineData("rescue", Links.Rescue)]
     [InlineData("shared", Links.Shared)]
     [InlineData("after", Links.Patrol)]
+    [InlineData("remove", Links.Patrol)]
     public void TheTargetOfARefusalIsTheReferenceOfTheScript(string more, string script)
     {
         var (ws, _, host) = OpenLinks();
         using var __ = ws;
-        var arguments = more == "after"
-            ? LaunchLink(Links.Escort, $"\"after\": [ {Json("msn:" + script)} ]")
-            : LaunchLink(script);
+        var arguments = more switch
+        {
+            "after" => LaunchLink(Links.Escort, $"\"after\": [ {Json("msn:" + script)} ]"),
+            "remove" => $$"""{ "script": {{Json("msn:" + script)}}, "remove": true }""",
+            _ => LaunchLink(script),
+        };
 
         var result = Call(host, "mission_set_link", arguments);
 
