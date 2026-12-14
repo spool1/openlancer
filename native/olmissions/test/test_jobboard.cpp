@@ -90,6 +90,13 @@ void TestJobBoard()
     Check(Has(NewLog(), "decide accept olt01 wait gate=live_mission answer=no"), "refused accept: one decision line, wait");
     g_msn = 0;
 
+    // An accept of another offer kind with the same offer id: the plugin ignores it.
+    g_calls.clear();
+    ol::OfferResponse otherKind = {0x80000001u, 1, 1, {0, 0, 0}, Player};
+    HostMessage(ol::MsgOfferResponse, &otherKind);
+    Check(!HasCall("offer answer") && !HasCall("timer ") && !Has(NewLog(), "decide accept"),
+          "an accept of another offer kind: no answer, no decision and no start");
+
     // Accept.
     g_calls.clear();
     HostMessage(ol::MsgOfferResponse, &response);

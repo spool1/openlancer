@@ -11,6 +11,7 @@
 #include <string>
 
 #include "harness.h"
+#include "mod_order.h"
 
 namespace harness {
 namespace {
@@ -309,10 +310,21 @@ void TestIgnoredLines()
 
 void TestFolderOrder()
 {
+    // The sort of the plugin, with no file system. A plain byte order gives B before a and
+    // mod_b before moda. An order with the letters as lower case gives mod_b before modA.
+    const char* names[] = {"mod_b", "gamma", "B", "modA", "a", "moda_x"};
+    ol::SortModFolders(names, sizeof(names) / sizeof(names[0]));
+    std::string sorted;
+    for (const char* name : names)
+        sorted += std::string(sorted.empty() ? "" : ",") + name;
+    Check(sorted == "a,B,gamma,modA,moda_x,mod_b", "order: the sort gives a,B,gamma,modA,moda_x,mod_b, got " + sorted);
+    Check(ol::CompareModFolders("moda", "mod_b") < 0 && ol::CompareModFolders("modA", "mod_b") < 0 &&
+              ol::CompareModFolders("a", "B") < 0 && ol::CompareModFolders("modA", "MODa") == 0,
+          "order: moda and modA come before mod_b, a comes before B, and modA equals MODa");
+
     // The order of the names with the letters as upper case: alpha, Beta, gamma, modA, mod_b.
-    // An order with the letters as lower case gives mod_b before moda.
     // NTFS gives the folders of a search in this order already. So on NTFS this check finds a
-    // wrong case fold, but not a missing sort. The sort is for other file systems, for example FAT.
+    // wrong case fold, but not a missing sort. The checks above find a missing sort.
     const char* folders[] = {"mod_b", "gamma", "Beta", "modA", "alpha"};
     UseTestMods({});
     for (const char* folder : folders)

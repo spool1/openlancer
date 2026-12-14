@@ -85,6 +85,14 @@ void TestStartAndSuccess()
     log = NewLog();
     Check(Has(log, "decide launch olt01 wait gate=live_mission"), "second launch during the mission: no second start");
 
+    // A success event with the id of another mission is not a success of olt01.
+    ScriptEventFor(flid, ol::EventSucceeded, flid + 1000);
+    log = NewLog();
+    saved = OlSection(ReadFileText(WriteSave("otherevent.fl", StoryFree, ScriptBlockKeySave)));
+    Check(Has(log, Format("flid=%u ours=%u (succeeded)", flid + 1000, flid)) && !Has(log, "success olt01") &&
+              !Has(saved, "done ="),
+          "a success event of another mission: no success of olt01 and no done line");
+
     ScriptSucceed(flid, 5000);
     log = NewLog();
     Check(Has(log, Format("event kind=3 chapter=0 flid=%u ours=%u (succeeded)", flid, flid)), "event 3 (succeeded) reaches the plugin");

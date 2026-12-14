@@ -114,6 +114,8 @@ void Broadcast(int msg, const void* data);
 void FireTimers();
 void ScriptSucceed(unsigned flid, int reward);
 void ScriptFail(unsigned flid);
+// The events object of the script `flid` gets an event of the mission `missionFlid`.
+void ScriptEventFor(unsigned flid, unsigned kind, unsigned missionFlid);
 bool InstallFakeServer(const std::string& path);
 
 // ---------------------------------------------------------------------------

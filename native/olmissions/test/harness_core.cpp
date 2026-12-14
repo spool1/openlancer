@@ -431,6 +431,13 @@ void ScriptSucceed(unsigned flid, int reward)
     FakeDestroy(flid);
 }
 
+// The events object of the script `flid` gets an event with the id of another mission.
+void ScriptEventFor(unsigned flid, unsigned kind, unsigned missionFlid)
+{
+    if (KnownScript(flid))
+        ScriptEvent(g_scripts[flid].events, kind, 0, missionFlid);
+}
+
 void ScriptFail(unsigned flid)
 {
     if (!KnownScript(flid))

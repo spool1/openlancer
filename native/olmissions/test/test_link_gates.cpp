@@ -252,6 +252,8 @@ void TestTestKey()
     log = LaunchLog();
     Check(Has(log, Wait("olg_test", "live_mission")) && Has(log, TestNote), "test key: the shared gates still apply");
     ScriptSucceed(flid, 0);
+    std::string saved = OlSection(ReadFileText(WriteSave("testkeydone.fl", StoryFree, nullptr)));
+    Check(CountOf(saved, "done = olg_test\n") == 1, "test key: a second success of the test link gives one done line");
     Check(Has(LaunchLog(), Start("olg_test")), "test key: a test link starts again after a success");
     CancelStart();
     EndSession();

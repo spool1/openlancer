@@ -78,14 +78,49 @@ struct TestRoot {
     std::string gameDir;
 };
 
-// Makes the test root and copies each DLL of dllFolder into its EXE folder. The harness
-// loads the game DLLs only from these copies, so it never writes into dllFolder.
-bool MakeTestRoot(const char* prefix, const std::string& game, const std::string& dllFolder, TestRoot& out)
+// Deletes each DLL in folder, so no copy of an earlier run stays.
+bool DeleteDlls(const std::string& folder)
+{
+    WIN32_FIND_DATAA found;
+    HANDLE find = FindFirstFileA((folder + "*.dll").c_str(), &found);
+    if (find == INVALID_HANDLE_VALUE)
+        return true;
+    bool ok = true;
+    do {
+        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+            continue;
+        std::string path = folder + found.cFileName;
+        SetFileAttributesA(path.c_str(), FILE_ATTRIBUTE_NORMAL);
+        if (!DeleteFileA(path.c_str())) {
+            printf("FAIL cannot delete the copy of an earlier run: %s (error %lu)\n", path.c_str(), GetLastError());
+            ok = false;
+        }
+    } while (FindNextFileA(find, &found));
+    FindClose(find);
+    return ok;
+}
+
+// Makes the test root, deletes the DLL copies of an earlier run and copies each DLL of
+// dllFolder into its EXE folder. The harness loads the game DLLs only from these copies, so
+// it never writes into dllFolder. dllFolder must hold Common.dll, and also Server.dll when
+// needServer is true. So each DLL of a run comes from dllFolder.
+bool MakeTestRoot(const char* prefix, const std::string& game, const std::string& dllFolder, bool needServer,
+                  TestRoot& out)
 {
     out.root = ExeDir() + prefix + "-" + game + "\\";
     out.gameDir = out.root + "EXE\\";
+    auto has = [&dllFolder](const char* name) {
+        return GetFileAttributesA((dllFolder + "\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES;
+    };
+    const char* missing = !has("Common.dll") ? "Common.dll" : needServer && !has("Server.dll") ? "Server.dll" : nullptr;
+    if (missing != nullptr) {
+        printf("FAIL the DLL folder %s has no %s\n", dllFolder.c_str(), missing);
+        return false;
+    }
     CreateDirectoryA(out.root.c_str(), nullptr);
     CreateDirectoryA(out.gameDir.c_str(), nullptr);
+    if (!DeleteDlls(out.gameDir))
+        return false;
     WIN32_FIND_DATAA found;
     HANDLE find = FindFirstFileA((dllFolder + "\\*.dll").c_str(), &found);
     if (find == INVALID_HANDLE_VALUE) {
@@ -136,7 +171,8 @@ std::string FullPath(const std::string& path)
     return length > 0 && length < MAX_PATH ? full : path;
 }
 
-// Checks that the loaded module of this name is the copy in the test root. So a run can
+// Checks that the loaded module of this name is the copy in the test root. MakeTestRoot deletes
+// the copies of an earlier run, so the copy comes from the DLL folder of this run. So a run can
 // never pass with a DLL from another folder, for example a fake DLL of the build.
 bool CheckLoadedCopy(const char* module, const std::string& gameDir)
 {
@@ -177,7 +213,7 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
              const std::string& dataFolder)
 {
     TestRoot test;
-    if (!MakeTestRoot("root", game, dllFolder, test))
+    if (!MakeTestRoot("root", game, dllFolder, false, test))
         return 2;
     if (!MakeGameFolders(test, dataFolder))
         return 2;
@@ -205,7 +241,7 @@ int RunScenarios(const std::string& game, const std::string& dllFolder, const st
                  const std::string& scenarioFile)
 {
     TestRoot test;
-    if (!MakeTestRoot("scenarios", game, dllFolder, test))
+    if (!MakeTestRoot("scenarios", game, dllFolder, false, test))
         return 2;
     MakeRootFolders(test);
     if (int code = PrepareOffline(test, pluginDll))
@@ -218,7 +254,7 @@ int RunScenarios(const std::string& game, const std::string& dllFolder, const st
 int DumpScript(const std::string& game, const std::string& dllFolder, const std::string& path)
 {
     TestRoot test;
-    if (!MakeTestRoot("script", game, dllFolder, test) || !LoadCommon(test.gameDir))
+    if (!MakeTestRoot("script", game, dllFolder, false, test) || !LoadCommon(test.gameDir))
         return 2;
     if (!CheckLoadedCopy("Common.dll", test.gameDir))
         return 1;
@@ -248,7 +284,7 @@ int RetailLoader(const std::string& game, const std::string& dllFolder, const st
                  const std::string& dataFolder)
 {
     TestRoot test;
-    if (!MakeTestRoot("retail", game, dllFolder, test))
+    if (!MakeTestRoot("retail", game, dllFolder, true, test))
         return 2;
     // The plugin reads the lists of DATA\MODS. It skips a link whose script file is not under DATA.
     if (!MakeGameFolders(test, dataFolder) || !UseTestMods({ModLaunch}))

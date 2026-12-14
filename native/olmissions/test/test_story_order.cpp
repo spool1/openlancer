@@ -358,6 +358,16 @@ void TestNoSuccess()
     Check(Has(log, "story check: not sure") && Has(log, "line=1"),
           "a window with another worth gap: the plugin is not sure and keeps the story mission");
     CheckLaunchCloses("story_mission", "Mission_03 in a changed story");
+    // After "not sure", the plugin follows no end until the next load. The next end looks like
+    // a success of Mission_03, and the money for the next rank is the value of window 12 that
+    // the check expects. If the plugin followed this end, the check would open window 12.
+    OtherMissionSucceeds();
+    g_rankMoney = static_cast<int>(Worth() + 7000.0);
+    FireTimers();
+    log = NewLog();
+    Check(!Has(log, "story end seen") && !Has(log, "story check"),
+          "after 'not sure', a later end with the expected money for the next rank: no check and no window");
+    CheckLaunchCloses("story_mission", "a later end after 'not sure'");
     EndSession();
     NewLog();
 }

@@ -153,6 +153,17 @@ void TestSaveVersions()
           "version 3: the next save has version 2 and only the keys that the plugin knows");
     EndSession();
     NewLog();
+
+    // A save with the same done line two times, also in another case: the next save has one.
+    if (!StartSession(ModLaunch))
+        return Check(false, "done two times: session start");
+    Login();
+    LoadSave(WriteOlSave("donetwice.fl", "done = olt01\ndone = OLT01\ndone = olt01\n"), "done two times");
+    saved = ReadFileText(WriteSave("donetwiceagain.fl", StoryFree, nullptr));
+    Check(OlSection(saved) == "[OLMissions]\nversion = 2\ndone = olt01\n\n",
+          "done two times: the next save has one done line");
+    EndSession();
+    NewLog();
 }
 
 namespace {

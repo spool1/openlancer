@@ -106,8 +106,8 @@ file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/olmissions_version.
 # No C++ exceptions and no RTTI in the DLLs that the game loads.
 set(OLMISSIONS_DLL_OPTIONS /W4 /WX /EHs-c- /GR-)
 
-add_library(olmissions SHARED src/olmissions.cpp src/log.cpp src/mission_list.cpp src/story.cpp src/olmissions.def
-            src/olmissions.rc)
+add_library(olmissions SHARED src/olmissions.cpp src/log.cpp src/mission_list.cpp src/mod_order.cpp src/story.cpp
+            src/olmissions.def src/olmissions.rc)
 target_include_directories(olmissions PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(olmissions PRIVATE ${OLMISSIONS_DLL_OPTIONS} /Brepro)
 target_compile_definitions(olmissions PRIVATE _HAS_EXCEPTIONS=0)
@@ -139,7 +139,7 @@ add_executable(harness
     test/harness.cpp test/harness_core.cpp
     test/test_launch.cpp test/test_saves.cpp test/test_story.cpp test/test_story_order.cpp test/test_gates.cpp
     test/test_link_gates.cpp test/test_jobboard.cpp test/test_lists.cpp test/test_limits.cpp test/test_instances.cpp
-    test/json.cpp test/scenarios.cpp)
+    test/json.cpp test/scenarios.cpp src/mod_order.cpp)
 target_include_directories(harness PRIVATE src)
 target_compile_options(harness PRIVATE /W4 /WX /EHsc)
 # The harness reads the version resource of the plugin. The plugin itself imports only KERNEL32.
@@ -161,6 +161,17 @@ get_filename_component(OLMISSIONS_SCENARIOS "${CMAKE_CURRENT_SOURCE_DIR}/../../t
 add_test(NAME olmissions_scenarios
          COMMAND harness scenarios fake $<TARGET_FILE_DIR:fake_common> $<TARGET_FILE:olmissions> ${OLMISSIONS_SCENARIOS})
 set_tests_properties(olmissions_scenarios PROPERTIES TIMEOUT 120)
+
+# Each DLL of a run comes from the DLL folder of that run: the harness deletes the copies of an
+# earlier run, and it stops when the DLL folder has no Common.dll.
+add_test(NAME olmissions_harness_root
+         COMMAND ${CMAKE_COMMAND}
+                 -D HARNESS=$<TARGET_FILE:harness>
+                 -D FAKE=$<TARGET_FILE_DIR:fake_common>
+                 -D SERVER=$<TARGET_FILE:fake_server>
+                 -D INI=${CMAKE_CURRENT_SOURCE_DIR}/test/data/MISSIONS/olplugin/olt01.ini
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/test/stale_copy_test.cmake)
+set_tests_properties(olmissions_harness_root PROPERTIES TIMEOUT 200)
 
 # One entry for each game. The game name names the test root of the harness.
 foreach(game base hde)

@@ -6,11 +6,11 @@
 
 #include <cstdarg>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 
 #include "log.h"
 #include "mission_list.h"
+#include "mod_order.h"
 
 namespace ol {
 namespace {
@@ -130,29 +130,6 @@ bool ParseNumber(const char* text, double& out)
         return false;
     out = negative ? -value : value;
     return true;
-}
-
-// The order of the mod folders: the names byte by byte, with the letters a to z as A to Z. So
-// the case of a letter does not change the order.
-int CompareNames(const char* a, const char* b)
-{
-    for (;; ++a, ++b) {
-        unsigned char x = static_cast<unsigned char>(*a);
-        unsigned char y = static_cast<unsigned char>(*b);
-        if (x >= 'a' && x <= 'z')
-            x = static_cast<unsigned char>(x - 'a' + 'A');
-        if (y >= 'a' && y <= 'z')
-            y = static_cast<unsigned char>(y - 'a' + 'A');
-        if (x != y)
-            return x < y ? -1 : 1;
-        if (x == '\0')
-            return 0;
-    }
-}
-
-int __cdecl CompareFolders(const void* a, const void* b)
-{
-    return CompareNames(*static_cast<const char* const*>(a), *static_cast<const char* const*>(b));
 }
 
 const char* Reason(char* out, size_t size, const char* format, ...)
@@ -334,7 +311,7 @@ bool MissionList::Read()
     if (!memory)
         return false;
     if (folders.Count() > 1)
-        qsort(&folders[0], folders.Count(), sizeof(folders[0]), CompareFolders);
+        SortModFolders(&folders[0], folders.Count());
 
     for (size_t i = 0; i < folders.Count(); ++i) {
         char path[MAX_PATH];
