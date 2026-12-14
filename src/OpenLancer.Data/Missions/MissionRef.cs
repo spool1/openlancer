@@ -30,6 +30,10 @@ public enum MissionItemKind
     /// <summary>The play start of the mission (section 5.2 of the M6c design). The Inspector shows the Play start
     /// page.</summary>
     PlayStart,
+
+    /// <summary>The link of the mission to the story: its section of a mission list. The Inspector shows the Mission link
+    /// page.</summary>
+    Link,
 }
 
 /// <summary>
@@ -50,6 +54,9 @@ public sealed record MissionRef(string Script, MissionItemKind Kind, SectionRef?
     /// <summary>The play start of a mission (section 5.2 of the M6c design).</summary>
     public static MissionRef PlayStartOf(string script) =>
         new(VfsPath.Normalize(script) ?? script, MissionItemKind.PlayStart);
+
+    /// <summary>The link of a mission to the story: the Mission link page.</summary>
+    public static MissionRef LinkOf(string script) => new(VfsPath.Normalize(script) ?? script, MissionItemKind.Link);
 
     /// <summary>The item of a section of a mission, or of a line of it. A line of a trigger is a row. A line of another
     /// section is its section, and the <c>[Mission]</c> section is the mission.</summary>

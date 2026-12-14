@@ -289,6 +289,32 @@ public sealed partial class MissionEditor
         return [.. sections, .. dialogs];
     }
 
+    /// <summary>
+    /// Why the link commands cannot set or remove the link of a script, or null. The session takes no edits, it has no
+    /// active mod or no data folder, the script is a prefab, the script of a story slot or not a whole file of the
+    /// active mod, or the link of the script is in the mission list of another mod. The reasons are the texts of the
+    /// refusals of the commands. The Mission link page shows the reason and takes no edits.
+    /// </summary>
+    /// <param name="script">The install path of the script.</param>
+    /// <param name="links">The links of the mission lists, for example the links of the last run.</param>
+    public string? LinkReadOnlyReason(string script, MissionListLinks links)
+    {
+        var path = VfsPath.Normalize(script) ?? script;
+        if (session.ReadOnlyReason is { } reason)
+            return reason;
+        if (MissionLinkLists.ListsError(session) is { } lists)
+            return lists.Message;
+        if (MissionRefs.IsPrefab(path))
+            return MissionErrors.ScriptNotFoundError(path).Message;
+        var named = links.Lists.Where(l => l.Sections.Any(s => VfsPath.Comparer.Equals(links.ScriptOf(s), path))).ToList();
+        if (MissionLinkLists.ScriptError(session, path, remove: named.Count > 0) is { } error)
+            return error.Message;
+        var own = session.MissionListPath(session.ActiveMod!.Id);
+        return named.Count > 0 && !named.Any(l => VfsPath.Comparer.Equals(l.Path, own))
+            ? MissionErrors.LowerModLinkError(MissionFiles.Display(path), named[0].Mod).Message
+            : null;
+    }
+
     /// <summary>The problems of <see cref="LinkChecks"/> of a script: the problems of each section that names the
     /// script, and its conversations that another script also has.</summary>
     /// <param name="script">The install path of the script in normal form.</param>

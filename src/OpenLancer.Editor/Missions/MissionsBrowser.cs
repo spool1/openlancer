@@ -157,15 +157,15 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
     }
 
     /// <summary>The display name of a list entry: the text of its name, or its nickname.</summary>
-    private static string Name(EditorSession session, ListEntry entry) =>
+    internal static string Name(EditorSession session, ListEntry entry) =>
         entry.Section != null && session.SectionName(entry.Section) is { Length: > 0 } name ? name : entry.Name ?? entry.Value;
 
     /// <summary>The name of a base in the game data by its nickname, for the link texts, or null for a base that the
     /// game data does not have.</summary>
-    private string? BaseName(string nickname) =>
-        window.Session is { } session && session.Edits.Lists.List("base")?.Find(nickname) is { } entry
-            ? Name(session, entry)
-            : null;
+    internal static string? BaseNameOf(EditorSession session, string nickname) =>
+        session.Edits.Lists.List("base")?.Find(nickname) is { } entry ? Name(session, entry) : null;
+
+    private string? BaseName(string nickname) => window.Session is { } session ? BaseNameOf(session, nickname) : null;
 
     public void Draw()
     {

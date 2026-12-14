@@ -71,6 +71,7 @@ internal sealed class InspectorPanel : IDisposable
     private readonly AssetPage assetPage;
     private readonly MissionPage missionPage;
     private readonly PlayStartPage playStartPage;
+    private readonly MissionLinkPage missionLinkPage;
     private readonly VoicePage voicePage;
     private readonly CommLinePage commLinePage;
     private readonly SoundPage soundPage;
@@ -101,6 +102,7 @@ internal sealed class InspectorPanel : IDisposable
         assetPage = new AssetPage(window);
         missionPage = new MissionPage(window, grid);
         playStartPage = new PlayStartPage(window, grid);
+        missionLinkPage = new MissionLinkPage(window, grid);
         voicePage = new VoicePage(window, grid);
         commLinePage = new CommLinePage(window, grid, planDialog);
         soundPage = new SoundPage(window, grid, planDialog);
@@ -134,6 +136,7 @@ internal sealed class InspectorPanel : IDisposable
         starSystemPage.Reset();
         fieldPage.Reset();
         missionPage.Reset();
+        missionLinkPage.Reset();
         thnPage.Reset();
         voicePage.Reset();
         commLinePage.Reset();
@@ -146,6 +149,7 @@ internal sealed class InspectorPanel : IDisposable
     {
         missionPage.Dispose();
         playStartPage.Dispose();
+        missionLinkPage.Dispose();
         thnPage.Dispose();
     }
 
@@ -172,6 +176,14 @@ internal sealed class InspectorPanel : IDisposable
         {
             missionPage.EndEdit();
             playStartPage.Draw(playStart);
+            return;
+        }
+
+        // The link of a mission to the story has its own page, as the play start has.
+        if (item is MissionRef { Kind: MissionItemKind.Link } link)
+        {
+            missionPage.EndEdit();
+            missionLinkPage.Draw(link);
             return;
         }
 

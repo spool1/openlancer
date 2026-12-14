@@ -324,9 +324,16 @@ internal sealed class MissionLinkLists
     /// <exception cref="EditException"><c>NotEditable</c>: the session has no active mod, or <c>freelancer.ini</c> has
     /// no data path.</exception>
     public static MissionLinkLists Of(MissionDraft d) =>
-        TryOf(d) ?? throw d.Refuse(MissionErrors.NotEditableError(d.Session.ActiveMod == null
-            ? "There is no active mod. Select a mod to edit."
-            : "freelancer.ini names no data folder, so the editor cannot find the mission lists."));
+        TryOf(d) ?? throw d.Refuse(ListsError(d.Session)!);
+
+    /// <summary>The refusal of each link command of a session without the lists of the active mod, or null: the session
+    /// has no active mod, or <c>freelancer.ini</c> has no data path.</summary>
+    public static EditError? ListsError(EditSession session) =>
+        session.ActiveMod is not { } mod ? MissionErrors.NotEditableError("There is no active mod. Select a mod to edit.")
+        : session.MissionListPath(mod.Id) == null || session.DataPath("") == null
+            ? MissionErrors.NotEditableError(
+                "freelancer.ini names no data folder, so the editor cannot find the mission lists.")
+            : null;
 
     /// <summary>The lists of the session of a draft, or null without an active mod or a data path.</summary>
     public static MissionLinkLists? TryOf(MissionDraft d) =>
@@ -344,17 +351,20 @@ internal sealed class MissionLinkLists
     /// <exception cref="EditException"><c>SlotScript</c> or <c>NotWholeFile</c>.</exception>
     public void CheckScript(string script, bool remove)
     {
-        if (d.Session.StorySlotOf(script) is { } slot)
-            throw d.Refuse(MissionErrors.SlotScriptError(MissionFiles.Display(script), slot.Slot, remove) with
-            {
-                Field = "script",
-            });
-        if (d.Session.OpenDocument(script) is { State.Exists: true, IsWholeFile: false })
-            throw d.Refuse(MissionErrors.LinkNotWholeFileError(MissionFiles.Display(script), remove) with
-            {
-                Field = "script",
-            });
+        if (ScriptError(d.Session, script, remove) is { } error)
+            throw d.Refuse(error);
     }
+
+    /// <summary>The refusal of a script whose link the commands do not write, or null (see
+    /// <see cref="CheckScript"/>).</summary>
+    /// <param name="script">An install path in normal form.</param>
+    /// <param name="remove">True for a remove: the reason tells how to remove the link by hand.</param>
+    public static EditError? ScriptError(EditSession session, string script, bool remove) =>
+        session.StorySlotOf(script) is { } slot
+            ? MissionErrors.SlotScriptError(MissionFiles.Display(script), slot.Slot, remove) with { Field = "script" }
+            : session.OpenDocument(script) is { State.Exists: true, IsWholeFile: false }
+                ? MissionErrors.LinkNotWholeFileError(MissionFiles.Display(script), remove) with { Field = "script" }
+                : null;
 
     /// <summary>True when the game data has a file at a script path of a list line.</summary>
     public bool ScriptExists(string script) => ScriptPath(script) is { } path && d.Session.HasFile(path);

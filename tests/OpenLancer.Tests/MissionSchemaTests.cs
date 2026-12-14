@@ -349,6 +349,20 @@ public sealed class MissionSchemaTests
     private static List<LibreLancer.Data.Ini.ValueBase> Values(params string[] texts) =>
         texts.Select(t => (LibreLancer.Data.Ini.ValueBase)new LibreLancer.Data.Ini.StringValue(t)).ToList();
 
+    /// <summary>The info icon of the Mission link page tells what a link is and which file it writes. The STE lint of
+    /// <see cref="EachHelpTextPassesTheSteLint"/> reads it too.</summary>
+    [Fact]
+    public void TheHelpOfTheMissionLinkTellsWhatALinkWrites()
+    {
+        var help = Schema.Help["missionLink"];
+
+        Assert.Same(help, OpenLancer.Editor.Missions.MissionLinkPageModel.Help);
+        Assert.Equal("Mission link", help.Title);
+        Assert.Contains("outside the 14 story slots", help.WhatItIs);
+        Assert.Contains(@"DATA\MODS\<mod id>\ol_missions.ini", help.WhatItWrites);
+        Assert.NotNull(help.Example);
+    }
+
     [Fact]
     public void EachSlotNoteHasAText()
     {

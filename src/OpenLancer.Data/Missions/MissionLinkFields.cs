@@ -520,7 +520,7 @@ public sealed record MissionLinkFields
 
     /// <summary>The text of a number of a list line, as <see cref="Write"/> writes it: at most six digits after the
     /// point, and no exponent.</summary>
-    internal static string NumberText(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+    public static string NumberText(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
     private IEnumerable<(string Key, MissionText? Text)> OfferTexts() =>
         [(Keys.OfferTitle, OfferTitle), (Keys.OfferText, OfferText), (Keys.OfferBriefing, OfferBriefing)];
@@ -530,7 +530,7 @@ public sealed record MissionLinkFields
 
     /// <summary>The plain name of the field of a key, as the Mission link page shows it, for example "Worth at least"
     /// for <c>worth_min</c>. An unknown key gives the key.</summary>
-    internal static string NameOf(string key) => key switch
+    public static string NameOf(string key) => key switch
     {
         Keys.Nickname => "Nickname",
         Keys.Script => "Script",

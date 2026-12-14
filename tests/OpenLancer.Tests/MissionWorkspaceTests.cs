@@ -106,6 +106,32 @@ public sealed class MissionWorkspaceTests
     }
 
     /// <summary>
+    /// The Mission link page follows a change of the link before the next run: the change of the page gives a new result,
+    /// and the page of the new result shows the new value. The selection of the page stays after a run.
+    /// </summary>
+    [Fact]
+    public void TheMissionLinkPageShowsAChangeOfTheLinkBeforeTheNextRun()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.GoodLink);
+        var session = ws.Session("act");
+        var changes = new List<MissionScriptsChange>();
+        session.Missions.ScriptsChanged += changes.Add;
+        var run = MissionRun.Execute(session.Missions.RunInputs());
+        var item = MissionRef.LinkOf(LinkCheckData.Good);
+        Assert.Equal(item, MissionWorkspace.Valid(run, item));
+
+        var batch = Page(run).Set(MissionLinkFields.Keys.FirstWindow, v => v with { FirstWindow = "after_m05" })!;
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(batch).Status);
+        var changed = MissionWorkspace.AfterChange(run, changes[^1], session.Missions)!;
+
+        Assert.Equal(("After Mission 3", "After Mission 5"), (Page(run).FirstWindowText, Page(changed).FirstWindowText));
+        Assert.Equal(item, MissionWorkspace.Valid(changed, item));
+
+        static MissionLinkPageModel Page(MissionRunResult result) =>
+            MissionLinkPageModel.Of(LinkCheckData.Good, new LinkPageContext(result) { ActiveMod = "act" });
+    }
+
+    /// <summary>
     /// An edit of a mission list gives the result the link checks of the session now. A fix of the base of a link
     /// removes its error from the run, from the row and from the Mission page of its script. A remove of a link whose
     /// script does not exist changes no script, but the change still comes and removes its error.
