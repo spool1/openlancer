@@ -1073,7 +1073,7 @@ A command that puts a section other than `[NPCShipArch]` into the ship build fil
 
 The commands read the mission files again after each command, also in a `command_group`. A command can point the `npc_ship_file` line of a script at another file. Then the old ship build file is a world file for the later commands of the call, unless another script names it. So a later command that changes the old file gives `WorldFile`, and nothing changes. Change the old file first, and then point the line at the other file. The inverse of such a call points the line back first, so it can change the old file again.
 
-The mission tools always run in strict mode. An edit that adds an error to a script gives the error `new_errors` with the first new error, and nothing changes. `options` with `reject_new_errors: false` gives `invalid_argument`. A line that a delete or a rename leaves "Missing" does not count as a new error. But the delete or the rename needs `confirm: true`, as in "Preview, confirmation and revision". The other changes that the mission studio asks about need it too. An example is a change of a build in the shared ship build file of the missions.
+The mission tools always run in strict mode. An edit that adds an error to a script or to a link of a mission list gives the error `new_errors` with the first new error, and nothing changes. `options` with `reject_new_errors: false` gives `invalid_argument`. A line that a delete or a rename leaves "Missing" does not count as a new error. But the delete or the rename needs `confirm: true`, as in "Preview, confirmation and revision". The other changes that the mission studio asks about need it too. An example is a change of a build in the shared ship build file of the missions.
 
 The mission checks of a script also check each ship build of its ship build file. The ship archetype, the loadout and the pilot of a build must be in the game data, else the game drops a mission ship with the build. The state graph must be one of the words FIGHTER, TRANSPORT, GUNBOAT, CRUISER, NOTHING or PLAYER. `get_item` gives the names of each line of a ship build with its problems.
 
@@ -1313,17 +1313,18 @@ The prompt `space_cutscene` gives all steps of a space cutscene with this tool (
 
 The arguments replace all lines of the link. So for a change, give each field again. The first set makes the list a whole file of the active mod, and gives the link the nickname `<mod id>_<file name>`. A later set keeps the nickname. The game finds the list by a scan of `DATA\MODS`, so the mod needs no `[Data]` line for it. The tool puts the offer texts into `strings.json` of the active mod: the title and the text as strings, and the briefing as an infocard.
 
-The strict check of the mission tools reads the problems of the scripts. So the tool also compares the link checks of the lists before and after the call. A new error of a link, for example a base that does not exist, gives `new_errors` with the detail `NewErrors`, and nothing changes. A new warning of a link comes in `new_problems`, for example a worth at which the next story mission can start first. A link problem that the call fixes comes in `fixed_problems`. "Mission lists in the editor" in [MOD_FORMAT.md](MOD_FORMAT.md) lists the checks.
+Strict mode also compares the link checks of the mission lists. A new error of a link, for example a base that does not exist, gives `new_errors` with the detail `NewErrors`, and nothing changes. A new warning of a link comes in `new_problems`, for example a worth at which the next story mission can start first. A link problem that the call fixes comes in `fixed_problems`. In `edit_batch`, the check runs at the end. So a step can remove a link that another link waits for, and a later step can change the other link. "Mission lists in the editor" in [MOD_FORMAT.md](MOD_FORMAT.md) lists the checks.
 
 The refusals:
 
+- A script that does not exist and a `prefab:` reference give `not_found` with the detail `ScriptNotFound`.
 - A script of a story slot gives `refused` with the detail `SlotScript`. A script that is not a whole file of the active mod gives `refused` with `NotWholeFile`.
 - A link in the mission list of another mod gives `refused` with `LowerModLink`. Change that link in its mod.
 - A value that the game cannot use gives `invalid_value` with the detail `LinkValue`, and the error names the argument, for example `offer.briefing`. Examples are a last window before the first window, and a job-board start without its title, text, briefing and icon. An offer with a launch start and a delay with a job-board start give `LinkValue` too, because they have no effect.
 - A script of `after` without a link gives `invalid_value` with `AfterNotLinked`, and the field names its row, for example `after[1]`. A loop of `after` gives `LinkLoop`.
 - `remove` for a script without a link gives `not_found` with the detail `NoLink`. `remove` with a field of the link gives `invalid_argument`.
 
-This call offers a new mission on the job board of `li01_01_base` from the free time after Mission 3 to the free time after Mission 8:
+This call offers a new mission on the job board of `li01_01_base`. The offer stays from the free time after Mission 3 to the free time after Mission 8:
 
 ```json
 {

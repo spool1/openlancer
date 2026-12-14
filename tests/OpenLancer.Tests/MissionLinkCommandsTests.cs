@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using LibreLancer.Data.IO;
 using LibreLancer.Data.Schema.MissionLists;
+using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Scene;
@@ -495,6 +496,46 @@ public sealed class MissionLinkCommandsTests
 
         Assert.Equal((MissionErrors.LinkValue, "script"), (error.Detail, error.Field));
         Assert.Contains("more than 59 characters", error.Message);
+    }
+
+    /// <summary>
+    /// The commit check of a batch compares the link checks of the session too. A link to a base that does not exist
+    /// gives the new error L02 in new_problems, and strict mode refuses it. The check reads the net result of the batch,
+    /// so a batch that removes a link and the "after" line that waits for it applies. A transaction gets the same check.
+    /// </summary>
+    [Fact]
+    public void TheCommitCheckComparesTheLinkChecksOfTheNetResult()
+    {
+        using var ws = Workspace(HandList + "\nafter = act_lone\n");
+        var session = ws.Session("act");
+        var nowhere = Launch(Patrol) with { Base = "zz_nowhere" };
+        var before = State(session);
+
+        var strict = session.Missions.Apply(new MissionBatch("Link", [nowhere]) { Options = MissionEditOptions.Strict });
+        var removeLone = session.Missions.Apply(new MissionBatch("Remove", [new RemoveMissionLink(new ScriptRef(Lone))])
+        {
+            Options = MissionEditOptions.Strict,
+        });
+
+        Assert.Equal((EditStatus.Refused, MissionErrors.NewErrors), (strict.Status, strict.Errors[0].Detail));
+        Assert.Equal((EditStatus.Refused, MissionErrors.NewErrors), (removeLone.Status, removeLone.Errors[0].Detail));
+        Assert.Equal(before, State(session));
+
+        var net = session.Missions.Apply(new MissionBatch("Unlink", [
+            new RemoveMissionLink(new ScriptRef(Lone)), JobBoard(Escort) with { After = [] },
+        ]) { Options = MissionEditOptions.Strict });
+        var loose = Apply(session, nowhere);
+
+        Assert.Equal(EditStatus.Applied, net.Status);
+        Assert.DoesNotContain(net.NewProblems, p => p.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(loose.NewProblems, p => p.Rule == "L02");
+
+        using (var transaction = session.Missions.Begin("Base"))
+        {
+            Assert.Equal(EditStatus.Applied, transaction.Apply(new MissionBatch("Base", [Launch(Patrol)])).Status);
+            var committed = transaction.Commit();
+            Assert.Contains(committed.FixedProblems, p => p.Rule == "L02");
+        }
     }
 
     private static MissionEditResult Apply(EditSession session, MissionCommand command)

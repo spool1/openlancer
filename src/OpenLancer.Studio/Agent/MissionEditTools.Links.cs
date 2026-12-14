@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using LibreLancer.Data.Schema.MissionLists;
-using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
@@ -16,11 +15,10 @@ namespace OpenLancer.Studio.Agent;
 /// The tool <c>mission_set_link</c> (section 7 of the mission link design). It sets, changes or removes the link of a
 /// mission script in the mission list of the active mod with <see cref="SetMissionLink"/> or
 /// <see cref="RemoveMissionLink"/>. So the Mission link page of the Inspector, <c>mission_edit</c> and this tool use the
-/// same code. The offer is one object argument, so the arguments have the form of the page.
+/// same code. The offer is one object argument, so the arguments have the form of the page. The commit check of the
+/// mission editor also compares the link checks, so strict mode refuses a new error of a link (see
+/// <see cref="MissionEditor.LinkChecks"/>).
 /// </summary>
-/// <remarks>The strict check of a mission request reads only the problems of the scripts. The link checks of the
-/// sections of the lists are problems of the session (see <see cref="MissionEditor.LinkChecks"/>), so the tool compares
-/// them before and after the request itself. A new error refuses the call, as strict mode does.</remarks>
 internal static partial class MissionEditTools
 {
     /// <summary>The arguments of the fields of a link. <c>remove</c> takes none of them.</summary>
@@ -61,9 +59,8 @@ internal static partial class MissionEditTools
     /// does. An error of a field names its argument, for example <c>offer.title</c> or <c>after[1]</c>.
     /// </summary>
     /// <exception cref="EditException"><see cref="EditErrorKind.InvalidArgument"/> for <c>remove</c> with a field of
-    /// the link, and for a reference of <c>after</c> that is not a script. <see cref="EditErrorKind.NewErrors"/> for a
-    /// new error of the link checks, for example a base that does not exist. Each error of the two commands and of the
-    /// edit call.</exception>
+    /// the link, and for a reference of <c>after</c> that is not a script. Each error of the two commands and of the
+    /// edit call, also <see cref="EditErrorKind.NewErrors"/> of strict mode for a new error of a link.</exception>
     public static ToolStep SetLink(ToolCall call)
     {
         var args = call.Args;
@@ -91,55 +88,8 @@ internal static partial class MissionEditTools
                 OfferIcon = (uint?)offer?.Whole("icon"),
                 OfferReward = (uint?)offer?.Whole("reward"),
             };
-        return EditTools.Apply(call, scope =>
-        {
-            var missions = scope.Session.Missions;
-            var before = missions.LinkChecks();
-            scope.RunMission(new MissionBatch(command.HistoryLabel, [command]), error => LinkField(error, after),
-                ownField: true);
-            var now = missions.LinkChecks();
-            var added = NewChecks(before, now);
-            var errors = added.Where(c => c.Problem.Severity == DiagnosticSeverity.Error).ToList();
-            if (errors.Count > 0)
-            {
-                var first = errors[0];
-                var own = VfsPath.Comparer.Equals(first.Script, VfsPath.Normalize(script.Path) ?? script.Path);
-                throw new EditException(MissionErrors.NewErrorsError(errors.Count, 0, first.Problem.Message) with
-                {
-                    Field = own && !remove ? ArgumentOf(first.Problem.Key) : "script",
-                });
-            }
-            Problem ProblemOf(MissionLinkCheck check) =>
-                MissionQueries.ProblemOf(scope.Session, check.Script ?? script.Path, check.Problem);
-            var fixedChecks = NewChecks(now, before);
-            if (added.Count > 0 || fixedChecks.Count > 0)
-            {
-                scope.Report(new EditResult(EditStatus.Applied)
-                {
-                    NewProblems = [.. added.Select(ProblemOf)],
-                    FixedProblems = [.. fixedChecks.Select(ProblemOf)],
-                });
-            }
-        });
-    }
-
-    /// <summary>The link checks of a list that the other list does not have, by script and message with counts (see
-    /// <see cref="Diagnostic.NewIn"/>).</summary>
-    private static List<MissionLinkCheck> NewChecks(IReadOnlyList<MissionLinkCheck> baseline,
-        IReadOnlyList<MissionLinkCheck> current)
-    {
-        static string Key(MissionLinkCheck check) => $"{check.Script}|{check.Problem.Rule}|{check.Problem.Message}";
-        var known = baseline.CountBy(Key, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(c => c.Key, c => c.Value, StringComparer.OrdinalIgnoreCase);
-        var result = new List<MissionLinkCheck>();
-        foreach (var check in current)
-        {
-            if (known.TryGetValue(Key(check), out var count) && count > 0)
-                known[Key(check)] = count - 1;
-            else
-                result.Add(check);
-        }
-        return result;
+        return EditTools.Apply(call, scope => scope.RunMission(new MissionBatch(command.HistoryLabel, [command]),
+            error => LinkField(error, after), ownField: true));
     }
 
     /// <summary>The argument of an error of the link commands. A script of <c>after</c> without a link names its row.

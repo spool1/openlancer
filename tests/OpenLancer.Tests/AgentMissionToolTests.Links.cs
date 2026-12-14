@@ -89,7 +89,8 @@ public sealed partial class AgentMissionToolTests
     }
 
     /// <summary>A change keeps the nickname and the place of the hand-made link, and replaces all its lines. A remove
-    /// takes the link away. A second remove gives not_found with NoLink.</summary>
+    /// takes the link away and gives the new version of the script. A second remove gives not_found with
+    /// NoLink.</summary>
     [Fact]
     public void AChangeKeepsTheNicknameAndARemoveTakesTheLinkAway()
     {
@@ -103,9 +104,12 @@ public sealed partial class AgentMissionToolTests
             "start = launch", "base = li01_01_base", "delay = 10",
         ], Links.Lines(session, 0));
 
+        var version = session.Missions.Version(Links.Lone);
         var removed = Ok(host, "mission_set_link", $$"""{ "script": {{Json("msn:" + Links.Lone)}}, "remove": true }""");
 
         Assert.Equal("applied", (string?)removed["status"]);
+        Assert.True(session.Missions.Version(Links.Lone) > version);
+        Assert.Equal(session.Missions.Version(Links.Lone), (long?)removed["versions"]![Links.Lone]);
         Assert.Equal("nickname = my_escort", Links.Lines(session, 0)[0]);
         Assert.Single(Links.List(session).Working);
         Assert.Equal(("not_found", MissionErrors.NoLink, "script"),
@@ -189,6 +193,8 @@ public sealed partial class AgentMissionToolTests
     /// its argument, also a member of <c>offer</c> and a row of <c>after</c>. Nothing changes.
     /// </summary>
     [Theory]
+    [InlineData("missing", "not_found", MissionErrors.ScriptNotFound, "script")]
+    [InlineData("prefab", "not_found", MissionErrors.ScriptNotFound, "script")]
     [InlineData("slot", "refused", MissionErrors.SlotScript, "script")]
     [InlineData("rescue", "refused", MissionErrors.NotWholeFile, "script")]
     [InlineData("shared", "refused", MissionErrors.LowerModLink, "script")]
@@ -210,6 +216,8 @@ public sealed partial class AgentMissionToolTests
         var before = Links.State(session);
         var arguments = more switch
         {
+            "missing" => LaunchLink(@"DATA\MISSIONS\ACT\nowhere.ini"),
+            "prefab" => LaunchLink(Links.Escort).Replace(Json("msn:" + Links.Escort), "\"prefab:builtin:patrol\""),
             "slot" => LaunchLink(Links.SlotScript),
             "rescue" => LaunchLink(Links.Rescue),
             "shared" => LaunchLink(Links.Shared),
@@ -240,9 +248,10 @@ public sealed partial class AgentMissionToolTests
     }
 
     /// <summary>
-    /// Strict mode also covers the link checks of the lists. A base that the game data does not have is a new error, so
-    /// the call gives new_errors with the field base, and nothing changes. A remove of a link that another link waits
-    /// for leaves that other link with an error, so the remove gives new_errors with the field script.
+    /// Strict mode also covers the link checks of the lists, as for mission_edit. A base that the game data does not
+    /// have is a new error, so the call gives new_errors, and nothing changes. A remove of a link that another link
+    /// waits for leaves that other link with an error, so the remove gives new_errors too. The commands of mission_edit
+    /// get the same refusals.
     /// </summary>
     [Fact]
     public void ANewErrorOfTheLinkChecksRefusesTheCall()
@@ -250,12 +259,55 @@ public sealed partial class AgentMissionToolTests
         var (ws, session, host) = OpenLinks(Links.HandList + "\nafter = act_lone\n");
         using var _ = ws;
         var before = Links.State(session);
+        var nowhere = $$"""
+            { "kind": "set_mission_link", "script": {{Json("msn:" + Links.Patrol)}}, "first_window": "after_m03",
+              "start": "launch", "base": "zz_nowhere" }
+            """;
+        var removeLone = $$"""{ "kind": "remove_mission_link", "script": {{Json("msn:" + Links.Lone)}} }""";
 
-        Assert.Equal(("new_errors", MissionErrors.NewErrors, "base"),
+        Assert.Equal(("new_errors", MissionErrors.NewErrors, null),
             Refusal(host, LaunchLink(Links.Patrol).Replace("li01_01_base", "zz_nowhere")));
-        Assert.Equal(("new_errors", MissionErrors.NewErrors, "script"),
+        Assert.Equal(("new_errors", MissionErrors.NewErrors, null),
             Refusal(host, $$"""{ "script": {{Json("msn:" + Links.Lone)}}, "remove": true }"""));
+        foreach (var command in new[] { nowhere, removeLone })
+        {
+            var error = Error(host, "mission_edit", $$"""{ "commands": [ {{command}} ] }""");
+            Assert.Equal(("new_errors", MissionErrors.NewErrors), (error.Code, error.Detail));
+        }
         Assert.Equal(before, Links.State(session));
+        Assert.Equal(0, session.Revision);
+    }
+
+    /// <summary>
+    /// In edit_batch, strict mode reads the net result of all steps. A step can remove a link that another link waits
+    /// for, and a later step can take the wait away, so the batch applies. A step with a base that does not exist and
+    /// no later fix refuses the whole batch with new_errors, and nothing changes.
+    /// </summary>
+    [Fact]
+    public void ABatchChecksTheLinksOfItsNetResult()
+    {
+        var (ws, session, host) = OpenLinks(Links.HandList + "\nafter = act_lone\n");
+        using var _ = ws;
+        var before = Links.State(session);
+        var removeLone = $$"""{ "script": {{Json("msn:" + Links.Lone)}}, "remove": true }""";
+
+        var bad = Error(host, "edit_batch", $$"""
+            { "steps": [ { "tool": "mission_set_link", "arguments": {{LaunchLink(Links.Patrol).Replace("li01_01_base", "zz_nowhere")}} },
+                         { "tool": "mission_set_link", "arguments": {{LaunchLink(Links.Lone)}} } ] }
+            """);
+
+        Assert.Equal(("new_errors", MissionErrors.NewErrors), (bad.Code, bad.Detail));
+        Assert.Equal(before, Links.State(session));
+
+        var result = Ok(host, "edit_batch", $$"""
+            { "steps": [ { "tool": "mission_set_link", "arguments": {{removeLone}} },
+                         { "tool": "mission_set_link", "arguments": {{LaunchLink(Links.Escort)}} } ] }
+            """);
+
+        Assert.Equal("applied", (string?)result["status"]);
+        Assert.Single(Links.List(session).Working);
+        Assert.DoesNotContain("after = act_lone", Links.Lines(session, 0));
+        Assert.DoesNotContain(Rules(result["new_problems"]), r => r is "L01" or "L02" or "L04");
     }
 
     /// <summary>A new warning of the link checks comes in new_problems with its rule, and the call applies. A link

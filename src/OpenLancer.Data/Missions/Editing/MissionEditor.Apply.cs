@@ -261,7 +261,7 @@ public sealed partial class MissionEditor
     {
         if (current is var (known, check) && ReferenceEquals(known, batch) && batch.IsOpen)
             return check;
-        var made = new BatchCheck(this, WorldNow());
+        var made = new BatchCheck(this, WorldNow(), LinkChecks());
         batch.AddCommitCheck(made);
         current = (batch, made);
         return made;
@@ -380,11 +380,16 @@ public sealed partial class MissionEditor
     /// <summary>
     /// The commit check of the mission part of a batch (section 4.5 of the M6b design): it builds the model of each
     /// touched script once, compares the problems with the problems before the batch by their subject with counts, and
-    /// refuses a batch that adds an error in strict mode. A "Missing" line of a delete or a rename does not count.
+    /// refuses a batch that adds an error in strict mode. A "Missing" line of a delete or a rename does not count. The
+    /// check also compares the link checks of the session (see <see cref="LinkChecks"/>), so strict mode refuses a new
+    /// error of a link too, for example a base that does not exist.
     /// </summary>
     /// <param name="before">The names of the game data before the batch. The problems before the batch use them, so a
     /// step that changes a file of the world does not make the editor analyze the states before again.</param>
-    internal sealed class BatchCheck(MissionEditor editor, MissionInputs before) : IBatchCheck
+    /// <param name="linksBefore">The problems of the link checks before the batch. The check compares the net result of
+    /// the batch, so a step can fix a link problem that an earlier step of the batch made.</param>
+    internal sealed class BatchCheck(MissionEditor editor, MissionInputs before, IReadOnlyList<MissionLinkCheck> linksBefore)
+        : IBatchCheck
     {
         private readonly Dictionary<string, (EditDocument Document, DocumentState Before, IReadOnlyList<Diagnostic> Old)>
             scripts = new(VfsPath.Comparer);
@@ -490,6 +495,16 @@ public sealed partial class MissionEditor
                 fixedProblems.AddRange(minus.Select(p => ProblemOf(path, p)));
                 refusing.AddRange(plus.Where(p => Counts(path, p, exempted)).Select(p => ProblemOf(path, p)));
             }
+            // The link checks read the lists and more than one script, so the check compares them for the session.
+            var linksNow = editor.LinkChecks();
+            foreach (var check in Minus(linksNow, linksBefore, LinkKey))
+            {
+                var problem = ProblemOf(check);
+                added.Add(problem);
+                if (Refuses(check.Problem))
+                    refusing.Add(problem);
+            }
+            fixedProblems.AddRange(Minus(linksBefore, linksNow, LinkKey).Select(ProblemOf));
             var errors = refusing.Count > 0
                 ? [MissionErrors.NewErrorsError(refusing.Count(p => p.Severity == DiagnosticSeverity.Error),
                     refusing.Count(p => p.Severity == DiagnosticSeverity.Warning), refusing[0].Message)]
@@ -502,14 +517,17 @@ public sealed partial class MissionEditor
             };
         }
 
-        /// <summary>True when a new problem refuses the batch in strict mode.</summary>
+        /// <summary>True when strict mode refuses a new problem of its severity.</summary>
+        private bool Refuses(Diagnostic problem) =>
+            problem.Severity == DiagnosticSeverity.Error && options.RejectNewErrors ||
+            problem.Severity == DiagnosticSeverity.Warning && options.RejectNewWarnings;
+
+        /// <summary>True when a new problem of a script refuses the batch in strict mode.</summary>
         /// <param name="exempted">The number of "Missing" lines that the check let through, by script, section and
         /// line.</param>
         private bool Counts(string path, Diagnostic problem, Dictionary<(string, SectionIdentity, string), int> exempted)
         {
-            var refuses = problem.Severity == DiagnosticSeverity.Error && options.RejectNewErrors ||
-                          problem.Severity == DiagnosticSeverity.Warning && options.RejectNewWarnings;
-            if (!refuses || played.Contains(path))
+            if (!Refuses(problem) || played.Contains(path))
                 return false;
             // A "Missing" line of a delete or a rename is a line that was there before the batch and that names a name
             // that the batch took away (decision D81). A new line that names such a name counts.
@@ -540,25 +558,34 @@ public sealed partial class MissionEditor
         /// <summary>The problems that are new and the problems that went, by their subject with counts, as
         /// <see cref="MissionOrigins"/> compares them (review finding RB26).</summary>
         private static (List<Diagnostic> Added, List<Diagnostic> Fixed) Compare(IReadOnlyList<Diagnostic> before,
-            IReadOnlyList<Diagnostic> after) => (Minus(after, before), Minus(before, after));
+            IReadOnlyList<Diagnostic> after) => (Minus(after, before, Key), Minus(before, after, Key));
 
-        /// <summary>The problems of a list that the other list does not have, by subject with counts.</summary>
-        private static List<Diagnostic> Minus(IReadOnlyList<Diagnostic> list, IReadOnlyList<Diagnostic> other)
+        private static string Key(Diagnostic problem) => problem.Subject ?? problem.Message;
+
+        /// <summary>The key of a problem of the link checks: its script, its rule and its subject.</summary>
+        private static string LinkKey(MissionLinkCheck check) =>
+            $"{check.Script}|{check.Problem.Rule}|{Key(check.Problem)}";
+
+        /// <summary>The problems of a list that the other list does not have, by their key with counts.</summary>
+        private static List<T> Minus<T>(IReadOnlyList<T> list, IReadOnlyList<T> other, Func<T, string> key)
         {
-            static string Key(Diagnostic d) => d.Subject ?? d.Message;
-            var counts = other.CountBy(Key).ToDictionary(c => c.Key, c => c.Value);
-            var result = new List<Diagnostic>();
-            foreach (var problem in list)
+            var counts = other.CountBy(key).ToDictionary(c => c.Key, c => c.Value);
+            var result = new List<T>();
+            foreach (var item in list)
             {
-                var key = Key(problem);
-                if (counts.TryGetValue(key, out var n) && n > 0)
-                    counts[key] = n - 1;
+                var of = key(item);
+                if (counts.TryGetValue(of, out var n) && n > 0)
+                    counts[of] = n - 1;
                 else
-                    result.Add(problem);
+                    result.Add(item);
             }
             return result;
         }
 
         private Problem ProblemOf(string path, Diagnostic problem) => MissionQueries.ProblemOf(editor.session, path, problem);
+
+        /// <summary>The problem of a link check. A problem of a link without a script path has the section of the link as
+        /// its target, so its reference names the section.</summary>
+        private Problem ProblemOf(MissionLinkCheck check) => ProblemOf(check.Script ?? "", check.Problem);
     }
 }

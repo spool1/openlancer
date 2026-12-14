@@ -24,17 +24,21 @@ public sealed class MissionTransaction : IDisposable
     /// <summary>The names of the game data before the transaction, for the problems before it.</summary>
     private readonly MissionInputs names;
 
+    /// <summary>The problems of the link checks before the transaction.</summary>
+    private readonly IReadOnlyList<MissionLinkCheck> links;
+
     private MissionDraft? draft;
     private bool ended;
 
     internal MissionTransaction(MissionEditor editor, EditTransaction transaction, string label, MissionEditOptions options,
-        MissionInputs names)
+        MissionInputs names, IReadOnlyList<MissionLinkCheck> links)
     {
         this.editor = editor;
         this.transaction = transaction;
         this.label = label;
         this.options = options;
         this.names = names;
+        this.links = links;
     }
 
     /// <summary>True until the commit or the cancel.</summary>
@@ -105,7 +109,7 @@ public sealed class MissionTransaction : IDisposable
         EditResult part = new(EditStatus.Applied);
         if (draft != null)
         {
-            part = editor.CheckTransaction(draft, options, names);
+            part = editor.CheckTransaction(draft, options, names, links);
             if (part.Errors.Count > 0)
             {
                 Cancel();
@@ -171,15 +175,19 @@ public sealed partial class MissionEditor
         if (session.InTransaction || session.OpenBatch != null)
             throw new EditException(MissionErrors.BusyError());
         var names = WorldNow();
-        return new MissionTransaction(this, session.Begin(label), label, options ?? MissionEditOptions.Default, names);
+        var links = LinkChecks();
+        return new MissionTransaction(this, session.Begin(label), label, options ?? MissionEditOptions.Default, names,
+            links);
     }
 
     /// <summary>The check of the last step of a transaction: the new and the fixed problems, and the errors of strict
     /// mode.</summary>
     /// <param name="names">The names of the game data before the transaction.</param>
-    internal EditResult CheckTransaction(MissionDraft draft, MissionEditOptions options, MissionInputs names)
+    /// <param name="links">The problems of the link checks before the transaction.</param>
+    internal EditResult CheckTransaction(MissionDraft draft, MissionEditOptions options, MissionInputs names,
+        IReadOnlyList<MissionLinkCheck> links)
     {
-        var check = new BatchCheck(this, names);
+        var check = new BatchCheck(this, names, links);
         check.Join(options);
         check.Add(draft, draft.ModTextBefore);
         return check.Check();
