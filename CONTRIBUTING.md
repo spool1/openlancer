@@ -74,7 +74,9 @@ When you change `native/olmissions`, also run its build script (see "Build"). CT
 
 - `olmissions_harness` runs the plugin with a fake `Common.dll` and a fake `Server.dll`. It needs no game files.
 - `olmissions_scenarios` runs each scenario of `tests/parity/olmissions-scenarios.json` with the same fake DLLs. A scenario sends game messages to the plugin and compares its decisions and its save section with the file. The file uses only game messages and decisions, so that OpenLancer Play can run the same scenarios with its mission lists.
-- `olmissions_retail_base` and `olmissions_retail_hde` run the plugin with the DLLs of your own game. Set `OPENLANCER_BASE` to the folder of the retail game data and `OPENLANCER_HDE` to the folder of the HD Edition. Each folder holds `EXE`. The tests copy the game DLLs into the build folder and never write into the game folder. Without a variable, its test skips. CI has no game files, so these two tests skip in CI.
+- `olmissions_ini_rules` reads `test/data/ini_rules.ini` with the fake `Common.dll` and compares the result with `test/data/ini_rules.txt`. The file has a case of each rule of the INI reader of the games that the fake copies.
+- `olmissions_harness_root` makes sure that each DLL of a harness run comes from the DLL folder of that run.
+- `olmissions_retail_base` and `olmissions_retail_hde` run the plugin with the DLLs of your own game. They also compare the INI reader of the game with `test/data/ini_rules.txt`. Set `OPENLANCER_BASE` to the folder of the retail game data and `OPENLANCER_HDE` to the folder of the HD Edition. Each folder holds `EXE`. The tests copy the game DLLs into the build folder and never write into the game folder. Without a variable, its test skips. CI has no game files, so these two tests skip in CI.
 
 The test of the issue forms, `tools/test_issue_forms.py`, needs PyYAML (`python -m pip install PyYAML==6.0.3`). Without PyYAML, the tests that read the forms skip.
 
