@@ -379,6 +379,7 @@ public sealed class PlayStartPageTests
             ("mission start item", PlayMenu.MissionStartTip), ("checkpoint item", PlayMenu.CheckpointTip),
             ("restart item", PlayMenu.RestartTip), ("stop", PlayMenu.StopTip(false)), ("force stop", PlayMenu.StopTip(true)),
             ("unknown mission banner", MissionView.UnknownMissionBanner("DestroyMission")),
+            ("unknown mission tip", MissionView.UnknownMissionTip("DestroyMission")),
             ("other banner", MissionView.OtherMissionBanner("M02", "ol_rescue")),
             ("play banner", MissionView.PlayBannerText("M02", "Checkpoint t_restore")),
             ("no camera", MissionPlay.NoCameraSystem), ("unchecked point", EditorWindow.UncheckedPoint("New York (Li01)")),
@@ -445,8 +446,12 @@ public sealed class PlayStartPageTests
             null);
         Assert.Equal(MissionView.PlayBanner.Play, MissionView.PlayBannerOf(true, live, true, rescue, rescue));
         Assert.Equal(MissionView.PlayBanner.OtherMission, MissionView.PlayBannerOf(true, live, true, rescue, m02));
-        Assert.Equal("The game runs the mission DestroyMission. The editor cannot find its script, so the graph shows no " +
-                     "state.", MissionView.UnknownMissionBanner("DestroyMission"));
+        // A random mission of the job board gets a plain name. The tooltip gives the name of the game.
+        Assert.Equal("The game runs a random mission of the job board. The editor cannot find its script, so the graph " +
+                     "shows no state.", MissionView.UnknownMissionBanner("DestroyMission"));
+        Assert.Equal("The game runs the mission Mission_99. The editor cannot find its script, so the graph shows no " +
+                     "state.", MissionView.UnknownMissionBanner("Mission_99"));
+        Assert.Equal("The game gives the name DestroyMission to this mission.", MissionView.UnknownMissionTip("DestroyMission"));
     }
 
     private sealed class NamedStart : IMissionStart

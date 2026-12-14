@@ -207,9 +207,9 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
         if (other.Count > 0)
         {
             Group("other", $"Other mission scripts ({other.Count})",
-                "Mission scripts that no story slot loads, for example test scripts and scripts of mods. The game can load " +
-                "such a script in another way, for example from a new-game file.", other, result, defaultOpen: false, term,
-                openMatches);
+                "Mission scripts that no story slot loads, for example test scripts and scripts of mods. F5 and Play from " +
+                "here play such a script as a new mission. A mission list of the mod tells when the game starts it.",
+                other, result, defaultOpen: false, term, openMatches);
         }
 
         ImGui.EndTable();

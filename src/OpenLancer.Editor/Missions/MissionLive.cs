@@ -72,6 +72,11 @@ internal sealed class MissionLive(Func<double> clock)
     /// null before the first event of a play and after <see cref="Clear"/>.</summary>
     public string? Mission { get; private set; }
 
+    /// <summary>The new mission of the mission play of the last event, or null for a story slot and for a play from the
+    /// camera. It stays after the game exits, so the trace keeps its script. The first event of a later play replaces
+    /// it.</summary>
+    public MissionWorkspace.LivePlay? NewMission { get; private set; }
+
     /// <summary>The steps of the live trace.</summary>
     public MissionTrace Trace { get; private set; } = new(live: true);
 
@@ -130,8 +135,12 @@ internal sealed class MissionLive(Func<double> clock)
     /// </summary>
     /// <param name="setup">The setup triggers of the test layer of the play that runs. A reset keeps them for the
     /// play.</param>
-    public void Take(PlayEvent.MissionChanges e, IReadOnlySet<string>? setup = null)
+    /// <param name="play">The new mission of the mission play that the game loads, or null. Each event replaces
+    /// <see cref="NewMission"/> with it.</param>
+    public void Take(PlayEvent.MissionChanges e, IReadOnlySet<string>? setup = null,
+        MissionWorkspace.LivePlay? play = null)
     {
+        NewMission = play;
         if (waitsForReset && !e.Reset)
             return;
         if (e.Reset || Play == 0)

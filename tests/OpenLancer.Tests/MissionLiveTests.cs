@@ -50,6 +50,25 @@ public sealed class MissionLiveTests
     private static PlayEvent.MissionChanges Event(bool reset, params (long Ms, string Trigger, MissionChangeKind Change)[] changes) =>
         new("Mission_99", reset, 0, changes.Select(c => new MissionChange(c.Ms, c.Trigger, c.Change)).ToList());
 
+    [Fact]
+    public void TheLiveViewKeepsTheNewMissionOfThePlayUntilALaterPlayHasNone()
+    {
+        var live = new MissionLive(() => 0);
+        var play = new MissionWorkspace.LivePlay("Mission_99", @"DATA\MISSIONS\TEST\new.ini");
+
+        live.Take(Event(true, (100, "t_start", MissionChangeKind.Ran)), null, play);
+
+        Assert.Same(play, live.NewMission);
+        // The game exits, so no event comes. The trace keeps the script of the new mission.
+        Assert.Equal(play.Script, MissionWorkspace.LiveScriptOf(live.Mission, null, live.NewMission));
+
+        // The first event of a later play from the camera drops the new mission.
+        live.Started();
+        live.Take(Event(true, (100, "t_start", MissionChangeKind.Ran)));
+        Assert.Null(live.NewMission);
+        Assert.Null(MissionWorkspace.LiveScriptOf(live.Mission, null, live.NewMission));
+    }
+
     private static MissionAnalysis Analysis(string text = Script)
     {
         using var folder = new MissionFolder();

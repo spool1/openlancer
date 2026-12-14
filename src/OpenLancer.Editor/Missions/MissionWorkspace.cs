@@ -95,15 +95,11 @@ internal sealed class MissionWorkspace
     private (MissionGraph Graph, int Version, long Tick, RunOverlay Overlay)? liveOverlay;
     private double stallCheck = double.NegativeInfinity;
 
-    // The new mission of the mission play whose mission the game loaded last, or null. It stays after the exit of the
-    // game, as the live trace does.
-    private LivePlay? livePlay;
-
     /// <summary>True while a mission play of OpenLancer runs.</summary>
     public bool MissionPlayRuns => window.Play.Mission != null && window.Play.Status != PlayStatus.Idle;
 
     /// <summary>The script of the mission of the live trace (see <see cref="LiveScriptOf"/>), or null.</summary>
-    public string? LiveScript => LiveScriptOf(Live.Mission, Result?.Scripts, livePlay);
+    public string? LiveScript => LiveScriptOf(Live.Mission, Result?.Scripts, Live.NewMission);
 
     /// <summary>The nickname and the script of the new mission of a mission play.</summary>
     internal sealed record LivePlay(string Nickname, string Script)
@@ -177,8 +173,7 @@ internal sealed class MissionWorkspace
     public void MissionChanged(PlayEvent.MissionChanges changes)
     {
         var loading = window.Play.LoadingMission;
-        livePlay = LivePlay.Of(loading);
-        Live.Take(changes, loading?.SetupTriggers);
+        Live.Take(changes, loading?.SetupTriggers, LivePlay.Of(loading));
         if (LiveScript is not { } script || Analysis(script) is not { } analysis)
             return;
         foreach (var note in LiveNotes.Ends(analysis, changes))

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
@@ -330,11 +331,23 @@ internal sealed class MissionView : IDisposable
         Play,
     }
 
+    // The mission types of the random missions of the job board. The game gives the type as the name of such a mission.
+    private static readonly HashSet<string> JobBoardTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "DestroyMission", "DestroyInstallationMission", "AssassinateMission", "DestroyContrabandMission", "BountyMission",
+        "RetrieveMission",
+    };
+
     /// <summary>The text of the play banner while the game runs a mission that the editor cannot map to a script, for
-    /// example a random mission of the job board.</summary>
+    /// example a random mission of the job board. The banner gives a plain name. Its tooltip gives the name of the
+    /// game (see <see cref="UnknownMissionTip"/>).</summary>
     /// <param name="mission">The name of the mission that the game gives.</param>
     internal static string UnknownMissionBanner(string mission) =>
-        $"The game runs the mission {mission}. The editor cannot find its script, so the graph shows no state.";
+        $"The game runs {(JobBoardTypes.Contains(mission) ? "a random mission of the job board" : $"the mission {mission}")}. " +
+        "The editor cannot find its script, so the graph shows no state.";
+
+    /// <summary>The tooltip of the banner of a mission that the editor cannot map to a script.</summary>
+    internal static string UnknownMissionTip(string mission) => $"The game gives the name {mission} to this mission.";
 
     /// <summary>The text of the play banner while the graph shows another mission than the game runs.</summary>
     internal static string OtherMissionBanner(string liveHost, string openHost) =>
@@ -392,8 +405,11 @@ internal sealed class MissionView : IDisposable
         {
             case PlayBanner.UnknownMission:
                 var mission = missions.Live.Mission!;
-                EditorLayout.Strip("##play-banner", () => BannerText(EditorIcons.Play, UnknownMissionBanner(mission)),
-                    size);
+                EditorLayout.Strip("##play-banner", () =>
+                {
+                    BannerText(EditorIcons.Play, UnknownMissionBanner(mission));
+                    ImGui.SetItemTooltip(UnknownMissionTip(mission));
+                }, size);
                 break;
             case PlayBanner.OtherMission:
                 var live = missions.LiveScript ?? play.Script;

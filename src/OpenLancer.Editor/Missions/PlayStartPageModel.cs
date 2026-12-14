@@ -284,12 +284,12 @@ internal sealed record PlayStartPageModel(string Script, PlayStartSetting Settin
         return $"{row.Object}: {string.Join(" ", reasons)}";
     }
 
-    /// <summary>The story stage: its name and its number.</summary>
     /// <summary>The label and the value of the row of the host: the story slot, or the nickname of a new
     /// mission.</summary>
     public (string Label, string Value) HostRow =>
         Plan.Host.Slot is { } slot ? (SlotLabel, slot.Slot) : (NewMissionLabel, Plan.Host.Name);
 
+    /// <summary>The story stage: its name and its number.</summary>
     public string StageText =>
         $"{StoryStages.NameOf(Plan.Stage)} ({Plan.Stage.ToString(CultureInfo.InvariantCulture)})";
 
