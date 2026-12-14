@@ -50,8 +50,9 @@ public sealed record MissionInputs
     /// <summary>The active mod, or null.</summary>
     public string? ActiveModId { get; init; }
 
-    /// <summary>The links of the mission lists of the edit view. The UI thread reads them, because the read writes
-    /// to the engine log.</summary>
+    /// <summary>The links of the mission lists, with the unsaved edits of the session: W of each list that the session
+    /// changed, and the scripts that W adds or deletes. The UI thread reads them, because the read writes to the engine
+    /// log.</summary>
     public MissionListLinks Links { get; init; } = MissionListLinks.Empty;
 
     /// <summary>The check options of the active mod.</summary>

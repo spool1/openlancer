@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using LibreLancer;
@@ -34,9 +35,10 @@ public sealed partial class EditSession
     private IReadOnlyList<string>? missionShipFiles;
     private int missionGeneration;
 
-    // The links of the mission lists, with the edit view and the sections of freelancer.ini of the read. The read writes
-    // each link to the engine log, so the session reads the lists once for each edit view, not at each run.
-    private (ModOverlay View, IReadOnlyList<Section> Ini, MissionListLinks Links)? missionLinks;
+    // The links of the mission lists, with the edit view, the sections of freelancer.ini and the link revision of the
+    // read. The read writes each link to the engine log, so the session reads the lists again only when one of them
+    // changes, not at each run.
+    private (ModOverlay View, IReadOnlyList<Section> Ini, long Revision, MissionListLinks Links)? missionLinks;
 
     /// <summary>The mission scripts of the edit view for the role <c>mission</c>: the scripts of the last run of the
     /// mission checks, or the slot scripts before the first run (section 14.1 of the M6a design).</summary>
@@ -104,17 +106,101 @@ public sealed partial class EditSession
         };
     }
 
-    /// <summary>The links of the mission lists of the edit view. The session reads the lists again only when the edit
-    /// view or <c>freelancer.ini</c> changes.</summary>
+    /// <summary>
+    /// The links of the mission lists of W: W of each list that the session changed and did not save, and the other
+    /// lists of the edit view. A link to a new script of W has its script, and a link to a script that W deletes has
+    /// none. The session reads the lists again only when the edit view, <c>freelancer.ini</c> or
+    /// <see cref="LinkRevision"/> changes. Call it on the UI thread, because the read writes to the engine log.
+    /// </summary>
     /// <param name="files">A file system of the edit view.</param>
     /// <param name="ini">The sections of <c>freelancer.ini</c>.</param>
     private MissionListLinks MissionLinksOf(FileSystem files, IReadOnlyList<Section> ini)
     {
-        if (missionLinks is var (view, readIni, read) && ReferenceEquals(view, EditView) && ReferenceEquals(readIni, ini))
+        if (missionLinks is var (view, readIni, revision, read) && ReferenceEquals(view, EditView) &&
+            ReferenceEquals(readIni, ini) && revision == LinkRevision)
             return read;
-        var links = MissionListLinks.Read(files, ini);
-        missionLinks = (EditView, ini, links);
+        var links = MissionListLinks.Read(new FileSystem(new WorkingFiles(this, files)), ini);
+        missionLinks = (EditView, ini, LinkRevision, links);
         return links;
+    }
+
+    /// <summary>
+    /// The files of the edit view with W of each INI file that the session changed and did not save: a file that W
+    /// deletes does not exist, and a new file of W exists. The provider reads W when the file system asks, so use it only
+    /// on the UI thread, for one read.
+    /// </summary>
+    private sealed class WorkingFiles(EditSession session, FileSystem view) : IFileProvider
+    {
+        // The bytes of W of each changed file that the read opened, so a second open does not write the text again.
+        private readonly Dictionary<string, byte[]?> working = new(VfsPath.Comparer);
+
+        public Stream? Open(string filename)
+        {
+            if (Changed(filename) is not { } document)
+                return view.FileExists(filename) ? view.Open(filename) : null;
+            if (!working.TryGetValue(document.Path, out var bytes))
+                working[document.Path] = bytes = document.WorkingBytes();
+            return bytes == null ? null : new MemoryStream(bytes, false);
+        }
+
+        public bool FileExists(string filename) =>
+            VfsPath.Normalize(filename) is { } normal && session.HasFile(normal);
+
+        public bool GetBackingFileName(string path, out string? fileName)
+        {
+            // The file on disk does not hold W of a changed file.
+            fileName = Changed(path) == null ? view.GetBackingFileName(path) : null;
+            return fileName != null;
+        }
+
+        public IEnumerable<string> GetFiles(string path)
+        {
+            var names = new HashSet<string>(view.GetFiles(path), VfsPath.Comparer);
+            foreach (var document in ChangedDocuments())
+            {
+                if (!VfsPath.Comparer.Equals(VfsPath.Parent(document.Path), VfsPath.Normalize(path)))
+                    continue;
+                var name = document.Path[(document.Path.LastIndexOf('\\') + 1)..];
+                if (document.State.Exists)
+                    names.Add(name);
+                else
+                    names.Remove(name);
+            }
+            return names;
+        }
+
+        public IEnumerable<string> GetDirectories(string path)
+        {
+            var names = new HashSet<string>(view.GetDirectories(path), VfsPath.Comparer);
+            if (VfsPath.Normalize(path) is not { } folder)
+                return names;
+            foreach (var document in ChangedDocuments().Where(d => d.State.Exists))
+            {
+                // The folder directly below the asked folder that holds the new file, if any.
+                for (var parent = VfsPath.Parent(document.Path); parent.Length > 0; parent = VfsPath.Parent(parent))
+                {
+                    if (!VfsPath.Comparer.Equals(VfsPath.Parent(parent), folder))
+                        continue;
+                    names.Add(parent[(parent.LastIndexOf('\\') + 1)..]);
+                    break;
+                }
+            }
+            return names;
+        }
+
+        public void Refresh()
+        {
+            // W changes only through the commands of the session.
+        }
+
+        private EditDocument? Changed(string path) =>
+            VfsPath.Normalize(path) is { } normal && session.documents.TryGetValue(normal, out var document) &&
+            !ReferenceEquals(document.State, document.Initial)
+                ? document
+                : null;
+
+        private IEnumerable<EditDocument> ChangedDocuments() =>
+            session.documents.Values.Where(d => !ReferenceEquals(d.State, d.Initial));
     }
 
     /// <summary>The message of the guard of the mission files (decision D660).</summary>

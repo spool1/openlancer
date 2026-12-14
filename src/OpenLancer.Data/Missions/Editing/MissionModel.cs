@@ -55,7 +55,8 @@ public interface IMissionWorldSource
 /// <summary>
 /// The world source of an edit session: the snapshot of the session (see <see cref="EditSession.MissionInputs"/>). A
 /// new snapshot comes when the edit view changes, for example after a save, and when W of a file outside the mission
-/// scripts changes, for example a new ship build or a renamed object (section 7 of the M6b design). It also comes when
+/// scripts changes, for example a new ship build, a renamed object or a link of a mission list (section 7 of the M6b
+/// design). It also comes when W adds or deletes a script, because a link names its script. It also comes when
 /// the facts of a cutscene that a mission line plays in space change, for example after an edit of the script (see
 /// <see cref="EditSession.MissionCutsceneFacts"/>).
 /// </summary>

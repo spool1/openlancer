@@ -729,21 +729,31 @@ public sealed partial class EditSession : IDisposable
     /// A number that grows at each change of W of a file that can give names to the mission checks: each INI file
     /// except the mission scripts, and the <c>[Data]</c> lines of the mod, which name the files of the lists. A new
     /// cutscene that W adds or removes changes it too, because a mission line names the file. An edit of its script
-    /// does not. The mission editor makes a new mission world when it changed (section 7 of the M6b design). A file
-    /// that a command only reads through the scope does not change it.
+    /// does not. A mission file that W adds or deletes changes it too, because a link of a mission list names a script
+    /// (see <see cref="LinkRevision"/>). An edit of a script does not. The mission editor makes a new mission world when
+    /// it changed (section 7 of the M6b design). A file that a command only reads through the scope does not change it.
     /// </summary>
     internal long WorldRevision { get; private set; }
+
+    /// <summary>
+    /// A number that grows at each change of W of a mission list, <c>DATA\MODS\&lt;mod folder&gt;\ol_missions.ini</c>,
+    /// and when W adds or deletes a mission file. The reader of the lists skips a link whose script does not exist, so
+    /// the links change with the scripts of W. The session reads the lists again when it changed.
+    /// </summary>
+    internal long LinkRevision { get; private set; }
 
     /// <summary>The state of each such file at the last growth of <see cref="WorldRevision"/>. A file that is not in it
     /// has its state of the open.</summary>
     private readonly Dictionary<string, IFileState> worldStates = new(VfsPath.Comparer);
 
     /// <summary>Grows <see cref="WorldRevision"/> when W of an INI file of a change set that is not a mission script,
-    /// or the <c>[Data]</c> lines of the mod, has another state than at the last growth, and when a new cutscene of the
-    /// change set exists in W and did not at the last growth, or the reverse.</summary>
+    /// or the <c>[Data]</c> lines of the mod, has another state than at the last growth, and when a new cutscene or a
+    /// mission file of the change set exists in W and did not at the last growth, or the reverse. Also grows
+    /// <see cref="LinkRevision"/> for a mission list and for a mission file that W adds or deletes.</summary>
     private void NoteWorld(ChangeSet change)
     {
         var grew = false;
+        var links = false;
         foreach (var path in change.Paths)
         {
             IFileState state, initial;
@@ -756,8 +766,21 @@ public sealed partial class EditSession : IDisposable
                 grew = true;
                 continue;
             }
-            if (documents.TryGetValue(path, out var document) && !document.HoldsScript)
+            if (documents.TryGetValue(path, out var document))
+            {
+                // The test uses the path, not HoldsScript: a new script that W deletes again has no sections, so it
+                // does not hold a script then.
+                var seenFile = worldStates.GetValueOrDefault(path) as DocumentState ?? document.Initial;
+                if (Ini.SectionKeys.IsMissionFile(path) && seenFile.Exists != document.State.Exists)
+                {
+                    worldStates[path] = document.State;
+                    grew = links = true;
+                    continue;
+                }
+                if (document.HoldsScript)
+                    continue;
                 (state, initial) = (document.State, document.Initial);
+            }
             else if (FreelancerIniData.IsKey(path) && dataLines != null)
                 (state, initial) = (dataLines.State, dataLines.Initial);
             else
@@ -768,10 +791,19 @@ public sealed partial class EditSession : IDisposable
                 continue;
             worldStates[path] = state;
             grew = true;
+            links |= IsMissionList(path);
         }
         if (grew)
             WorldRevision++;
+        if (links)
+            LinkRevision++;
     }
+
+    /// <summary>True for the install path of a mission list: <c>DATA\MODS\&lt;mod folder&gt;\ol_missions.ini</c>.</summary>
+    private bool IsMissionList(string path) =>
+        Path.GetFileName(path).Equals(LibreLancer.Data.Schema.MissionLists.MissionList.FileName,
+            StringComparison.OrdinalIgnoreCase) &&
+        DataPath("MODS") is { } mods && VfsPath.Comparer.Equals(VfsPath.Parent(VfsPath.Parent(path)), mods);
 
     /// <summary>Adds a change set to the history, also the change set of a committed batch, when it changed
     /// anything.</summary>

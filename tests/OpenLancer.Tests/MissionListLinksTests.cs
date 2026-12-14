@@ -4,15 +4,18 @@ using System.Linq;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Missions;
+using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Missions.Run;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
 
 namespace OpenLancer.Tests;
 
 /// <summary>
-/// The link model of the missions outside the story slots: the links of the mission lists of the mods in the edit
-/// view, the link of each script, the story windows and the nickname of a script without a link.
+/// The link model of the missions outside the story slots: the links of the mission lists of the mods in W and in the
+/// edit view, the link of each script, the story windows and the nickname of a script without a link.
 /// </summary>
 public sealed class MissionListLinksTests
 {
@@ -20,6 +23,20 @@ public sealed class MissionListLinksTests
     private const string Rescue = @"DATA\MISSIONS\LOW\rescue.ini";
     private const string Escort = @"DATA\MISSIONS\ACT\escort.ini";
     private const string OtherEscort = @"DATA\MISSIONS\OTHER\escort.ini";
+    private const string Fresh = @"DATA\MISSIONS\ACT\fresh.ini";
+    private const string ActListPath = @"DATA\MODS\act\ol_missions.ini";
+    private const string LowListPath = @"DATA\MODS\low\ol_missions.ini";
+
+    // A link to a script that the edit view does not have.
+    private const string FreshLink = """
+
+        [OLMission]
+        nickname = act_fresh
+        script = missions\act\fresh.ini
+        first_window = after_m04
+        start = launch
+        base = li01_01_base
+        """;
 
     private const string LowList = """
         [OLMission]
@@ -212,7 +229,127 @@ public sealed class MissionListLinksTests
         Assert.Equal(script.Host.Name, listed.Host.Name);
     }
 
-    private static TestWorkspace Workspace()
+    [Fact]
+    public void AnUnsavedEditOfTheListShowsInTheLinkTheHostTheStartPlanAndTheRun()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+
+        session.Execute(EditSessionTests.Set(Link(ActListPath, "act_escort"), "first_window", new StringValue("after_m05")));
+
+        var model = session.Missions.Model(Escort);
+        var script = model.Analysis.Script;
+        Assert.Equal("after_m05", script.Link!.FirstWindow.Name);
+        Assert.Same(script.Link, script.Host.Link);
+        // The window after Mission 5 has the story stage 18.
+        Assert.Equal(18, StartPlan.Make(model.Index, script.Host, MissionStartPoint.MissionStart).Stage);
+        var inputs = session.MissionInputs(FullCoverage.Instance);
+        Assert.Equal("after_m05", MissionRun.Execute(inputs).Scripts
+            .Single(s => s.Path.Equals(Escort, StringComparison.OrdinalIgnoreCase)).Link!.FirstWindow.Name);
+        Assert.Equal("after_m05", Section(inputs.Links, "act_escort").Fields.FirstWindow!.Name);
+    }
+
+    [Fact]
+    public void ALinkToANewScriptShowsBeforeTheSaveAndAnUndoOfTheScriptRemovesIt()
+    {
+        using var ws = Workspace(FreshLink);
+        var session = ws.Session("act");
+        var before = session.MissionInputs(FullCoverage.Instance).Links;
+        Assert.Null(before.Find("act_fresh"));
+        Assert.Equal(MissionLinkProblemKind.ScriptNotFound, Assert.Single(Section(before, "act_fresh").Problems).Kind);
+
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new CreateScript(Fresh)).Status);
+
+        var script = session.Missions.Model(Fresh).Analysis.Script;
+        Assert.Equal(("act_fresh", "act_fresh"), (script.Link?.Nickname, script.Host.Name));
+        Assert.Empty(Section(session.MissionInputs(FullCoverage.Instance).Links, "act_fresh").Problems);
+        session.Undo();
+        Assert.Null(session.MissionInputs(FullCoverage.Instance).Links.Find("act_fresh"));
+        session.Redo();
+        Assert.NotNull(session.MissionInputs(FullCoverage.Instance).Links.ForScript(Fresh));
+    }
+
+    [Fact]
+    public void ADeletedScriptLosesItsLinksUntilTheUndo()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new DeleteScript(new ScriptRef(Escort))).Status);
+
+        var links = session.MissionInputs(FullCoverage.Instance).Links;
+        Assert.Null(links.ForScript(Escort));
+        Assert.Null(links.Find("act_escort"));
+        Assert.Null(links.Find("act_escort_again"));
+        Assert.Equal(MissionLinkProblemKind.ScriptNotFound, Assert.Single(Section(links, "act_escort").Problems).Kind);
+        session.Undo();
+        Assert.Equal("act_escort", session.MissionInputs(FullCoverage.Instance).Links.ForScript(Escort)?.Nickname);
+    }
+
+    [Fact]
+    public void TheListsKeepEachSectionWithItsPathAndModInTheOrderOfTheReader()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+
+        session.Execute(EditSessionTests.Set(Link(ActListPath, "act_story"), "first_window", new StringValue("after_m09")));
+        var links = session.MissionInputs(FullCoverage.Instance).Links;
+
+        // The path has the letter case of the data folder.
+        Assert.Equal([(ActListPath.ToUpperInvariant(), "act"), (LowListPath.ToUpperInvariant(), "low")],
+            links.Lists.Select(l => (l.Path.ToUpperInvariant(), l.Mod)));
+        Assert.Equal(["act_escort", "act_escort_again", "act_story"], links.Lists[0].Sections.Select(s => s.Fields.Nickname));
+        // The reader skips the link with the unknown window, so only the section keeps it.
+        var story = Section(links, "act_story");
+        Assert.True(story.Skipped);
+        Assert.Equal((MissionLinkProblemKind.UnknownWindow, "first_window"),
+            (story.Problems.Single().Kind, story.Problems.Single().Key));
+        Assert.Null(links.Find("act_story"));
+        // The list of the lower mod comes from the edit view.
+        Assert.Equal("after_m02", Section(links, "low_rescue").Fields.FirstWindow!.Name);
+        Assert.Equal(new MissionListLine("nickname", "low_rescue") { Line = 2 }, links.Lists[1].Sections[0].Section.Lines[0]);
+    }
+
+    [Fact]
+    public void AnUnsavedPatchOfTheListOfALowerModShowsToo()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+
+        session.Execute(EditSessionTests.Set(Link(LowListPath, "low_rescue"), "first_window", new StringValue("after_m04")));
+
+        var links = session.MissionInputs(FullCoverage.Instance).Links;
+        Assert.Equal("after_m04", links.Find("low_rescue")!.FirstWindow.Name);
+        Assert.Equal("after_m04", Section(links, "low_rescue").Fields.FirstWindow!.Name);
+    }
+
+    [Fact]
+    public void TheSessionReadsTheListsAgainOnlyAfterAChangeOfAListOrOfTheScriptFiles()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        var first = session.MissionInputs(FullCoverage.Instance).Links;
+
+        // An edit of a script changes no list and no script file.
+        var added = session.Missions.Apply(new AddSection(new ScriptRef(Escort), "Trigger", []));
+        Assert.True(added.Status == EditStatus.Applied, string.Join("\n", added.Errors.Select(e => e.Message)));
+        Assert.Same(first, session.MissionInputs(FullCoverage.Instance).Links);
+
+        session.Execute(EditSessionTests.Set(Link(ActListPath, "act_escort"), "base", new StringValue("li01_02_base")));
+        var second = session.MissionInputs(FullCoverage.Instance).Links;
+        Assert.NotSame(first, second);
+        Assert.Equal("li01_02_base", second.Find("act_escort")!.Base);
+        session.Undo();
+        Assert.Equal("li01_01_base", session.MissionInputs(FullCoverage.Instance).Links.Find("act_escort")!.Base);
+    }
+
+    private static SectionRef Link(string list, string nickname) =>
+        new(list, new SectionIdentity(MissionListSection.Type, nickname));
+
+    private static MissionLinkRead Section(MissionListLinks links, string nickname) =>
+        links.Lists.SelectMany(l => l.Sections).Single(s => s.Fields.Nickname == nickname);
+
+    private static TestWorkspace Workspace(string actExtra = "")
     {
         var ws = new TestWorkspace();
         ws.WriteBase(SlotScript, Story);
@@ -223,7 +360,7 @@ public sealed class MissionListLinksTests
         });
         ws.Mod("act", new Dictionary<string, string>
         {
-            [@"files\DATA\MODS\act\ol_missions.ini"] = ActList,
+            [@"files\DATA\MODS\act\ol_missions.ini"] = ActList + actExtra,
             [@"files\" + Escort] = Story,
             [@"files\" + OtherEscort] = Story,
             ["strings.json"] = """

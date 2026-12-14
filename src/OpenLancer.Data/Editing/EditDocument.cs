@@ -534,6 +534,20 @@ internal sealed class EditDocument : IEditFile
             : new PatchText([], [refusal ?? Diagnostic.Error(Path, $"{Path} is a whole file of the mod, not a patch.")]);
 
     /// <summary>
+    /// The bytes of W as a reader of the file sees them, or null when W has no file. For a whole file of the active mod
+    /// that exists on disk, they are the bytes that a save writes (see <see cref="ChangedWholeFile"/>). For another file,
+    /// they are the canonical text of the sections of W.
+    /// </summary>
+    public byte[]? WorkingBytes()
+    {
+        if (!state.Exists)
+            return null;
+        return whole != null && refusal == null && Initial.Exists
+            ? WholeText(state).Bytes
+            : b.WithSections(state.Working).ToText();
+    }
+
+    /// <summary>
     /// The bytes that a save writes for a document of the kind "whole file", or null when the edits do not change the
     /// file: W has its initial state, or its text equals the text of the initial state. A text file keeps its comments
     /// and the lines that do not change (see <see cref="IniTextEdit"/>). A binary file becomes canonical text.
