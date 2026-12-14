@@ -12,6 +12,7 @@ This version has these limits:
 - The editor writes the lines of a mission. OpenLancer does not run each line yet. The column OpenLancer of the Missions tab tells what it runs.
 - Prefab mode has no dry run and no play from a trigger.
 - A play from a trigger runs only in OpenLancer. In the linked game, Play > Play mission in the game > From the link starts a new mission only at the start rule of its link (see "New missions" in [PLAY.md](PLAY.md#new-missions)). A play from a trigger in the linked game comes with a later version.
+- A new mission outside the story slots has more limits. [Known limits of new missions](#known-limits-of-new-missions) lists them.
 - The graph shows the chips of the dry run only at full detail. Zoom in to see them.
 
 ## Open a mission
@@ -696,6 +697,127 @@ The category "Mission prefabs" of the Assets panel shows the prefab assets of th
 | P01 | The lines of the instance differ from the last compile, for example after an edit of the patch with a text editor. A change of the prefab does not change this instance. | "Compile again" or "Unpack" |
 | P02 | No mod has the prefab, or the prefab file has a problem. The triggers stay as they are. | "Unpack", or add the prefab again |
 | P03 | The prefab changed after the last compile of the instance. | "Compile again" |
+
+## Missions outside the story slots
+
+A mod can add new missions to the story of the retail games. This section tells how to link, play and ship a new mission, and its limits. [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md gives the format of the files.
+
+### What a new mission is
+
+The game code has 14 story slots for Missions 1 to 13. Mission 1 has two slots. Each slot has a fixed script path in the game code, and the story starts the slots in a fixed order. So a mod cannot add a slot, and it cannot move a slot to another time of the story. A mod can change the script of a slot, but then it changes that story mission.
+
+A new mission is a mission script without a story slot. The mission list of the mod links the script to the story. The link tells when the mission can start, how it starts and at which base. The game never starts such a script without a link.
+
+- In the retail games, the mission plugin `olmissions.dll` reads the mission lists and starts the new missions. It runs one new mission at a time, in a mission controller that the story does not use.
+- OpenLancer Play reads the same lists with the same rules, in the same order (see [Mission lists in OpenLancer Play](MOD_FORMAT.md#mission-lists-in-openlancer-play)).
+
+### The story windows
+
+A new mission can start only in a story window. A window is a time when no story mission runs and the story waits for the worth of the player. When the worth of the player grows by the worth gap of the window, the story starts its next mission. Then the window closes.
+
+The story has a window after Missions 1, 2, 3, 4, 5, 7 and 8, and a window after the story. The story starts Mission 7 at once after Mission 6. It also starts Missions 10 to 13 at once after the mission before them. So no window comes after Missions 6, 9, 10, 11 and 12. The window "After the story" never closes.
+
+The link of a mission names a first window and a last window. The mission can start in these windows and in each window between them. For example, a mission from "After Mission 3" to "After Mission 5" can start after Mission 3, 4 or 5. The windows table of [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md gives the stage and the worth gap of each window.
+
+Keep "Worth at least" of a link below the worth at which the story starts its next mission. Else the story starts its mission first, and the new mission does not start in that window. The editor warns about such a value.
+
+"Missions done first" makes a chain of new missions. For example, mission B can wait for the success of mission A. So a mod can add a new story arc in one window, or a new campaign after the story.
+
+### Link a new mission
+
+The script must be a whole file of the active mod. The script of a story slot cannot have a link. To link a script:
+
+1. Open the script in the Mission tab.
+2. Click the toolbar chip "Link: Not linked" of the Mission tab. The Mission link page shows in the Inspector.
+3. Select the first window and the last window.
+4. Select the start and the base.
+5. For a start on the job board, type the offer title, the offer text and the briefing.
+6. For a start on the job board, select the offer icon.
+7. Click the toggle "Story order" in the Missions tab. The mission shows below its first window.
+
+The editor writes the link when the page has a first window, a start and a base. A start on the job board also needs the offer fields. [The Mission link page](#the-mission-link-page) tells each field. [The Missions tab](#the-missions-tab) tells the story order view and the column Link. An agent links a script with the tool `mission_set_link` (see "Link a new mission" in [MCP.md](MCP.md#link-a-new-mission)).
+
+### Play a new mission
+
+F5 plays a new mission in OpenLancer, as the mission list starts it. "Play a mission" in [PLAY.md](PLAY.md#play-a-mission) tells the details.
+
+- At the mission start, the suggested start place of F5 is docked at the base of the link. The mission starts at once, with its accept.
+- Play > Play mission > From the link plays the link as the game starts it. The play starts docked at the base of the link, and no mission runs. Launch from the base, or accept the offer of the link on the job board. For this play, the rules of the success, the windows, `after` and the worth do not apply.
+- A checkpoint start plays from the restore trigger of an `Act_Save`. The mission does not get a second accept.
+- [Play from a trigger](#play-from-a-trigger) works as for a story slot.
+- A script without a link plays at the stage of the window "After the story". Its nickname is `<mod id>_<file name>`.
+- The Console, the banner above the graph and the live view name a new mission by its nickname.
+
+To play a new mission in your own game, use Play in the game. The editor installs the mission plugin, its line and the mission lists into the play copy. Your game folder does not change.
+
+1. Open the script in the Mission tab.
+2. Click Play > Play mission in the game > From the link in HD Edition 0.7.1, or the item of another game.
+3. In the main menu of the game, load a saved game in a story window, when no mission runs.
+4. For a start at a launch, launch from the base of the link. The mission starts after the delay of the link.
+5. For a start on the job board, open the job board of the base and accept the offer.
+
+Only the mission list of the play copy gets `test = true` for the link. So the rules of the success, the windows, `after` and the worth do not apply. The next Play in the game, for example Ctrl+F5, installs the list without `test = true`. The plugin writes each decision and the reason for each skipped link into its log. The Console names the log of the play copy. [New missions](PLAY.md#new-missions) in PLAY.md tells the details.
+
+### Ship a new mission
+
+Export the mod as each other mod (see [Export](MOD_FORMAT.md#export) in MOD_FORMAT.md). When the merged data has a mission list, each package of a retail target also holds these parts:
+
+- The mission plugin at `DLLS\BIN\olmissions.dll`. The export takes it from the folder `tools\olmissions` next to the editor.
+- The plugin line in the section `[Initial SP DLLs]` of `EXE\freelancer.ini`. It is the last `DLL` line of the section.
+- The mission lists, the scripts of the new missions and the text of the mod.
+
+The plugin line:
+
+```ini
+DLL = olmissions.dll, olmissions, NORMAL
+```
+
+The package of the target OpenLancer holds no plugin, because OpenLancer Play reads the lists itself. [The plugin line](MOD_FORMAT.md#the-plugin-line) in MOD_FORMAT.md tells where the export puts the line.
+
+The export refuses a mod when a link of its mission list has `test = true`. Only Play writes this key. Without the plugin in `tools\olmissions`, the export refuses the packages of the retail targets. The game stops at the main menu when its line names a plugin that is not there.
+
+- The drop-in zip holds the plugin and the merged `freelancer.ini` with the line. Its README gives the line and its place, so a player can add it to their own `freelancer.ini`. It also gives the version and the SHA-256 of the plugin. See [Drop-in zip](MOD_FORMAT.md#drop-in-zip).
+- The FLMM package copies the plugin and adds the line with an operation of its script. FLMM removes both when the player deactivates the mod. See [FLMM package (preview)](MOD_FORMAT.md#flmm-package-preview).
+- The FLMM package refuses a mission list or a script with mod text, for example the offer texts of a start on the job board. The drop-in zip carries new missions with mod text.
+
+To remove a mod with new missions, remove the plugin line first. Then remove the plugin, the mission lists and the scripts. With the line and without the plugin, the game stops at the main menu. Remove the mod only when no new mission runs. A save with a running new mission loads without that mission. The README of the drop-in zip gives these rules.
+
+Two mods with new missions hold the same plugin and the same line. Keep the `olmissions.dll` with the highest file version. When the section has the line two times, only the first plugin is active.
+
+The new missions in the retail games are a preview. OpenLancer did not confirm them in a play test of the retail games yet. The README of each package, the publish checklist and the Export dialog tell this. The publish checklist also tells you to name the plugin and its SHA-256 on the mod page.
+
+### Rules for the script of a new mission
+
+The plugin starts a new mission and accepts it at once. The rules below keep the mission and its saves correct. The editor checks them for each script of the active mod that a link names. The Console and the Mission page show the problems (see [Mission lists in the editor](MOD_FORMAT.md#mission-lists-in-the-editor)).
+
+- Give the script a trigger that starts with the mission and waits for the accept (`Cnd_MsnResponse = accept`). The plugin sends the accept when it starts the mission.
+- Do not put `Act_Save` into the trigger of the accept. A save there keeps the mission as not accepted.
+- Put an `Act_Save` early in the mission, after the accept. The save of the game at the accept has no name in the load list.
+- Give the script a success (`Act_ChangeState = SUCCEED`). A new mission has one success. After it, the mission does not start again, and the missions that wait for it can start.
+- Give each conversation (`[Dialog]`) of the script its own nickname. The game keeps one list of conversations for all the scripts that it loads. The first conversation with a nickname wins.
+- Keep the script path below `DATA` at 59 characters or fewer, without `,` and `;`. The game does not open a longer path, and a save cannot keep such a path.
+
+### Known limits of new missions
+
+- A new mission runs only in a story window: after Missions 1, 2, 3, 4, 5, 7 and 8, and after the story.
+- One new mission runs at a time. While it runs, the story waits, and the job board refuses its random missions, as during a story mission.
+- A new mission does not move the story. The news, the rumors, the rank and the difficulty of the job board stay at the stage of the story.
+- A new mission starts at a launch from a base or from the job board. The plugin cannot add a bar character with an offer. A script can make its own bar scene.
+- No new mission starts at a new game, because the story starts Mission 1 there. The earliest window is "After Mission 1".
+- A mission on the job board is optional. When the player gets the worth gap of the window first, the story starts its next mission, and the window can close.
+- When a rule stops a new mission after its offer shows, the job board refuses the mission. The refusal text always tells that the player has a mission, also when another rule stops the mission.
+- The save of the game at the accept has no name in the load list. Give the script a save early in the mission.
+- All scripts share one list of conversation nicknames. The editor finds the clashes.
+- The script path has at most 59 characters.
+- Single player only. The plugin and OpenLancer Play start no new mission in a multiplayer game.
+- The FLMM package carries no new mission with mod text. The drop-in zip carries it.
+- Remove a mod with new missions only when no new mission runs.
+- After the end of a story mission, the plugin follows the fixed order of the story. When the end does not fit that order, for example after a failure, the plugin starts no new mission until the next load.
+- HD Edition loads other plugins of its own. A start of HD Edition with the mission plugin showed no conflict at the load. No play test checked the rest yet.
+- The new missions in the retail games are a preview until a play test of both retail games passes.
+- In the linked game, a new mission starts only at the start rule of its link. A play from a trigger in the linked game comes with a later version.
+- In OpenLancer Play, the player cannot abort a random mission of the job board yet. When the player does not finish such a mission, the next story mission and the new missions wait until the next load of a save.
+- A save can name a story mission that the story does not know. When the save also names a running new mission, the games differ at the load. The plugin of the retail games drops the new mission, and OpenLancer Play starts it again.
 
 ## Files of the studio
 
