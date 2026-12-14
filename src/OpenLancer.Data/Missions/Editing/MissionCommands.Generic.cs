@@ -396,11 +396,15 @@ public sealed record CommandGroup(IReadOnlyList<MissionCommand> Commands) : Miss
     }
 }
 
-/// <summary>Sets a text of the active mod in <c>strings.json</c>, or removes it with null. The inverse of
-/// <see cref="SetLineText"/> uses it.</summary>
+/// <summary>Sets a text of the active mod in <c>strings.json</c>, or removes it with null. The inverses of
+/// <see cref="SetLineText"/> and of <see cref="SetMissionLink"/> use it.</summary>
 public sealed record SetText(string Key) : MissionCommand
 {
     public string? Text { get; init; }
+
+    /// <summary>True for an infocard, the text of a <c>$ifc:</c> placeholder, in place of a string. The text of an
+    /// infocard is its RDL text.</summary>
+    public bool Infocard { get; init; }
 
     protected override string Describe() => $"Set text {Key}";
 
@@ -411,10 +415,11 @@ public sealed record SetText(string Key) : MissionCommand
             {
                 Message = $"'{Key}' is not a text key. Use letters, digits, '_', '-' or '.'.",
             });
-        var old = d.Text.Get(StringKind.String, Key);
+        var kind = Infocard ? StringKind.Infocard : StringKind.String;
+        var old = d.Text.Get(kind, Key);
         if (string.Equals(old, Text, StringComparison.Ordinal))
             return;
-        d.Text = d.Text.With(StringKind.String, Key, string.IsNullOrEmpty(Text) ? null : Text);
-        d.Inverse(new SetText(Key) { Text = old });
+        d.Text = d.Text.With(kind, Key, string.IsNullOrEmpty(Text) ? null : Text);
+        d.Inverse(new SetText(Key) { Text = old, Infocard = Infocard });
     }
 }

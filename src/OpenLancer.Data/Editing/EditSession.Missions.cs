@@ -125,6 +125,26 @@ public sealed partial class EditSession
     }
 
     /// <summary>
+    /// The mission lists of W now: the sections of each list in the order of the engine reader. Unlike the links of
+    /// <see cref="MissionInputs"/>, the read also sees the changes of an open batch, and it does not run the engine
+    /// reader, so it writes nothing to the engine log. The commands of the links use it.
+    /// </summary>
+    internal IReadOnlyList<MissionListFile> WorkingMissionLists() =>
+        MissionListLinks.ReadLists(new FileSystem(new WorkingFiles(this, EditView.CreateFileSystem())), FreelancerIni);
+
+    /// <summary>The install path of the mission list of a mod, <c>DATA\MODS\&lt;mod id&gt;\ol_missions.ini</c>, or null
+    /// when <c>freelancer.ini</c> has no data path.</summary>
+    /// <param name="modId">The id of the mod: the name of its folder below <c>DATA\MODS</c>.</param>
+    internal string? MissionListPath(string modId) =>
+        DataPath($@"MODS\{modId}\{LibreLancer.Data.Schema.MissionLists.MissionList.FileName}");
+
+    /// <summary>The story slot whose script is at an install path, or null.</summary>
+    /// <param name="path">An install path in normal form.</param>
+    internal StorySlot? StorySlotOf(string path) =>
+        MissionSchema.Retail.StorySlots.FirstOrDefault(s =>
+            MissionFiles.SlotPath(FreelancerIni, s) is { } slot && VfsPath.Comparer.Equals(slot, path));
+
+    /// <summary>
     /// The files of the edit view with W of each INI file that the session changed and did not save: a file that W
     /// deletes does not exist, and a new file of W exists. The provider reads W when the file system asks, so use it only
     /// on the UI thread, for one read.

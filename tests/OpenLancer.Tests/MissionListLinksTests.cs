@@ -277,11 +277,13 @@ public sealed class MissionListLinksTests
 
         Assert.Equal(EditStatus.Applied, session.Missions.Apply(new DeleteScript(new ScriptRef(Escort))).Status);
 
+        // The delete also removes the sections of the links from the list of the active mod.
         var links = session.MissionInputs(FullCoverage.Instance).Links;
         Assert.Null(links.ForScript(Escort));
         Assert.Null(links.Find("act_escort"));
         Assert.Null(links.Find("act_escort_again"));
-        Assert.Equal(MissionLinkProblemKind.ScriptNotFound, Assert.Single(Section(links, "act_escort").Problems).Kind);
+        Assert.DoesNotContain(links.Lists.SelectMany(l => l.Sections),
+            s => s.Fields.Nickname is "act_escort" or "act_escort_again");
         session.Undo();
         Assert.Equal("act_escort", session.MissionInputs(FullCoverage.Instance).Links.ForScript(Escort)?.Nickname);
     }

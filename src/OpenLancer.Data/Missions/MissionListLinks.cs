@@ -77,11 +77,8 @@ public sealed class MissionListLinks
     /// <param name="freelancerIni">The sections of <c>freelancer.ini</c>. They give the data folder.</param>
     public static MissionListLinks Read(FileSystem files, IReadOnlyList<Section> freelancerIni)
     {
-        if (DataPaths.Resolve(freelancerIni, "") is not { } data)
+        if (DataFolder(freelancerIni) is not { } dataPath)
             return Empty;
-        // The engine reader needs the data folder with the separator at the end. A data folder at the install root has
-        // no separator.
-        var dataPath = data.Length == 0 ? "" : data + "\\";
         var lists = ReadSections(files, dataPath);
         var list = MissionList.Read(files, dataPath, textPlaceholders: true);
         var byScript = new Dictionary<string, ListLink>(VfsPath.Comparer);
@@ -93,6 +90,21 @@ public sealed class MissionListLinks
         }
         return new MissionListLinks(list, byScript, lists);
     }
+
+    /// <summary>
+    /// Reads only the sections of the lists of a file system, without the engine reader, so the read writes nothing to
+    /// the engine log. The commands of the links read W with it, also in an open batch.
+    /// </summary>
+    /// <param name="files">The files of the lists.</param>
+    /// <param name="freelancerIni">The sections of <c>freelancer.ini</c>. They give the data folder.</param>
+    /// <returns>The lists in the order of the engine reader (see <see cref="Lists"/>).</returns>
+    internal static IReadOnlyList<MissionListFile> ReadLists(FileSystem files, IReadOnlyList<Section> freelancerIni) =>
+        DataFolder(freelancerIni) is { } dataPath ? ReadSections(files, dataPath) : [];
+
+    // The data folder as the engine reader needs it: with the separator at the end. A data folder at the install root
+    // has no separator. Null when freelancer.ini has no data path.
+    private static string? DataFolder(IReadOnlyList<Section> freelancerIni) =>
+        DataPaths.Resolve(freelancerIni, "") is { } data ? data.Length == 0 ? "" : data + "\\" : null;
 
     /// <summary>The sections of each list, in the order of the engine reader. The reader looks for the script of a link
     /// below the DATA folder.</summary>
@@ -144,7 +156,14 @@ public sealed class MissionListLinks
     /// </summary>
     /// <param name="path">The path of the script.</param>
     /// <param name="modId">The mod of the script, or null.</param>
-    public string DefaultNickname(string path, string? modId)
+    public string DefaultNickname(string path, string? modId) => NewNickname(path, modId, n => Find(n) != null);
+
+    /// <summary>The nickname of <see cref="DefaultNickname"/> with another test of a nickname in use. The first set of a
+    /// link uses it with the nicknames of all sections of the lists, also of a section that the reader skips.</summary>
+    /// <param name="path">The path of the script.</param>
+    /// <param name="modId">The mod of the script, or null.</param>
+    /// <param name="taken">True for a nickname that a link has. Upper-case and lower-case letters are the same.</param>
+    internal static string NewNickname(string path, string? modId, Func<string, bool> taken)
     {
         var name = path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
         var dot = name.LastIndexOf('.');
@@ -153,7 +172,7 @@ public sealed class MissionListLinks
         name = name.Trim().Replace(',', '_').Replace(';', '_').ToLowerInvariant();
         var stem = modId == null ? name : $"{modId}_{name}";
         var nickname = Fit(stem, "");
-        for (var number = 2; Find(nickname) != null; number++)
+        for (var number = 2; taken(nickname); number++)
             nickname = Fit(stem, "_" + number.ToString(CultureInfo.InvariantCulture));
         return nickname;
     }

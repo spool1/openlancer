@@ -824,7 +824,8 @@ internal sealed partial class MissionDraft
         return candidate;
     }
 
-    private static string Clean(string key)
+    /// <summary>A text key with each character that a key cannot have as a '_', in lower case.</summary>
+    internal static string Clean(string key)
     {
         var builder = new StringBuilder();
         foreach (var c in key.ToLowerInvariant())

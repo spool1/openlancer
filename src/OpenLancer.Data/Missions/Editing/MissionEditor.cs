@@ -26,6 +26,10 @@ public sealed partial class MissionEditor
     private readonly MissionModelCache cache = new();
     private readonly Dictionary<string, long> versions = new(VfsPath.Comparer);
 
+    // The text of the links of each mission list at the last change of the list, by the install path of their script
+    // (see LinkedScriptsChanged).
+    private readonly Dictionary<string, Dictionary<string, string>> listLinks = new(VfsPath.Comparer);
+
     /// <param name="world">Gives the names of the game data that the checks need.</param>
     public MissionEditor(EditSession session, IMissionWorldSource world)
     {

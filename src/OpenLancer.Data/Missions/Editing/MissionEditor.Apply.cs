@@ -304,20 +304,26 @@ public sealed partial class MissionEditor
 
     /// <summary>Gives the new versions and the trigger renames of each change of the history (section 4.2 of the M6b
     /// design). A step of a transaction, a preview and a cancel do not change the revision, so they change no
-    /// version.</summary>
+    /// version. A change of a link in a mission list changes the version of the script of the link too, because the
+    /// link is a part of the mission.</summary>
     private void OnHistory(EditChange change)
     {
         if (session.Revision == seenRevision)
             return;
         seenRevision = session.Revision;
-        var changed = new Dictionary<string, long>(VfsPath.Comparer);
+        var scripts = new HashSet<string>(VfsPath.Comparer);
         foreach (var path in change.Files)
         {
             if (session.OpenedDocument(path) is { } document && IsScript(document))
-            {
-                versions[document.Path] = Version(document.Path) + 1;
-                changed[document.Path] = versions[document.Path];
-            }
+                scripts.Add(document.Path);
+            else if (session.IsMissionList(path))
+                scripts.UnionWith(LinkedScriptsChanged(path).Select(ScriptPathOf).OfType<string>());
+        }
+        var changed = new Dictionary<string, long>(VfsPath.Comparer);
+        foreach (var script in scripts)
+        {
+            versions[script] = Version(script) + 1;
+            changed[script] = versions[script];
         }
         if (changed.Count == 0)
             return;
@@ -326,6 +332,39 @@ public sealed partial class MissionEditor
             .Select(r => (new TriggerRef(r.From.Path, r.From.Id.Key!), new TriggerRef(r.To.Path, r.To.Id.Key!)))
             .ToList();
         ScriptsChanged?.Invoke(new MissionScriptsChange(changed, renames));
+    }
+
+    /// <summary>
+    /// The scripts whose links a change of a mission list changed: the script of each link that is new, changed or gone
+    /// since the last change of the list. Before the first change, the list has the links of its first state.
+    /// </summary>
+    /// <param name="path">The install path of the list.</param>
+    private IEnumerable<string> LinkedScriptsChanged(string path)
+    {
+        if (session.OpenedDocument(path) is not { } list)
+            return [];
+        var before = listLinks.TryGetValue(list.Path, out var seen) ? seen : LinksByScript(list.Initial);
+        var after = LinksByScript(list.State);
+        listLinks[list.Path] = after;
+        return before.Keys.Union(after.Keys, VfsPath.Comparer)
+            .Where(s => before.GetValueOrDefault(s) != after.GetValueOrDefault(s)).ToList();
+    }
+
+    /// <summary>The text of the lines of the links of a state of a mission list, by the install path of their
+    /// script.</summary>
+    private Dictionary<string, string> LinksByScript(DocumentState state)
+    {
+        var result = new Dictionary<string, string>(VfsPath.Comparer);
+        if (!state.Exists)
+            return result;
+        foreach (var section in state.Working.Where(s =>
+                     s.Name.Equals(MissionListSection.Type, StringComparison.OrdinalIgnoreCase)))
+        {
+            var lines = MissionLinkLists.ListSection(section);
+            if (lines.Value(MissionLinkFields.Keys.Script) is { } script && session.DataPath(script) is { } path)
+                result[path] = result.GetValueOrDefault(path) + lines.Text;
+        }
+        return result;
     }
 
     /// <summary>The names of the game data now, for the problems before a batch or a transaction.</summary>

@@ -89,6 +89,26 @@ public sealed class MissionJsonTests
         Assert.Contains("InitState = ACTIVE", m.Lines("ol_end"));
     }
 
+    /// <summary>The fields of a link command have the keys of the mission list. The scripts of "Missions done first"
+    /// are script references, and a remove can name the place of its section.</summary>
+    [Fact]
+    public void TheLinkCommandsHaveTheKeysOfTheListAndScriptReferences()
+    {
+        var set = MissionInverseTests.LinkSample() with { After = [TestScript], WorthMin = 20000, OfferReward = 8000 };
+        var remove = new RemoveMissionLink(TestScript) { Index = 2 };
+
+        var json = JsonNode.Parse(MissionJson.Write(set))!.AsObject();
+
+        Assert.Equal(["kind", "script", "first_window", "start", "base", "worth_min", "after", "offer_title", "offer_text",
+            "offer_briefing", "offer_icon", "offer_reward"], json.Select(p => p.Key));
+        Assert.Equal($"msn:{Script}", (string?)json["after"]![0]);
+        Assert.Equal(1, (int)json["offer_icon"]!);
+        Assert.Equal(set.After, ((SetMissionLink)MissionJson.ReadCommand(json.ToJsonString())).After);
+        Assert.Equal($$"""{"kind":"remove_mission_link","script":"msn:{{Script.Replace(@"\", @"\\")}}","index":2}""",
+            MissionJson.Write(remove));
+        Assert.Equal(remove, MissionJson.ReadCommand(MissionJson.Write(remove)));
+    }
+
     [Fact]
     public void AnUnknownKindGivesUnknownCommand()
     {

@@ -68,7 +68,8 @@ public sealed record CreateScript(string Path) : MissionCommand
 /// Deletes a whole mission file of the active mod: a script, or the ship build file of a script. A file of the game
 /// data or of a lower mod cannot go. A whole file of the active mod that takes the place of a file of the lower layer
 /// cannot go either, because the game then uses that file again. The ship build file of a deleted script goes with it
-/// when that file is a whole file of the active mod that no other script names.
+/// when that file is a whole file of the active mod that no other script names. Each link of a deleted script in the
+/// mission list of the active mod goes with it, as a part of the mission. The inverse gives the links back.
 /// </summary>
 public sealed record DeleteScript(ScriptRef Script) : MissionCommand
 {
@@ -96,17 +97,26 @@ public sealed record DeleteScript(ScriptRef Script) : MissionCommand
             shipSections = file.Working.Select(MissionDraft.RawSection).ToList();
             d.SetFile(file, [], exists: false);
         }
+        // The inverse puts back the links in the reverse order of their removes, so each link gets its place again.
+        var linksBack = new List<MissionCommand>();
+        if (script.HoldsScript && MissionLinkLists.TryOf(d) is { } lists)
+        {
+            while (lists.ActiveIndexOf(script.Path) is { } at)
+                linksBack.Insert(0, lists.Remove(Script, at, OpenLancer.Data.Editing.Scene.DeleteReason.Cascade,
+                    MissionLinkFields.Keys.Script));
+        }
         d.SetFile(script, [], exists: false);
         d.Deletes.Add(new ResultDelete(Script.ToString(), OpenLancer.Data.Editing.Scene.DeleteReason.Target, null));
         if (shipSections != null)
             d.Deletes.Add(new ResultDelete(new ScriptRef(shipPath!).ToString(), OpenLancer.Data.Editing.Scene.DeleteReason.Cascade,
                 "npc_ship_file"));
-        d.Inverse(new CreateScript(script.Path)
+        var create = new CreateScript(script.Path)
         {
             ShipBuildFile = shipSections != null ? shipPath : null,
             Sections = sections,
             ShipBuildSections = shipSections,
-        });
+        };
+        d.Inverse(linksBack.Count == 0 ? create : new CommandGroup([create, .. linksBack]));
     }
 }
 

@@ -37523,7 +37523,7 @@
               "script"
             ],
             "additionalProperties": false,
-            "description": "Deletes a whole mission file of the active mod: a script, or the ship build file of a script. A file of the game data or of a lower mod cannot go. The ship build file of a script goes too when no other script names it."
+            "description": "Deletes a whole mission file of the active mod: a script, or the ship build file of a script. A file of the game data or of a lower mod cannot go. The ship build file of a script goes too when no other script names it. Each link of the script in the mission list of the active mod goes too, in the same Undo step. The result names each link in deletes."
           },
           "duplicate_item": {
             "type": "object",
@@ -38303,6 +38303,36 @@
             ],
             "additionalProperties": false,
             "description": "Removes any line of a section of a mission file, except the first nickname line."
+          },
+          "remove_mission_link": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "remove_mission_link",
+                "description": "The kind of the command."
+              },
+              "script": {
+                "type": "string",
+                "pattern": "^(msn):",
+                "examples": [
+                  "msn:DATA\\MISSIONS\\M02\\m02.ini"
+                ],
+                "description": "The msn: reference of the script of the link."
+              },
+              "index": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The place of the section in the list file, from 0. Without it, the first link of the script goes. The inverse of a set gives it."
+              }
+            },
+            "required": [
+              "kind",
+              "script"
+            ],
+            "additionalProperties": false,
+            "description": "Removes the link of a script from the mission list of the active mod. When the list then has no section, the list file goes too. A link in the list of another mod cannot go. A link of a story slot script cannot go either. A link of a script that is not a whole file of the active mod cannot go. Remove such a link in a text editor. Without a link, the command refuses with NoLink."
           },
           "remove_mission_ship": {
             "type": "object",
@@ -39518,6 +39548,144 @@
             "additionalProperties": false,
             "description": "Sets one value of a line, by its name or by its index from 0."
           },
+          "set_mission_link": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "set_mission_link",
+                "description": "The kind of the command."
+              },
+              "script": {
+                "type": "string",
+                "pattern": "^(msn):",
+                "examples": [
+                  "msn:DATA\\MISSIONS\\M02\\m02.ini"
+                ],
+                "description": "The msn: reference of a script of the active mod without a story slot."
+              },
+              "first_window": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The first story window: after_m01, after_m02, after_m03, after_m04, after_m05, after_m07, after_m08 or after_story."
+              },
+              "last_window": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The last story window, with the values of first_window. It cannot come before the first window. Without it, the last window is after_story."
+              },
+              "start": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "launch: the mission starts after a launch from the base. jobboard: the job board of the base offers the mission."
+              },
+              "base": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The nickname of the base of the start, for example my_base."
+              },
+              "delay": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "For a launch: the seconds from the launch to the start, from 0 to 60. Without it, the delay is 3 seconds."
+              },
+              "worth_min": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The worth in credits that the player needs. Without it, the start has no worth rule."
+              },
+              "after": {
+                "type": "array",
+                "description": "The msn: references of the scripts whose missions must have a success first. Each script needs a link. The list gets the nickname of each link."
+              },
+              "offer_title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For the job board: the title of the offer, as plain text. It goes into strings.json of the active mod."
+              },
+              "offer_text": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For the job board: the text of the offer, as plain text. It goes into strings.json of the active mod."
+              },
+              "offer_briefing": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "For the job board: the briefing, as plain text. A line break starts a paragraph. It goes into strings.json as an infocard."
+              },
+              "offer_icon": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "For the job board: the icon of the offer, from 1 to 6."
+              },
+              "offer_reward": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "For the job board: the reward in credits that the offer shows. The script pays its own reward."
+              },
+              "lines": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "The key of the line."
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The value texts of the line by position."
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "values"
+                  ]
+                },
+                "description": "The lines of the section by position, in place of the fields. The command writes them with no check of their values. It refuses the scripts that a set with fields refuses, except a script without a file. The inverses give them."
+              },
+              "index": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "With lines: the place of a new section in the list file, from 0. The inverse of a remove gives it."
+              }
+            },
+            "required": [
+              "kind",
+              "script"
+            ],
+            "additionalProperties": false,
+            "description": "Sets the link of a script in the mission list of the active mod. The link starts a new mission outside the 14 story slots. The fields replace all lines of the link. The first set makes the list and gives the link the nickname \u003Cmod id\u003E_\u003Cfile name\u003E. A later set keeps the nickname. A value that the game cannot use refuses with LinkValue."
+          },
           "set_orders": {
             "type": "object",
             "properties": {
@@ -39710,6 +39878,10 @@
                   "null"
                 ],
                 "description": "The text. Without it, the text goes."
+              },
+              "infocard": {
+                "type": "boolean",
+                "description": "True sets an infocard, the text of a $ifc: placeholder, in place of a string. The text of an infocard is its RDL text."
               }
             },
             "required": [
@@ -39717,7 +39889,7 @@
               "key"
             ],
             "additionalProperties": false,
-            "description": "Sets a text of the active mod in strings.json, or removes it. The inverse of set_line_text uses it."
+            "description": "Sets a text of the active mod in strings.json, or removes it. The inverses of set_line_text and set_mission_link use it."
           },
           "set_trigger_repeats": {
             "type": "object",
@@ -40034,6 +40206,9 @@
                 "$ref": "#/$defs/remove_line"
               },
               {
+                "$ref": "#/$defs/remove_mission_link"
+              },
+              {
                 "$ref": "#/$defs/remove_mission_ship"
               },
               {
@@ -40116,6 +40291,9 @@
               },
               {
                 "$ref": "#/$defs/set_line_value"
+              },
+              {
+                "$ref": "#/$defs/set_mission_link"
               },
               {
                 "$ref": "#/$defs/set_orders"

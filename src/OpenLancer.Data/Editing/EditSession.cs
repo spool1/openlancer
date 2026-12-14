@@ -800,7 +800,7 @@ public sealed partial class EditSession : IDisposable
     }
 
     /// <summary>True for the install path of a mission list: <c>DATA\MODS\&lt;mod folder&gt;\ol_missions.ini</c>.</summary>
-    private bool IsMissionList(string path) =>
+    internal bool IsMissionList(string path) =>
         Path.GetFileName(path).Equals(LibreLancer.Data.Schema.MissionLists.MissionList.FileName,
             StringComparison.OrdinalIgnoreCase) &&
         DataPath("MODS") is { } mods && VfsPath.Comparer.Equals(VfsPath.Parent(VfsPath.Parent(path)), mods);

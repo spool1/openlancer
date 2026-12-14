@@ -100,6 +100,27 @@ public static class MissionErrors
     /// <summary>A script that has a SCENE entity gets another one.</summary>
     public const string OneScene = "OneScene";
 
+    // Codes of the links of the mission lists that the table of the design does not have.
+
+    /// <summary>A command gives a link to the script of a story slot.</summary>
+    public const string SlotScript = "SlotScript";
+
+    /// <summary>The link of a script is only in the mission list of another mod.</summary>
+    public const string LowerModLink = "LowerModLink";
+
+    /// <summary>A field of a link has a value that the game cannot use, or a field that does not apply to the
+    /// start.</summary>
+    public const string LinkValue = "LinkValue";
+
+    /// <summary>A mission of "Missions done first" has no link.</summary>
+    public const string AfterNotLinked = "AfterNotLinked";
+
+    /// <summary>The missions of "Missions done first" make a loop.</summary>
+    public const string LinkLoop = "LinkLoop";
+
+    /// <summary>A script has no link in the mission list of the active mod.</summary>
+    public const string NoLink = "NoLink";
+
     internal static EditError NotEditableError(string reason) => new(EditErrorKind.ReadOnly, NotEditable, NotEditableMessage(reason));
 
     /// <summary>The text of <see cref="NotEditable"/>. The Mission tab and the mission pages show it as their read-only
@@ -494,6 +515,67 @@ public static class MissionErrors
     internal static EditError NotADirectiveError(string key) =>
         new(EditErrorKind.InvalidValue, NotADirective,
             $"'{key}' is not an order of the game. Pick an order from the list.");
+
+    /// <param name="remove">True for a remove of a link that a hand edit wrote. The editor does not remove it, because
+    /// the Undo of the remove would then write a link that the editor refuses.</param>
+    internal static EditError SlotScriptError(string script, string slot, bool remove = false) =>
+        new(EditErrorKind.Refused, SlotScript,
+            $"Script {script} is the script of the story slot {slot}. The game starts the slot scripts in a fixed " +
+            "order, so a slot script cannot have a link. " + (remove ? RemoveByHand : "Make a new script for the new mission."))
+        {
+            Target = Script(script),
+        };
+
+    /// <param name="remove">True for a remove of a link that a hand edit wrote (see <see cref="SlotScriptError"/>).</param>
+    internal static EditError LinkNotWholeFileError(string script, bool remove = false) =>
+        new(EditErrorKind.Refused, NotWholeFile,
+            $"Script {script} is not a whole file of the active mod. Only a script of the active mod can have a link " +
+            "in the mission list of the mod. " + (remove ? RemoveByHand : "Make a new script in the active mod."))
+        {
+            Target = Script(script),
+        };
+
+    private const string RemoveByHand =
+        "The editor does not change such a link. Remove the section of the link from the list file in a text editor.";
+
+    internal static EditError ListNotWholeFileError(string list) =>
+        new(EditErrorKind.Refused, NotWholeFile,
+            $"The mission list {list} is not a whole file of the active mod, so the editor cannot change its links. " +
+            "Change the list in the Inspector.");
+
+    internal static EditError LowerModLinkError(string script, string mod) =>
+        new(EditErrorKind.Refused, LowerModLink,
+            $"The link of script {script} is in the mission list of the mod '{mod}'. The editor changes only the " +
+            $"mission list of the active mod. Change the link in the mod '{mod}'.") { Target = Script(script) };
+
+    /// <summary>A field of a link has a value that the game cannot use.</summary>
+    /// <param name="field">The JSON field of the command, for example <c>first_window</c>.</param>
+    /// <param name="message">What is wrong, and the fix.</param>
+    internal static EditError LinkValueError(string field, string message) =>
+        new(EditErrorKind.InvalidValue, LinkValue, message) { Field = field };
+
+    internal static EditError AfterNotLinkedError(string script) =>
+        new(EditErrorKind.InvalidValue, AfterNotLinked,
+            $"Script {script} has no link, so the game never starts its mission. A mission of 'Missions done first' " +
+            $"needs a link. Link script {script} first.") { Field = "after", Target = Script(script) };
+
+    internal static EditError AfterSlotError(string script, string slot) =>
+        new(EditErrorKind.InvalidValue, AfterNotLinked,
+            $"Script {script} is the script of the story slot {slot}. 'Missions done first' takes only new missions " +
+            "with a link. Use the first window for the story missions.") { Field = "after", Target = Script(script) };
+
+    /// <summary>The missions of "Missions done first" make a loop.</summary>
+    /// <param name="loop">The nicknames of the links of the loop, with the first link again at the end.</param>
+    internal static EditError LinkLoopError(IEnumerable<string> loop) =>
+        new(EditErrorKind.InvalidValue, LinkLoop,
+            $"The missions of 'Missions done first' make a loop: {string.Join(" > ", loop)}. The game never starts a " +
+            "mission of the loop. Remove a mission from the loop.") { Field = "after" };
+
+    internal static EditError NoLinkError(string script) =>
+        new(EditErrorKind.NotFound, NoLink, $"Script {script} has no link in the mission list of the active mod.")
+        {
+            Target = Script(script),
+        };
 
     private static string Script(string script) => "msn:" + script;
 

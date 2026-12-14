@@ -96,6 +96,27 @@ public sealed class MissionInverseTests
         ["set_act_members"] = () => new SetActMembers(new ActRef(Script, "act_1"), ["ol_end", "ol_start"]),
         ["apply_fix"] = () => new ApplyFix(TestScript, "M04|ol_wave|system", "move"),
         ["new_ship_build_file"] = () => new NewShipBuildFile(TestScript, @"DATA\MISSIONS\OL_TEST\ships_new.ini"),
+        // A link needs a script of the active mod, so the group makes one first.
+        ["set_mission_link"] = () => new CommandGroup([new CreateScript(LinkedScript), LinkSample()]),
+        ["remove_mission_link"] = () => new CommandGroup([
+            new CreateScript(LinkedScript), LinkSample(), new CreateScript(@"DATA\MISSIONS\OL_NEW\ol_other.ini"),
+            LinkSample() with { Script = new ScriptRef(@"DATA\MISSIONS\OL_NEW\ol_other.ini") },
+            new RemoveMissionLink(new ScriptRef(LinkedScript)),
+        ]),
+    };
+
+    private const string LinkedScript = @"DATA\MISSIONS\OL_NEW\ol_linked.ini";
+
+    /// <summary>A job-board link of the new script, with texts of each kind.</summary>
+    internal static SetMissionLink LinkSample() => new(new ScriptRef(LinkedScript))
+    {
+        FirstWindow = "after_m03",
+        Start = "jobboard",
+        Base = "ol_base",
+        OfferTitle = "Escort",
+        OfferText = "A convoy needs an escort.",
+        OfferBriefing = "Meet the convoy.",
+        OfferIcon = 1,
     };
 
     [Theory]
