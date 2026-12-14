@@ -611,6 +611,58 @@ public sealed class ModExportTests
         Assert.False(Directory.Exists(result.OutputFolder));
     }
 
+    /// <summary>The FLMM package of a mod with a mission list holds the plugin file and the operation of the plugin
+    /// line, and its README names the plugin.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheFlmmPackageOfAModWithAMissionListCarriesThePluginAndItsLine(bool hd)
+    {
+        using var game = new ExportGame(hd);
+        game.AddInitialDlls();
+        var mod = game.ListMod();
+
+        var result = ModExport.Run(game.Request(mod) with { Plugin = game.Plugin() });
+
+        Assert.True(result.Succeeded, string.Join("\n", result.Problems));
+        var flmm = result.Packages.Single(p => p.Form == PackageForm.Flmm).Path!;
+        using (var outer = ZipFile.OpenRead(flmm))
+        using (var flmod = new ZipArchive(outer.GetEntry("m.zip.flmod")!.Open()))
+        {
+            Assert.Contains(@"DATA/MODS/m/ol_missions.ini", flmod.Entries.Select(e => e.FullName));
+            using var plugin = new MemoryStream();
+            using (var stream = flmod.Entries.Single(e => e.FullName.Equals("DLLS/BIN/olmissions.dll",
+                       StringComparison.OrdinalIgnoreCase)).Open())
+                stream.CopyTo(plugin);
+            Assert.Equal(PluginBytes, plugin.ToArray());
+        }
+        Assert.Contains("method=\"sectionappend\">\r\n<section>\r\n", Script(flmm, "m"));
+        Assert.Contains("\r\n<source>\r\nDLL = olmissions.dll, olmissions, NORMAL\r\n</source>\r\n", Script(flmm, "m"));
+        Assert.Contains("\r\nNew missions:\r\n", Entry(flmm, "m README.txt"));
+    }
+
+    /// <summary>A mission list with mod text refuses only the FLMM package. The drop-in zip carries the new missions
+    /// (question MQ13 of the mission design).</summary>
+    [Fact]
+    public void AMissionListWithModTextRefusesOnlyTheFlmmPackage()
+    {
+        using var game = new ExportGame();
+        game.AddInitialDlls();
+        var mod = game.Mod("m", new()
+        {
+            [@"files\DATA\MODS\m\ol_missions.ini"] = ListText + "\noffer_text = $str:offer\n",
+            ["strings.json"] = """{ "strings": { "offer": "Escort" } }""",
+        });
+
+        var result = ModExport.Run(game.Request(mod) with { Plugin = game.Plugin() });
+
+        Assert.NotNull(result.Packages.Single(p => p.Form == PackageForm.DropIn).Path);
+        Assert.Null(result.Packages.Single(p => p.Form == PackageForm.Flmm).Path);
+        var error = Assert.Single(result.Problems, p => p.Severity == DiagnosticSeverity.Error);
+        Assert.StartsWith(@"The FLMM package cannot hold this change in DATA\MODS\m\ol_missions.ini: the mission list " +
+                          "holds mod text", error.Message);
+    }
+
     /// <summary>Only a play of one mission writes test = true, into its test layer. The save gate refuses the line, but
     /// oltool export and the agent tools export the saved mod folder. So the export refuses each target, also the
     /// target OpenLancer.</summary>
