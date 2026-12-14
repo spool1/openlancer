@@ -192,6 +192,30 @@ public sealed class MissionLinkCommandsTests
     }
 
     [Fact]
+    public void AChangeOfOnlyAnOfferTextKeepsTheLinesAndWritesTheTextUnderTheSameKey()
+    {
+        using var ws = Workspace(actList: null);
+        var session = ws.Session("act");
+        Apply(session, JobBoard(Escort));
+        var lines = Lines(session, 0);
+        const string key = "act_escort.offer_title";
+
+        var result = session.Missions.Apply(JobBoard(Escort) with { OfferTitle = "Guard the convoy" });
+
+        Assert.Equal(EditStatus.Applied, result.Status);
+        Assert.Equal(lines, Lines(session, 0));
+        Assert.Equal("Guard the convoy", session.CurrentText.Get(StringKind.String, key));
+        session.Undo();
+        Assert.Equal("Escort the convoy", session.CurrentText.Get(StringKind.String, key));
+        session.Redo();
+        var saved = session.Save();
+        Assert.True(saved.Saved, string.Join("\n", saved.Problems));
+        using var json = System.Text.Json.JsonDocument.Parse(
+            System.IO.File.ReadAllText(System.IO.Path.Combine(ws.ModFolder("act"), "strings.json")));
+        Assert.Equal("Guard the convoy", json.RootElement.GetProperty("strings").GetProperty(key).GetString());
+    }
+
+    [Fact]
     public void ARemoveRemovesTheSectionAndTheRemoveOfTheLastLinkRemovesTheFile()
     {
         using var ws = Workspace();
@@ -466,6 +490,25 @@ public sealed class MissionLinkCommandsTests
         // The reader skips the second section, so its link gets a new nickname. The first link keeps its nickname.
         Assert.Equal("nickname = my_escort", Lines(session, 0)[0]);
         Assert.Equal("nickname = act_escort", Lines(session, 1)[0]);
+    }
+
+    /// <summary>The reader skips a link with a ',' in its nickname or with a nickname that is too long. A change of such
+    /// a link gives it the nickname &lt;mod id&gt;_&lt;file name&gt;.</summary>
+    [Theory]
+    [InlineData("act,lone")]
+    [InlineData("too_long")]
+    public void AChangeGivesANewNicknameToALinkWithABadNickname(string nickname)
+    {
+        var bad = nickname == "too_long" ? "act_" + new string('x', MissionList.MaxNickname) : nickname;
+        using var ws = Workspace(HandList.Replace("nickname = act_lone", "nickname = " + bad));
+        var session = ws.Session("act");
+
+        var result = session.Missions.Apply(Launch(Lone) with { FirstWindow = "after_m05" });
+
+        Assert.Equal(EditStatus.Applied, result.Status);
+        Assert.Equal(["nickname = act_lone", "first_window = after_m05"], Lines(session, 0).Where(l =>
+            l.StartsWith("nickname", StringComparison.Ordinal) || l.StartsWith("first_window", StringComparison.Ordinal)));
+        Assert.Equal("act_lone", session.Missions.Model(Lone).Analysis.Script.Link?.Nickname);
     }
 
     [Fact]
