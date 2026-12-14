@@ -44,13 +44,20 @@ public sealed class MissionPlugin
     /// <summary>The file name of the log that the plugin writes next to its file.</summary>
     private const string LogName = "olmissions.log";
 
+    /// <summary>The file name of the older log. At a game start, the plugin moves a log of 1 MiB or more to this file.
+    /// The move replaces an earlier older log.</summary>
+    private const string OldLogName = LogName + ".old";
+
     /// <summary>The install path of the plugin in a game of the layout, in the folder from which the game loads the DLLs
     /// of <see cref="SectionName"/>.</summary>
     public static string InstallPathIn(GameLayout layout) => DllFolder(layout) + FileName;
 
-    /// <summary>The install path of the log that the plugin writes in a game of the layout. The game writes it, so a play
-    /// copy does not copy it from the game.</summary>
+    /// <summary>The install path of the log that the plugin writes in a game of the layout.</summary>
     public static string LogPathIn(GameLayout layout) => DllFolder(layout) + LogName;
+
+    /// <summary>The install paths of the logs that the plugin writes in a game of the layout: the log and the older log.
+    /// The game writes them, so a play copy does not copy them from the game.</summary>
+    public static string[] LogPathsIn(GameLayout layout) => [LogPathIn(layout), DllFolder(layout) + OldLogName];
 
     private static string DllFolder(GameLayout layout) =>
         layout == GameLayout.SourceBuild ? SourceBuildFolder : InstalledGameFolder;

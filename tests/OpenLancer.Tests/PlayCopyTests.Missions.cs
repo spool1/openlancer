@@ -95,24 +95,32 @@ public sealed partial class PlayCopyTests
         Assert.Empty(copy.Check().Problems);
     }
 
-    /// <summary>A game with a plugin log, for example after the install of a drop-in zip, keeps its log. The play copy
-    /// does not link it, so the game of the play copy writes its own log and the game folder does not change.</summary>
+    /// <summary>A game with plugin logs, for example after the install of a drop-in zip, keeps its logs. The play copy
+    /// does not link them, so the game of the play copy writes its own logs and the game folder does not change. The
+    /// plugin moves a log of 1 MiB or more to <c>olmissions.log.old</c> at a game start, so that file is a log too.
+    /// </summary>
     [Theory]
     [InlineData(PlayCopyMode.Links)]
     [InlineData(PlayCopyMode.Full)]
-    public void ThePlayCopyDoesNotTakeThePluginLogOfTheGame(PlayCopyMode mode)
+    public void ThePlayCopyDoesNotTakeThePluginLogsOfTheGame(PlayCopyMode mode)
     {
         game.Game.WriteBytes(ExportGame.PluginLogPath, GameLog);
+        game.Game.WriteBytes(ExportGame.PluginOldLogPath, GameLog);
         var before = Stamps(game.Root);
         using var copy = game.Make(mode);
+        var oldLog = game.CopyPath(ExportGame.PluginOldLogPath);
 
         Assert.False(File.Exists(copy.PluginLogPath));
+        Assert.False(File.Exists(oldLog));
         Assert.DoesNotContain(ExportGame.PluginLogPath, copy.Record.Entries.Keys);
+        Assert.DoesNotContain(ExportGame.PluginOldLogPath, copy.Record.Entries.Keys);
         File.WriteAllText(copy.PluginLogPath, "a log line of the play copy\r\n");
+        File.WriteAllText(oldLog, "an older log line of the play copy\r\n");
 
         Assert.Empty(copy.Check().Problems);
         Assert.Empty(copy.Install(game.Build(GoodsMod()), null).Problems);
         Assert.Equal("a log line of the play copy\r\n", File.ReadAllText(copy.PluginLogPath));
+        Assert.Equal("an older log line of the play copy\r\n", File.ReadAllText(oldLog));
         Assert.Equal(before, Stamps(game.Root));
     }
 

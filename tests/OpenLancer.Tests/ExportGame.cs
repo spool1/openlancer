@@ -111,6 +111,10 @@ internal sealed class ExportGame : IDisposable
     /// <summary>The install path of the plugin log in an installed game.</summary>
     public static readonly string PluginLogPath = MissionPlugin.LogPathIn(GameLayout.Standard);
 
+    /// <summary>The install path of the older plugin log in an installed game. At a game start, the plugin moves a log
+    /// of 1 MiB or more to this file.</summary>
+    public const string PluginOldLogPath = @"DLLS\BIN\olmissions.log.old";
+
     /// <summary>The values of the line of the mission plugin, as <see cref="DllLines"/> gives them.</summary>
     public static string PluginLine => string.Join(", ", MissionPlugin.LineValues);
 

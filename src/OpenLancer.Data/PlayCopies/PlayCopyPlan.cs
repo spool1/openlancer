@@ -26,8 +26,8 @@ internal readonly record struct PlannedFile(PlayCopyKind Kind, long Size, DateTi
 /// <c>DATA_EXTRA</c>, <c>EXE</c>, <c>EBUEula.dll</c> and <c>EULA.RTF</c> are real copies. The source code and the
 /// other folders are not in the copy.</para>
 /// <para>A full copy has real copies only. The walk never goes into a link to a folder.</para>
-/// <para>The log of the mission plugin (<see cref="MissionPlugin.LogPathIn"/>) is never in a play copy. The game of the
-/// play copy writes its own log.</para>
+/// <para>The logs of the mission plugin (<see cref="MissionPlugin.LogPathsIn"/>) are never in a play copy. The game of
+/// the play copy writes its own logs.</para>
 /// </remarks>
 internal static class PlayCopyPlan
 {
@@ -42,9 +42,13 @@ internal static class PlayCopyPlan
     /// <param name="mode">The mode of the play copy.</param>
     public static PlayCopyKind? KindOf(string relative, GameBase game, PlayCopyMode mode)
     {
-        // The game in the play copy writes its own plugin log. A link to the log of the game would change the game.
-        if (relative.Equals(game.ToDisk(MissionPlugin.LogPathIn(game.Layout)), StringComparison.OrdinalIgnoreCase))
-            return null;
+        // The game in the play copy writes its own plugin logs. A link to a log of the game would change the game.
+        foreach (var log in MissionPlugin.LogPathsIn(game.Layout))
+        {
+            if (relative.Equals(game.ToDisk(log), StringComparison.OrdinalIgnoreCase))
+                return null;
+        }
+
         var layout = game.Layout;
         var parts = relative.Split('\\');
         var extension = Path.GetExtension(relative);

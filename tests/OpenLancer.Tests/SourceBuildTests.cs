@@ -272,12 +272,13 @@ public sealed class SourceBuildTests : IDisposable
 
     /// <summary>A source build loads the DLLs of [Initial SP DLLs] from bin, the folder of its program (path = .). So
     /// Play in the game puts the mission plugin into bin of the play copy, and the plugin writes its log there. The play
-    /// copy does not take the plugin log of the build.</summary>
+    /// copy does not take the plugin logs of the build.</summary>
     [Fact]
     public void ThePlayCopyHasTheMissionPluginInBin()
     {
         build.Write(@"bin\freelancer.ini", SourceBuildGame.FreelancerIni.Replace("[Resources]", SpDlls + "[Resources]"));
         build.Write(@"bin\olmissions.log", "a log line of the build");
+        build.Write(@"bin\olmissions.log.old", "an older log line of the build");
         var mod = Mod.Load(WriteListMod());
         using var copy = PlayCopy.Make(build.Base, build.CopyFolder, PlayCopyMode.Links, "source-vanilla-1.1");
 
@@ -295,6 +296,8 @@ public sealed class SourceBuildTests : IDisposable
         Assert.Equal(Path.Combine(build.CopyFolder, @"bin\olmissions.log"), copy.PluginLogPath);
         Assert.False(File.Exists(copy.PluginLogPath));
         Assert.DoesNotContain(@"bin\olmissions.log", copy.Record.Entries.Keys);
+        Assert.DoesNotContain(@"bin\olmissions.log.old", copy.Record.Entries.Keys);
+        Assert.False(File.Exists(Path.Combine(build.CopyFolder, @"bin\olmissions.log.old")));
         Assert.Empty(copy.Check().Problems);
     }
 
