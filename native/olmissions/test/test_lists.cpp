@@ -324,7 +324,8 @@ void TestFolderOrder()
 
     // The order of the names with the letters as upper case: alpha, Beta, gamma, modA, mod_b.
     // NTFS gives the folders of a search in this order already. So on NTFS this check finds a
-    // wrong case fold, but not a missing sort. The checks above find a missing sort.
+    // wrong case fold, but not a missing sort. The checks above find a sort that does not sort.
+    // On NTFS, no check finds a missing call of the sort in MissionList::Read.
     const char* folders[] = {"mod_b", "gamma", "Beta", "modA", "alpha"};
     UseTestMods({});
     for (const char* folder : folders)

@@ -24,8 +24,9 @@
 # <OPENLANCER_BASE>\EXE and <OPENLANCER_HDE>\EXE, the variables of the retail tests of the repo.
 # Each retail entry runs two processes. "harness run" runs the offline tests with the Common.dll
 # of the game and a fake Server.dll. "harness retail" lets the Server.dll of the game load the
-# plugin. Then the entry checks the INI reader of the game with test/ini_rules_test.cmake. The harness copies the game DLLs into a test root below the build folder. It never
-# writes into the game folder. A retail entry skips when its variable is not set.
+# plugin. Then the entry checks the INI reader of the game with test/ini_rules_test.cmake.
+# The harness copies the game DLLs into a test root below the build folder. It never writes
+# into the game folder. A retail entry skips when its variable is not set.
 cmake_minimum_required(VERSION 3.29)
 
 # Only the Release configuration exists, so no build of the plugin has debug data.
