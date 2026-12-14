@@ -1,0 +1,19 @@
+(before the first header)
+  before (2) line=3 | '1' int=1 float=1 | '2' int=2 float=2 | after the last value: ''
+[First] line=4
+  plain (1) line=5 | 'text' int=0 float=0 | after the last value: ''
+  spaced (3) line=6 | 'a' int=0 float=0 | 'b' int=0 float=0 | 'c' int=0 float=0 | after the last value: ''
+  no_equals (0) line=7 | after the last value: ''
+  trailing (2) line=8 | 'a' int=0 float=0 | '' int=0 float=0 | after the last value: ''
+  empty (0) line=9 | after the last value: ''
+  ints (7) line=10 | '42' int=42 float=42 | '-7' int=-7 float=-7 | '12abc' int=12 float=12 | '4294967297' int=1 float=4.29497e+09 | '+5' int=5 float=5 | 'abc' int=0 float=0 | '007' int=7 float=7 | after the last value: ''
+  floats (5) line=11 | '1.5' int=1 float=1.5 | '-2.25e2' int=-2 float=-225 | '3' int=3 float=3 | '.5' int=0 float=0.5 | 'x' int=0 float=0 | after the last value: ''
+  comment (1) line=12 | 'value' int=0 float=0 | after the last value: ''
+[  Leading] line=15
+  name (1) line=16 | '1' int=1 float=1 | after the last value: ''
+[Trailing] line=17
+  name (1) line=18 | '2' int=2 float=2 | after the last value: ''
+[first] line=19
+  again (1) line=20 | 'yes' int=0 float=0 | after the last value: ''
+[Last] line=21
+sections=5 end line=23

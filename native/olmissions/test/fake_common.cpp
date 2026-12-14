@@ -24,6 +24,8 @@
 //   read at the end of the file also counts one line.
 // - get_state and set_state save and restore the position, the line, the header and the
 //   value.
+// test/data/ini_rules.ini has a case of each rule above except the state. The CTest entry
+// olmissions_ini_rules and each retail entry compare its dump with test/data/ini_rules.txt.
 // The data of a reader is on the heap, so the reader object is only one pointer.
 // Our own code, test use only.
 

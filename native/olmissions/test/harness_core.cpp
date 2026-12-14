@@ -85,6 +85,7 @@ bool LoadCommon(const std::string& gameDir)
         {"?is_value@INI_Reader@@QAE_NPBD@Z", reinterpret_cast<void**>(&g_ini.isValue)},
         {"?get_value_string@INI_Reader@@QAEPBDI@Z", reinterpret_cast<void**>(&g_ini.str)},
         {"?get_value_int@INI_Reader@@QAEHI@Z", reinterpret_cast<void**>(&g_ini.num)},
+        {"?get_value_float@INI_Reader@@QAEMI@Z", reinterpret_cast<void**>(&g_ini.flt)},
         {"?get_num_parameters@INI_Reader@@QBEIXZ", reinterpret_cast<void**>(&g_ini.count)},
         {"?get_header_ptr@INI_Reader@@QAEPBDXZ", reinterpret_cast<void**>(&g_ini.headerName)},
         {"?get_name_ptr@INI_Reader@@QAEPBDXZ", reinterpret_cast<void**>(&g_ini.valueName)},

@@ -18,13 +18,13 @@
 # Tests:
 #   ctest --test-dir <build folder> -C Release --output-on-failure
 # olmissions_harness runs "harness run" with the fake Common.dll and the fake Server.dll of the
-# build. It needs no game files and never skips, so CI can run it. olmissions_scenarios and
-# olmissions_harness_root also need no game files.
+# build. It needs no game files and never skips, so CI can run it. olmissions_scenarios,
+# olmissions_ini_rules and olmissions_harness_root also need no game files.
 # olmissions_retail_base and olmissions_retail_hde run the harness with the game DLLs of
 # <OPENLANCER_BASE>\EXE and <OPENLANCER_HDE>\EXE, the variables of the retail tests of the repo.
 # Each retail entry runs two processes. "harness run" runs the offline tests with the Common.dll
 # of the game and a fake Server.dll. "harness retail" lets the Server.dll of the game load the
-# plugin. The harness copies the game DLLs into a test root below the build folder. It never
+# plugin. Then the entry checks the INI reader of the game with test/ini_rules_test.cmake. The harness copies the game DLLs into a test root below the build folder. It never
 # writes into the game folder. A retail entry skips when its variable is not set.
 cmake_minimum_required(VERSION 3.29)
 
@@ -163,6 +163,16 @@ get_filename_component(OLMISSIONS_SCENARIOS "${CMAKE_CURRENT_SOURCE_DIR}/../../t
 add_test(NAME olmissions_scenarios
          COMMAND harness scenarios fake $<TARGET_FILE_DIR:fake_common> $<TARGET_FILE:olmissions> ${OLMISSIONS_SCENARIOS})
 set_tests_properties(olmissions_scenarios PROPERTIES TIMEOUT 120)
+
+# The fake Common.dll reads the INI rules file as the Common.dll of the games does.
+add_test(NAME olmissions_ini_rules
+         COMMAND ${CMAKE_COMMAND}
+                 -D HARNESS=$<TARGET_FILE:harness>
+                 -D GAME=fake
+                 -D DLLS=$<TARGET_FILE_DIR:fake_common>
+                 -D DATA=${CMAKE_CURRENT_SOURCE_DIR}/test/data
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/test/ini_rules_test.cmake)
+set_tests_properties(olmissions_ini_rules PROPERTIES TIMEOUT 120)
 
 # Each DLL of a run comes from the DLL folder of that run: the harness deletes the copies of an
 # earlier run, and it stops when the DLL folder has no Common.dll.

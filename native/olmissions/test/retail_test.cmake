@@ -5,9 +5,11 @@
 #   VARIABLE  the environment variable with the game folder (the folder with EXE and DATA)
 #   HARNESS   harness.exe
 #   PLUGIN    olmissions.dll
-#   DATA      the test data folder (the test mods with their mission lists, and the test mission)
+#   DATA      the test data folder (the test mods with their mission lists, the test mission and
+#             the INI rules file)
 # The entry runs "harness run" and then "harness retail" in two processes. The fake Server.dll
-# of "run" and the retail Server.dll of "retail" have the same module name.
+# of "run" and the retail Server.dll of "retail" have the same module name. Then it checks the
+# INI reader of the game with ini_rules_test.cmake.
 # Exit code 77 tells CTest to skip the entry: the variable is not set.
 
 set(folder "$ENV{${VARIABLE}}")
@@ -31,6 +33,13 @@ foreach(mode run retail)
         list(APPEND failed "${mode} (${result})")
     endif()
 endforeach()
+# The INI reader of the game gives the expected dump of the INI rules file, as the fake does.
+execute_process(COMMAND "${CMAKE_COMMAND}" -D HARNESS=${HARNESS} -D GAME=${GAME} -D DLLS=${dlls} -D DATA=${DATA}
+                        -P "${CMAKE_CURRENT_LIST_DIR}/ini_rules_test.cmake"
+                RESULT_VARIABLE result)
+if(NOT result STREQUAL "0")
+    list(APPEND failed "ini rules (${result})")
+endif()
 if(failed)
     message(FATAL_ERROR "harness failed for ${GAME}: ${failed}")
 endif()

@@ -250,7 +250,10 @@ int RunScenarios(const std::string& game, const std::string& dllFolder, const st
     return Result();
 }
 
-// Prints every section and value of an INI file as the INI_Reader of the game sees it.
+// Prints every section and value of an INI file as the INI_Reader of the game sees it: the
+// line number, each value as a text, a whole number and a number with a fraction, and the
+// text of the first index after the last value. The CTest entries compare the dump of
+// test/data/ini_rules.ini with test/data/ini_rules.txt.
 int DumpScript(const std::string& game, const std::string& dllFolder, const std::string& path)
 {
     TestRoot test;
@@ -259,20 +262,26 @@ int DumpScript(const std::string& game, const std::string& dllFolder, const std:
     if (!CheckLoadedCopy("Common.dll", test.gameDir))
         return 1;
     void* reader = OpenReader(path);
+    auto printValues = [reader]() {
+        while (g_ini.readValue(reader)) {
+            unsigned count = g_ini.count(reader);
+            printf("  %s (%u) line=%d", g_ini.valueName(reader), count, g_ini.lineNum(reader));
+            for (unsigned i = 0; i < count; ++i)
+                printf(" | '%s' int=%d float=%g", g_ini.str(reader, i), g_ini.num(reader, i),
+                       static_cast<double>(g_ini.flt(reader, i)));
+            printf(" | after the last value: '%s'\n", g_ini.str(reader, count));
+        }
+    };
+    printf("(before the first header)\n");
+    printValues();
     int sections = 0;
     while (g_ini.readHeader(reader)) {
         ++sections;
         printf("[%s] line=%d\n", g_ini.headerName(reader), g_ini.lineNum(reader));
-        while (g_ini.readValue(reader)) {
-            unsigned count = g_ini.count(reader);
-            printf("  %s (%u)", g_ini.valueName(reader), count);
-            for (unsigned i = 0; i < count; ++i)
-                printf(" | %s", g_ini.str(reader, i));
-            printf("\n");
-        }
+        printValues();
     }
+    printf("sections=%d end line=%d\n", sections, g_ini.lineNum(reader));
     CloseReader(reader);
-    printf("sections=%d\n", sections);
     return sections > 0 ? 0 : 1;
 }
 

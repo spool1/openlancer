@@ -45,6 +45,7 @@ struct CommonIni {
     ol::MemberCall<bool, void*, const char*>             isValue;
     ol::MemberCall<const char*, void*, unsigned>         str;
     ol::MemberCall<int, void*, unsigned>                 num;
+    ol::MemberCall<float, void*, unsigned>               flt;
     ol::MemberCall<unsigned, const void*>                count;
     ol::MemberCall<const char*, void*>                   headerName;
     ol::MemberCall<const char*, void*>                   valueName;
