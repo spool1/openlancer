@@ -27,6 +27,9 @@ public enum TargetFileKind
 
     /// <summary>The generated text DLL of the mods.</summary>
     TextDll,
+
+    /// <summary>The mission plugin of the retail games (<see cref="MissionPlugin"/>).</summary>
+    Plugin,
 }
 
 /// <summary>One file that a target build changes or adds (milestone M11).</summary>
@@ -85,12 +88,13 @@ public sealed class TargetFile
 public sealed class TargetFiles
 {
     internal TargetFiles(GameBase gameBase, ModOverlay overlay, IReadOnlyList<TargetFile> files,
-        IReadOnlyList<Diagnostic> diagnostics)
+        IReadOnlyList<Diagnostic> diagnostics, IReadOnlyList<string> missionLists)
     {
         Base = gameBase;
         Overlay = overlay;
         Files = files;
         Diagnostics = diagnostics;
+        MissionLists = missionLists;
     }
 
     /// <summary>The files of the target game.</summary>
@@ -109,6 +113,15 @@ public sealed class TargetFiles
 
     /// <summary>The problems of the merge and of the files.</summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
+
+    /// <summary>The install paths of the mission lists of the merged data, in the order of the engine reader.</summary>
+    public IReadOnlyList<string> MissionLists { get; }
+
+    /// <summary>True when the build adds the line of the mission plugin and has no plugin file to go with it. A package
+    /// or an install of such a build must refuse, because the game stops at the main menu with the line and without the
+    /// file. The build itself gives no diagnostic for it.</summary>
+    public bool NeedsPlugin =>
+        Options.MissionPluginLine && MissionLists.Count > 0 && !Files.Any(f => f.Kind == TargetFileKind.Plugin);
 
     public bool HasErrors => Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 
@@ -132,6 +145,10 @@ public sealed class TargetFiles
 /// <item>A hidden, system or temporary file of a mod is not part of the result (<see cref="PackageRules.SkipReason"/>).</item>
 /// <item>A build for a retail game adds the three route tables of the game when the mods change the routes
 /// (<see cref="TargetRoutes"/>).</item>
+/// <item>A build with the plugin line adds the line of the mission plugin to <c>[Initial SP DLLs]</c> and the plugin
+/// file when the merged data has a mission list (<see cref="MissionPlugin"/>). The build gives no diagnostic when it has
+/// no plugin file (see <see cref="TargetFiles.NeedsPlugin"/>), because <c>oltool validate --target</c> uses the same
+/// build. Only a package or an install refuses.</item>
 /// </list>
 /// </remarks>
 public static class TargetBuild
@@ -141,8 +158,12 @@ public static class TargetBuild
     /// <param name="routeTables">True to make the route tables of the retail game when the mods change the routes (see
     /// <see cref="TargetRoutes"/>). The packages and the play copy of a retail game need them. OpenLancer computes its
     /// own routes, so the checklist of the target OpenLancer does not use them.</param>
+    /// <param name="pluginLine">True to add the line of the mission plugin when the merged data has a mission list. Only
+    /// a package or a play copy of a retail game sets it, and it must refuse when the result needs a plugin.</param>
+    /// <param name="plugin">The plugin file for a build with the plugin line, or null.</param>
     public static TargetFiles Run(GameBase gameBase, IReadOnlyList<Mod> mods, string stringsDllName,
-        IStringResourceWriter stringWriter, IThnEvaluator thn, bool keepPlaceholders = false, bool routeTables = false)
+        IStringResourceWriter stringWriter, IThnEvaluator thn, bool keepPlaceholders = false, bool routeTables = false,
+        bool pluginLine = false, MissionPlugin? plugin = null)
     {
         var options = new OverlayOptions
         {
@@ -150,6 +171,7 @@ public static class TargetBuild
             DllIndexRule = DllIndexRule.Retail,
             KeepDocuments = true,
             KeepPlaceholders = keepPlaceholders,
+            MissionPluginLine = pluginLine,
         };
         var overlay = ModOverlay.Build(gameBase, mods, stringWriter, thn, options);
         var diagnostics = overlay.Diagnostics.ToList();
@@ -187,7 +209,30 @@ public static class TargetBuild
                 into.Add(result);
         }
         routes?.Finish(files, diagnostics);
-        return new TargetFiles(overlay.Base, overlay, files, diagnostics);
+        var lists = overlay.MissionLists().Select(l => l.Path).ToList();
+        if (pluginLine && plugin != null && lists.Count > 0)
+            AddPlugin(files, plugin, baseFs, diagnostics);
+        return new TargetFiles(overlay.Base, overlay, files, diagnostics, lists);
+    }
+
+    /// <summary>Adds the plugin file at its place in the ordinal order of the install paths. A mod file at the install
+    /// path of the plugin is an error, because a package can hold only one file at a path.</summary>
+    private static void AddPlugin(List<TargetFile> files, MissionPlugin plugin, FileSystem baseFs,
+        List<Diagnostic> diagnostics)
+    {
+        if (files.Any(f => VfsPath.Comparer.Equals(f.Path, MissionPlugin.InstallPath)))
+        {
+            diagnostics.Add(Diagnostic.Error(MissionPlugin.InstallPath,
+                $"The mod has a file at {MissionPlugin.InstallPath}, the place of the mission plugin of OpenLancer. " +
+                "Remove the file from the mod. The package adds the plugin itself."));
+            return;
+        }
+        var at = files.FindIndex(f => StringComparer.OrdinalIgnoreCase.Compare(f.Path, MissionPlugin.InstallPath) > 0);
+        files.Insert(at < 0 ? files.Count : at,
+            new TargetFile(MissionPlugin.InstallPath, TargetFileKind.Plugin, plugin.Bytes)
+            {
+                HasBase = baseFs.FileExists(MissionPlugin.InstallPath),
+            });
     }
 
     /// <summary>The file of a merged or added INI file, or null when its sections do not change.</summary>

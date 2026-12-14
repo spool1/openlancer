@@ -34,6 +34,11 @@ public sealed record OverlayOptions
     /// FLMM package writes each placeholder as a text macro of FLMM.</summary>
     internal bool KeepPlaceholders { get; init; }
 
+    /// <summary>True to add the line of the mission plugin (<see cref="Export.MissionPlugin.Line"/>) to
+    /// <c>[Initial SP DLLs]</c> when the merged data has a mission list. Only a package or a play copy of a retail game
+    /// sets it, together with the plugin file.</summary>
+    internal bool MissionPluginLine { get; init; }
+
     /// <summary>The install path of the generated text DLL.</summary>
     public string StringsDllPath => @"EXE\" + StringsDllName;
 }

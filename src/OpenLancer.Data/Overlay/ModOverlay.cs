@@ -9,6 +9,7 @@ using OpenLancer.Data.Editing;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
+using OpenLancer.Data.Missions;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Strings;
 using OpenLancer.Data.Thn;
@@ -25,7 +26,8 @@ namespace OpenLancer.Data.Overlay;
 /// overlay adds to the <c>[Resources]</c> section of <c>EXE\freelancer.ini</c>. A patch of <c>EXE\freelancer.ini</c>
 /// can only add <c>[Data]</c> lines (<c>ol.append</c>, milestone M11).
 /// <para>The <see cref="OverlayOptions"/> give the rules of the text DLL. The export and Play in the game use the retail
-/// rules.</para>
+/// rules. A package or a play copy of a retail game also adds the line of the mission plugin to
+/// <c>[Initial SP DLLs]</c> when the merged data has a mission list (<see cref="MissionPlugin"/>).</para>
 /// </remarks>
 public sealed class ModOverlay
 {
@@ -175,6 +177,21 @@ public sealed class ModOverlay
     internal IniDocument? MergedDocument(string path) =>
         documents != null && documents.TryGetValue(path, out var document) ? document : null;
 
+    /// <summary>The mission lists of the merged data, in the order of the engine reader (see
+    /// <see cref="MissionListLinks.Lists"/>).</summary>
+    internal IReadOnlyList<MissionListFile> MissionLists() =>
+        ReadMissionLists(CreateFileSystem(), MergedDocument(FreelancerIniPath));
+
+    /// <summary>The mission lists of a merged view, with the shared reader of the editor and of the plugin.</summary>
+    /// <param name="view">The merged view.</param>
+    /// <param name="freelancerIni">The merged <c>freelancer.ini</c>, or null to read it from the view.</param>
+    private static IReadOnlyList<MissionListFile> ReadMissionLists(FileSystem view, IniDocument? freelancerIni)
+    {
+        if (freelancerIni == null && view.FileExists(FreelancerIniPath))
+            freelancerIni = IniDocument.Parse(FreelancerIniPath, view.ReadAllBytes(FreelancerIniPath));
+        return freelancerIni == null ? [] : MissionListLinks.ReadLists(view, freelancerIni.Sections);
+    }
+
     private sealed class Builder(GameBase gameBase, IReadOnlyList<Mod> mods, IThnEvaluator? thn, OverlayOptions options)
     {
         private readonly FileSystem baseFs = gameBase.OpenFileSystem();
@@ -215,6 +232,8 @@ public sealed class ModOverlay
                 results[StringsDllPath] = OverlayFile.Generated(StringsDllPath,
                     stringWriter.Write(stringIds.Strings, stringIds.Infocards));
             }
+            if (options.MissionPluginLine)
+                AddMissionPluginLine();
 
             return new ModOverlay(gameBase, options, mods, new OverlayLayer(gameBase.Root, results.Values), diagnostics,
                 stringIds, ledger, documents);
@@ -508,23 +527,72 @@ public sealed class ModOverlay
             }
             if (options.DllIndexRule == DllIndexRule.Retail)
                 WarnMissingDlls(document);
-            // Librelancer adds the line at the end of the section. The retail rule puts it after the last DLL line. The
-            // merge puts a copy of the section into the list (see IniPatcher).
-            var after = options.DllIndexRule == DllIndexRule.Retail ? resources.ToList().FindLastIndex(IsDll) : -1;
+            // Librelancer adds the line at the end of the section. The retail rule puts it after the last DLL line.
+            AddDllLine(document, resources, options.DllIndexRule == DllIndexRule.Retail, options.StringsDllName);
+        }
+
+        /// <summary>
+        /// Adds the line of the mission plugin to the last <c>[Initial SP DLLs]</c> section, after its last <c>DLL</c>
+        /// line, when the merged view has a mission list. The game creates the plugins in the order of the lines, and the
+        /// plugin must come after the controllers of the game. A line that names the plugin already stays, and the merge
+        /// adds no second line.
+        /// </summary>
+        private void AddMissionPluginLine()
+        {
+            var document = LoadFreelancerIni();
+            var view = new FileSystem(gameBase.OpenProvider(), new OverlayLayer(gameBase.Root, results.Values));
+            if (document == null || ReadMissionLists(view, document).Count == 0)
+                return;
+            var sections = document.Sections.Where(IsInitialSpDlls).ToList();
+            if (sections.Count == 0)
+            {
+                diagnostics.Add(Diagnostic.Error(FreelancerIniPath,
+                    $"No [{MissionPlugin.SectionName}] section for the mission plugin. The game does not start the " +
+                    "missions of the mission lists without it."));
+                return;
+            }
+            var lines = sections.SelectMany(s => s).Where(IsDll).ToList();
+            var existing = lines.FindIndex(MissionPlugin.Names);
+            if (existing >= 0)
+            {
+                if (existing < lines.Count - 1)
+                    diagnostics.Add(Diagnostic.Warning(FreelancerIniPath,
+                        $"freelancer.ini names {MissionPlugin.FileName}, and other DLL lines of " +
+                        $"[{MissionPlugin.SectionName}] come after it. OpenLancer adds no second line. The game creates " +
+                        "the plugins in the order of the lines, so move the line to the end of the section."));
+                return;
+            }
+            AddDllLine(document, sections[^1], true, MissionPlugin.LineValues);
+        }
+
+        /// <summary>
+        /// Puts a copy of a section of the merged <c>freelancer.ini</c> with a new <c>DLL</c> line into the document, and
+        /// keeps the merged file and the kept document up to date. The merge puts a copy of the section into the list
+        /// (see IniPatcher).
+        /// </summary>
+        /// <param name="document">The merged <c>freelancer.ini</c> from <see cref="LoadFreelancerIni"/>.</param>
+        /// <param name="section">The section of the line.</param>
+        /// <param name="afterLastDll">True to put the line after the last <c>DLL</c> line, false to put it at the end of
+        /// the section. A section with no <c>DLL</c> line gets the line at its end.</param>
+        /// <param name="values">The values of the line.</param>
+        private void AddDllLine(IniDocument document, Section section, bool afterLastDll, params string[] values)
+        {
+            var after = afterLastDll ? section.ToList().FindLastIndex(IsDll) : -1;
             if (after < 0)
-                after = resources.Count - 1;
-            var copy = new Section(resources.Name, resources.Count + 1) { File = resources.File, Line = resources.Line };
-            var entry = new Entry(copy, "DLL", 1);
-            entry.Add(new StringValue(options.StringsDllName) { Entry = entry });
+                after = section.Count - 1;
+            var copy = new Section(section.Name, section.Count + 1) { File = section.File, Line = section.Line };
+            var entry = new Entry(copy, "DLL", values.Length);
+            foreach (var value in values)
+                entry.Add(new StringValue(value) { Entry = entry });
             if (after < 0)
                 copy.Add(entry);
-            for (var i = 0; i < resources.Count; i++)
+            for (var i = 0; i < section.Count; i++)
             {
-                copy.Add(IniPatcher.Copy(copy, resources[i], null, false, null));
+                copy.Add(IniPatcher.Copy(copy, section[i], null, false, null));
                 if (i == after)
                     copy.Add(entry);
             }
-            document.Sections[document.Sections.LastIndexOf(resources)] = copy;
+            document.Sections[document.Sections.LastIndexOf(section)] = copy;
             results[FreelancerIniPath] = OverlayFile.Generated(FreelancerIniPath, document.ToBytes());
             if (documents != null)
                 documents[FreelancerIniPath] = document;
@@ -568,6 +636,9 @@ public sealed class ModOverlay
         private static Section? LastResources(IniDocument? document) => document?.Sections.LastOrDefault(IsResources);
 
         private static bool IsResources(Section s) => s.Name.Equals("Resources", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsInitialSpDlls(Section s) =>
+            s.Name.Equals(MissionPlugin.SectionName, StringComparison.OrdinalIgnoreCase);
 
         private static bool IsDll(Entry e) => e.Name.Equals("DLL", StringComparison.OrdinalIgnoreCase);
     }
