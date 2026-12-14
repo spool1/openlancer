@@ -1370,7 +1370,7 @@ The log also names each line that the plugin ignores: an unknown key, a line wit
 
 ### Mission lists in the editor
 
-The editor writes the list of the active mod. In the editor, the Mission link page of the Inspector shows the link of the open mission as named fields (see "The Mission link page" in [MISSIONS.md](MISSIONS.md)). The agent program uses the commands `set_mission_link` and `remove_mission_link` of the tool `mission_edit` (see "The mission tools" in [MCP.md](MCP.md)). The editor does not change the list of another mod.
+The editor writes the list of the active mod. In the editor, the Mission link page of the Inspector shows the link of the open mission as named fields (see "The Mission link page" in [MISSIONS.md](MISSIONS.md)). The agent program uses the tool `mission_set_link`, or the commands `set_mission_link` and `remove_mission_link` of the tool `mission_edit` (see "Link a new mission" in [MCP.md](MCP.md)). The editor does not change the list of another mod.
 
 - The first link makes the list `DATA/MODS/<mod id>/ol_missions.ini` as a whole file of the active mod in `files/`. The list needs no `[Data]` line.
 - A new link gets the nickname `<mod id>_<file name>`, for example `mymod_rescue` for `rescue.ini`. When a section of a list already has this nickname, the editor adds a number, for example `mymod_rescue_2`. The editor does not change a good nickname later, because saves keep it.
