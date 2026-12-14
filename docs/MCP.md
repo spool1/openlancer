@@ -1040,7 +1040,7 @@ These three tools edit a file that other items can use, so they ask as the hole 
 
 ### The mission tools
 
-The mission tools change the mission scripts of the active mod with the commands of the mission studio. They work in both hosts. `mission_edit` runs any commands of the mission studio. The trigger tools of "The trigger tools" add and change triggers and their lines with named arguments. `mission_add_item` adds a ship, an NPC or another item of a mission, as "The item tool" tells. `mission_place_prefab` places a behavior prefab, as "The prefab tool" tells. `mission_add_space_cutscene` plays a space cutscene with comm lines, as "The space cutscene tool" tells. The generic edit tools rename, delete, copy and change mission items, as "The generic tools on mission items" tells. In the editor, `mission_play` plays a mission from a start, as "Mission play" tells.
+The mission tools change the mission scripts of the active mod with the commands of the mission studio. They work in both hosts. `mission_edit` runs any commands of the mission studio. The trigger tools of "The trigger tools" add and change triggers and their lines with named arguments. `mission_add_item` adds a ship, an NPC or another item of a mission, as "The item tool" tells. `mission_place_prefab` places a behavior prefab, as "The prefab tool" tells. `mission_add_space_cutscene` plays a space cutscene with comm lines, as "The space cutscene tool" tells. `mission_set_link` links a new mission to the story, as "Link a new mission" tells. The generic edit tools rename, delete, copy and change mission items, as "The generic tools on mission items" tells. In the editor, `mission_play` plays a mission from a start, as "Mission play" tells.
 
 `mission_edit` runs a list of commands. Each call is one Undo step with all its commands, as each other edit tool. It takes `preview`, `with_patch`, `if_revision` and `confirm`, as the edit tools do. The result names each item as it is after all commands of the call, as "The edit tools" tells. So a trigger that one call adds and then removes gives no add, no delete and no `select`.
 
@@ -1057,7 +1057,7 @@ A line of a trigger is an object with its key and its values by name, for exampl
 
 Each command sees the result of the commands before it. So a later command can name a trigger that an earlier command added. When one command refuses, the call changes nothing, and the error names the command, for example `commands[2]`. An error of one field of a command names the field too, for example `commands[0].ship_build_file`. A path of a reference must be an install path. A new script must be under `DATA\MISSIONS`. The `ship_build_file` of `create_script` is an install path in a folder under `DATA\MISSIONS` too, for example `DATA\MISSIONS\MY\npcships.ini`. The result gives the `msn:` reference of a new ship build file in `adds`. `delete_script` takes it, but it is not a script, so read its builds with `get_item`.
 
-`set_mission_link` sets the link of a script in the mission list of the active mod, and `remove_mission_link` removes it. A link starts a new mission outside the 14 story slots. The fields of `set_mission_link` have the keys of the list, for example `first_window`, `start` and `base`. `after` takes the `msn:` references of scripts with a link. The offer texts are plain text, and the command puts them into `strings.json`. A value that the game cannot use gives `invalid_value` with the detail `LinkValue`, and the error names the field. An `after` script without a link gives `invalid_value` with `AfterNotLinked`, and a loop gives `LinkLoop`. `delete_script` also removes each link of the script from the list of the active mod, in the same Undo step. "Mission lists in the editor" in [MOD_FORMAT.md](MOD_FORMAT.md) gives the rules.
+`set_mission_link` sets the link of a script in the mission list of the active mod, and `remove_mission_link` removes it. A link starts a new mission outside the 14 story slots. `mission_set_link` runs the same commands with named arguments. The fields of `set_mission_link` have the keys of the list, for example `first_window`, `start` and `base`. `after` takes the `msn:` references of scripts with a link. The offer texts are plain text, and the command puts them into `strings.json`. A value that the game cannot use gives `invalid_value` with the detail `LinkValue`, and the error names the field. An `after` script without a link gives `invalid_value` with `AfterNotLinked`, and a loop gives `LinkLoop`. `delete_script` also removes each link of the script from the list of the active mod, in the same Undo step. "Mission lists in the editor" in [MOD_FORMAT.md](MOD_FORMAT.md) gives the rules.
 
 `new_ship_build_file` gives a script that exists a new empty ship build file, as "New file..." of the field "Ship build file" in the editor does. The file goes into the folder of the script, for example `DATA\MISSIONS\MY\npcships_2.ini`, and the `npc_ship_file` line of the script names it. The command and the editor use the same check, with the same text.
 
@@ -1294,6 +1294,54 @@ This call plays a flyby with one comm line after the trigger `my_arrive`. The es
 ```
 
 The prompt `space_cutscene` gives all steps of a space cutscene with this tool (see "Resources and prompts").
+
+#### Link a new mission
+
+`mission_set_link` sets the link of `script` in the mission list of the active mod, `DATA\MODS\<mod id>\ol_missions.ini`. A link starts a new mission outside the 14 story slots. The tool runs `set_mission_link`, or `remove_mission_link` with `remove: true`. The Mission link page of the editor runs the same commands. Each call is one Undo step and runs in strict mode. The tool takes `preview`, `with_patch` and `if_revision`, and it can be a step of `edit_batch`. The result gives `inverse`, and the version of the script in `versions`.
+
+| Argument | What it does |
+|---|---|
+| `script` | The `msn:` reference of a script of the active mod without a story slot. |
+| `first_window`, `last_window` | The story windows of the start, for example `after_m03` and `after_m08`. Without `last_window`, the last window is `after_story`. |
+| `start` | `launch`: the mission starts after a launch from `base`. `jobboard`: the job board of `base` offers the mission, and the mission starts at the accept. |
+| `base` | The nickname of the base of the start. |
+| `delay` | For a launch: the seconds from the launch to the start, from 0 to 60. The default is 3. |
+| `worth_min` | The worth in credits that the player needs. |
+| `after` | The `msn:` references of the scripts whose missions must have a success first. Each script needs a link. |
+| `offer` | For the job board: `title`, `text`, `briefing`, `icon` from 1 to 6, and `reward`. The texts are plain text. |
+| `remove` | `true` removes the link. Then give only `script`. |
+
+The arguments replace all lines of the link. So for a change, give each field again. The first set makes the list a whole file of the active mod, and gives the link the nickname `<mod id>_<file name>`. A later set keeps the nickname. The game finds the list by a scan of `DATA\MODS`, so the mod needs no `[Data]` line for it. The tool puts the offer texts into `strings.json` of the active mod: the title and the text as strings, and the briefing as an infocard.
+
+The strict check of the mission tools reads the problems of the scripts. So the tool also compares the link checks of the lists before and after the call. A new error of a link, for example a base that does not exist, gives `new_errors` with the detail `NewErrors`, and nothing changes. A new warning of a link comes in `new_problems`, for example a worth at which the next story mission can start first. A link problem that the call fixes comes in `fixed_problems`. "Mission lists in the editor" in [MOD_FORMAT.md](MOD_FORMAT.md) lists the checks.
+
+The refusals:
+
+- A script of a story slot gives `refused` with the detail `SlotScript`. A script that is not a whole file of the active mod gives `refused` with `NotWholeFile`.
+- A link in the mission list of another mod gives `refused` with `LowerModLink`. Change that link in its mod.
+- A value that the game cannot use gives `invalid_value` with the detail `LinkValue`, and the error names the argument, for example `offer.briefing`. Examples are a last window before the first window, and a job-board start without its title, text, briefing and icon. An offer with a launch start and a delay with a job-board start give `LinkValue` too, because they have no effect.
+- A script of `after` without a link gives `invalid_value` with `AfterNotLinked`, and the field names its row, for example `after[1]`. A loop of `after` gives `LinkLoop`.
+- `remove` for a script without a link gives `not_found` with the detail `NoLink`. `remove` with a field of the link gives `invalid_argument`.
+
+This call offers a new mission on the job board of `li01_01_base` from the free time after Mission 3 to the free time after Mission 8:
+
+```json
+{
+  "script": "msn:DATA\\MISSIONS\\MY\\my_rescue.ini",
+  "first_window": "after_m03",
+  "last_window": "after_m08",
+  "start": "jobboard",
+  "base": "li01_01_base",
+  "worth_min": 20000,
+  "offer": {
+    "title": "Rescue the miners",
+    "text": "Pirates hold a mining crew.",
+    "briefing": "Fly to the mine.\nFree the crew.",
+    "icon": 6,
+    "reward": 12000
+  }
+}
+```
 
 #### The start plan
 

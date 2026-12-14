@@ -960,6 +960,27 @@
         "outputs": "The triggers that start when the camera is back, for example {\"cameraBack\": [\"my_next\"]}. A trigger is a nickname or a trg: reference of the same script."
       }
     },
+    "mission_set_link": {
+      "title": "Link a new mission to the story",
+      "description": "Sets, changes or removes the link of a mission script in the mission list of the active mod. A link starts a new mission outside the 14 story slots. The arguments replace all lines of the link, so give each field again for a change. The tool makes one Undo step. It refuses an edit that adds an error to the script or to a link. Set preview to true to see the result first.",
+      "fields": {
+        "script": "The msn: reference of a script of the active mod without a story slot, for example msn:DATA\\MISSIONS\\MY\\my_rescue.ini.",
+        "first_window": "The first story window: the free time after a story mission, for example after_m03, or after_story after the end of the story.",
+        "last_window": "The last story window, with the values of first_window. It cannot come before the first window. Without it, the last window is after_story.",
+        "start": "launch: the mission starts after a launch from the base. jobboard: the job board of the base offers the mission, and the mission starts at the accept.",
+        "base": "The nickname of the base of the start, for example li01_01_base. The base must exist in the game data.",
+        "delay": "For a launch: the seconds from the launch to the start, from 0 to 60. Without it, the delay is 3 seconds.",
+        "worth_min": "The worth in credits that the player needs. Without it, the start has no worth rule.",
+        "after": "The msn: references of the scripts whose missions must have a success first. Each script needs a link. The list gets the nickname of each link.",
+        "offer": "For a jobboard start: the offer of the job board. It needs title, text, briefing and icon. The texts are plain texts. The tool puts them into strings.json of the active mod.",
+        "offer.title": "The title of the offer.",
+        "offer.text": "The text of the offer.",
+        "offer.briefing": "The briefing. A line break starts a paragraph. It goes into strings.json as an infocard.",
+        "offer.icon": "The icon of the offer: 1 destroy ships, 2 destroy an installation, 3 assassinate, 4 destroy contraband, 5 bounty hunt, 6 retrieve cargo.",
+        "offer.reward": "The reward in credits that the offer shows. The script pays its own reward.",
+        "remove": "Remove the link of the script, in place of setting it. With remove, give only script."
+      }
+    },
     "voice_create": {
       "title": "Make a voice",
       "description": "Makes a voice of the active mod for the comm lines of one speaker. The first voice also makes the voices file of the mod and its [Data] line in freelancer.ini. The tool makes one Undo step. Then add the lines with voice_add_line.",
@@ -2009,7 +2030,8 @@
     "space_cutscene_outside_data": "The cutscene {path} is not in the DATA folder, so a mission line cannot name it.",
     "space_cutscene_pose_player": "anchor_pose moves a ship of the mission with Act_RelocateShip. To move the player, add Act_MovePlayer to the trigger of after with mission_add_action.",
     "space_cutscene_pose_ship": "anchor_pose moves a ship of the mission with Act_RelocateShip, and '{anchor}' is not a ship of this mission. Remove anchor_pose, or give a ship of the mission as the anchor.",
-    "space_cutscene_room_templates": "Cutscene '{name}' has room templates. In space, the game makes none of them and shows only the view of the MONITOR.",
+    "mission_link_remove_fields": "remove removes the whole link, so {name} has no effect. Remove {name}, or remove 'remove'.",
+    "space_cutscene_room_templates":"Cutscene '{name}' has room templates. In space, the game makes none of them and shows only the view of the MONITOR.",
     "space_cutscene_last_line": "Act_RevertCam runs when line '{line}' ends. If the lines end before {seconds} s, the game cuts the shot. Give ends_when script_end to keep the whole shot.",
     "space_cutscene_voice": "Each line must be in the voice of its speaker. get_space_context gives the voice of each object. list_values with the list comm_line gives the lines, and the detail of each line gives its voice.",
     "cutscene_look_at_position": "The event has no props.spatialprops.pos, so a look_at rotation has no position to look from. Set props.spatialprops.pos in the same call.",

@@ -20,13 +20,13 @@ namespace OpenLancer.Tests;
 /// </summary>
 public sealed class MissionLinkCommandsTests
 {
-    private const string SlotScript = @"DATA\MISSIONS\M01A\m01a.ini";
-    private const string Rescue = @"DATA\MISSIONS\LOW\rescue.ini";
-    private const string Escort = @"DATA\MISSIONS\ACT\escort.ini";
-    private const string Patrol = @"DATA\MISSIONS\ACT\patrol.ini";
-    private const string Shared = @"DATA\MISSIONS\ACT\shared.ini";
-    private const string Lone = @"DATA\MISSIONS\ACT\lone.ini";
-    private const string ActList = @"DATA\MODS\act\ol_missions.ini";
+    internal const string SlotScript = @"DATA\MISSIONS\M01A\m01a.ini";
+    internal const string Rescue = @"DATA\MISSIONS\LOW\rescue.ini";
+    internal const string Escort = @"DATA\MISSIONS\ACT\escort.ini";
+    internal const string Patrol = @"DATA\MISSIONS\ACT\patrol.ini";
+    internal const string Shared = @"DATA\MISSIONS\ACT\shared.ini";
+    internal const string Lone = @"DATA\MISSIONS\ACT\lone.ini";
+    internal const string ActList = @"DATA\MODS\act\ol_missions.ini";
 
     // The low mod links its script and the shared script of the act mod. A link to a script that does not exist takes
     // the nickname act_patrol, so the reader skips it.
@@ -54,7 +54,7 @@ public sealed class MissionLinkCommandsTests
         """;
 
     // A hand-made list: the escort link has its own nickname, and a text id as its offer title.
-    private const string HandList = """
+    internal const string HandList = """
         [OLMission]
         nickname = act_lone
         script = missions\act\lone.ini
@@ -511,14 +511,14 @@ public sealed class MissionLinkCommandsTests
         return Assert.Single(result.Errors);
     }
 
-    private static EditDocument List(EditSession session) => session.OpenDocument(ActList)!;
+    internal static EditDocument List(EditSession session) => session.OpenDocument(ActList)!;
 
     /// <summary>The lines of a section of W of the list of the act mod as "key = value".</summary>
-    private static string[] Lines(EditSession session, int index) =>
+    internal static string[] Lines(EditSession session, int index) =>
         MissionLinkLists.ListSection(List(session).Working[index]).Lines.Select(l => $"{l.Key} = {l.Value}").ToArray();
 
     /// <summary>W of the list and of the scripts of the act mod, and the text of the mod.</summary>
-    private static string State(EditSession session) => string.Join("\n---\n",
+    internal static string State(EditSession session) => string.Join("\n---\n",
         new[] { ActList, Escort, Patrol, Lone, Shared }.Select(path => session.OpenDocument(path) is { State.Exists: true } d
                 ? path + "\n" + string.Join("\n", d.Working.Select(s =>
                     $"[{s.Name}]\n" + string.Join("\n", s.Select(e => $"{e.Name} = {string.Join(", ", MissionValues.TextsOf(e))}"))))
@@ -527,7 +527,7 @@ public sealed class MissionLinkCommandsTests
             .Append(string.Join("\n", session.CurrentText.Infocards.Select(p => $"{p.Key} = {p.Value}"))));
 
     // A workspace with the mods low and act. The act mod has the list text, or no list.
-    private static TestWorkspace Workspace(string? actList = HandList)
+    internal static TestWorkspace Workspace(string? actList = HandList)
     {
         var ws = new TestWorkspace();
         ws.WriteBase(SlotScript, Story);

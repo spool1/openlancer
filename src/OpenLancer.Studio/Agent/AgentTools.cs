@@ -487,6 +487,7 @@ public static class AgentTools
         // The start line of after changes a trigger only by an added line, as mission_add_action does.
         Edit("mission_add_space_cutscene", ToolHints.Adding, MissionEditTools.AddSpaceCutsceneInput,
             MissionEditTools.AddSpaceCutscene, ToolGroup.Missions, typeof(SpaceCutsceneLinkResult)),
+        Mission("mission_set_link", ToolHints.Changing, MissionEditTools.SetLinkInput, MissionEditTools.SetLink),
         Edit("voice_create", ToolHints.Adding, VoiceEditTools.CreateVoiceInput, VoiceEditTools.CreateVoice,
             ToolGroup.Missions, typeof(VoiceEditResult)),
         Edit("voice_add_line", ToolHints.Adding, VoiceEditTools.AddLineInput, VoiceEditTools.AddLine, ToolGroup.Missions,
