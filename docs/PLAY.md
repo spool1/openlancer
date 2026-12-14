@@ -235,11 +235,20 @@ For an approximate start, the setup triggers make only the world of the start sy
 
 A checkpoint start restores only the triggers of the checkpoint. This version does not restore the objective, the dock and lane rules and the reputations of a saved game. The Play start page shows this limit for a checkpoint start, and also for a start whose path starts at a checkpoint.
 
-The Console then names the play, for example "OpenLancer plays M02 from Checkpoint t_restore." For an approximate start, a second line says that setup triggers rebuild the state of the path. When the start cannot start, the Console says why. An example is "Play from here is not available: This mission script has no story slot."
+The Console then names the play, for example "OpenLancer plays M02 from Checkpoint t_restore." For an approximate start, a second line says that setup triggers rebuild the state of the path. When the start cannot start, the Console says why. An example is a path to the trigger that passes a trigger without a condition.
 
 A start in space at a point of the plan gets the start check of Play from camera when the Scene shows its system. The start moves out of a planet or a station, and the Console warns about a death zone. When the Scene shows another system, Play checks the start point only for the damage zones of the game data. So the start also moves out of a death zone. The Console then warns that a planet or a station can hold the start point.
 
-OpenLancer can start only the scripts of the 14 story slots. A start in the linked game (Ctrl+F5) comes with a later version.
+A script without a story slot plays as a new mission, as the mission list of a mod starts it (see "Mission lists" in [MOD_FORMAT.md](MOD_FORMAT.md)). F5, a checkpoint and Play from here work as for a story slot, with these changes:
+
+- The start save names no story mission. Its section `[OLMissions]` names the new mission and its script, so the game starts the script at the load.
+- The nickname of the mission is the nickname of its link in the mission list. A script without a link gets the nickname `<mod id>_<file name>`.
+- The story stage is the stage of the first window of the link. A script without a link plays at stage 42, "After the story". The stage does not change at the accept, because a new mission does not move the story.
+- The start save sets no worth target, so the story waits. No story mission starts during the play.
+- At the mission start, the suggested start place is docked at the base of the link. A later start uses the place of the script. When no line of the script gives a place, it also uses the base of the link.
+- At the mission start, the game sends the accept after the load, as the plugin does when it starts the mission. A checkpoint start already has the accept. Another start has it when its path passes the accept.
+
+A start in the linked game (Ctrl+F5) comes with a later version.
 
 ### Comm lines
 

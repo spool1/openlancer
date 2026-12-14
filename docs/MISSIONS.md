@@ -183,7 +183,7 @@ Play from a trigger starts the mission in the OpenLancer game at a point of the 
 
 The Play button of a node shows only when a play can start at its trigger now. The button uses the start place that you pick on the Play start page. Its tooltip names the start and the start place with the texts of the Play start page. For the start place "Suggested", the tooltip also gives the source of the place. A click on the button does not select or move the node. While a mission play runs, a click starts the game again at that trigger.
 
-When a trigger cannot start, its node has no Play button, and "Play from here" in its node menu is off. The tooltip of the item gives the reason. Examples are a path that another trigger stops, a start place that the game data does not have, and a script without a story slot. Prefab mode shows no Play buttons.
+When a trigger cannot start, its node has no Play button, and "Play from here" in its node menu is off. The tooltip of the item gives the reason. Examples are a path that another trigger stops, and a start place that the game data does not have. A script without a story slot plays as a new mission, so its triggers also have Play buttons ("Play a mission" in [PLAY.md](PLAY.md) tells how). Prefab mode shows no Play buttons.
 
 When the start place cannot work for any trigger, no node shows a Play button. Examples are a base that the game data does not have, and the Scene camera without an open system. A warning chip then follows the toolbar chip "Play start", and its tooltip gives the reason.
 
@@ -202,8 +202,8 @@ In the Scene and Cutscene tabs, and in the Mission tab without an open mission, 
 | Field | What it shows |
 |---|---|
 | Start | The point where Play starts the mission. Pick the mission start, a checkpoint or the trigger of the play start. |
-| Story slot | The story slot of the mission. The start save names its mission. |
-| Story stage | The story stage in the start save. After the accept, it is the accept stage of the slot. |
+| Story slot or New mission | The story slot of the mission, or the nickname of a new mission outside the story slots. The start save names it. |
+| Story stage | The story stage in the start save. After the accept, it is the accept stage of the slot. A new mission does not change the stage. It plays at the stage of the first window of its link, or after the story when it has no link. |
 | Mission accepted | Yes when the start comes after the player accepts the mission. |
 | Start place | Where the player starts: the suggestion, a base that you pick, or the Scene camera. The suggestion is where the player is at this trigger in the game (see below). A base or a system that the game data does not have shows its reason under the field. The Scene camera without an open system, and a suggested Scene camera in a system that the Scene does not show, also show their reason. |
 | Source of the place | The line of the script that gives the suggested place, for example "'Set player start' of key_save_x". The text names the line by the name that the graph shows, in quotes, and the trigger by its nickname. When another line gives the system or the point, the text names that line too. Click "Select {trigger}" to select the trigger of the line in the graph. The row shows only for the suggested place. |
@@ -214,7 +214,7 @@ In the Scene and Cutscene tabs, and in the Mission tab without an open mission, 
 | Advanced > Setup lines | The setup triggers of an approximate start, as read-only raw INI with colors. They are in the test layer of the play, not in the mod. |
 | Play from the play start | Plays the mission from this start in OpenLancer, as F5 in the Mission tab does. The button is off while the start, its start place or its ship cannot start, and its tooltip gives the reason. |
 
-A warning shows when no start trigger and no checkpoint leads to the trigger. The play then starts only this trigger. When the start cannot start, the page shows the reason, for example for a script without a story slot.
+A warning shows when no start trigger and no checkpoint leads to the trigger. The play then starts only this trigger. When the start cannot start, the page shows the reason, for example for a path that passes a trigger without a condition.
 
 #### The Ship field
 
