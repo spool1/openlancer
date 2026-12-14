@@ -19,7 +19,11 @@ namespace OpenLancer.Data.Missions;
 /// <param name="Next">The slot of the story mission that starts next, or null after the story.</param>
 public sealed record StoryWindow(MissionWindow Window, string Label, StorySlot? Next);
 
-/// <summary>One mission list: its path, its mod and the read of each of its <c>[OLMission]</c> sections.</summary>
+/// <summary>
+/// One mission list: its path, its mod and the read of each of its <c>[OLMission]</c> sections. An offer text of a list
+/// of W keeps its placeholder, and the edit view gives a text id for a placeholder that has a text. So a command that
+/// edits a link must take its fields from the sections of W, or a write changes each placeholder into a text id.
+/// </summary>
 /// <param name="Path">The install path of the list.</param>
 /// <param name="Mod">The mod folder of the list, below <c>DATA\MODS</c>.</param>
 /// <param name="Sections">The read of each <c>[OLMission]</c> section in file order, also of a section that the engine
@@ -64,10 +68,12 @@ public sealed class MissionListLinks
 
     /// <summary>
     /// Reads the lists of a file system. A text placeholder of the mod (<c>$str:</c> or <c>$ifc:</c>) can take the place
-    /// of a text id of an offer, because the edit view keeps a placeholder that has no text yet. The engine log gets each
-    /// link and each skipped link with the reason, so do not call this method in a worker run of the mission checks.
+    /// of a text id of an offer. The edit view keeps a placeholder that has no text yet, and W keeps each placeholder.
+    /// So an offer text of a list of W can be a placeholder where the saved list gives a text id. The engine log gets
+    /// each link and each skipped link with the reason, so do not call this method in a worker run of the mission checks.
     /// </summary>
-    /// <param name="files">The file system of the edit view.</param>
+    /// <param name="files">The files of the lists: the edit view, or the edit view with W of each changed list (see
+    /// <see cref="EditSession"/>).</param>
     /// <param name="freelancerIni">The sections of <c>freelancer.ini</c>. They give the data folder.</param>
     public static MissionListLinks Read(FileSystem files, IReadOnlyList<Section> freelancerIni)
     {

@@ -252,7 +252,7 @@ public sealed class MissionListLinksTests
     [Fact]
     public void ALinkToANewScriptShowsBeforeTheSaveAndAnUndoOfTheScriptRemovesIt()
     {
-        using var ws = Workspace(FreshLink);
+        using var ws = Workspace(ActList + FreshLink);
         var session = ws.Session("act");
         var before = session.MissionInputs(FullCoverage.Instance).Links;
         Assert.Null(before.Find("act_fresh"));
@@ -343,13 +343,43 @@ public sealed class MissionListLinksTests
         Assert.Equal("li01_01_base", session.MissionInputs(FullCoverage.Instance).Links.Find("act_escort")!.Base);
     }
 
+    [Fact]
+    public void ANewListOfWInAModWithoutAListShowsBeforeTheSaveAndAnUndoRemovesIt()
+    {
+        using var ws = Workspace(actList: null);
+        var session = ws.Session("act");
+        Assert.Equal(["low"], session.MissionInputs(FullCoverage.Instance).Links.Lists.Select(l => l.Mod));
+
+        session.Execute(EditCommand.NewFile(ActListPath, ContentPathsTests.Sections("""
+            [OLMission]
+            nickname = act_new
+            script = missions\act\escort.ini
+            first_window = after_m03
+            start = launch
+            base = li01_01_base
+            """)));
+
+        // The edit view has no folder of the act mod below DATA\MODS, so the folder comes from W.
+        var links = session.MissionInputs(FullCoverage.Instance).Links;
+        Assert.Equal(["act", "low"], links.Lists.Select(l => l.Mod));
+        Assert.Empty(Section(links, "act_new").Problems);
+        Assert.Equal("act", links.Find("act_new")?.Mod);
+        Assert.Equal("act_new", session.Missions.Model(Escort).Analysis.Script.Link?.Nickname);
+        session.Undo();
+        links = session.MissionInputs(FullCoverage.Instance).Links;
+        Assert.Equal(["low"], links.Lists.Select(l => l.Mod));
+        Assert.Null(links.Find("act_new"));
+        Assert.Null(session.Missions.Model(Escort).Analysis.Script.Link);
+    }
+
     private static SectionRef Link(string list, string nickname) =>
         new(list, new SectionIdentity(MissionListSection.Type, nickname));
 
     private static MissionLinkRead Section(MissionListLinks links, string nickname) =>
         links.Lists.SelectMany(l => l.Sections).Single(s => s.Fields.Nickname == nickname);
 
-    private static TestWorkspace Workspace(string actExtra = "")
+    // A workspace with the mods low and act. The act mod has the list text, or no list and no folder below DATA\MODS.
+    private static TestWorkspace Workspace(string? actList = ActList)
     {
         var ws = new TestWorkspace();
         ws.WriteBase(SlotScript, Story);
@@ -358,15 +388,17 @@ public sealed class MissionListLinksTests
             [@"files\DATA\MODS\low\ol_missions.ini"] = LowList,
             [@"files\" + Rescue] = Story,
         });
-        ws.Mod("act", new Dictionary<string, string>
+        var act = new Dictionary<string, string>
         {
-            [@"files\DATA\MODS\act\ol_missions.ini"] = ActList + actExtra,
             [@"files\" + Escort] = Story,
             [@"files\" + OtherEscort] = Story,
             ["strings.json"] = """
                 { "strings": { "escort_title": "Escort" }, "infocards": { "escort_briefing": "<RDL/>" } }
                 """,
-        });
+        };
+        if (actList != null)
+            act[@"files\" + ActListPath] = actList;
+        ws.Mod("act", act);
         ws.WriteProfile("low", "act");
         return ws;
     }
