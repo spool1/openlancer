@@ -97,6 +97,9 @@ extern int g_timerResult;
 
 int CallIndex(const std::string& text);
 bool HasCall(const std::string& text);
+// Server.dll sends a message to one controller: slot 0 of that instance.
+void InstanceMessage(void* instance, int msg, const void* data);
+// A message to the plugin instance of the session (g_host).
 void HostMessage(int msg, const void* data);
 void Broadcast(int msg, const void* data);
 void FireTimers();
@@ -133,6 +136,12 @@ void CheckAttachVersion(const std::string& log, const std::string& pluginPath);
 bool StartSession(const char* mod);
 // Starts a session with the mod folders that DATA\MODS holds now.
 bool StartSessionWithMods();
+// The plugin instance of the session, which HostMessage and the fake Server.dll use. The
+// session makes it with the first CreateInstance. EndSession destroys it when it is not nullptr.
+extern void* g_host;
+// One more CreateInstance in the loaded plugin, as for one more DLL line in freelancer.ini.
+void* CreatePluginInstance(unsigned flid);
+void DestroyPluginInstance(void* instance);
 void EndSession();
 void Login();
 std::string WriteSave(const char* name, const char* storyBlock, const char* scriptBlock);
@@ -165,5 +174,6 @@ void TestLinkGates();         // test_link_gates.cpp
 void TestJobBoard();          // test_jobboard.cpp
 void TestLists();             // test_lists.cpp
 void TestLimits();            // test_limits.cpp
+void TestInstances();         // test_instances.cpp
 
 }  // namespace harness

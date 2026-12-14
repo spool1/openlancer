@@ -169,6 +169,7 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
     TestJobBoard();
     TestLists();
     TestLimits();
+    TestInstances();
 
     printf("\nRESULT %s: %d passed, %d failed (plugin log: %solmissions.log)\n", g_fail == 0 ? "PASS" : "FAIL", g_pass,
            g_fail, g_binDir.c_str());
@@ -280,6 +281,20 @@ int RetailLoader(const std::string& game, const std::string& dllFolder, const st
     send(flid, ol::MsgAbortMission, &abort);
     log = NewLog();
     Check(Has(log, "abort mission=4660 (ours=0)"), "retail _SendMessage reaches slot 0 with the message data (member call)");
+
+    // A second DLL line: the retail Create loads the same DLL again and calls CreateInstance
+    // again. The passive instance ignores each message, so the abort message is safe.
+    unsigned second = create(plugin.c_str(), "olmissions", nullptr, ol::PrioNormal);
+    send(second, ol::MsgAbortMission, &abort);
+    log = NewLog();
+    Check(second != 0 && second != flid &&
+              Has(log, Format("CreateInstance flid=%u: the plugin flid=%u is active, so this instance stays passive",
+                              second, flid)) &&
+              !Has(log, "abort mission="),
+          "retail Create for a second DLL line: the second instance stays passive and ignores a message");
+    // The retail Destroy only puts the controller in a queue. The next server tick calls
+    // DestroyInstance, and this test runs no tick. The offline tests check the end of the hold.
+    destroy(second);
     destroy(flid);
     printf("\nRESULT %s: %d passed, %d failed (plugin log: %solmissions.log)\n", g_fail == 0 ? "PASS" : "FAIL", g_pass,
            g_fail, bin.c_str());

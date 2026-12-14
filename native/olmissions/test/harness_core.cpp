@@ -140,6 +140,7 @@ bool g_scriptsJoin = true;
 float g_assets = 13350.0f;
 void (*g_storyHook)(int msg, const void* data) = nullptr;
 int g_timerResult = 0;
+void* g_host = nullptr;
 
 namespace {
 
@@ -156,7 +157,6 @@ struct FakeScript {
 };
 
 std::map<unsigned, FakeScript> g_scripts;
-void* g_host = nullptr;
 
 struct PendingTimer { unsigned flid; ol::TimerData data; float seconds; };
 std::vector<PendingTimer> g_timers;
@@ -363,13 +363,18 @@ bool HasCall(const std::string& text)
 }
 
 // Server.dll calls vtable slot 0 of a controller: a member call (this, msg, data).
-void HostMessage(int msg, const void* data)
+void InstanceMessage(void* instance, int msg, const void* data)
 {
-    if (g_host == nullptr)
+    if (instance == nullptr)
         return;
     using Slot0 = ol::MemberCall<void, void*, int, const void*>;
-    Slot0 handler = (*reinterpret_cast<Slot0* const*>(g_host))[0];
-    handler(g_host, msg, data);
+    Slot0 handler = (*reinterpret_cast<Slot0* const*>(instance))[0];
+    handler(instance, msg, data);
+}
+
+void HostMessage(int msg, const void* data)
+{
+    InstanceMessage(g_host, msg, data);
 }
 
 // The fake Story of a test, when it has one, gets a broadcast before the plugin. Story is
@@ -613,21 +618,32 @@ bool StartSessionWithMods()
         Check(false, Format("LoadLibrary %s (error %lu)", g_pluginPath.c_str(), GetLastError()));
         return false;
     }
-    typedef void* (__cdecl* CreateFn)(unsigned, const char*, const void*);
-    CreateFn create = reinterpret_cast<CreateFn>(GetProcAddress(g_plugin, "CreateInstance"));
-    if (create == nullptr) {
-        Check(false, "GetProcAddress CreateInstance");
+    if (GetProcAddress(g_plugin, "CreateInstance") == nullptr || GetProcAddress(g_plugin, "DestroyInstance") == nullptr) {
+        Check(false, "GetProcAddress CreateInstance and DestroyInstance");
         return false;
     }
-    g_host = create(PluginFlid, "olmissions", nullptr);
+    g_host = CreatePluginInstance(PluginFlid);
     return g_host != nullptr;
+}
+
+void* CreatePluginInstance(unsigned flid)
+{
+    typedef void* (__cdecl* CreateFn)(unsigned, const char*, const void*);
+    CreateFn create = reinterpret_cast<CreateFn>(GetProcAddress(g_plugin, "CreateInstance"));
+    return create(flid, "olmissions", nullptr);
+}
+
+void DestroyPluginInstance(void* instance)
+{
+    typedef void (__cdecl* DestroyFn)(void*);
+    DestroyFn destroy = reinterpret_cast<DestroyFn>(GetProcAddress(g_plugin, "DestroyInstance"));
+    destroy(instance);
 }
 
 void EndSession()
 {
-    typedef void (__cdecl* DestroyFn)(void*);
-    DestroyFn destroy = reinterpret_cast<DestroyFn>(GetProcAddress(g_plugin, "DestroyInstance"));
-    destroy(g_host);
+    if (g_host != nullptr)
+        DestroyPluginInstance(g_host);
     g_host = nullptr;
     FreeLibrary(g_plugin);
     g_plugin = nullptr;

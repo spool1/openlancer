@@ -1033,6 +1033,22 @@ void OlHost::NoMemory(const char* what)
     Log("out of memory (%s): the plugin goes passive", what);
 }
 
+// ---------------------------------------------------------------------------
+// One active plugin in each process
+// ---------------------------------------------------------------------------
+
+// Two mods can each add the DLL line, so the server can create the plugin two times. The
+// first instance is the active plugin. A later instance ignores each message, so it starts
+// nothing and writes no save section. DestroyInstance of the active instance ends the hold.
+// Then the first instance of the next server session is active again.
+class PassiveInstance final : public ol::Controller {
+public:
+    void OnMessage(int, const void*) override {}
+};
+
+ol::Controller* g_active = nullptr;
+unsigned g_activeFlid = 0;
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -1054,17 +1070,34 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
 extern "C" void* __cdecl CreateInstance(unsigned flid, const char* name, const void* parms)
 {
     Log("CreateInstance flid=%u name=%s parms=%p", flid, name != nullptr ? name : "(null)", parms);
+    if (g_active != nullptr) {
+        PassiveInstance* passive = new (std::nothrow) PassiveInstance();
+        if (passive == nullptr) {
+            Log("CreateInstance: out of memory");
+            return nullptr;
+        }
+        Log("CreateInstance flid=%u: the plugin flid=%u is active, so this instance stays passive", flid,
+            g_activeFlid);
+        return static_cast<ol::Controller*>(passive);
+    }
     OlHost* host = new (std::nothrow) OlHost(flid, name);
     if (host == nullptr) {
         Log("CreateInstance: out of memory");
         return nullptr;
     }
+    g_active = host;
+    g_activeFlid = flid;
     return static_cast<ol::Controller*>(host);
 }
 
 extern "C" void __cdecl DestroyInstance(void* instance)
 {
-    Log("DestroyInstance %p", instance);
-    if (instance != nullptr)
-        delete static_cast<ol::Controller*>(instance);
+    ol::Controller* controller = static_cast<ol::Controller*>(instance);
+    bool active = controller != nullptr && controller == g_active;
+    Log("DestroyInstance %p%s", instance, active ? " (the active plugin, its hold ends)" : "");
+    if (active) {
+        g_active = nullptr;
+        g_activeFlid = 0;
+    }
+    delete controller;
 }
