@@ -14,7 +14,7 @@ The main menu bar has a Play menu after the Mod menu. Three buttons in the middl
 |---|---|---|
 | Play button, or Play > Play from camera | F5 | Plays at the Scene camera. While a game runs, the game closes and a new game starts. In the Mission tab with an open mission, F5 and the Play button play the mission from its play start (see "Play a mission"). |
 | Play > Play at base | | Plays docked at the base that you click. |
-| Play > Play mission | | While a mission is open in the Mission tab: plays the mission from its play start, from the mission start or from a checkpoint. "Restart the mission" starts a running mission play again (see "Play a mission"). |
+| Play > Play mission | | While a mission is open in the Mission tab: plays the mission from its play start, from its link, from the mission start or from a checkpoint. "Restart the mission" starts a running mission play again (see "Play a mission"). |
 | Play > Ship: ... | | Shows the ship of the profile. It is not a command. |
 | Play > Use the default ship | | Sets the ship of the profile back to the default. |
 | Play > Play in HD Edition 0.7.1, and one item for each other linked game with its game program | Ctrl+F5 | Plays the profile in the play copy of that game (see "Play in the game"). Ctrl+F5 plays in the game of the last Play in the game, or in the first game. |
@@ -250,12 +250,12 @@ A script without a story slot plays as a new mission, as the mission list of a m
 - At the mission start, the game sends the accept after the load, as the plugin does when it starts the mission. The Play log shows this accept as a "repair" line, because the start save has no accept. This is the expected start. A checkpoint start already has the accept. Another start has it when its path passes the accept.
 - The Console and the banner above the graph name the new mission by its nickname, for example "OpenLancer plays ol_rescue from Mission start." The graph shows the live view of the new mission (see "The live view" in [MISSIONS.md](MISSIONS.md)).
 
-A start "From the link" plays a script with a link as the game starts it. The play starts docked at the base of the link, at the stage of the first window of the link. No mission runs at the load. The test layer of the play gives the link `test = true` in the mission list of its mod. So the rules of the success, the windows, `after` and the worth do not apply. The mod does not change. Then the start rule of the link starts the mission:
+Play > Play mission > From the link plays a script with a link as the game starts it. Play saves the edits of the active mod first, as F5 does. The play starts docked at the base of the link, at the stage of the first window of the link. No mission runs at the load. The test layer of the play gives the link `test = true` in the mission list of its mod. So the rules of the success, the windows, `after` and the worth do not apply. The mod does not change. Then the start rule of the link starts the mission:
 
 - For a link with the start "launch", launch from the base. The mission starts after the delay of the link.
 - For a link with the start "jobboard", open the job board of the base. It shows the offer of the link. Accept the offer to start the mission.
 
-The script of a story slot and a script without a link have no start "From the link".
+The Console names this start "Link start", for example "OpenLancer plays ol_rescue from Link start." The item does not change the play start. For the script of a story slot and for a script without a link, the item is off. Its tooltip then gives the reason.
 
 A start in the linked game (Ctrl+F5) comes with a later version.
 

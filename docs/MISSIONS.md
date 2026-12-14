@@ -193,7 +193,9 @@ The trigger of the play start has the chip "Play start". The toolbar chip "Play 
 
 The play start is a setting of the editor for each profile and script. It is not data of the mod, so a change of it has no Undo entry, and the mod does not change. When you rename the trigger, the play start follows the rename, also its Undo and its Redo. The start of a running mission play follows the rename too. When the script does not have the trigger any more, F5 plays the mission start. The play start then becomes the mission start, and the Console tells it.
 
-The Play menu has the submenu "Play mission". It is available while a mission is open in the Mission tab. Its items are "From the play start", "From the mission start" and one item for each checkpoint. The item of the play start shows F5 while F5 runs it. The mission start and the checkpoints start at their suggested start places. While a mission play runs, the submenu also has "Restart the mission". Only the Play button of a node, "Play from here" and "Set as play start" change the play start.
+The Play menu has the submenu "Play mission". It is available while a mission is open in the Mission tab. Its items are "From the play start", "From the link", "From the mission start" and one item for each checkpoint. The item of the play start shows F5 while F5 runs it. The mission start and the checkpoints start at their suggested start places. While a mission play runs, the submenu also has "Restart the mission". Only the Play button of a node, "Play from here" and "Set as play start" change the play start.
+
+"From the link" plays a script that has a link of a mission list, as the game starts it. The play starts docked at the base of the link, and no mission runs. Then launch from the base, or open its job board and accept the offer of the link. The start rule of the link then starts the mission. For the script of a story slot and for a script without a link, the item is off, and its tooltip gives the reason. "Play a mission" in [PLAY.md](PLAY.md) tells the rules of this start.
 
 In the Scene and Cutscene tabs, and in the Mission tab without an open mission, F5 stays Play from camera.
 
