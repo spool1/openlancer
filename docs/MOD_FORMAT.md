@@ -1438,7 +1438,7 @@ A mod does not add this line with a patch, because a patch of `freelancer.ini` c
 - The export takes the plugin from the folder `tools\olmissions` next to the program. The package has it at `DLLS\BIN\olmissions.dll`. A mod does not hold this file.
 - The drop-in zip holds the merged `freelancer.ini` with the line. Its README gives the line and its place, so a player can add it to their own `freelancer.ini`.
 - The FLMM package adds the line with an operation of its script (see "FLMM package").
-- Play in the game (Ctrl+F5) and `oltool install` add the same line and the plugin file to the play copy (see "New missions" in [PLAY.md](PLAY.md)). `oltool validate --target` merges with the line too, but it installs nothing and does not need the plugin file.
+- Play in the game (Ctrl+F5) and `oltool install` add the same line and the plugin file to the play copy (see "New missions" in [PLAY.md](PLAY.md#new-missions)). `oltool validate --target` merges with the line too, but it installs nothing and does not need the plugin file.
 
 When the section has the line two times, the game creates the plugin two times. The first plugin is active and reads all mission lists. Each other plugin does nothing, and the log tells it. So two lines give one active plugin.
 
@@ -2629,7 +2629,7 @@ The export refuses these files:
 The export also refuses a mod with a mission list in these cases:
 
 - A link of a list of the mod has `test = true`. Only Play writes this line. The export then writes no package for any target.
-- The program has no plugin in `tools\olmissions` next to it. The export then refuses the packages of each retail target. The game stops at the main menu with the line and without the plugin. The reason tells how to get the plugin. In a source build, build it with `native/olmissions/build.ps1` (see [CONTRIBUTING.md](../CONTRIBUTING.md)). The Mods window checks and "Play this mod alone" show the same error.
+- The program has no plugin in `tools\olmissions` next to it. The export then refuses the packages of each retail target. The game stops at the main menu with the line and without the plugin. The reason tells how to get the plugin. When you build OpenLancer from its source code, build the plugin with `native/olmissions/build.ps1` (see [CONTRIBUTING.md](../CONTRIBUTING.md)). The Mods window checks and "Play this mod alone" show the same error.
 - A mission list or a script of a new mission has mod text, for example an offer text or a title. Then only the FLMM package of each retail target refuses (see "FLMM package"). The drop-in zip carries the new missions.
 
 A whole INI file or cutscene of the mod that replaces a file of the game with changes gives a warning. It undoes the changes of HD Edition and of other mods in that file.

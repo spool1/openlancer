@@ -21,8 +21,8 @@ public sealed record MissionPluginNote(string Text, string Tooltip, bool Refused
 /// stops at the main menu when it has the line and not the file.
 /// </summary>
 /// <remarks>
-/// The release has the plugin in <see cref="ReleaseFolder"/> next to the programs (<c>tools/release.ps1</c>). A source
-/// build makes it with <c>native/olmissions/build.ps1</c>.
+/// The release has the plugin in <see cref="ReleaseFolder"/> next to the programs (<c>tools/release.ps1</c>). A build of
+/// OpenLancer from its source code makes it with <c>native/olmissions/build.ps1</c>.
 /// </remarks>
 public sealed class MissionPlugin
 {
@@ -71,8 +71,8 @@ public sealed class MissionPlugin
     /// <summary>The reason of a refusal when the program has no plugin file.</summary>
     public static readonly string MissingText =
         $@"The mission plugin {FileName} is not in the folder {ReleaseFolder} next to the program. The release has it " +
-        "there. In a source build, build it with native/olmissions/build.ps1 (see CONTRIBUTING.md). Then copy " +
-        $"{FileName} into that folder.";
+        "there. When you build OpenLancer from its source code, build the plugin with native/olmissions/build.ps1 (see " +
+        $"CONTRIBUTING.md). Then copy {FileName} into that folder.";
 
     private MissionPlugin(string path, byte[] bytes, string? fileVersion)
     {
