@@ -22,10 +22,12 @@ namespace OpenLancer.DataTests;
 /// Retail proofs of a mission play from a start save (sections 5.6 and 12.3 of the M6c design): a headless server loads
 /// the start save of each checkpoint and each mission start of the 14 story scripts, with the mission observer of the
 /// play (fork commit OL-0070). The trigger of the start reports Started or Ran. Three approximate starts load with their
-/// test layer, and the triggers that wait at the start report Started or Ran. The tests count and compare triggers. They
+/// test layer, and the triggers that wait at the start report Started or Ran. A mod with a mission list and a script of
+/// its own proves the start saves of a new mission outside the story slots. The tests count and compare triggers. They
 /// hold no retail text.
 /// </summary>
-public sealed class MissionPlayRetailTests(ITestOutputHelper output) : IDisposable
+public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlayRetailTests.NewMissionData newMissions)
+    : IDisposable, IClassFixture<MissionPlayRetailTests.NewMissionData>
 {
     /// <summary>The limit from the start of the server to the changes of the observer.</summary>
     private static readonly TimeSpan ChangeLimit = TimeSpan.FromSeconds(20);
@@ -252,6 +254,83 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output) : IDisposab
             problem);
     }
 
+    /// <summary>
+    /// The start save of a new mission outside the story slots (fork commits OL-0104 and OL-0105): the server makes the
+    /// mission of <c>[OLMissions]</c>, and the observer reports its start trigger under the nickname of the link. The
+    /// repair rule accepts the mission once, the accept trigger runs, and the success writes the mission as done. The
+    /// worth target -1 keeps the story at its stage, so the story does not start Mission 4.
+    /// </summary>
+    [Fact]
+    public void TheStartSaveOfANewMissionStartsItAndItsSuccessDoesNotStartTheStory()
+    {
+        using var play = new NewMissionPlay(newMissions.Data, NewMissionData.StartSave(folder, null));
+
+        play.WaitForEnd();
+        var end = play.Server.Leave();
+
+        Assert.Equal([NewMissionData.Link], play.Loads);
+        Assert.Equal(1, play.Count(NewMissionData.Accept, MissionChangeKind.Started));
+        Assert.Equal(1, play.Count(NewMissionData.Accept, MissionChangeKind.Ran));
+        Assert.Equal(1, play.Count(NewMissionData.Watch, MissionChangeKind.Ran));
+        Assert.Equal(0, play.Count(NewMissionData.Again, MissionChangeKind.Ran));
+        Assert.Equal(1, play.Count(NewMissionData.Win, MissionChangeKind.Ran));
+        Assert.Equal([NewMissionData.Link], end.Save.OLMissions!.Done);
+        Assert.Null(end.Save.OLMissions.Running);
+        Assert.Equal(("No_Mission", NewMissionData.Stage), (end.Save.StoryInfo!.Mission, end.Save.StoryInfo.MissionNum));
+    }
+
+    /// <summary>
+    /// The checkpoint form of the start save of a new mission: <c>mission_accepted = 1</c> and the saved restore trigger.
+    /// The restore trigger runs at the load, and the mission runs to its success with no second accept.
+    /// </summary>
+    [Fact]
+    public void TheCheckpointOfANewMissionStartsAtItsRestoreTriggerWithNoSecondAccept()
+    {
+        using var play = new NewMissionPlay(newMissions.Data, NewMissionData.StartSave(folder, NewMissionData.Restore));
+
+        play.WaitForEnd();
+
+        Assert.Equal([NewMissionData.Link], play.Loads);
+        Assert.Equal(1, play.Count(NewMissionData.Restore, MissionChangeKind.Ran));
+        Assert.Equal(1, play.Count(NewMissionData.Again, MissionChangeKind.Started));
+        Assert.Equal(0, play.Count(NewMissionData.Again, MissionChangeKind.Ran));
+        Assert.Equal(0, play.Count(NewMissionData.Accept, MissionChangeKind.Started));
+        Assert.Equal(1, play.Count(NewMissionData.Win, MissionChangeKind.Ran));
+    }
+
+    /// <summary>
+    /// A hot reload while a new mission runs (fork commit OL-0105): the autosave of the reload keeps the running mission
+    /// and its accept, so the new server loads the mission again and does not accept it a second time. The mission then
+    /// runs to its success.
+    /// </summary>
+    [Fact]
+    public void AHotReloadKeepsTheNewMissionRunningWithNoSecondAccept()
+    {
+        PlayPlace place;
+        using (var before = new NewMissionPlay(newMissions.Data, NewMissionData.StartSave(folder, null)))
+        {
+            before.WaitForRun(NewMissionData.Watch);
+            place = before.Server.Leave();
+            Assert.Equal(1, before.Count(NewMissionData.Watch, MissionChangeKind.Ran));
+            Assert.True(before.Count(NewMissionData.Win, MissionChangeKind.Ran) == 0,
+                "The mission ended before the reload. The machine is too slow for the timer of the script.");
+        }
+        Assert.Equal((NewMissionData.Link, NewMissionData.Script),
+            (place.Save.OLMissions!.Running, place.Save.OLMissions.Script));
+        Assert.Equal(1, place.Save.MissionState!.MissionAccepted);
+
+        using var after = new NewMissionPlay(newMissions.Data, place);
+        after.WaitForEnd();
+        var end = after.Server.Leave();
+
+        Assert.Equal([NewMissionData.Link], after.Loads);
+        Assert.Equal(1, after.Count(NewMissionData.Again, MissionChangeKind.Started));
+        Assert.Equal(0, after.Count(NewMissionData.Again, MissionChangeKind.Ran));
+        Assert.Equal(0, after.Count(NewMissionData.Accept, MissionChangeKind.Ran));
+        Assert.Equal(1, after.Count(NewMissionData.Win, MissionChangeKind.Ran));
+        Assert.Equal([NewMissionData.Link], end.Save.OLMissions!.Done);
+    }
+
     /// <summary>The server holds the launch events and the mission clock of a space entry until the client reports that it
     /// loaded the system (fork commit OL-0103). The wait starts with the spawn, and the trigger of the space entry runs
     /// only after the report.</summary>
@@ -365,6 +444,230 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output) : IDisposab
         }
 
         public void Dispose() => Server.Dispose();
+    }
+
+    /// <summary>
+    /// The game data of the new-mission tests: the retail data with a mod that has a mission list and a small script of
+    /// its own. The data loads at the first use, and it is the same for each test of the class. The mod has no retail
+    /// text.
+    /// </summary>
+    public sealed class NewMissionData : IDisposable
+    {
+        public const string Link = ModId + "_rescue";
+
+        public const string Script = @"missions\" + ModId + @"\rescue.ini";
+
+        /// <summary>The start trigger. It runs at the accept and starts the checkpoint.</summary>
+        public const string Accept = ModId + "_accept";
+
+        /// <summary>The restore trigger of the checkpoint. It starts the triggers that the checkpoint starts, with
+        /// <see cref="Again"/> at once, because a load has no accept in progress.</summary>
+        public const string Restore = ModId + "_restore";
+
+        /// <summary>Runs one second after the checkpoint and starts <see cref="Again"/>. The accept that runs the
+        /// checkpoint would also run <see cref="Again"/> when the checkpoint started it at once.</summary>
+        public const string Watch = ModId + "_watch";
+
+        /// <summary>Runs at a second accept and ends the mission with a failure.</summary>
+        public const string Again = ModId + "_again";
+
+        /// <summary>Runs five seconds after the checkpoint and ends the mission with a success.</summary>
+        public const string Win = ModId + "_win";
+
+        /// <summary>The story stage of the window after Mission 3.</summary>
+        public const int Stage = 12;
+
+        /// <summary>The base of the link, in Li01.</summary>
+        public const string Base = "Li01_01_Base";
+
+        private const string ModId = "m1bplay";
+
+        private const string Checkpoint = ModId + "_checkpoint";
+
+        private readonly Lazy<(RetailWorkspace Workspace, GameDataManager Data)> loaded = new(Load);
+
+        public GameDataManager Data => loaded.Value.Data;
+
+        /// <summary>
+        /// Writes the start save of the new mission in the form that the editor writes (section 5.2 of the mission list
+        /// design): docked at the base of the link, at the stage of its first window, with the worth target -1.
+        /// </summary>
+        /// <param name="restore">The restore trigger of a checkpoint start, or null for the start of the mission.</param>
+        public static string StartSave(string folder, string? restore)
+        {
+            var dock = RetailGame.Instance.Data.Items.Bases.Get(Base)!;
+            var file = Path.Combine(Directory.CreateDirectory(folder).FullName, "start.fl");
+            // A trigger id is the hash of its name as an unsigned decimal number, as the editor writes it.
+            var trigger = restore == null ? "" : $"[TriggerSave]\r\ntrigger = {FLHash.CreateID(restore)}\r\n\r\n";
+            File.WriteAllText(file, $"""
+                [Player]
+                system = {dock.System}
+                base = {dock.Nickname}
+
+                [StoryInfo]
+                Mission = No_Mission
+                MissionNum = {Stage}
+                delta_worth = -1
+
+                [OLMissions]
+                version = 2
+                running = {Link}
+                script = {Script}
+
+                [MissionState]
+                mission_accepted = {(restore == null ? 0 : 1)}
+
+                {trigger}[BStoryMissionDone]
+
+                """.ReplaceLineEndings("\r\n"));
+            return file;
+        }
+
+        public void Dispose()
+        {
+            if (loaded.IsValueCreated)
+                loaded.Value.Workspace.Dispose();
+        }
+
+        private static (RetailWorkspace, GameDataManager) Load()
+        {
+            var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), ModId);
+            Write(workspace, $@"DATA\MODS\{ModId}\ol_missions.ini", $"""
+                [OLMission]
+                nickname = {Link}
+                script = {Script}
+                first_window = after_m03
+                start = launch
+                base = {Base}
+                """);
+            Write(workspace, @"DATA\" + Script, $"""
+                [Mission]
+                mission_title = 0
+                mission_offer = 0
+                reward = 0
+
+                [Trigger]
+                nickname = {Accept}
+                InitState = ACTIVE
+                Cnd_MsnResponse = accept
+                Act_ActTrig = {Checkpoint}
+
+                [Trigger]
+                nickname = {Checkpoint}
+                Cnd_True = no_params
+                Act_Save = {Restore}, 0
+                Act_ActTrig = {Watch}
+                Act_ActTrig = {Win}
+
+                [Trigger]
+                nickname = {Restore}
+                Cnd_True = no_params
+                Act_ActTrig = {Again}
+                Act_ActTrig = {Win}
+
+                [Trigger]
+                nickname = {Watch}
+                Cnd_Timer = 1
+                Act_ActTrig = {Again}
+
+                [Trigger]
+                nickname = {Again}
+                Cnd_MsnResponse = accept
+                Act_ChangeState = FAIL
+
+                [Trigger]
+                nickname = {Win}
+                Cnd_Timer = 5
+                Act_ChangeState = SUCCEED
+                """);
+            var files = PlayView.Build(ModProfile.Load(workspace.ProfilePath), workspace.ModId).CreateFileSystem();
+            // The mod changes no shape, so the data shares the convex shapes of the retail data (see
+            // ThreeApproximateStartsLoadAndTheirActiveSetsReport).
+            var data = new GameDataManager(new GameItemDb(files),
+                new ServerResourceManager(RetailGame.Instance.Data.Resources.ConvexCollection, files));
+            data.LoadData(null);
+            return (workspace, data);
+        }
+
+        private static void Write(RetailWorkspace workspace, string path, string text)
+        {
+            var file = Path.Combine([workspace.ModFolder, Mod.FilesFolder, .. path.Split('\\')]);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text.ReplaceLineEndings("\r\n"));
+        }
+    }
+
+    /// <summary>
+    /// A play of the new mission of <see cref="NewMissionData"/> on a headless server with a mission observer, as the
+    /// play host starts it: from a start save, or at the place of a hot reload.
+    /// </summary>
+    private sealed class NewMissionPlay : IDisposable
+    {
+        /// <summary>The limit from the start of the server to the success of the mission.</summary>
+        private static readonly TimeSpan RunLimit = TimeSpan.FromSeconds(30);
+
+        private readonly MissionObserver observer = new();
+        private readonly List<MissionChange> changes = [];
+        private readonly List<string> loads = [];
+
+        public NewMissionPlay(GameDataManager data, string startSave)
+        {
+            var start = new PlayStart.FromSave(startSave, null);
+            Assert.Null(PlaySave.Check(data.Items, start, null));
+            Server = new HeadlessServer(data);
+            Server.Server.MissionObserver = observer;
+            Server.Start(PlaySave.Create(Server.Server, start, null));
+        }
+
+        public NewMissionPlay(GameDataManager data, PlayPlace place)
+        {
+            Server = new HeadlessServer(data);
+            Server.Server.MissionObserver = observer;
+            Server.Resume(place);
+        }
+
+        public HeadlessServer Server { get; }
+
+        /// <summary>The name of each mission that the server loaded until now, in order.</summary>
+        public IReadOnlyList<string> Loads
+        {
+            get
+            {
+                Take();
+                return loads;
+            }
+        }
+
+        /// <summary>The number of changes of this kind of the trigger that the observer reported until now.</summary>
+        public int Count(string trigger, MissionChangeKind kind)
+        {
+            Take();
+            return changes.Count(c => c.Change == kind && c.Trigger.Equals(trigger, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Waits until the mission ends with <see cref="NewMissionData.Win"/> or
+        /// <see cref="NewMissionData.Again"/>, or until <see cref="RunLimit"/> ends.</summary>
+        public void WaitForEnd() => WaitForRun(NewMissionData.Win, NewMissionData.Again);
+
+        /// <summary>Waits until one of the triggers ran or <see cref="RunLimit"/> ends.</summary>
+        public void WaitForRun(params string[] triggers)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!triggers.Any(t => Count(t, MissionChangeKind.Ran) > 0) && clock.Elapsed < RunLimit)
+                Thread.Sleep(20);
+        }
+
+        public void Dispose() => Server.Dispose();
+
+        private void Take()
+        {
+            foreach (var line in observer.Take())
+            {
+                if (line.Reset)
+                    loads.Add(line.Mission);
+                changes.AddRange(line.Changes);
+            }
+        }
     }
 
     /// <summary>
