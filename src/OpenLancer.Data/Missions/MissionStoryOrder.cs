@@ -176,7 +176,9 @@ public static class MissionStoryOrder
             $"Windows: {windows}. The game can start the mission only while the story waits in these windows.",
             link.Start == MissionStart.JobBoard
                 ? $"Start: the job board of {name} shows the offer. The mission starts when the player accepts it."
-                : $"Start: {Seconds(link.Delay)} s after the player launches from {name}.",
+                : link.Delay > 0
+                    ? $"Start: {Seconds(link.Delay)} s after the player launches from {name}."
+                    : $"Start: when the player launches from {name}.",
         };
         if (link.After.Count > 0)
             lines.Add($"Missions done first: {string.Join(", ", link.After)}.");

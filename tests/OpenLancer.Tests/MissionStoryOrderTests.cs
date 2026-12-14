@@ -110,18 +110,23 @@ public sealed class MissionStoryOrderTests
             MissionStoryOrder.LinkTooltip(window.Scripts[2], result.Links));
     }
 
+    /// <summary>The start text of the cell and the start line of its tooltip tell the start in the same way.</summary>
     [Theory]
-    [InlineData("At a launch from Planet Manhattan", "delay = 0")]
-    [InlineData("At a launch from Planet Manhattan, after 2.5 s", "delay = 2.5")]
-    [InlineData("On the job board of Planet Manhattan", "start = jobboard", "offer_title = 1", "offer_text = 2",
-        "offer_briefing = 3", "offer_icon = 2")]
-    public void TheStartTextSaysHowTheMissionStarts(string text, params string[] lines)
+    [InlineData("At a launch from Planet Manhattan", "Start: when the player launches from Planet Manhattan",
+        "delay = 0")]
+    [InlineData("At a launch from Planet Manhattan, after 2.5 s",
+        "Start: 2.5 s after the player launches from Planet Manhattan", "delay = 2.5")]
+    [InlineData("On the job board of Planet Manhattan", "Start: the job board of Planet Manhattan", "start = jobboard",
+        "offer_title = 1", "offer_text = 2", "offer_briefing = 3", "offer_icon = 2")]
+    public void TheStartTextSaysHowTheMissionStarts(string text, string tooltip, params string[] lines)
     {
         var result = Run(LinkCheckData.Section("act_good", @"missions\act\good.ini", lines), Script("good"));
-        var link = result.Scripts.Single(s => s.Link != null).Link!;
+        var script = result.Scripts.Single(s => s.Link != null);
+        var link = script.Link!;
 
         Assert.Equal(text, MissionStoryOrder.StartText(link, Manhattan));
         Assert.Equal("After Mission 3 or later", MissionStoryOrder.WindowsText(link));
+        Assert.Contains(tooltip, MissionStoryOrder.LinkTooltip(script, result.Links, Manhattan));
     }
 
     [Fact]
@@ -166,6 +171,28 @@ public sealed class MissionStoryOrderTests
 
         static IEnumerable<string> NotLinked(MissionRunResult result) =>
             MissionStoryOrder.Parts(result).Single(p => p.Kind == StoryOrderKind.NotLinked).Scripts.Select(s => s.Path);
+    }
+
+    /// <summary>A list edit while a run runs shows when the run ends: the result takes the links and the link checks of
+    /// the session now.</summary>
+    [Fact]
+    public void ALinkEditWhileARunRunsShowsWhenTheRunEnds()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.GoodLink);
+        var session = ws.Session("act");
+        var run = MissionRun.Execute(session.Missions.RunInputs());
+
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new SetMissionLink(new ScriptRef(LinkCheckData.Unlinked))
+        {
+            FirstWindow = "after_m05", Start = "launch", Base = "li99_99_base",
+        }).Status);
+        var shown = MissionWorkspace.AfterRun(run, session.Missions);
+
+        Assert.Contains(LinkCheckData.Unlinked,
+            Part(MissionStoryOrder.Parts(shown), "Free time after Mission 5 (stage 18)").Scripts.Select(s => s.Path),
+            VfsPath.Comparer);
+        Assert.Empty(run.LinkChecks);
+        Assert.Equal(["L02"], shown.LinkChecks.Select(c => c.Problem.Rule));
     }
 
     /// <summary>The name of li01_01_base in the game data of the tests.</summary>

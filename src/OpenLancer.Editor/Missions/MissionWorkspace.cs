@@ -561,9 +561,7 @@ internal sealed class MissionWorkspace
         }
 
         changedDuringRun.Clear();
-        // The links and the link checks of the run do not have the edits of the lists and of the scripts while the run
-        // ran.
-        Result = Linked(newer, missions).WithLinks(missions.Links) with { LinkChecks = missions.LinkChecks() };
+        Result = AfterRun(newer, missions);
         rawTexts.Clear();
         marks.Clear();
         window.Log.ReplaceSet(MissionChecks.Source, Result.Problems.ToList());
@@ -733,6 +731,13 @@ internal sealed class MissionWorkspace
     /// <summary>True when a change of the editor files of the active mod changes the links of the prefab instances: a
     /// change of a graph file or of a mission prefab. The editor file of the voice lines does not change them.</summary>
     internal static bool RelinksPrefabs(EditChange change) => change.ModFiles.Any(MissionEditor.IsMissionEditorFile);
+
+    /// <summary>The result of a run that the editor shows, with the links and the link checks of the session now. The
+    /// links and the link checks of the run do not have the edits of the lists and of the scripts while the run
+    /// ran.</summary>
+    /// <param name="result">The run result with the newer models of the scripts that changed while the run ran.</param>
+    internal static MissionRunResult AfterRun(MissionRunResult result, MissionEditor missions) =>
+        Linked(result, missions).WithLinks(missions.Links) with { LinkChecks = missions.LinkChecks() };
 
     /// <summary>A run result with the linked prefab instances of the graph files of the active mod in each analysis
     /// (section 5.1 of the M6b design).</summary>
