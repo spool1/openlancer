@@ -43,6 +43,10 @@ MISSIONS = "docs/MISSIONS.md"
 NEW_MISSIONS = "## Missions outside the story slots"
 NEW_MISSION_PARTS = ("What a new mission is", "The story windows", "Link a new mission", "Play a new mission",
                      "Ship a new mission", "Rules for the script of a new mission", "Known limits of new missions")
+# The words of the part "Play a new mission" about the start place of a play from a trigger: the base of the link when
+# no line gives a place, and the Scene camera for the success at a waypoint (the journey of V1-M1d).
+NEW_MISSION_PLAY = ("docked at the base of the link, not at the Scene camera", "success at a waypoint",
+                    "pick the Scene camera as the start place")
 # The words of the part "Ship a new mission" about the plugin: the line, its place, the file, the packages, the remove
 # order and the preview note.
 NEW_MISSION_SHIP = ("DLL = olmissions.dll, olmissions, NORMAL", "`[Initial SP DLLs]`", "`EXE\\freelancer.ini`",
@@ -347,8 +351,9 @@ def developer_problems(text):
 
 def new_mission_problems(text):
     """The problems of the section "Missions outside the story slots" of a Markdown text: no section, parts that are
-    missing or in another order, plugin words that the part "Ship a new mission" does not have, limits that the part
-    "Known limits of new missions" does not name, and links to the other parts that the section does not have."""
+    missing or in another order, start place words that the part "Play a new mission" does not have, plugin words that
+    the part "Ship a new mission" does not have, limits that the part "Known limits of new missions" does not name, and
+    links to the other parts that the section does not have."""
     found = section(text, NEW_MISSIONS)
     if found is None:
         return [f"no section {NEW_MISSIONS}"]
@@ -356,6 +361,8 @@ def new_mission_problems(text):
     parts = re.findall(r"^### +(.+?) *$", FENCE.sub("", found), re.M)
     if parts != list(NEW_MISSION_PARTS):
         problems.append(f"parts {parts}")
+    play = section(found, "### Play a new mission") or ""
+    problems += [f"Play a new mission: no {words}" for words in NEW_MISSION_PLAY if words not in play]
     ship = section(found, "### Ship a new mission") or ""
     problems += [f"Ship a new mission: no {words}" for words in NEW_MISSION_SHIP if words not in ship]
     limits = section(found, "### Known limits of new missions") or ""
@@ -601,6 +608,8 @@ class HelpPageTests(unittest.TestCase):
             NEW_MISSIONS,
             "### Link a new mission",
             "### What a new mission is",
+            "### Play a new mission",
+            "- The start is docked at the base of the link, not at the Scene camera.",
             "### Ship a new mission",
             "[Drop-in zip](MOD_FORMAT.md#drop-in-zip)",
             "```ini",
@@ -614,8 +623,10 @@ class HelpPageTests(unittest.TestCase):
             "- Only in a story window.",
         ])
         problems = new_mission_problems(text)
-        self.assertEqual("parts ['Link a new mission', 'What a new mission is', 'Ship a new mission', "
-                         "'Known limits of new missions']", problems[0])
+        self.assertEqual("parts ['Link a new mission', 'What a new mission is', 'Play a new mission', "
+                         "'Ship a new mission', 'Known limits of new missions']", problems[0])
+        self.assertNotIn("Play a new mission: no docked at the base of the link, not at the Scene camera", problems)
+        self.assertIn("Play a new mission: no success at a waypoint", problems)
         self.assertNotIn("Ship a new mission: no DLL = olmissions.dll, olmissions, NORMAL", problems)
         self.assertIn("Ship a new mission: no `[Initial SP DLLs]`", problems)
         self.assertNotIn("Known limits of new missions: no 59 characters", problems)

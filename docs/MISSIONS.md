@@ -316,7 +316,7 @@ When no line gives a point, these rules give it:
 3. Else, after a launch, the start is docked at the base of the launch.
 4. Else the start is at the Scene camera in that system. Open that system in the Scene, or pick a base.
 
-When no line of the path gives a place, the start is at the Scene camera in the system that the Scene shows.
+When no line of the path gives a place, the start is at the Scene camera in the system that the Scene shows. For a new mission with a link, the start is then docked at the base of the link (see [Play a new mission](#play-a-new-mission)).
 
 The section "Play a mission" of [PLAY.md](PLAY.md) tells what Play does with the start. It tells about the save, the start save, the test layer and the restart after a save.
 
@@ -744,7 +744,8 @@ F5 plays a new mission in OpenLancer, as the mission list starts it. "Play a mis
 - At the mission start, the suggested start place of F5 is docked at the base of the link. The mission starts at once, with its accept.
 - Play > Play mission > From the link plays the link as the game starts it. The play starts docked at the base of the link, and no mission runs. Launch from the base, or accept the offer of the link on the job board. For this play, the rules of the success, the windows, `after` and the worth do not apply.
 - A checkpoint start plays from the restore trigger of an `Act_Save`. The mission does not get a second accept.
-- [Play from a trigger](#play-from-a-trigger) works as for a story slot.
+- [Play from a trigger](#play-from-a-trigger) works as for a story slot, with one difference. When no line of the path gives a place, the start is docked at the base of the link, not at the Scene camera.
+- A trigger that waits for the player near a point starts where the player is before that point. To play the success at a waypoint, pick the Scene camera as the start place. Then move the camera into the radius of the point.
 - A script without a link plays at the stage of the window "After the story". Its nickname is `<mod id>_<file name>`.
 - The Console, the banner above the graph and the live view name a new mission by its nickname.
 
