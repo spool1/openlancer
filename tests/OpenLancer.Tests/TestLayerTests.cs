@@ -74,18 +74,36 @@ public sealed class TestLayerTests
         using var ws = new TestWorkspace();
         ws.WriteBase(MissionTestData.Path, StartPlanTests.Script);
         var low = ws.Mod("low", new() { [@"files\" + ListPath] = ListText });
-        var folder = Path.Combine(ws.Root, "test.play", "start", "layer");
-        TestLayer.Write(folder, ListPath, "[OLMission]\r\nnickname = ol_board\r\ntest = true\r\n");
-
         var before = MissionList.Read(ws.Build(low).CreateFileSystem(), @"DATA\");
+        var folder = Path.Combine(ws.Root, "test.play", "start", "layer");
+        TestLayer.Write(folder,
+            StartPlan.MakeFromLink(MissionTestData.Path, StartHost.NewMission(before.Find("ol_board")!)));
+
         var overlay = ws.Build(low, Mod.Load(folder));
         var after = MissionList.Read(overlay.CreateFileSystem(), @"DATA\");
 
+        Assert.Equal(["mod.json", Path.Combine("patches", ListPath)],
+            TestWorkspace.Files(folder).Keys);
         Assert.Empty(overlay.Diagnostics);
         Assert.Equal(["ol_first", "ol_board"], before.Links.Select(l => l.Nickname));
         Assert.Equal(["ol_first", "ol_intro"], before.Find("ol_board")!.After);
         Assert.False(before.Find("ol_board")!.Test);
         Assert.Equal([before.Links[0], before.Links[1] with { Test = true }], after.Links);
+    }
+
+    /// <summary>A start from the link writes no patch into the script, and a later start of the script has no patch of
+    /// the list. So each layer holds only the patches of its own plan.</summary>
+    [Fact]
+    public void ALayerAfterAStartFromTheLinkHoldsOnlyThePatchOfItsPlan()
+    {
+        using var ws = new TestWorkspace();
+        var folder = Path.Combine(ws.Root, "test.play", "start", "layer");
+        TestLayer.Write(folder, StartPlan.MakeFromLink(MissionTestData.Path, StartHost.NewMission(StartPlanTests.Link)));
+
+        TestLayer.Write(folder, Plan("t_chosen"));
+
+        Assert.Equal(["mod.json", Path.Combine("patches", MissionTestData.Path)],
+            TestWorkspace.Files(folder).Keys);
     }
 
     private const string ListPath = @"DATA\MODS\ol_mod\ol_missions.ini";

@@ -71,7 +71,7 @@ public sealed class PlayViewTests
     {
         using var ws = Workspace();
         var layer = Path.Combine(ws.Root, "test.play", "start", "layer");
-        TestLayer.Write(layer, GoodsPath, "[Good]\r\nnickname = g9\r\nol.new = true\r\nprice = 5\r\n");
+        TestLayer.Write(layer, [(GoodsPath, "[Good]\r\nnickname = g9\r\nol.new = true\r\nprice = 5\r\n")]);
         var profile = ModProfile.Load(ws.ProfilePath);
 
         var overlay = PlayView.Build(profile, "act", layer);

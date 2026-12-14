@@ -4,8 +4,11 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using LibreLancer.Data;
+using LibreLancer.Data.Ini;
 using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Ini;
+using OpenLancer.Data.IO;
 using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Data.Missions.Run;
@@ -81,6 +84,10 @@ public enum StartRefusal
     /// <summary>A key of the start save names data that the game data does not have, so the game cannot load the
     /// save.</summary>
     SaveProblem,
+
+    /// <summary>A start from the link needs a link of a mission list that names the script. The script of a story slot
+    /// and a script without a link have none.</summary>
+    NoLink,
 }
 
 /// <summary>Where the user wants the player to start (section 5.3, step 7 of the M6c design).</summary>
@@ -210,6 +217,9 @@ public sealed record StartPlan
     /// <summary>The prefix of a refusal in the Console (section 8.4 of the M6c design).</summary>
     public const string RefusalPrefix = "Play from here is not available: ";
 
+    /// <summary>The name of a start from the link in the UI texts.</summary>
+    public const string FromLinkName = "From the link";
+
     /// <summary>The install path of the script.</summary>
     public required string Script { get; init; }
 
@@ -219,6 +229,14 @@ public sealed record StartPlan
 
     /// <summary>The story slot or the new mission of the script.</summary>
     public required StartHost Host { get; init; }
+
+    /// <summary>True for a start from the link (see <see cref="MakeFromLink"/>): the play starts with no running
+    /// mission, and the start rule of the link starts the mission.</summary>
+    public bool FromLink { get; init; }
+
+    /// <summary>The install path of the mission list of the link of a start from the link that can start, else null.
+    /// The test layer patches the link in this list.</summary>
+    public string? LinkList { get; init; }
 
     public StartRefusal Refusal { get; init; }
 
@@ -284,12 +302,22 @@ public sealed record StartPlan
     public bool Combat { get; init; }
 
     /// <summary>The name of the start in the UI texts (section 8.1 of the M6c design): "Mission start", "Checkpoint
-    /// {trigger}" or "{trigger} (approximate)".</summary>
-    public string StartName => NameOf(Kind, Start);
+    /// {trigger}", "{trigger} (approximate)" or "From the link".</summary>
+    public string StartName => FromLink ? FromLinkName : NameOf(Kind, Start);
 
     /// <summary>The setup triggers as the INI text of a patch: each section with <c>ol.new = true</c> (section 5.4 of
     /// the M6c design). Empty when the plan has no setup trigger.</summary>
     public string SetupPatch => StartSetup.Patch(Setup);
+
+    /// <summary>
+    /// The patches of the test layer of the play, each with the install path of its file. A start from the link has
+    /// the patch of its link in the mission list (see <see cref="LinkTestPatch"/>). Another start has the patch of its
+    /// setup triggers in the script, or no patch.
+    /// </summary>
+    public IReadOnlyList<(string Path, string Text)> LayerPatches =>
+        LinkList is { } list ? [(list, LinkTestPatch(Host.Name))]
+        : SetupPatch is { Length: > 0 } setup ? [(Script, setup)]
+        : [];
 
     /// <summary>The name of a start: "Mission start", "Checkpoint {trigger}" or "{trigger} (approximate)".</summary>
     public static string NameOf(StartKind kind, MissionStartPoint start) => kind switch
@@ -398,6 +426,82 @@ public sealed record StartPlan
             Suggested = atLink ? linkBase! : suggestion.Suggested,
         };
         return StartSetup.Apply(plan, index, replay, story, checkSetup, StartAnchor.Of(index, plan.Place, play));
+    }
+
+    /// <summary>
+    /// Makes the plan of a start from the link (section 5.2 of the mission list design). The play starts docked at the
+    /// base of the link, at the stage of its first window, with no running mission and no accept. The test layer gives
+    /// the link <c>test = true</c>. So the start rule of the link starts the mission as the game does: at a launch from
+    /// the base after the delay, or at the accept of its offer on the job board. The rules of the success, the windows,
+    /// <c>after</c> and the worth do not apply.
+    /// </summary>
+    /// <remarks>This start is not a <see cref="MissionStartPoint"/>, so the play start of a script never holds it. The
+    /// script of a story slot and a script without a link refuse with <see cref="StartRefusal.NoLink"/>.</remarks>
+    /// <param name="script">The install path of the script.</param>
+    /// <param name="host">The host of the script (see <see cref="MissionScriptInfo.Host"/>).</param>
+    public static StartPlan MakeFromLink(string script, StartHost host)
+    {
+        var plan = new StartPlan
+        {
+            Script = script,
+            Start = MissionStartPoint.MissionStart,
+            Kind = StartKind.MissionStart,
+            Host = host,
+            FromLink = true,
+            Stage = host.StartStage,
+        };
+        var list = host.Link is { } linked ? ListPath(script, linked) : null;
+        var reason = host switch
+        {
+            { Slot: { } slot } => SlotLinkReason(slot.Slot),
+            { Link: null } => NoLinkReason,
+            { Link: { } link } when list == null => OtherScriptReason(link.Nickname, link.Script),
+            _ => null,
+        };
+        if (reason != null)
+            return plan with { Refusal = StartRefusal.NoLink, Reason = reason };
+        var place = LinkPlace(host, missionStart: true)!;
+        return plan with { LinkList = list, Place = place, Suggested = place };
+    }
+
+    /// <summary>The reason of a start from the link of the script of a story slot.</summary>
+    public static string SlotLinkReason(string slot) =>
+        $"The script of story slot {slot} has no link of a mission list, because the story starts it. Play the mission " +
+        "from the mission start.";
+
+    /// <summary>The reason of a start from the link of a script without a link.</summary>
+    public const string NoLinkReason =
+        "The script has no link of a mission list, so the game never starts it as a new mission. Give the script a " +
+        "link first.";
+
+    /// <summary>The reason of a start from the link when the link names another script.</summary>
+    public static string OtherScriptReason(string link, string script) =>
+        $"Link {link} of the mission list names the script '{script}', not this script. The game starts that script " +
+        "for the link.";
+
+    /// <summary>
+    /// The text of the patch of a start from the link in the mission list: the <c>[OLMission]</c> section with the
+    /// nickname of the link and <c>test = true</c>. The patch finds the link by its nickname and adds the key. The link
+    /// keeps its other keys. Only the test layer has this patch, never the mod.
+    /// </summary>
+    private static string LinkTestPatch(string link) =>
+        string.Join(IniLines.LineEnd, "[OLMission]", IniLines.Line("nickname", [new StringValue(link)]),
+            IniLines.Line("test", [new StringValue("true")]), "");
+
+    /// <summary>The install path of the mission list of a link, <c>MODS\&lt;mod folder&gt;\ol_missions.ini</c> in the
+    /// data folder of the script. Null when the link does not name the script.</summary>
+    /// <param name="script">The install path of the script.</param>
+    private static string? ListPath(string script, ListLink link)
+    {
+        if (VfsPath.Normalize(script) is not { } path || VfsPath.Normalize(link.Script) is not { Length: > 0 } below)
+            return null;
+        // The data folder with its separator, or empty for a data folder at the install root.
+        var data = path.Length == below.Length ? ""
+            : path.Length > below.Length && path[^(below.Length + 1)] == '\\' ? path[..^below.Length]
+            : null;
+        return data != null && path.EndsWith(below, StringComparison.OrdinalIgnoreCase)
+            ? $@"{data}MODS\{link.Mod}\{MissionList.FileName}"
+            : null;
     }
 
     /// <summary>

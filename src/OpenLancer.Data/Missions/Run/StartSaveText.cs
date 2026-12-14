@@ -85,7 +85,7 @@ public static class StartSaveText
         Text([PlayerSection(plan, place, time, ship), .. MissionPart(plan)]);
 
     /// <summary>The text of the description: "OpenLancer start: {slot}, {start}" (section 5.5 of the M6c design). A new
-    /// mission gives its nickname in place of the slot.</summary>
+    /// mission gives its nickname in place of the slot, and a start from the link has the start "From the link".</summary>
     public static string Description(StartPlan plan) => $"OpenLancer start: {plan.Host.Name}, {plan.StartName}";
 
     /// <summary>The hex form of a text that a save reads: four hex digits for each UTF-16 unit, high byte first. The text
@@ -100,7 +100,9 @@ public static class StartSaveText
     /// </summary>
     /// <remarks>A new mission has no story mission, and <c>[OLMissions]</c> names it with its script (section 5.2 of the
     /// mission list design). At the load, the list runner of the game starts the script again. When
-    /// <c>mission_accepted</c> is 0, the runner then sends the accept, as at the start of the mission.</remarks>
+    /// <c>mission_accepted</c> is 0, the runner then sends the accept, as at the start of the mission. A start from the
+    /// link has <c>[OLMissions]</c> with only its version, so no mission runs at the load. The start rule of the link
+    /// then starts the mission.</remarks>
     /// <exception cref="ArgumentException">The plan cannot start.</exception>
     public static IReadOnlyList<(string Header, IReadOnlyList<string> Lines)> MissionPart(StartPlan plan)
     {
@@ -120,7 +122,12 @@ public static class StartSaveText
             ("StoryInfo", [Line("Mission", host.Slot?.Controller ?? NoMission), Line("MissionNum", Number(plan.Stage)),
                 Line("delta_worth", NoWorth)]),
         };
-        if (host.Slot == null)
+        if (plan.FromLink)
+        {
+            // No mission runs before the start rule of the link starts it.
+            sections.Add(("OLMissions", [Line("version", Number(OLMissions.CurrentVersion))]));
+        }
+        else if (host.Slot == null)
         {
             sections.Add(("OLMissions", [Line("version", Number(OLMissions.CurrentVersion)), Line("running", host.Name),
                 Line("script", ScriptValue(plan))]));

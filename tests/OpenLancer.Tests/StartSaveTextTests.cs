@@ -236,6 +236,40 @@ public sealed class StartSaveTextTests
         Assert.Equal(("No_Mission", 12), (save.StoryInfo!.Mission, save.StoryInfo.MissionNum));
     }
 
+    /// <summary>
+    /// A start from the link (section 5.2 of the mission list design): no story mission, the stage of the first window,
+    /// the save section of the new missions with only its version, and no accept. So no mission runs at the load, and the
+    /// start rule of the link starts the mission. The fork reads the text back.
+    /// </summary>
+    [Fact]
+    public void AStartFromTheLinkWritesTheSaveSectionWithNoRunningMission()
+    {
+        var plan = StartPlan.MakeFromLink(Path, StartHost.NewMission(StartPlanTests.Link));
+        var text = StartSaveText.OpenLancer(plan, StartSavePlace.AtBase("ol_sys_a", "ol_base_b"), Time);
+        var save = Read(text);
+
+        Assert.EndsWith("""
+            [StoryInfo]
+            Mission = No_Mission
+            MissionNum = 12
+            delta_worth = -1
+
+            [OLMissions]
+            version = 2
+
+            [MissionState]
+            mission_accepted = 0
+
+            [BStoryMissionDone]
+
+            """.ReplaceLineEndings("\r\n"), text);
+        Assert.Equal("OpenLancer start: ol_rescue, From the link", StartSaveText.Description(plan));
+        Assert.Equal((2, null, null), (save.OLMissions!.Version, save.OLMissions.Running, save.OLMissions.Script));
+        Assert.Empty(save.OLMissions.Done);
+        Assert.Throws<ArgumentException>(() => StartSaveText.OpenLancer(
+            StartPlan.MakeFromLink(Path, StartHost.NewMission("ol_test")), InSpace, Time));
+    }
+
     /// <summary>A checkpoint of a new mission without a link (section 5.3 of the mission list design): the stage after
     /// the story, the default nickname and the install path of the script below the data folder, the accept and the
     /// line of the checkpoint.</summary>

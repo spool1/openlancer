@@ -128,10 +128,9 @@ public static class PlaySave
 
     /// <summary>
     /// The reason when the server would load no mission from a start save, or null. A start save names a mission of the
-    /// storyline of the game data, or it names <c>No_Mission</c> and a new mission in <c>[OLMissions]</c>. The game
-    /// data must have the script of the new mission, and the script path must obey the rules of the mission lists. The
-    /// reason also tells about an ambient script of <c>[MissionState]</c> whose base or room the game data does not
-    /// have, because the server stops at such a line when it loads the save.
+    /// storyline of the game data, or it names <c>No_Mission</c> and has <c>[OLMissions]</c> (see
+    /// <see cref="NewMissionProblem"/>). The reason also tells about an ambient script of <c>[MissionState]</c> whose
+    /// base or room the game data does not have, because the server stops at such a line when it loads the save.
     /// </summary>
     internal static string? MissionProblem(GameItemDb items, SaveGame save)
     {
@@ -158,13 +157,20 @@ public static class PlaySave
         return null;
     }
 
-    /// <summary>The reason when the server cannot start the running new mission of <c>[OLMissions]</c>, or null. The
-    /// server uses the same script check when it loads the save.</summary>
+    /// <summary>
+    /// The reason when the server cannot load the new missions of a start save that names <c>No_Mission</c>, or null.
+    /// The save must have <c>[OLMissions]</c>. When it names a running new mission, the game data must have its script,
+    /// and the script path must obey the rules of the mission lists. The server uses the same script check when it loads
+    /// the save. Without a running mission, the save is a start from the link (section 5.2 of the mission list design):
+    /// no mission runs at the load, and the start rule of a link starts the mission later.
+    /// </summary>
     private static string? NewMissionProblem(GameItemDb items, OLMissions? section)
     {
-        if (section?.Running is not { Length: > 0 } running)
-            return $"The start save names the mission '{NoMission}' and no running new mission in [OLMissions]. " +
-                   "The game loads no mission.";
+        if (section == null)
+            return $"The start save names the mission '{NoMission}' and has no section [OLMissions]. The game loads no " +
+                   "mission.";
+        if (section.Running is not { Length: > 0 } running)
+            return null;
         if (section.Script is not { Length: > 0 } script)
             return $"The start save names the new mission '{running}' in [OLMissions], but it has no script line. " +
                    "The game loads no mission.";

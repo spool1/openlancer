@@ -146,16 +146,32 @@ public sealed class PlayStartSaveTests : IDisposable
         Assert.Null(PlaySave.MissionProblem(items, start.Save));
     }
 
+    /// <summary>
+    /// A start from the link (section 5.2 of the mission list design) has <c>[OLMissions]</c> with no running mission.
+    /// It can start, because the start rule of the link starts the mission after the load. The section can also name
+    /// the new missions with a success.
+    /// </summary>
+    /// <param name="olMissions">The lines of <c>[OLMissions]</c> after the version.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("done = m1b_intro")]
+    public void AStartSaveOfAStartFromTheLinkWithNoRunningMissionCanStart(string olMissions)
+    {
+        using var ws = new TestWorkspace();
+        var items = Items(ws);
+
+        var start = PlayStartSave.Read(WriteNewMission(olMissions));
+
+        Assert.Null(PlaySave.MissionProblem(items, start.Save));
+        Assert.Null(start.Save.OLMissions!.Running);
+    }
+
     /// <summary>The reasons of a start save with no story mission whose new mission cannot start.</summary>
     /// <param name="olMissions">The lines of <c>[OLMissions]</c> after the version, with a <c>|</c> between two lines,
     /// or null for no such section.</param>
     [Theory]
     [InlineData(null,
-        "The start save names the mission 'No_Mission' and no running new mission in [OLMissions]. The game loads no " +
-        "mission.")]
-    [InlineData("done = m1b_intro",
-        "The start save names the mission 'No_Mission' and no running new mission in [OLMissions]. The game loads no " +
-        "mission.")]
+        "The start save names the mission 'No_Mission' and has no section [OLMissions]. The game loads no mission.")]
     [InlineData("running = m1b_rescue",
         "The start save names the new mission 'm1b_rescue' in [OLMissions], but it has no script line. The game loads " +
         "no mission.")]

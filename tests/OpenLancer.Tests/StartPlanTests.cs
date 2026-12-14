@@ -1341,6 +1341,61 @@ public sealed class StartPlanTests
     }
 
     /// <summary>
+    /// A start from the link (section 5.2 of the mission list design): the stage of the first window, no running mission
+    /// and no accept, docked at the base of the link. No trigger waits and no setup runs, because the start rule of the
+    /// link starts the mission later. The test layer patches the list of the mod of the link with the test key.
+    /// </summary>
+    [Fact]
+    public void AStartFromTheLinkIsAtTheBaseOfTheLinkWithNoRunningMission()
+    {
+        var plan = StartPlan.MakeFromLink(Path, StartHost.NewMission(Link));
+
+        Assert.True(plan.CanStart, plan.Reason);
+        Assert.Equal((true, StartKind.MissionStart, MissionStartPoint.MissionStart, 12, false),
+            (plan.FromLink, plan.Kind, plan.Start, plan.Stage, plan.Accepted));
+        Assert.Equal((StartPlaceKind.Base, "ol_base_b", StartPlan.LinkPlaceSource("ol_rescue")),
+            (plan.Place.Kind, plan.Place.Base, plan.Place.Source));
+        Assert.Equal(plan.Place, plan.Suggested);
+        Assert.Empty(plan.ActiveSet);
+        Assert.Empty(plan.SavedTriggers);
+        Assert.Empty(plan.Setup);
+        Assert.Empty(plan.Warnings);
+        Assert.Equal((StartPlan.FromLinkName, "From the link"), (plan.StartName, StartPlan.FromLinkName));
+        Assert.Equal(
+            [(@"DATA\MODS\ol_mod\ol_missions.ini", "[OLMission]\r\nnickname = ol_rescue\r\ntest = true\r\n")],
+            plan.LayerPatches);
+    }
+
+    /// <summary>The list of a link is in the data folder of the script: the folder before the script path of the link.
+    /// A data folder at the install root has no folder part.</summary>
+    [Theory]
+    [InlineData(@"DATA\MISSIONS\TEST\test.ini", @"DATA\MODS\ol_mod\ol_missions.ini")]
+    [InlineData(@"MISSIONS\TEST\test.ini", @"MODS\ol_mod\ol_missions.ini")]
+    [InlineData(@"GAME\DATA\missions\test\TEST.INI", @"GAME\DATA\MODS\ol_mod\ol_missions.ini")]
+    public void TheListOfALinkIsInTheDataFolderOfTheScript(string script, string list)
+    {
+        Assert.Equal(list, StartPlan.MakeFromLink(script, StartHost.NewMission(Link)).LinkList);
+    }
+
+    /// <summary>A start from the link refuses the script of a story slot, a script without a link and a link that names
+    /// another script, with the reason. Such a plan has no layer patch.</summary>
+    [Fact]
+    public void AStartFromTheLinkRefusesAScriptWithoutItsLink()
+    {
+        var slot = StartPlan.MakeFromLink(Path, Host);
+        var none = StartPlan.MakeFromLink(Path, StartHost.NewMission("ol_test"));
+        var other = StartPlan.MakeFromLink(@"DATA\MISSIONS\XTEST\test.ini",
+            StartHost.NewMission(Link with { Script = @"test\test.ini" }));
+
+        Assert.Equal((StartRefusal.NoLink, StartPlan.SlotLinkReason("M99")), (slot.Refusal, slot.Reason));
+        Assert.Equal((StartRefusal.NoLink, StartPlan.NoLinkReason), (none.Refusal, none.Reason));
+        Assert.Equal((StartRefusal.NoLink, StartPlan.OtherScriptReason("ol_rescue", @"test\test.ini")),
+            (other.Refusal, other.Reason));
+        Assert.All([slot, none, other], p => Assert.Equal((true, null, 0), (p.FromLink, p.LinkList, p.LayerPatches.Count)));
+        Assert.Equal(StartRefusal.None, StartPlan.Make(Index(Script), Host, MissionStartPoint.MissionStart).Refusal);
+    }
+
+    /// <summary>
     /// An approximate start of a new mission whose path passes the accept (section 5.4 of the mission list design): the
     /// start comes after the accept, and the stage does not change, because a new mission does not move the story. The
     /// place is the suggestion of the script, because the link gives only the place of the mission start.
