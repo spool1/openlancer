@@ -90,6 +90,9 @@ public sealed class MissionRetailTests(ITestOutputHelper output)
         Assert.Equal(("M23", "pilot", @"DATA\MISSIONS\M04\NPCSHIPS.INI"),
             (build.Rule, build.Key, build.Target!.Path.ToUpperInvariant()));
         Assert.DoesNotContain(problems, p => p.Rule == "M11");
+        // The retail game has no mission list, and no link names a retail script, so the link checks find nothing.
+        Assert.Empty(run.LinkChecks);
+        Assert.DoesNotContain(problems, p => MissionLinkChecks.Rules.Contains(p.Rule!));
         Assert.All(problems, p => Assert.True(p.Origin!.IsBaseGame, p.Message));
         Assert.DoesNotContain(problems, p => p.Severity == DiagnosticSeverity.Error);
         Assert.All(MissionSummary.Rows(run, showBaseGame: false), r => Assert.Equal((0, 0), (r.Errors, r.Warnings)));

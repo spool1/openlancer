@@ -139,6 +139,31 @@ public sealed class MissionRunTests
         Assert.Equal("lower", problem.Origin!.ModId);
     }
 
+    /// <summary>The run gives the problems of the sections of the mission lists and the conversations of a linked script
+    /// that another script has. The analysis of a linked script of the active mod holds its script rules. Each link
+    /// problem is a problem of the run and of its script.</summary>
+    [Fact]
+    public void ARunGivesTheLinkChecksOfTheListsAndOfTheLinkedScripts()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.Link("base = li99_99_base") +
+                                               LinkCheckData.Section("act_talk", @"missions\act\talk.ini") +
+                                               LinkCheckData.PlainLink());
+        var session = ws.Session("act");
+
+        var result = MissionRun.Execute(session.MissionInputs(FullCoverage.Instance));
+
+        Assert.Equal(["L02", "L13"], result.LinkChecks.Select(c => c.Problem.Rule));
+        Assert.Equal(["L02"], result.LinkProblemsOf(LinkCheckData.Good).Select(p => p.Rule));
+        Assert.Equal(["L13"], result.LinkProblemsOf(LinkCheckData.Talk).Select(p => p.Rule));
+        Assert.Equal(["L09", "L11"], result.Of(LinkCheckData.Plain)!.Problems.Where(LinkCheckData.IsLinkProblem)
+            .Select(p => p.Rule).Order());
+        Assert.Empty(result.Of(LinkCheckData.Unlinked)!.Problems.Where(LinkCheckData.IsLinkProblem));
+        Assert.Equal(["L02", "L09", "L11", "L13"], result.Problems.Where(LinkCheckData.IsLinkProblem)
+            .Select(p => p.Rule).Order());
+        // The run and the session give the same link problems.
+        Assert.Equal(session.Missions.LinkChecks().Select(c => c.Problem), result.LinkChecks.Select(c => c.Problem));
+    }
+
     [Fact]
     public void ANewerRunDropsTheResultOfAnOlderRun()
     {

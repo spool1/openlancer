@@ -143,7 +143,7 @@ public static class MissionLinkChecks
                 problems.Add(Problem("L13", dialog.Ref, dialog.Section[entry].Name, entry,
                     $"Conversation '{name}' is also in script {MissionFiles.Display(other)}. The game keeps one list of " +
                     "conversations for all scripts, and the first conversation with a nickname wins. Give the " +
-                    "conversation another nickname.", $"{name}|{other}"));
+                    "conversation another nickname.", name));
             }
             result.AddRange(MissionOrigins.Apply(problems, null, analysis.Script, ledger, activeModId)
                 .Select(p => new MissionLinkCheck(analysis.Script.Path, p)));

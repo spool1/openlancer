@@ -211,6 +211,64 @@ public sealed class MissionSaveGateTests
         Assert.Empty(m.Session.TakeTargetNotes());
     }
 
+    /// <summary>An error of the link checks in the mission list of the active mod blocks Save. The same problem in the
+    /// list of a lower mod is a warning, so it does not block.</summary>
+    [Fact]
+    public void AnErrorOfALinkOfTheActiveModBlocksSave()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.Link("base = li99_99_base"),
+            lowList: LinkCheckData.LowList.Replace("li01_01_base", "li99_99_base"));
+        var session = ws.Session("act");
+
+        var result = session.Save();
+
+        Assert.False(result.Saved);
+        var error = Assert.Single(result.Problems, p => p.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("L02", "act"), (error.Rule, error.Origin!.ModId));
+        Assert.Contains("The game never starts the mission.", error.Message);
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Rule == "L02" && p.Origin!.ModId == "low");
+    }
+
+    /// <summary>Only a play of one mission writes the line <c>test = true</c>, into its test layer. In the list of the
+    /// active mod, the line blocks Save.</summary>
+    [Fact]
+    public void ALinkWithTestTrueBlocksSave()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.Link("test = true"));
+
+        var result = ws.Session("act").Save();
+
+        Assert.False(result.Saved);
+        Assert.Equal(["L07"], result.Problems.Where(p => p.Severity == DiagnosticSeverity.Error).Select(p => p.Rule));
+    }
+
+    /// <summary>A conversation of a linked script of the active mod that another script has blocks Save.</summary>
+    [Fact]
+    public void AConversationOfALinkedScriptThatAnotherScriptHasBlocksSave()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.Section("act_talk", @"missions\act\talk.ini"));
+
+        var result = ws.Session("act").Save();
+
+        Assert.False(result.Saved);
+        Assert.Equal(["L13"], result.Problems.Where(p => p.Severity == DiagnosticSeverity.Error).Select(p => p.Rule));
+    }
+
+    /// <summary>The warnings of the link checks do not block Save: a worth that the story gets to first, and a linked
+    /// script without an accept trigger and without a save.</summary>
+    [Fact]
+    public void AWarningOfALinkDoesNotBlockSave()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.Link("worth_min = 50000") + LinkCheckData.PlainLink());
+        var session = ws.Session("act");
+
+        Assert.Equal(["L08", "L09", "L11"], session.Missions.LinkChecks().Select(c => c.Problem)
+            .Concat(session.Missions.Model(LinkCheckData.Plain).Problems).Where(LinkCheckData.IsLinkProblem)
+            .Select(p => p.Rule).Order());
+        var result = session.Save();
+        Assert.True(result.Saved, string.Join("\n", result.Problems));
+    }
+
     private const string StoryScript = @"DATA\MISSIONS\OL_REF\ol_ref.ini";
 
     /// <summary>The folder of a target game with another text of the script.</summary>

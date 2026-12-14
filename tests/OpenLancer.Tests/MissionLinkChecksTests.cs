@@ -273,14 +273,17 @@ internal static class LinkCheckData
         return "[OLMission]\n" + string.Join("\n", keys.Select(k => k.Line)) + "\n\n";
     }
 
-    /// <summary>Gives the base game the base li01_01_base of the links: <c>universe.ini</c> and the line of
-    /// <c>freelancer.ini</c> that names it.</summary>
+    /// <summary>Gives the base game the base li01_01_base of the links and its system li01: <c>universe.ini</c> and the
+    /// line of <c>freelancer.ini</c> that names it.</summary>
     public static void WriteLinkBase(TestWorkspace ws)
     {
         ws.WriteBase(@"EXE\freelancer.ini", "[Freelancer]\ndata path = ..\\data\n\n" + TestWorkspace.ResourcesSection +
                                             "\n\n[Data]\nuniverse = universe\\universe.ini\n");
-        ws.WriteBase(@"DATA\UNIVERSE\universe.ini", "[Base]\nnickname = li01_01_base\n");
+        ws.WriteBase(@"DATA\UNIVERSE\universe.ini", "[System]\nnickname = li01\n\n[Base]\nnickname = li01_01_base\n");
     }
+
+    /// <summary>A conversation in the system li01.</summary>
+    private static string Dialog(string nickname) => $"[Dialog]\nnickname = {nickname}\nsystem = li01\n\n";
 
     /// <summary>A workspace with the mods low and act. The base game has the story slot script, a script with the
     /// conversation dx_shared and the base li01_01_base. The act mod has the list text and one script for each script
@@ -289,7 +292,7 @@ internal static class LinkCheckData
     {
         var ws = new TestWorkspace();
         ws.WriteBase(@"DATA\MISSIONS\M01A\m01a.ini", MissionTestData.Story);
-        ws.WriteBase(@"DATA\MISSIONS\BASE\talk.ini", "[Mission]\n\n[Dialog]\nnickname = dx_shared\n");
+        ws.WriteBase(@"DATA\MISSIONS\BASE\talk.ini", "[Mission]\n\n" + Dialog("dx_shared"));
         WriteLinkBase(ws);
         ws.Mod("low", new Dictionary<string, string>
         {
@@ -305,7 +308,7 @@ internal static class LinkCheckData
                 .Replace("Act_Save = t_save", "Act_ActTrig = t_end"),
             [@"files\" + NoSuccess] = GoodScript.Replace("Act_ChangeState = SUCCEED", "Act_ChangeState = FAIL"),
             [@"files\" + Unlinked] = MissionTestData.Story,
-            [@"files\" + Talk] = GoodScript + "\n\n[Dialog]\nnickname = dx_shared\n\n[Dialog]\nnickname = dx_own\n",
+            [@"files\" + Talk] = GoodScript + "\n\n" + Dialog("dx_shared") + Dialog("dx_own"),
         });
         ws.WriteProfile("low", "act");
         return ws;

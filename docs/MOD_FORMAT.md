@@ -1321,16 +1321,18 @@ When the player accepts an offer, its mission starts. Only one new mission runs 
 
 A window is a time in which no story mission runs. The story then waits until the worth of the player gets to a fixed sum, and starts its next mission. A new mission can start only in a window.
 
-| Window | Time |
-|---|---|
-| `after_m01` | After the success of Mission 1, until the story starts Mission 2. |
-| `after_m02` | After Mission 2, until the story starts Mission 3. |
-| `after_m03` | After Mission 3, until the story starts Mission 4. |
-| `after_m04` | After Mission 4, until the story starts Mission 5. |
-| `after_m05` | After Mission 5, until the story starts Mission 6. |
-| `after_m07` | After Mission 7, until the story starts Mission 8. |
-| `after_m08` | After Mission 8, until the story starts Mission 9. |
-| `after_story` | After the last story mission. This window stays open. |
+| Window | Time | Worth gap |
+|---|---|---|
+| `after_m01` | After the success of Mission 1, until the story starts Mission 2. | 3,500 credits |
+| `after_m02` | After Mission 2, until the story starts Mission 3. | 5,200 credits |
+| `after_m03` | After Mission 3, until the story starts Mission 4. | 7,000 credits |
+| `after_m04` | After Mission 4, until the story starts Mission 5. | 10,000 credits |
+| `after_m05` | After Mission 5, until the story starts Mission 6. | 16,000 credits |
+| `after_m07` | After Mission 7, until the story starts Mission 8. | 36,000 credits |
+| `after_m08` | After Mission 8, until the story starts Mission 9. | 30,000 credits |
+| `after_story` | After the last story mission. This window stays open. | none |
+
+The worth gap is the growth of the worth of the player that the story waits for in the window.
 
 The story starts Mission 7 at once after Mission 6, and Missions 10 to 13 at once after the mission before them. So no window comes after Missions 6, 9, 10, 11 and 12.
 
@@ -1381,6 +1383,28 @@ The editor writes the list of the active mod. The agent program uses the command
 - The plugin skips a link with a bad nickname, or with the nickname of an earlier link. A change of such a link in the editor gives it a new nickname.
 - A delete of a script also removes the links of the script from the list of the active mod. One Undo gives both back.
 - When the last link goes, the list file goes too.
+
+The editor checks each link of each list, also a link that the plugin skips. The Console shows each problem. The problems of a script also give the problems of its links. A problem in the list of the active mod is an error or a warning. The same problem in the list of another mod is a warning.
+
+These problems of a link are errors:
+
+- The script does not exist, or its path has more than 59 characters.
+- The base does not exist in the game data.
+- An `after` line names no link that the plugin keeps, or the `after` missions make a loop. Such a mission never starts.
+- The last window comes before the first window.
+- An earlier link of a list has the same nickname. The error goes to the later link, in the order of the plugin.
+- The link has `test = true`.
+- The plugin skips the link for another reason (see the list of bad links above). The message tells the reason.
+
+The editor warns when `worth_min` is at or above the worth at which the story starts its next mission. The editor adds the worth gaps of the windows up to the first window of the link. For example, for `after_m03` the sum is 15,700 credits. The player can have more worth than this sum, so it is only a warning.
+
+The editor also checks each script of the active mod that a link names. A script without a link gets none of these problems:
+
+- Warning: no trigger starts with the mission and waits for the accept (`Cnd_MsnResponse = accept`). The plugin accepts the mission when it starts it.
+- Error: the trigger of the accept has `Act_Save`. The save then has the mission as not accepted.
+- Warning: no trigger after the accept has `Act_Save`. The save of the game at the accept has no name in the load list. Add a save early in the mission.
+- Warning: the script has no `Act_ChangeState = SUCCEED`. The mission never gets a success, so the missions that wait for it never start.
+- Error: a conversation (`[Dialog]`) of the script has the nickname of a conversation of another script. The game keeps one list of conversations for all scripts, and the first conversation with a nickname wins.
 
 ### Mission lists in OpenLancer Play
 
@@ -2173,6 +2197,7 @@ Each save runs the save gate first, also a save with nothing to write, and also 
   The same problem of the base game is a warning, with the rule of the voice checks above. The save gate checks only the base scene files that the active mod adds or changes. A change to `specific_npc.ini`, to `mBases.ini` or to a room can break a base scene of the base game or of a lower mod. The save gate does not show this problem.
 - An error of the format checks of the export or of the content checks of the retail game, when the active mod adds it. See "Format checks" and "Content checks of the retail game". These checks run only for a tier-1 mod that names a retail target. They compare the data with the active mod with the data of the mods that load before it. They do not merge on the files of each target game. Play in the game and the export do that. For example, a good with the price 0 blocks the save, because the retail game can crash when a player buys or sells it.
 - An error of the mission checks in a mission script that the active mod changes. Examples are a trigger without a condition (rule M01) and two triggers whose names have one game id (rule M27). A line of any script that names a name that the active mod removes or renames is an error too. A mission problem that the base game or a lower mod also has is a warning, so it does not block the save.
+- An error of a link in the mission list of the active mod, or of a script of the active mod that a link names (see "Mission lists in the editor"). Examples are a link whose script does not exist and a link with `test = true`. The plugin skips a bad link, so its mission never starts. The same problem in the list of a lower mod is a warning.
 - A mission line of the active mod whose comm line is not in the voice that plays it. This includes a `[Dialog]` row of `Player` with a new line. The game plays nothing and ends the line only when another comm line plays at that time. Else a trigger that waits for it never starts, and the conversation stops (see "Voices and comm lines"). A comm line that no voice has is a "Missing" line of the mission checks. The same problem in the base version of the script is a warning.
 - A mission line of another script that the active mod breaks in the same way. The active mod changes the `[Pilot] voice` of the player, the `[Object] voice` of an object of a system, or the lines of a voice. When the base game plays the line, the save stops. When the base game also stops at the line, it is a warning.
 - A mission patch that does not merge on the game of a retail target of `mod.json` (rule T01). The check runs for each target with a linked game. It merges the lower mods of the profile on that game first, as Play in the game does. For example, the patch changes a trigger that the game of the target does not have. A section of the target that differs from the `ol.base` of the patch gives a warning (rule T02), because the changes of the target in the section go away. A target without a linked game gives one info line in the Console.
