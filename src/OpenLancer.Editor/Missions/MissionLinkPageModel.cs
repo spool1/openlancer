@@ -475,9 +475,7 @@ internal sealed record MissionLinkPageModel
     public string StartText => Starts.FirstOrDefault(s => s.Value == Values.Start).Label ?? Values.Start ?? NotSet;
 
     /// <summary>The text of the field "Base": the name and the nickname, or the nickname, or "Not set".</summary>
-    public string BaseText => Values.Base is not { } nickname ? NotSet
-        : BaseName is { Length: > 0 } name ? $"{name} ({nickname})"
-        : nickname;
+    public string BaseText => Values.Base is { } nickname ? MissionStoryOrder.BaseText(nickname, BaseName) : NotSet;
 
     /// <summary>The text of the field "Delay", or an empty text for the default.</summary>
     public string DelayText => Values.Delay is { } delay ? MissionLinkFields.NumberText(delay) : "";

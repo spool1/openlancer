@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Editor;
@@ -43,6 +44,34 @@ public sealed class PlayStartPageTests
         Assert.Equal("Suggested: At base ol_base_b", start.PlaceText);
         Assert.Equal((PlayStartPageModel.NewMissionLabel, "ol_test"),
             Model(PlayStartSetting.Default, StartHost.NewMission("ol_test")).HostRow);
+    }
+
+    /// <summary>After the row of the host, a new mission with a link shows the windows, the start and the base of its
+    /// link. The base shows its name and its nickname, or its nickname without a name. A story slot and a new mission
+    /// without a link have no rows.</summary>
+    [Fact]
+    public void ANewMissionWithALinkShowsTheWindowsTheStartAndTheBaseOfTheLink()
+    {
+        var setting = new PlayStartSetting("", "suggested");
+        static string? Name(string nickname) => nickname == "ol_base_b" ? "Invented Base" : null;
+        var launch = Model(setting, StartHost.NewMission(StartPlanTests.Link with { Delay = 2.5f }));
+        var board = Model(setting, StartHost.NewMission(StartPlanTests.Link with
+        {
+            Start = MissionStart.JobBoard,
+            LastWindow = MissionWindow.Find("after_m05")!,
+        }));
+
+        Assert.Equal(
+        [
+            (PlayStartPageModel.LinkWindowsLabel, "After Mission 3 or later", PlayStartPageModel.LinkWindowsTip),
+            (PlayStartPageModel.LinkStartLabel, "At a launch, after 2.5 s", PlayStartPageModel.LinkStartTip),
+            (PlayStartPageModel.LinkBaseLabel, "Invented Base (ol_base_b)", PlayStartPageModel.LinkBaseTip),
+        ], launch.LinkRows(Name));
+        Assert.Equal(["After Mission 3 to after Mission 5", "On the job board", "ol_base_b"],
+            board.LinkRows().Select(r => r.Value));
+        Assert.Equal("At a launch", Model(setting, StartHost.NewMission(StartPlanTests.Link)).LinkRows()[1].Value);
+        Assert.Empty(Model(setting).LinkRows(Name));
+        Assert.Empty(Model(setting, StartHost.NewMission("ol_test")).LinkRows(Name));
     }
 
     /// <summary>The field "Start" offers the mission start, each checkpoint, and the trigger of the play start when it is
@@ -348,6 +377,8 @@ public sealed class PlayStartPageTests
             ("approximate", PlayStartPageModel.ApproximateHelp.WhatItIs),
             ("approximate writes", PlayStartPageModel.ApproximateHelp.WhatItWrites),
             ("start", PlayStartPageModel.StartTip), ("slot", PlayStartPageModel.SlotTip),
+            ("link windows", PlayStartPageModel.LinkWindowsTip), ("link start", PlayStartPageModel.LinkStartTip),
+            ("link base", PlayStartPageModel.LinkBaseTip),
             ("stage", PlayStartPageModel.StageTip), ("accept", PlayStartPageModel.AcceptTip),
             ("place", PlayStartPageModel.PlaceTip), ("source", PlayStartPageModel.SourceTip),
             ("ship", PlayStartPageModel.ShipTip), ("combat", PlayStartPageModel.CombatWarning(false)),

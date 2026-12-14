@@ -152,7 +152,7 @@ public static class MissionStoryOrder
                 ? "A mission list names this script, but the game skips the link. The Errors column counts the problem."
                 : "No mission list links this script to the story, so the game never starts it. " +
                   "F5 and Play from here play it as a new mission.";
-        var name = NameOf(link.Base, baseName);
+        var name = BaseText(link.Base, baseName?.Invoke(link.Base));
         var windows = WindowRange(link, w =>
             $"{w.Label} (stage {w.Window.Stage.ToString(CultureInfo.InvariantCulture)})");
         var lines = new List<string>
@@ -160,9 +160,8 @@ public static class MissionStoryOrder
             $"The mission list of the mod {link.Mod} links this script to the story as the mission {link.Nickname}.",
             $"Windows: {windows}. The game can start the mission only while the story waits in these windows.",
             link.Start == MissionStart.JobBoard
-                ? $"Start: the job board of {name} ({link.Base}) shows the offer. The mission starts when the player " +
-                  "accepts it."
-                : $"Start: {Seconds(link.Delay)} s after the player launches from {name} ({link.Base}).",
+                ? $"Start: the job board of {name} shows the offer. The mission starts when the player accepts it."
+                : $"Start: {Seconds(link.Delay)} s after the player launches from {name}.",
         };
         if (link.After.Count > 0)
             lines.Add($"Missions done first: {string.Join(", ", link.After)}.");
@@ -185,10 +184,23 @@ public static class MissionStoryOrder
     public static string StartText(ListLink link, Func<string, string?>? baseName = null)
     {
         var name = NameOf(link.Base, baseName);
-        return link.Start == MissionStart.JobBoard ? $"On the job board of {name}"
-            : link.Delay > 0 ? $"At a launch from {name}, after {Seconds(link.Delay)} s"
-            : $"At a launch from {name}";
+        return link.Start == MissionStart.JobBoard
+            ? $"On the job board of {name}"
+            : $"At a launch from {name}{DelayText(link)}";
     }
+
+    /// <summary>The start of a link without its base: "At a launch, after {delay} s", "At a launch" or "On the job
+    /// board". A text that shows the base in another place uses it.</summary>
+    public static string StartRuleText(ListLink link) =>
+        link.Start == MissionStart.JobBoard ? "On the job board" : $"At a launch{DelayText(link)}";
+
+    /// <summary>A base in plain words: "{name} ({nickname})", or the nickname when the base has no name.</summary>
+    /// <param name="name">The name of the base in the game data, or null.</param>
+    public static string BaseText(string nickname, string? name) =>
+        name is { Length: > 0 } ? $"{name} ({nickname})" : nickname;
+
+    /// <summary>The delay part of a launch start, or an empty text for a launch start with no delay.</summary>
+    private static string DelayText(ListLink link) => link.Delay > 0 ? $", after {Seconds(link.Delay)} s" : "";
 
     private static string WindowRange(ListLink link, Func<StoryWindow, string> text)
     {

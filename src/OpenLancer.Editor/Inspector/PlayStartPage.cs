@@ -15,10 +15,11 @@ using OpenLancer.Editor.Ui.Fields;
 namespace OpenLancer.Editor.Inspector;
 
 /// <summary>
-/// The Play start page of the Inspector (section 8.3 of the M6c design): the start, the story slot or the new mission,
-/// the story stage, the accept, the start place, the ship, the triggers that wait at the start, the warnings, and the
-/// setup triggers as read-only raw INI in the closed section "Advanced". A change of the start, of the place or of the ship changes the
-/// play start in the editor settings. It is not data of the mod, so it has no Undo entry.
+/// The Play start page of the Inspector (section 8.3 of the M6c design): the start, the story slot or the new mission
+/// with the windows, the start and the base of its link, the story stage, the accept, the start place, the ship, the
+/// triggers that wait at the start, the warnings, and the setup triggers as read-only raw INI in the closed section
+/// "Advanced". A change of the start, of the place or of the ship changes the play start in the editor settings. It is
+/// not data of the mod, so it has no Undo entry.
 /// </summary>
 internal sealed class PlayStartPage(EditorWindow window, PropertyGrid grid) : IDisposable
 {
@@ -116,6 +117,14 @@ internal sealed class PlayStartPage(EditorWindow window, PropertyGrid grid) : ID
             grid.Help(PlayStartPageModel.SlotTip);
             var (hostLabel, hostValue) = model.HostRow;
             grid.Text(hostLabel, hostValue);
+            var session = window.Session;
+            foreach (var (label, value, tooltip) in model.LinkRows(
+                         session == null ? null : nickname => MissionsBrowser.BaseNameOf(session, nickname)))
+            {
+                grid.Help(tooltip);
+                grid.Text(label, value);
+            }
+
             if (plan.CanStart)
             {
                 grid.Help(PlayStartPageModel.StageTip);

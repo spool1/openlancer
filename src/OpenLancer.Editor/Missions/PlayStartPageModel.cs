@@ -63,6 +63,18 @@ internal sealed record PlayStartPageModel(string Script, PlayStartSetting Settin
     // The labels of the row of the host.
     public const string SlotLabel = "Story slot";
     public const string NewMissionLabel = "New mission";
+
+    // The labels and the tooltips of the rows of the link of a new mission.
+    public const string LinkWindowsLabel = "Link windows";
+    public const string LinkStartLabel = "Link start";
+    public const string LinkBaseLabel = "Link base";
+    public const string LinkWindowsTip = "The story windows of the link in the mission list. The game can start the " +
+                                         "mission only while the story waits in these windows.";
+    public const string LinkStartTip = "How the game starts the mission. At a launch, the mission starts some seconds " +
+                                       "after the player launches from the base. On the job board, it starts when the " +
+                                       "player accepts the offer.";
+    public const string LinkBaseTip = "The base of the start of the link. A play from the mission start docks the " +
+                                      "player at this base.";
     public const string AcceptTip = "The start comes after the player accepts the mission.";
     public const string PlaceTip = "Where the player starts. The suggestion is where the player is at this trigger in the " +
                                    "game: docked at a base, or in space at a point. After a launch without a point, the " +
@@ -288,6 +300,19 @@ internal sealed record PlayStartPageModel(string Script, PlayStartSetting Settin
     /// mission.</summary>
     public (string Label, string Value) HostRow =>
         Plan.Host.Slot is { } slot ? (SlotLabel, slot.Slot) : (NewMissionLabel, Plan.Host.Name);
+
+    /// <summary>The rows of the link of a new mission, after the row of the host: the windows, the start and the base of
+    /// the link. A story slot and a new mission without a link have no rows.</summary>
+    /// <param name="baseName">The name of a base by its nickname, or null for the nickname.</param>
+    public IReadOnlyList<(string Label, string Value, string Tooltip)> LinkRows(Func<string, string?>? baseName = null) =>
+        Plan.Host.Link is not { } link
+            ? []
+            :
+            [
+                (LinkWindowsLabel, MissionStoryOrder.WindowsText(link), LinkWindowsTip),
+                (LinkStartLabel, MissionStoryOrder.StartRuleText(link), LinkStartTip),
+                (LinkBaseLabel, MissionStoryOrder.BaseText(link.Base, baseName?.Invoke(link.Base)), LinkBaseTip),
+            ];
 
     /// <summary>The story stage: its name and its number.</summary>
     public string StageText =>

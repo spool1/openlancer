@@ -66,6 +66,11 @@ public sealed class MissionStoryOrderTests
         Assert.Contains("the mission act_long", tooltip);
         Assert.Contains("Windows: After Mission 3 (stage 12) to after Mission 7 (stage 24).", tooltip);
         Assert.Contains("Start: 3 s after the player launches from Planet Manhattan (li01_01_base).", tooltip);
+        // A base without a name shows its nickname once.
+        Assert.Contains("Start: 3 s after the player launches from li01_01_base.",
+            MissionStoryOrder.LinkTooltip(ranged, result.Links));
+        Assert.Equal(("At a launch, after 3 s", "li01_01_base"),
+            (MissionStoryOrder.StartRuleText(ranged.Link!), MissionStoryOrder.BaseText("li01_01_base", null)));
     }
 
     [Fact]
