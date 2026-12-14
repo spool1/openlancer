@@ -94,6 +94,7 @@ const unsigned OfferIdBase = 0x80000001u;   // bit 31 set: no script id can be e
 const unsigned OfferKind = 3;               // BaseSupport acts on 1 and 2 only
 const unsigned TimerStartEntry = 1;
 const unsigned TimerStoryCheck = 2;
+const unsigned TimerRepairAccept = 3;     // arg = the id of the script
 // The text buffers of a decision line. The log cuts a longer line.
 const size_t DetailSize = 1100;
 const size_t EventDetailSize = 300;
@@ -211,6 +212,10 @@ private:
     bool ReadSave(void* reader, SaveInfo& info);
     void StartScript(int index);
     void ReloadScript(const char* nick, const char* script, void* reader);
+    void PlanRepair(unsigned flid, unsigned live);
+    void RepairAccept(unsigned flid);
+    void SendAccept(unsigned flid);
+    void DropScript(unsigned flid);
     void ClearRun();
     void CloseOffer(const char* reason);
     void MakeText(ol::FmtText& text, unsigned id);
@@ -571,6 +576,10 @@ void OlHost::OnTimer(const ol::TimerData& timer)
         RunStoryCheck();
         return;
     }
+    if (timer.code == TimerRepairAccept) {
+        RepairAccept(timer.arg);
+        return;
+    }
     if (timer.code != TimerStartEntry)
         return;
     int index = static_cast<int>(timer.arg);
@@ -624,18 +633,12 @@ void OlHost::StartScript(int index)
     cashAtStart_ = Cash();
 
     api_.ctlSend(flid, ol::MsgMissionStart, nullptr);
-    ol::OfferResponse accept = {};
-    accept.offerId = flid;
-    accept.kind = 0;
-    accept.accepted = 1;
-    accept.player = player_;
-    api_.ctlSend(flid, ol::MsgOfferResponse, &accept);
+    SendAccept(flid);
 
     unsigned live = LiveMission();
     if (live != (flid & ol::IdMask)) {
         Log("start %s flid=%u: accept FAILED msn=%u, script destroyed", link.nick, flid, live);
-        ClearRun();
-        api_.ctlDestroy(flid);
+        DropScript(flid);
         return;
     }
     Log("start %s flid=%u script=%s msn=%u cash=%d", link.nick, flid, link.script, live, cashAtStart_);
@@ -676,8 +679,74 @@ void OlHost::ReloadScript(const char* nick, const char* script, void* reader)
     api_.ctlSend(flid, ol::MsgMissionStart, nullptr);
 
     unsigned live = LiveMission();
-    Log("start (reload) %s flid=%u script=%s msn=%u rejoin=%s", nick, flid, script, live,
-        live == (flid & ol::IdMask) ? "yes" : "NO");
+    bool rejoined = live == (flid & ol::IdMask);
+    Log("start (reload) %s flid=%u script=%s msn=%u rejoin=%s", nick, flid, script, live, rejoined ? "yes" : "NO");
+    if (!rejoined)
+        PlanRepair(flid, live);
+}
+
+// The repair rule. After a load, the script of the save is not the live mission when the save
+// has the script before its accept: a save during the accept, or a save with
+// mission_accepted = 0. The plugin then sends the accept again, as at a start. The accept goes
+// from a timer, outside the load broadcast, as at a start: the game can save at the accept,
+// and that save must not come in the middle of a load.
+void OlHost::PlanRepair(unsigned flid, unsigned live)
+{
+    ol::TimerData timer = {TimerRepairAccept, flid};
+    int result = api_.setTimer(flid_, timer, 0.0f);
+    if (result != 0) {
+        Log("repair %s flid=%u: timer FAILED result=%d, script destroyed", runningNick_, flid, result);
+        DropScript(flid);
+        return;
+    }
+    Log("repair %s flid=%u: the script is not the live mission (msn=%u), accept again from a timer", runningNick_,
+        flid, live);
+}
+
+void OlHost::RepairAccept(unsigned flid)
+{
+    if (phase_ != Phase::Running || scriptFlid_ != flid) {
+        Log("repair timer flid=%u: not the running script, ignored", flid);
+        return;
+    }
+    unsigned live = LiveMission();
+    if (live == (flid & ol::IdMask)) {
+        Log("repair %s flid=%u: the script is the live mission now, no accept", runningNick_, flid);
+        return;
+    }
+    // The live_mission gate of a start: the accept must not take the place of another mission.
+    if (live != 0) {
+        Log("repair %s flid=%u: mission %u is live, no accept, script destroyed", runningNick_, flid, live);
+        DropScript(flid);
+        return;
+    }
+    SendAccept(flid);
+    live = LiveMission();
+    if (live != (flid & ol::IdMask)) {
+        Log("repair %s flid=%u: accept FAILED msn=%u, script destroyed", runningNick_, flid, live);
+        DropScript(flid);
+        return;
+    }
+    Log("repair %s flid=%u: accept sent, msn=%u", runningNick_, flid, live);
+}
+
+// The accept of the player for the offer of the script. The script then makes the player join it.
+void OlHost::SendAccept(unsigned flid)
+{
+    ol::OfferResponse accept = {};
+    accept.offerId = flid;
+    accept.kind = 0;
+    accept.accepted = 1;
+    accept.player = player_;
+    api_.ctlSend(flid, ol::MsgOfferResponse, &accept);
+}
+
+// Ends a script that did not join. The running state ends first, so the plugin does not log
+// the destroyed message of the script as the end of its mission.
+void OlHost::DropScript(unsigned flid)
+{
+    ClearRun();
+    api_.ctlDestroy(flid);
 }
 
 void OlHost::OnDestroyed(unsigned flid)

@@ -1,5 +1,5 @@
 // test_saves.cpp - the tests of the save section [OLMissions]: the save and the load of a
-// running mission and the versions of the section.
+// running mission, the versions of the section and the repair rule at a load.
 // Our own code, test use only.
 
 #include <cstdio>
@@ -40,6 +40,7 @@ void TestSaveLoad()
     Check(Has(log, Format("event kind=1 chapter=0 flid=%u ours=%u (rejoined)", flid, flid)), "event 1 (rejoined) reaches the plugin");
     Check(Has(log, Format("start (reload) olt01 flid=%u script=missions\\olplugin\\olt01.ini msn=%u rejoin=yes", flid, flid)),
           "reload logged, the script is the live mission again");
+    Check(!Has(log, "repair") && !HasCall("code=3"), "the script joins at the load: no repair");
     ScriptSucceed(flid, 5000);
     log = NewLog();
     Check(Has(log, "success olt01 cash 777 -> 5777"), "the mission pays after the load");
@@ -51,6 +52,19 @@ void TestSaveLoad()
 namespace {
 
 const char* const Script = "missions\\olplugin\\olt01.ini";
+
+// The block of a script that has no accept yet: the game wrote it during the accept.
+const char* const ScriptBlockAcceptSave =
+    "[MissionState]\nmission_accepted = 0\natt_clamp = true\ntradelane_attacks = false\nscan_clamp = true\n"
+    "gcs_clamp = false\nhostile_clamp = true\nrandom_pop = true\nmsn_offer = 22220\nmsn_title = 22200\n"
+    "\n[BStoryMissionDone]\n\n";
+
+// The start save of a test of one mission in OpenLancer: no story mission, a story that starts
+// nothing (delta_worth = -1), the running mission and a script block with no accept.
+const char* const StartSave =
+    "[StoryInfo]\nMission = No_Mission\nMissionNum = 12\ndelta_worth = -1\n\n"
+    "[OLMissions]\nversion = 2\nrunning = olt01\nscript = missions\\olplugin\\olt01.ini\n\n"
+    "[MissionState]\nmission_accepted = 0\n\n[BStoryMissionDone]\n\n";
 
 std::string DoneNick(int i)
 {
@@ -137,6 +151,135 @@ void TestSaveVersions()
     saved = ReadFileText(WriteSave("v3again.fl", StoryFree, nullptr));
     Check(OlSection(saved) == "[OLMissions]\nversion = 2\ndone = olt01\n\n",
           "version 3: the next save has version 2 and only the keys that the plugin knows");
+    EndSession();
+    NewLog();
+}
+
+namespace {
+
+// Starts a session and loads a save whose script has no accept. Returns the id of the script.
+unsigned LoadWithoutAccept(const std::string& path, const char* label)
+{
+    if (!StartSession(ModLaunch)) {
+        Check(false, Format("%s: session start", label));
+        return 0;
+    }
+    Login();
+    LoadSave(path, label);
+    return g_nextFlid - 1;
+}
+
+}  // namespace
+
+void TestRepair()
+{
+    printf("\n== the repair rule: a loaded script that is not the live mission gets the accept again\n");
+    // A save that the game makes during the accept: the plugin runs the mission, but the script
+    // block has mission_accepted = 0.
+    if (!StartSession(ModLaunch))
+        return Check(false, "accept save: session start");
+    Login();
+    LoadSave(WriteSave("repair0.fl", StoryFree, nullptr), "F42");
+    StartByLaunch("accept save");
+    std::string acceptSave = WriteSave("acceptsave.fl", StoryFree, ScriptBlockAcceptSave);
+    EndSession();
+    NewLog();
+
+    const struct { const char* label; std::string path; } saves[] = {
+        {"accept save", acceptSave},
+        {"start save", WriteSaveText("startsave.fl", StartSave)},
+    };
+    for (const auto& save : saves) {
+        unsigned flid = LoadWithoutAccept(save.path, save.label);
+        if (flid == 0)
+            return;
+        std::string log = NewLog();
+        Check(HasCall(Format("script %u load accepted=0 trigger=0", flid)) &&
+                  Has(log, Format("start (reload) olt01 flid=%u script=%s msn=0 rejoin=NO", flid, Script)),
+              Format("%s: the script loads with mission_accepted = 0 and does not join", save.label));
+        Check(Has(log, Format("repair olt01 flid=%u: the script is not the live mission (msn=0), accept again from a timer",
+                              flid)) &&
+                  HasCall(Format("timer flid=%u code=3 arg=%u seconds=0.0", PluginFlid, flid)) && !HasCall("response"),
+              Format("%s: the plugin writes a repair line and sends the accept from a timer, not in the load", save.label));
+        FireTimers();
+        log = NewLog();
+        int start = CallIndex(Format("send %u 0x1000", flid));
+        int response = CallIndex(Format("script %u response offer=%u kind=0 accepted=1 player=1 started=1", flid, flid));
+        Check(start >= 0 && start < response, Format("%s: the accept comes after the start message, as at a start", save.label));
+        Check(Has(log, Format("repair olt01 flid=%u: accept sent, msn=%u", flid, flid)) && g_msn == flid,
+              Format("%s: after the accept, the script is the live mission", save.label));
+        Check(!Has(log, "story starts"), Format("%s: the plugin sees no story start", save.label));
+        std::string saved = ReadFileText(WriteSave("repaired.fl", StoryFree, ScriptBlockKeySave));
+        Check(Has(OlSection(saved), "running = olt01\n"), Format("%s: a save after the repair has the running mission", save.label));
+        ScriptSucceed(flid, 5000);
+        log = NewLog();
+        Check(Has(log, "success olt01 cash 500 -> 5500") && Has(log, Format("destroyed flid=%u nick=olt01 ended=success", flid)),
+              Format("%s: the mission pays and ends with a success", save.label));
+        EndSession();
+        NewLog();
+    }
+
+    // The script does not join after the accept: the plugin destroys it, as at a start.
+    std::string startSave = g_saveDir + "startsave.fl";
+    if (!StartSession(ModLaunch))
+        return Check(false, "no join: session start");
+    Login();
+    g_scriptsJoin = false;
+    LoadSave(startSave, "no join");
+    unsigned flid = g_nextFlid - 1;
+    FireTimers();
+    std::string log = NewLog();
+    Check(Has(log, Format("repair olt01 flid=%u: accept FAILED msn=0, script destroyed", flid)) &&
+              HasCall(Format("destroy %u", flid)),
+          "no join after the repair accept: the plugin destroys the script");
+    Check(!Has(OlSection(ReadFileText(WriteSave("nojoin2.fl", StoryFree, nullptr))), "running"),
+          "no join: the next save has no running mission");
+    EndSession();
+    NewLog();
+
+    // Another mission is live when the timer comes: no accept.
+    flid = LoadWithoutAccept(startSave, "other mission");
+    g_msn = 999;
+    FireTimers();
+    log = NewLog();
+    Check(Has(log, Format("repair olt01 flid=%u: mission 999 is live, no accept, script destroyed", flid)) &&
+              !HasCall("response") && HasCall(Format("destroy %u", flid)),
+          "another live mission at the repair timer: no accept, the plugin destroys the script");
+    EndSession();
+    NewLog();
+
+    // The script joined before the timer: no second accept.
+    flid = LoadWithoutAccept(startSave, "joined");
+    g_msn = flid;
+    FireTimers();
+    log = NewLog();
+    Check(Has(log, Format("repair olt01 flid=%u: the script is the live mission now, no accept", flid)) &&
+              !HasCall("response"),
+          "the script is live when the timer comes: no accept");
+    EndSession();
+    NewLog();
+
+    // A second load before the timer: the timer finds no running script.
+    flid = LoadWithoutAccept(startSave, "second load");
+    LoadSave(WriteOlSave("repairfree.fl", ""), "second load");
+    FireTimers();
+    log = NewLog();
+    Check(Has(log, Format("repair timer flid=%u: not the running script, ignored", flid)) && !HasCall("response"),
+          "a load before the repair timer: the timer does nothing");
+    EndSession();
+    NewLog();
+
+    // The timer fails: the plugin destroys the script in the load and sends no accept.
+    if (!StartSession(ModLaunch))
+        return Check(false, "timer failure: session start");
+    Login();
+    g_timerResult = 5;
+    LoadSave(startSave, "timer failure");
+    flid = g_nextFlid - 1;
+    log = NewLog();
+    Check(Has(log, Format("repair olt01 flid=%u: timer FAILED result=5, script destroyed", flid)) &&
+              HasCall(Format("destroy %u", flid)) && !HasCall("response"),
+          "the repair timer fails: no accept, the plugin destroys the script");
     EndSession();
     NewLog();
 }

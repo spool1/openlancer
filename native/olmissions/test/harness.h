@@ -173,6 +173,7 @@ void TestNewGame();           // test_launch.cpp
 void TestStartAndSuccess();   // test_launch.cpp
 void TestSaveLoad();          // test_saves.cpp
 void TestSaveVersions();      // test_saves.cpp
+void TestRepair();            // test_saves.cpp
 void TestStoryHandOff();      // test_story.cpp
 void TestStoryOrder();        // test_story_order.cpp
 void TestGatesAndEdges();     // test_gates.cpp
