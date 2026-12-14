@@ -46,9 +46,9 @@ internal sealed record LinkRefusal(string Script, string Key, string Message)
     /// of the link.</summary>
     public SetMissionLink? Values { get; init; }
 
-    /// <summary>The refusal of a command: the field of the error, and the values of the command.</summary>
-    public static LinkRefusal Of(string script, SetMissionLink values, EditError error) =>
-        new(script, KeyOf(error.Field), error.Message) { Values = values };
+    /// <summary>The revision of the session at the refusal. A refusal stays only while the revision stays. An Undo, a
+    /// Redo or a change from outside the page makes a new revision, and the page then shows the link again.</summary>
+    public long Revision { get; init; }
 
     /// <summary>The answer to a change of the page: the refusal of its first error, or null when the change ran.</summary>
     /// <param name="batch">The batch of the change.</param>
@@ -58,9 +58,11 @@ internal sealed record LinkRefusal(string Script, string Key, string Message)
         if (result is not { Status: EditStatus.Refused } || result.Errors.FirstOrDefault() is not { } error)
             return null;
         // A change of the fields keeps its values. A change of the lines removes one row, and the fields keep the link.
-        return batch.Commands is [SetMissionLink { Lines: null } values]
-            ? Of(script, values, error)
-            : new LinkRefusal(script, KeyOf(error.Field), error.Message);
+        return new LinkRefusal(script, KeyOf(error.Field), error.Message)
+        {
+            Values = batch.Commands is [SetMissionLink { Lines: null } values] ? values : null,
+            Revision = result.Revision,
+        };
     }
 
     /// <summary>The list key of a field of an error, or an empty text when the error names no field of the page.</summary>
@@ -91,6 +93,9 @@ internal sealed record LinkPageContext(MissionRunResult Result)
 
     /// <summary>The answer to the last change that wrote nothing, or null.</summary>
     public LinkRefusal? Refusal { get; init; }
+
+    /// <summary>The revision of the session. The page drops a refusal of another revision.</summary>
+    public long Revision { get; init; }
 }
 
 /// <summary>
@@ -126,8 +131,8 @@ internal sealed record MissionLinkPageModel
     // The tooltips of the fields (UI rule 9).
     public const string ScriptTip = "The mission script of the link: the open mission. The game starts it as a new " +
                                     "mission outside the 14 story slots.";
-    public const string NicknameTip = "The name of the link. Saves name the mission by it, so it never changes. The " +
-                                      "editor makes it at the first change.";
+    public const string NicknameTip = "The name of the link. The editor makes it at the first change. The editor does " +
+                                      "not change a good nickname later, because saves name the mission by it.";
     public const string FirstWindowTip = "The first story window in which the game can start the mission. In a story " +
                                          "window, no story mission runs, and the story waits for the worth of the player.";
     public const string LastWindowTip = "The last story window in which the game can start the mission. The default is " +
@@ -182,6 +187,9 @@ internal sealed record MissionLinkPageModel
     /// <summary>The answer to the last change that wrote nothing, or null.</summary>
     public LinkRefusal? Refusal { get; init; }
 
+    /// <summary>The revision of the session of the model.</summary>
+    public long Revision { get; init; }
+
     /// <summary>The rows of "Missions done first".</summary>
     public IReadOnlyList<LinkAfterRow> AfterRows { get; init; } = [];
 
@@ -210,10 +218,19 @@ internal sealed record MissionLinkPageModel
     public string ScriptText => MissionFiles.Display(Script);
 
     /// <summary>True when the page shows the field "Delay": for a launch start.</summary>
-    public bool ShowsDelay => Values.Start == Launch;
+    public bool ShowsDelay => Shows(Keys.Delay, Values.Start);
 
     /// <summary>True when the page shows the offer fields: for a start on the job board.</summary>
-    public bool ShowsOffer => Values.Start == JobBoard;
+    public bool ShowsOffer => Shows(Keys.OfferTitle, Values.Start);
+
+    /// <summary>True when the page shows the field of a list key for a start (UI rule 4): the delay only for a launch
+    /// start, and the offer fields only for a start on the job board.</summary>
+    private static bool Shows(string key, string? start) => key switch
+    {
+        Keys.Delay => start == Launch,
+        Keys.OfferTitle or Keys.OfferText or Keys.OfferBriefing or Keys.OfferIcon or Keys.OfferReward => start == JobBoard,
+        _ => true,
+    };
 
     /// <summary>Why a change of a field other than a row of "Missions done first" cannot run, or null. A change writes
     /// all fields of the link. A row whose nickname no link has cannot be a value of a change, so the change would
@@ -235,7 +252,10 @@ internal sealed record MissionLinkPageModel
         var (list, index) = SectionOf(links, path, context.ActiveMod);
         var read = list?.Sections[index];
         var good = GoodLinks(links);
-        var refusal = context.Refusal is { } r && VfsPath.Comparer.Equals(r.Script, path) ? r : null;
+        // A refusal of an older revision is stale: an Undo, a Redo or a change from outside the page came after it.
+        var refusal = context.Refusal is { } r && VfsPath.Comparer.Equals(r.Script, path) && r.Revision == context.Revision
+            ? r
+            : null;
 
         (string?, string?, string?) offers = read?.Fields is { } f
             ? (TextOf(f.OfferTitle, false), TextOf(f.OfferText, false), TextOf(f.OfferBriefing, true))
@@ -262,10 +282,12 @@ internal sealed record MissionLinkPageModel
             Read = read,
             Values = values,
             Refusal = refusal,
+            Revision = context.Revision,
             AfterRows = rows,
             AfterChoices = choices,
             // While the fields show the values of a refused change, the problems of the section are not about them.
-            Problems = ProblemsOf(context.Result, path, refusal?.Values == null ? sectionProblems : [], refusal),
+            Problems = ProblemsOf(context.Result, path, refusal?.Values == null ? sectionProblems : [], refusal,
+                key => key == Keys.Nickname ? read?.Fields.Nickname != null : Shows(key, values.Start)),
             BaseName = values.Base is { } name ? context.BaseName(name) : null,
             RawMarks = IniLint.Marks(sectionProblems.Select(p => (p.EntryIndex >= 0 ? p.EntryIndex + 1 : 0, p)),
                 showBaseGame: true),
@@ -381,16 +403,17 @@ internal sealed record MissionLinkPageModel
     /// <summary>
     /// The problems of each field. A refused change gives its reason at its field. The link checks of the section and a
     /// delay outside its range show at their fields. The script rules of a linked script show at the field
-    /// "Script".
+    /// "Script". The problem of a field that the page does not show goes to the top of the page.
     /// </summary>
     /// <param name="section">The problems of the section of the link.</param>
+    /// <param name="shown">True when the page shows the field of a list key.</param>
     private static Dictionary<string, IReadOnlyList<Diagnostic>> ProblemsOf(MissionRunResult result, string script,
-        IReadOnlyList<Diagnostic> section, LinkRefusal? refusal)
+        IReadOnlyList<Diagnostic> section, LinkRefusal? refusal, Func<string, bool> shown)
     {
         var problems = new Dictionary<string, List<Diagnostic>>(StringComparer.OrdinalIgnoreCase);
         void Add(string? key, Diagnostic problem)
         {
-            var field = LinkRefusal.KeyOf(key);
+            var field = LinkRefusal.KeyOf(key) is var known && shown(known) ? known : "";
             if (!problems.TryGetValue(field, out var at))
                 problems[field] = at = [];
             at.Add(problem);
@@ -489,6 +512,13 @@ internal sealed record MissionLinkPageModel
             : (null, $"{Label(key)} '{text.Trim()}' is not a whole number of credits from 0. Type a whole number, or " +
                      "clear the field.");
     }
+
+    /// <summary>The refusal of a typed text that is not a value: the reason at its field. The fields keep the values of
+    /// the refused change before it, or the values of the link.</summary>
+    /// <param name="key">The list key of the field.</param>
+    /// <param name="problem">Why the text is not a value, from <see cref="Number"/> or <see cref="WholeNumber"/>.</param>
+    public LinkRefusal TypedRefusal(string key, string problem) =>
+        new(Script, key, problem) { Values = Refusal?.Values, Revision = Revision };
 
     /// <summary>The value of a typed offer text: the text without the blanks at its ends, or null for an empty
     /// text.</summary>

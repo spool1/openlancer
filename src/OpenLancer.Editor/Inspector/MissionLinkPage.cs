@@ -90,7 +90,11 @@ internal sealed class MissionLinkPage(EditorWindow window, PropertyGrid grid) : 
             Text = MissionLinkPageModel.TextsOf(session.Edits, session.Name, session.InfoText),
             BaseName = nickname => MissionsBrowser.BaseNameOf(session, nickname),
             Refusal = refusal,
+            Revision = session.Edits.Revision,
         });
+        // The model drops a refusal of another script and a stale refusal, for example after an Undo. The page forgets
+        // it too, so the next change starts from the values of the link.
+        refusal = model.Refusal;
         cache = (result, script, readOnly, refusal, session.Version, model);
         return model;
     }
@@ -470,7 +474,7 @@ internal sealed class MissionLinkPage(EditorWindow window, PropertyGrid grid) : 
     {
         if (problem != null)
         {
-            refusal = new LinkRefusal(model.Script, key, problem) { Values = model.Refusal?.Values };
+            refusal = model.TypedRefusal(key, problem);
             return;
         }
 

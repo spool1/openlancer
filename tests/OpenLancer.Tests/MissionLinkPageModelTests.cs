@@ -286,6 +286,108 @@ public sealed class MissionLinkPageModelTests
         Assert.Empty(page.ProblemsOf(Keys.Base));
     }
 
+    [Fact]
+    public void ARefusedChangeGoesAfterAnUndoOrAChangeFromOutsideThePage()
+    {
+        using var ws = Workspace(Link("delay = 2"));
+        var session = ws.Session("act");
+        Assert.Equal(EditStatus.Applied,
+            session.Missions.Apply(Page(session, Good).Set(Keys.WorthMin, v => v with { WorthMin = 1000 })!).Status);
+        var refusal = RefuseJobBoard();
+        Assert.Equal(("jobboard", 1000u), (Page(session, Good, refusal).Values.Start, Page(session, Good, refusal).Values.WorthMin));
+
+        // The Undo takes back the worth. The page then shows the link, and the next change does not write the worth again.
+        session.Undo();
+
+        var page = Page(session, Good, refusal);
+        Assert.Null(page.Refusal);
+        Assert.Equal(("launch", (uint?)null), (page.Values.Start, page.Values.WorthMin));
+        Assert.Empty(page.ProblemsOf(refusal.Key));
+        Assert.Null(((SetMissionLink)page.Set(Keys.FirstWindow, v => v with { FirstWindow = "after_m04" })!.Commands[0]).WorthMin);
+
+        // A change from outside the page, for example an agent tool, also drops the refused change.
+        refusal = RefuseJobBoard();
+        Assert.Same(refusal, Page(session, Good, refusal).Refusal);
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new SetMissionLink(new ScriptRef(Good))
+        {
+            FirstWindow = "after_m03", Start = "launch", Base = "li01_01_base", WorthMin = 200,
+        }).Status);
+
+        page = Page(session, Good, refusal);
+        Assert.Null(page.Refusal);
+        Assert.Equal(("launch", 200u), (page.Values.Start, page.Values.WorthMin));
+        // A typed text that is not a value gives a refusal of the revision of the page.
+        var typed = page.TypedRefusal(Keys.WorthMin, "Not a number.");
+        Assert.Same(typed, Page(session, Good, typed).Refusal);
+
+        LinkRefusal RefuseJobBoard()
+        {
+            var batch = Page(session, Good).Set(Keys.Start, v => v with { Start = "jobboard" })!;
+            return LinkRefusal.After(Good, batch, session.Missions.Apply(batch))!;
+        }
+    }
+
+    [Fact]
+    public void AProblemOfAFieldThatThePageDoesNotShowShowsAtTheTop()
+    {
+        using var ws = Workspace(Link("offer_icon = big"));
+        var session = ws.Session("act");
+
+        var page = Page(session, Good);
+
+        Assert.False(page.ShowsOffer);
+        Assert.Empty(page.ProblemsOf(Keys.OfferIcon));
+        Assert.Contains(page.ProblemsOf(""), p => p.Message.Contains("big", System.StringComparison.Ordinal));
+        Assert.NotEmpty(page.RawMarks);
+    }
+
+    [Fact]
+    public void ThePageIsReadOnlyWithoutAnActiveModAndAPrefabHasTheReasonOfTheCommand()
+    {
+        using var ws = Workspace(GoodLink);
+        var none = ws.Session(null);
+
+        var page = Page(none, Good);
+
+        Assert.Equal(none.ReadOnlyReason, page.ReadOnly);
+        Assert.Null(page.Set(Keys.Base, v => v with { Base = "li01_01_base" }));
+        Assert.Null(page.Remove());
+
+        var session = ws.Session("act");
+        const string prefab = "prefab:mod:act:escort";
+        var reason = session.Missions.LinkReadOnlyReason(prefab, MissionRun.Execute(session.Missions.RunInputs()).Links);
+        var refused = session.Missions.Apply(new SetMissionLink(new ScriptRef(prefab))
+        {
+            FirstWindow = "after_m03", Start = "launch", Base = "li01_01_base",
+        });
+        Assert.Equal(EditStatus.Refused, refused.Status);
+        Assert.Equal(refused.Errors[0].Message, reason);
+    }
+
+    [Fact]
+    public void AChangeFromTheJobBoardToALaunchDropsTheOfferFieldsAndWrites()
+    {
+        using var ws = Workspace(GoodLink);
+        var session = ws.Session("act");
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new SetMissionLink(new ScriptRef(Unlinked))
+        {
+            FirstWindow = "after_m03", Start = "jobboard", Base = "li01_01_base", OfferTitle = "Escort the convoy",
+            OfferText = "A convoy needs an escort.", OfferBriefing = "Meet the convoy.", OfferIcon = 2, OfferReward = 8000,
+        }).Status);
+
+        var batch = Page(session, Unlinked).Set(Keys.Start, v => v with { Start = "launch" })!;
+
+        var command = Assert.IsType<SetMissionLink>(Assert.Single(batch.Commands));
+        Assert.True(command is
+        {
+            OfferTitle: null, OfferText: null, OfferBriefing: null, OfferIcon: null, OfferReward: null, Delay: null,
+        });
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(batch).Status);
+        var page = Page(session, Unlinked);
+        Assert.Equal(("launch", false, true), (page.Values.Start, page.ShowsOffer, page.ShowsDelay));
+        Assert.DoesNotContain(page.Raw!.Lines, l => l.StartsWith("offer_", System.StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("2.5", 2.5, null)]
     [InlineData(" ", null, null)]
@@ -334,6 +436,7 @@ public sealed class MissionLinkPageModelTests
             Text = MissionLinkPageModel.TextsOf(session, _ => "", _ => ""),
             BaseName = nickname => nickname == "li01_01_base" ? "Planet Manhattan" : null,
             Refusal = refusal,
+            Revision = session.Revision,
         });
     }
 
