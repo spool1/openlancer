@@ -255,6 +255,13 @@ public sealed partial class MissionEditor
             .SelectMany(p => Model(p).Problems.Where(d => d.Severity == DiagnosticSeverity.Error)).ToList();
     }
 
+    /// <summary>The links of the mission lists with the unsaved edits of the session: W of each changed list, and the
+    /// scripts that W adds or deletes. The editor takes them after each change of a list (see
+    /// <see cref="MissionRunResult.WithLinks"/>). Call it on the UI thread, because the read writes to the engine
+    /// log. Without a list, the session has no links, and the names of the game data are not necessary.</summary>
+    public MissionListLinks Links =>
+        session.WorkingMissionLists().Count == 0 ? MissionListLinks.Empty : world.Inputs().Links;
+
     /// <summary>
     /// The problems of the link checks that read more than one file, with the unsaved edits of the session (see
     /// <see cref="MissionLinkChecks"/>): the problems of each section of the mission lists of W, and the conversations of

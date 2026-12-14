@@ -60,6 +60,35 @@ public sealed class MissionSummaryTests
         Assert.Equal((0, 1, 0), (shown.Errors, shown.Warnings, shown.Hidden));
     }
 
+    /// <summary>The column Link gives the slot of a slot script, the windows and the start of a linked script with the
+    /// name of its base, or "Not linked". The tooltip explains the text.</summary>
+    [Fact]
+    public void TheRowGivesTheLinkOfTheScript()
+    {
+        using var folder = new MissionFolder();
+        folder.Write(Script, Story);
+        folder.Write(@"DATA\MISSIONS\ACT\good.ini", Story);
+        folder.Write(@"DATA\MISSIONS\ACT\test.ini", Story);
+        folder.Write(@"DATA\MODS\act\ol_missions.ini",
+            LinkCheckData.Section("act_good", @"missions\act\good.ini", "start = jobboard", "offer_title = 1",
+                "offer_text = 2", "offer_briefing = 3", "offer_icon = 1", "last_window = after_m05"));
+        var result = MissionRun.Execute(folder.Inputs() with
+        {
+            Links = MissionListLinks.Read(folder.Files(), folder.FreelancerIni()),
+        });
+
+        var rows = MissionSummary.Rows(result, showBaseGame: false, MissionStoryOrderTests.Manhattan);
+
+        Assert.Equal(("Story slot M01a", "Story slot M01b"), (rows[0].Link, rows[1].Link));
+        Assert.Equal(["After Mission 3 to after Mission 5: On the job board of Planet Manhattan", "Not linked"],
+            rows.Skip(14).Select(r => r.Link));
+        Assert.Contains("Start: the job board of Planet Manhattan (li01_01_base) shows the offer.",
+            rows[14].LinkTooltip);
+        Assert.Contains("never starts it", rows[15].LinkTooltip);
+        Assert.StartsWith("After Mission 3 to after Mission 5: On the job board of li01_01_base",
+            MissionSummary.Rows(result, showBaseGame: false)[14].Link);
+    }
+
     [Fact]
     public void TheOpenLancerReportNamesTheLinesThatDoNothing()
     {

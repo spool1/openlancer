@@ -22,6 +22,10 @@ public sealed record StoryWindow(MissionWindow Window, string Label, StorySlot? 
     /// <summary>The worth gap of the window: the credits that the worth of the player must grow by before the story
     /// starts its next mission. Null after the story, because that window stays open.</summary>
     public int? WorthGap { get; init; }
+
+    /// <summary>The name of the window row of the story order, with the stage, for example "Free time after Mission 1
+    /// (stage 5)" or "After the story (stage 42)".</summary>
+    public required string Title { get; init; }
 }
 
 /// <summary>
@@ -242,10 +246,14 @@ public sealed class MissionListLinks
         var items = StoryStages.Default.Items;
         var before = SlotOf(items.Take(window.Stage + 1).LastOrDefault(i => i.Mission != null)?.Mission);
         var next = SlotOf(items.Skip(window.Stage + 1).FirstOrDefault(i => i.Mission != null)?.Mission);
-        var label = next == null || before == null ? "After the story" : $"After {PlainName(before)}";
+        var stage = window.Stage.ToString(CultureInfo.InvariantCulture);
+        var (label, title) = next == null || before == null
+            ? ("After the story", $"After the story (stage {stage})")
+            : ($"After {PlainName(before)}", $"Free time after {PlainName(before)} (stage {stage})");
         return new StoryWindow(window, label, next)
         {
             WorthGap = next != null && before?.Next is { Kind: NextMissionKind.Worth, Credits: var credits } ? credits : null,
+            Title = title,
         };
     }
 
@@ -254,7 +262,8 @@ public sealed class MissionListLinks
         : MissionSchema.Retail.StorySlots.FirstOrDefault(s =>
             s.Controller.Equals(controller, StringComparison.OrdinalIgnoreCase));
 
-    // The plain name of a story mission: "Mission" and its number. The two parts of Mission 1 have one name.
-    private static string PlainName(StorySlot slot) =>
+    /// <summary>The plain name of a story mission: "Mission" and its number. The two slots of Mission 1 have one
+    /// name.</summary>
+    internal static string PlainName(StorySlot slot) =>
         $"Mission {int.Parse(string.Concat(slot.Slot.Where(char.IsAsciiDigit)), CultureInfo.InvariantCulture)}";
 }

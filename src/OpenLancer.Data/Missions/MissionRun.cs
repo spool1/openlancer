@@ -214,6 +214,16 @@ public sealed record MissionRunResult(int Generation, IReadOnlyList<MissionScrip
     /// </summary>
     public IReadOnlyList<MissionLinkCheck> LinkChecks { get; init; } = [];
 
+    /// <summary>The links of the mission lists that give the link of each script (see
+    /// <see cref="MissionScriptInfo.Link"/>).</summary>
+    public MissionListLinks Links { get; init; } = MissionListLinks.Empty;
+
+    /// <summary>The result with other links: the links of the lists and the link of each script. An edit of a list
+    /// changes the links without a new run. The same links give the same result.</summary>
+    public MissionRunResult WithLinks(MissionListLinks links) => ReferenceEquals(links, Links)
+        ? this
+        : this with { Links = links, Scripts = Scripts.Select(s => s.WithLinks(links)).ToList() };
+
     /// <summary>The problems of all scripts and of the mission lists.</summary>
     public IEnumerable<Diagnostic> Problems => Scripts.Select(s => Analyses.GetValueOrDefault(s.Path))
         .OfType<MissionAnalysis>().SelectMany(a => a.Problems).Concat(LinkChecks.Select(c => c.Problem));
@@ -273,6 +283,7 @@ public static class MissionRun
         return new MissionRunResult(inputs.Generation, scripts, analyses, shipFiles, watch.Elapsed)
         {
             LinkChecks = linkChecks,
+            Links = inputs.Links,
             StoryItems = ReadStoryItems(inputs),
             ShipBuilds = shipBuilds,
             BaseShipBuilds = baseShipBuilds,
@@ -309,11 +320,7 @@ public static class MissionRun
         var slot = inputs.Schema.StorySlots.FirstOrDefault(s =>
             MissionFiles.SlotPath(inputs.FreelancerIni, s) is { } slotPath && VfsPath.Comparer.Equals(slotPath, path));
         var (state, mod, inBase) = StateOf(inputs, path);
-        return new MissionScriptInfo(path, slot, state, mod, inBase)
-        {
-            Link = slot == null ? inputs.Links.ForScript(path) : null,
-            NewMissionNickname = slot == null ? inputs.Links.DefaultNickname(path, mod) : null,
-        };
+        return new MissionScriptInfo(path, slot, state, mod, inBase).WithLinks(inputs.Links);
     }
 
     /// <summary>The base-game run of a script (decision D551): its index and its problems.</summary>

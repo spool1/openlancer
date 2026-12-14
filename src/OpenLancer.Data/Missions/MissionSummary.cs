@@ -9,14 +9,17 @@ namespace OpenLancer.Data.Missions;
 /// <summary>The summary of one mission script of a run (section 5.1 of the M6a design): a row of the Missions tab.</summary>
 /// <param name="Slot">"M01a" to "M13", or "No slot".</param>
 /// <param name="ScriptText">The install path for display.</param>
+/// <param name="Link">How the game starts the script: its slot, the windows and the start of its link, or "Not linked"
+/// (see <see cref="MissionStoryOrder.LinkText"/>).</param>
+/// <param name="LinkTooltip">The meaning of <paramref name="Link"/>.</param>
 /// <param name="Errors">The errors that show.</param>
 /// <param name="Warnings">The warnings that show.</param>
 /// <param name="Hidden">The hidden base-game problems, or 0 while they show.</param>
 /// <param name="Systems">The systems that the mission names: the system lines of the triggers and the items.</param>
-public sealed record MissionRow(MissionScriptInfo Script, string Slot, string ScriptText, string StartStage,
-    string StartTooltip, string AcceptStage, string AcceptTooltip, string NextMission, string NextTooltip, string State,
-    string StateTooltip, int Triggers, int Errors, int Warnings, int Hidden, OpenLancerReport OpenLancer,
-    IReadOnlySet<string> Systems)
+public sealed record MissionRow(MissionScriptInfo Script, string Slot, string ScriptText, string Link,
+    string LinkTooltip, string StartStage, string StartTooltip, string AcceptStage, string AcceptTooltip,
+    string NextMission, string NextTooltip, string State, string StateTooltip, int Triggers, int Errors, int Warnings,
+    int Hidden, OpenLancerReport OpenLancer, IReadOnlySet<string> Systems)
 {
     /// <summary>True when OpenLancer does not run each line of the script.</summary>
     public bool HasGaps => OpenLancer.HasGaps;
@@ -117,17 +120,23 @@ public static class MissionSummary
 
     /// <summary>The rows of the scripts: the slot scripts in slot order, then the other scripts in path order.</summary>
     /// <param name="showBaseGame">True while the base-game messages show.</param>
-    public static IReadOnlyList<MissionRow> Rows(MissionRunResult result, bool showBaseGame) =>
-        result.Scripts.Select(s => Row(result, s, showBaseGame)).ToList();
+    /// <param name="baseName">The name of a base in the game data by its nickname, for the link texts (see
+    /// <see cref="MissionStoryOrder.LinkText"/>), or null for the nicknames.</param>
+    public static IReadOnlyList<MissionRow> Rows(MissionRunResult result, bool showBaseGame,
+        Func<string, string?>? baseName = null) =>
+        result.Scripts.Select(s => Row(result, s, showBaseGame, baseName)).ToList();
 
     /// <summary>The row of one script. Its problems include the problems of its links in the mission lists.</summary>
-    public static MissionRow Row(MissionRunResult result, MissionScriptInfo script, bool showBaseGame)
+    /// <param name="baseName">The name of a base by its nickname, or null (see <see cref="Rows"/>).</param>
+    public static MissionRow Row(MissionRunResult result, MissionScriptInfo script, bool showBaseGame,
+        Func<string, string?>? baseName = null)
     {
         var analysis = result.Of(script.Path);
         var slot = script.Slot;
         IReadOnlyList<Diagnostic> problems = [.. analysis?.Problems ?? [], .. result.LinkProblemsOf(script.Path)];
         var shown = BaseGameMessages.Shown(problems, showBaseGame);
         return new MissionRow(script, slot?.Slot ?? "No slot", MissionFiles.Display(script.Path),
+            MissionStoryOrder.LinkText(script, baseName), MissionStoryOrder.LinkTooltip(script, result.Links, baseName),
             slot == null ? "" : Number(slot.StartStage), slot == null ? "" : StageTooltip(slot.StartStage),
             slot == null ? "" : Number(slot.AcceptStage), slot == null ? "" : StageTooltip(slot.AcceptStage),
             slot == null ? "" : NextText(slot.Next), slot == null ? "" : NextTooltip(slot.Next),

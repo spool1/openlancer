@@ -47,6 +47,11 @@ public sealed record MissionScriptInfo(string Path, StorySlot? Slot, MissionScri
     public StartHost Host => Slot is { } slot ? StartHost.Story(slot)
         : Link is { } link ? StartHost.NewMission(link)
         : StartHost.NewMission(NewMissionNickname ?? MissionListLinks.Empty.DefaultNickname(Path, ModId));
+
+    /// <summary>The script info with the link and the default nickname of the lists. A slot script has neither.</summary>
+    public MissionScriptInfo WithLinks(MissionListLinks links) => Slot != null
+        ? this with { Link = null, NewMissionNickname = null }
+        : this with { Link = links.ForScript(Path), NewMissionNickname = links.DefaultNickname(Path, ModId) };
 }
 
 /// <summary>
@@ -174,11 +179,7 @@ public static class MissionFiles
         foreach (var path in scanned.Where(p => seen.Add(p)).Order(StringComparer.OrdinalIgnoreCase))
         {
             var (s, mod, inBase) = state(path);
-            result.Add(new MissionScriptInfo(path, null, s, mod, inBase)
-            {
-                Link = links.ForScript(path),
-                NewMissionNickname = links.DefaultNickname(path, mod),
-            });
+            result.Add(new MissionScriptInfo(path, null, s, mod, inBase).WithLinks(links));
         }
         return result;
     }
