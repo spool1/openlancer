@@ -30,11 +30,16 @@ Each row is one mission script.
 |---|---|
 | Slot | The story slot. The game code has 14 slots in a fixed order. |
 | Mission script | The file that the game loads for the slot. |
+| Link | How the game starts the script. A slot script shows its slot, for example "Story slot M02". A new mission shows the story windows and the start of its link. An example is "After Mission 3 or later: At a launch from Planet Manhattan, after 3 s". A script that no mission list links shows "Not linked". The game never starts such a script. The tooltip gives each part of the link. |
 | Start stage, Accept stage | The story stages when the mission starts, and after the player accepts it. |
 | Next mission | The time when the next mission starts after a success. The game code sets it. A mod cannot change it. |
 | State | Base game, Changed (a patch of a mod changes the script), Replaced (a mod has its own file) or Missing. |
 | Triggers, Errors, Warnings | The counts of the script. The number in brackets counts the hidden base-game messages. |
 | OpenLancer | What the OpenLancer engine runs of the script. The retail game runs all lines. |
+
+The toggle "Story order" shows the rows in the order of the story. A story window is a time when no story mission runs and the story waits for the worth of the player. The row of a window comes between two story missions, for example "Free time after Mission 1 (stage 5)". Mission 7 and Missions 10 to 13 start at once after the mission before them, so no window comes before them. "After the story (stage 42)" comes after Mission 13.
+
+Below each window are the new missions whose first window it is. A mission that waits for other missions of its window comes after them. The group "Not linked" comes last. The search and the filters work in both orders. [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md tells the windows and the parts of a link.
 
 Open a row to see the triggers and the bundle of the mission. The bundle row "Voice lines" gives three counts. They are the comm lines of the script, the lines that no voices file has, and the lines that the game plays without audio. Double-click it to show the list on the Mission page.
 
