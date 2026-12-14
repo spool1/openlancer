@@ -18,6 +18,7 @@ The main menu bar has a Play menu after the Mod menu. Three buttons in the middl
 | Play > Ship: ... | | Shows the ship of the profile. It is not a command. |
 | Play > Use the default ship | | Sets the ship of the profile back to the default. |
 | Play > Play in HD Edition 0.7.1, and one item for each other linked game with its game program | Ctrl+F5 | Plays the profile in the play copy of that game (see "Play in the game"). Ctrl+F5 plays in the game of the last Play in the game, or in the first game. |
+| Play > Play mission in the game > From the link in HD Edition 0.7.1, and one item for each other linked game | | While a mission with a link is open in the Mission tab: plays the profile in the play copy of that game. Only the mission list of the play copy gives the link `test = true` (see [New missions](#new-missions)). |
 | Play > Host test server | | Starts FLServer of the play copy of a game with the mods (see "The test server"). |
 | Play > Join test server | | Starts the game of the play copy of the test server. |
 | Play > Stop test server | | Stops FLServer. It becomes Force stop test server after the first click. |
@@ -217,6 +218,7 @@ Each profile has a play folder next to the profile file: `<profile folder>\<prof
 | `saves\` | The saves of the player, `AutoSave.fl` of the reloads, and the files of the scripts. |
 | `start\start.fl` | The start save of the last mission play (see "Play a mission"). |
 | `start\layer\` | The test layer of the last mission play. It is a mod folder. For an approximate start, it holds the setup triggers. For a start "From the link", it holds the link with `test = true`. It is not a mod of the profile, and an export never holds it. |
+| `start\game-layer\` | The test layer of the last Play mission in the game > From the link. It is a mod folder that holds the link with `test = true`. Play in the game merges it after the mods of the profile only for that install. |
 | `captures\` | The images of the game that an agent asks for with the tool `play_capture`. The editor deletes each image after it reads it. |
 
 The main menu of the game is not part of a play. When you quit to the menu, the menu lists the saves of `Documents\SavedGames\OpenLancer`, and New Game saves there. The key map is in that folder too.
@@ -257,7 +259,7 @@ Play > Play mission > From the link plays a script with a link as the game start
 
 The Console names this start "Link start", for example "OpenLancer plays ol_rescue from Link start." The item does not change the play start. For the script of a story slot and for a script without a link, the item is off. Its tooltip then gives the reason.
 
-A start in the linked game (Ctrl+F5) comes with a later version.
+To start the link in the retail game, use Play > Play mission in the game > From the link (see [New missions](#new-missions) in "Play in the game"). A play from a trigger in the retail game comes with a later version.
 
 ### Comm lines
 
@@ -417,6 +419,20 @@ When the mods have a mission list, Play in the game also installs the mission pl
 - The Console names the log of the plugin in the play copy, `DLLS\BIN\olmissions.log` (`bin\olmissions.log` in a source build). The plugin writes the reason for each skipped link there. The play copy never copies the plugin log of your game, and an install keeps the log of the play copy.
 - An install without a mission list removes the plugin and its line from the play copy.
 - The new missions in the retail games are a preview. OpenLancer did not confirm them in a play test of the retail games yet. The Console tells this after each install with the plugin.
+
+To test one new mission in the game, open its script in the Mission tab. Then click Play > Play mission in the game > From the link in HD Edition 0.7.1, or the item of another game. Play in the game then does its steps, with these differences:
+
+1. It reads the link of the script after the save. A script of a story slot, a script without a link and a link that names another script stop Play with the reason. The tooltip of the item gives the reason too.
+2. The merge gives the link `test = true`, only in the mission list of the play copy. So the rules of the success, the windows, `after` and the worth do not apply. The mod folder does not change.
+3. The Console names the link, its start rule and its base, for example "The mission list of the play copy has test = true for link mymod_rescue. Its start rule: At a launch from li01_01_base, after 3 s."
+
+Then do these steps in the game:
+
+1. Load a saved game in a story window, when no mission runs. [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md tells the windows.
+2. For a link with the start "launch", launch from the base of the link. The mission starts after the delay of the link.
+3. For a link with the start "jobboard", open the job board of the base of the link. Accept the offer of the link to start the mission.
+
+The next Play in the game, for example Ctrl+F5, installs the list without `test = true`. This is also true when the profile did not change. A play from a trigger in the retail game comes with a later version.
 
 ### Saves
 

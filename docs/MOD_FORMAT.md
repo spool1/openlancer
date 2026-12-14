@@ -1368,7 +1368,7 @@ The plugin also skips the list of a mod folder when the path of the list has 260
 
 The log also names each line that the plugin ignores: an unknown key, a line without `=` and a line before the first section. For an unknown section, the log has one line, and the plugin ignores each line of the section.
 
-`test = true` is only for a test of one mission. A link with it can start also after a success, outside its windows, before its `after` missions and below its `worth_min`. An exported mod must not have it. The editor never writes it into the mod. A start "From the link" of OpenLancer Play puts it only into the test layer of the play (see "Play a mission" in [PLAY.md](PLAY.md)).
+`test = true` is only for a test of one mission. A link with it can start also after a success, outside its windows, before its `after` missions and below its `worth_min`. An exported mod must not have it. The editor never writes it into the mod. A start "From the link" of OpenLancer Play puts it only into the test layer of the play (see "Play a mission" in [PLAY.md](PLAY.md)). Play > Play mission in the game > From the link puts it only into the mission list of the play copy (see "New missions" in [PLAY.md](PLAY.md#new-missions)).
 
 ### Mission lists in the editor
 

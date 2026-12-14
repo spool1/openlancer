@@ -11,7 +11,7 @@ This version has these limits:
 - The Scene part does not drag mission items yet. Use "Pick in Scene" to set a position.
 - The editor writes the lines of a mission. OpenLancer does not run each line yet. The column OpenLancer of the Missions tab tells what it runs.
 - Prefab mode has no dry run and no play from a trigger.
-- A play from a trigger runs only in OpenLancer, and only for the 14 story missions. A play from a trigger in the linked game (Ctrl+F5) comes with a later version.
+- A play from a trigger runs only in OpenLancer. In the linked game, Play > Play mission in the game > From the link starts a new mission only at the start rule of its link (see "New missions" in [PLAY.md](PLAY.md#new-missions)). A play from a trigger in the linked game comes with a later version.
 - The graph shows the chips of the dry run only at full detail. Zoom in to see them.
 
 ## Open a mission
