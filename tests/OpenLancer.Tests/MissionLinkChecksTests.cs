@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
@@ -217,6 +218,27 @@ public sealed class MissionLinkChecksTests
         Assert.All(checks, c =>
             Assert.DoesNotContain(@"\BASE\", c.Problem.Message, System.StringComparison.OrdinalIgnoreCase));
         Assert.Equal(clash ? 2 : 1, session.Missions.Queries.GetProblems(new ScriptRef(Talk)).Count(p => p.Rule == "L13"));
+    }
+
+    /// <summary>The link checks leave a changed script of a story slot out of their overlay, because they do not read
+    /// its state. So a command on a large slot script does not compare that script two more times. The conversations of
+    /// the slot script still count.</summary>
+    [Fact]
+    public void TheLinkChecksLeaveAChangedSlotScriptOutOfTheirOverlay()
+    {
+        using var ws = Workspace(Section("act_talk", @"missions\act\talk.ini"));
+        var session = ws.Session("act");
+        const string slot = @"DATA\MISSIONS\M01A\m01a.ini";
+        var before = session.Missions.LinkChecks().Select(c => c.Problem).ToList();
+
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new SetTriggerSystem(new TriggerRef(slot, "t_end"))
+        {
+            System = "li01",
+        }).Status);
+
+        Assert.Contains(slot, session.MissionOverlay().Keys, VfsPath.Comparer);
+        Assert.DoesNotContain(slot, session.MissionOverlay(withSlots: false).Keys, VfsPath.Comparer);
+        Assert.Equal(before, session.Missions.LinkChecks().Select(c => c.Problem));
     }
 
     [Fact]

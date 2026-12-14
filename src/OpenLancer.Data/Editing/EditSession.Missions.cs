@@ -354,12 +354,15 @@ public sealed partial class EditSession
     /// W of the files under <c>DATA\MISSIONS</c> that the session changed and did not save (section 7 of the M6b
     /// design). A run of the mission checks reads them in place of the files of the edit view.
     /// </summary>
-    internal IReadOnlyDictionary<string, MissionOverlayFile> MissionOverlay()
+    /// <param name="withSlots">False to leave out the scripts of the story slots. The link checks do not read their
+    /// state, and the compare of a large changed script takes time at each command.</param>
+    internal IReadOnlyDictionary<string, MissionOverlayFile> MissionOverlay(bool withSlots = true)
     {
         var result = new Dictionary<string, MissionOverlayFile>(VfsPath.Comparer);
         foreach (var (path, document) in documents)
         {
-            if (!ReferenceEquals(document.State, document.Initial) && SectionKeys.IsMissionFile(path))
+            if (!ReferenceEquals(document.State, document.Initial) && SectionKeys.IsMissionFile(path) &&
+                (withSlots || StorySlotOf(path) == null))
                 result[path] = OverlayOf(document, document.State);
         }
         return result;

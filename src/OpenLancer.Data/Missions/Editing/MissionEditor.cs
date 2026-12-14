@@ -277,7 +277,9 @@ public sealed partial class MissionEditor
         // are not necessary then.
         if (session.WorkingMissionLists().Count == 0)
             return [];
-        var inputs = world.Inputs().WithOverlay(session.MissionOverlay());
+        // The checks read the slot scripts only for their conversations, from the session. So the overlay leaves them
+        // out.
+        var inputs = world.Inputs().WithOverlay(session.MissionOverlay(withSlots: false));
         var sections = MissionLinkChecks.Sections(inputs.Links, inputs.World, inputs.Ledger, inputs.ActiveModId);
         var scripts = ScriptPaths().Select(p => MissionRun.Info(inputs, p)).ToList();
         var linked = scripts

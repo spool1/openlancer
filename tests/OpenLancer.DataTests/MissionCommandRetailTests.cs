@@ -44,14 +44,28 @@ public sealed class MissionCommandRetailTests(ITestOutputHelper output)
         Assert.True(time < TimeSpan.FromSeconds(2), $"The run took {time.TotalMilliseconds:F0} ms.");
     }
 
-    [Fact]
+    /// <summary>The gates of the mission commands on M10, also with a new mission that the mission list of the active
+    /// mod links. With a list, each command also compares the link checks before and after it.</summary>
+    [Theory]
     [Trait(Timing.Category, Timing.Performance)]
-    public void TheGatesOfOneCommandABatchAndAnUndoOnM10()
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheGatesOfOneCommandABatchAndAnUndoOnM10(bool withLink)
     {
-        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), "m6bgates");
+        using var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), withLink ? "m6bgateslink" : "m6bgates");
         var session = Open(workspace);
         var missions = session.Missions;
         var m10 = Slot(session, "M10");
+        if (withLink)
+        {
+            var script = session.DataPath(@"MISSIONS\OLGATES\linked.ini")!;
+            Apply(missions, new CreateScript(script));
+            Apply(missions, new SetMissionLink(new ScriptRef(script))
+            {
+                FirstWindow = "after_m03", Start = "launch", Base = "li01_01_base",
+            });
+            Assert.NotNull(missions.Model(script).Analysis.Script.Link);
+        }
         missions.Model(m10);
         var triggers = Triggers(session, m10).Where(t => !t.Repeated).Select(t => t.Name).ToList();
         // The first edit runs the base-game analysis of M10 once (section 7 of the M6b design).
