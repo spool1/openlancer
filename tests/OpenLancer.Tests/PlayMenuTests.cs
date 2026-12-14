@@ -6,7 +6,9 @@ using LibreLancer.Data;
 using LibreLancer.Data.GameData;
 using LibreLancer.Data.GameData.World;
 using LibreLancer.Data.IO;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Missions.Run;
 using OpenLancer.Editor.Play;
 using OpenLancer.Runtime.Play;
 using Xunit;
@@ -14,7 +16,8 @@ using Xunit;
 namespace OpenLancer.Tests;
 
 /// <summary>The lists of the Play menu: the bases of Play at base (section 9.7 of the M4 design) and the ship packages
-/// (section 11.2). Also the checks before a play, which the Play menu and the agent tool play share.</summary>
+/// (section 11.2). Also the checks before a play, which the Play menu and the agent tool play share, and the state of the
+/// item "From the link" of the submenu "Play mission".</summary>
 public sealed class PlayMenuTests
 {
     private static readonly StarSystem[] Systems =
@@ -166,6 +169,26 @@ public sealed class PlayMenuTests
         Assert.Null(PlayChecks.NewBases([], GameData));
     }
 
+    /// <summary>
+    /// "From the link" is on for a script with its own link, and its tooltip tells the start rule of the link: a launch
+    /// from the base or the offer on the job board (section 5.2 of the mission list design). The item is off for the
+    /// script of a story slot, for a script without a link and for a link that names another script. Its tooltip then
+    /// gives the reason of the start plan.
+    /// </summary>
+    [Fact]
+    public void TheItemFromTheLinkTellsTheStartRuleOrWhyItIsOff()
+    {
+        var path = MissionTestData.Path;
+        var board = StartPlanTests.Link with { Start = MissionStart.JobBoard };
+
+        Assert.Equal((null, PlayMenu.LaunchLinkTip), PlayMenu.LinkItem(path, StartHost.NewMission(StartPlanTests.Link)));
+        Assert.Equal((null, PlayMenu.JobBoardLinkTip), PlayMenu.LinkItem(path, StartHost.NewMission(board)));
+        Assert.Equal((StartPlan.SlotLinkReason("M99"), null), PlayMenu.LinkItem(path, StartPlanTests.Host));
+        Assert.Equal((StartPlan.NoLinkReason, null), PlayMenu.LinkItem(path, StartHost.NewMission("ol_test")));
+        Assert.Equal((StartPlan.OtherScriptReason("ol_rescue", @"missions\test\test.ini"), null),
+            PlayMenu.LinkItem(@"DATA\MISSIONS\XTEST\test.ini", StartHost.NewMission(StartPlanTests.Link)));
+    }
+
     [Fact]
     public void TheTextsOfTheChecksPassTheSteLint()
     {
@@ -173,7 +196,8 @@ public sealed class PlayMenuTests
         [
             PlayChecks.NoProfile, PlayChecks.NoGameData, PlayChecks.NoOpenSystem, PlayChecks.NoSystem("ol_sys"),
             PlayChecks.NotInScene("ol_sys"), PlayChecks.NoBase("ol_base_01"), PlayChecks.SaveFirst("ol_base_02"),
-            PlayChecks.NewBasesNote,
+            PlayChecks.NewBasesNote, PlayMenu.LaunchLinkTip, PlayMenu.JobBoardLinkTip, StartPlan.SlotLinkReason("M02"),
+            StartPlan.NoLinkReason, StartPlan.OtherScriptReason("ol_rescue", @"missions\test\test.ini"),
         ];
 
         Assert.Empty(texts.SelectMany(t => SteLint.Problems(t)));

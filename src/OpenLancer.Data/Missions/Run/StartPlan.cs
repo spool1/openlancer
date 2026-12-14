@@ -217,8 +217,10 @@ public sealed record StartPlan
     /// <summary>The prefix of a refusal in the Console (section 8.4 of the M6c design).</summary>
     public const string RefusalPrefix = "Play from here is not available: ";
 
-    /// <summary>The name of a start from the link in the UI texts.</summary>
-    public const string FromLinkName = "From the link";
+    /// <summary>The name of a start from the link in the UI texts, as "Mission start" names the mission start. The Console
+    /// then gives "OpenLancer plays ol_rescue from Link start." The Play menu item of this start is "From the
+    /// link".</summary>
+    public const string LinkStartName = "Link start";
 
     /// <summary>The install path of the script.</summary>
     public required string Script { get; init; }
@@ -302,8 +304,8 @@ public sealed record StartPlan
     public bool Combat { get; init; }
 
     /// <summary>The name of the start in the UI texts (section 8.1 of the M6c design): "Mission start", "Checkpoint
-    /// {trigger}", "{trigger} (approximate)" or "From the link".</summary>
-    public string StartName => FromLink ? FromLinkName : NameOf(Kind, Start);
+    /// {trigger}", "{trigger} (approximate)" or "Link start".</summary>
+    public string StartName => FromLink ? LinkStartName : NameOf(Kind, Start);
 
     /// <summary>The setup triggers as the INI text of a patch: each section with <c>ol.new = true</c> (section 5.4 of
     /// the M6c design). Empty when the plan has no setup trigger.</summary>

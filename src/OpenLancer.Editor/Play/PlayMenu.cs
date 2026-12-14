@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using LibreLancer.Data.GameData.World;
+using LibreLancer.Data.Schema.MissionLists;
 using LibreLancer.ImUI;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Editor.Logs;
@@ -185,11 +186,12 @@ internal sealed class PlayMenu(EditorWindow window)
     }
 
     /// <summary>
-    /// The submenu "Play mission" while a mission is open (section 5.2 of the M6c design): the play start, the mission
-    /// start, one item for each checkpoint, and "Restart the mission" while a mission play runs. Only the Play button of a
-    /// node, "Play from here" and "Set as play start" change the play start. The item of the play start shows F5 while F5
-    /// runs it. The mission start and the checkpoints start at their suggested places, because the start place of the play
-    /// start is for its own start.
+    /// The submenu "Play mission" while a mission is open (section 5.2 of the M6c design): the play start, the link, the
+    /// mission start, one item for each checkpoint, and "Restart the mission" while a mission play runs. Only the Play
+    /// button of a node, "Play from here" and "Set as play start" change the play start. The item of the play start shows
+    /// F5 while F5 runs it. The mission start and the checkpoints start at their suggested places, because the start place
+    /// of the play start is for its own start. The link comes before the mission start, because the start rule of the
+    /// link starts the mission (section 5.2 of the mission list design).
     /// </summary>
     private void MissionMenu()
     {
@@ -210,13 +212,19 @@ internal sealed class PlayMenu(EditorWindow window)
         }
 
         ImGui.SetItemTooltip("Play the mission from its play start in OpenLancer.");
+        var (linkBlock, linkTip) = LinkItem(script!, analysis!.Script.Host);
+        if (MenuItems.Item("From the link", linkBlock, linkTip))
+        {
+            plays.PlayFromLink(script!);
+        }
+
         if (ImGui.MenuItem("From the mission start"))
         {
             plays.Request(new MissionPlayRequest(script!, MissionStartPoint.MissionStart));
         }
 
         ImGui.SetItemTooltip(MissionStartTip);
-        foreach (var checkpoint in DryRun.Checkpoints(analysis!.Index))
+        foreach (var checkpoint in DryRun.Checkpoints(analysis.Index))
         {
             if (ImGui.MenuItem($"From checkpoint {RunOverlay.TriggerName(analysis, checkpoint.Nickname)}"))
             {
@@ -246,6 +254,24 @@ internal sealed class PlayMenu(EditorWindow window)
 
     internal const string RestartTip = "Start the mission play again from its start, with the saved files. Unsaved " +
                                        "edits do not go to the game.";
+
+    /// <summary>The tooltip of "From the link" for a link with the start "launch".</summary>
+    internal const string LaunchLinkTip = "Play the mission in OpenLancer as the game starts it from its link. The play " +
+                                          "starts docked at the base of the link. Launch, and the mission starts after " +
+                                          "the delay of the link. The play start does not change.";
+
+    /// <summary>The tooltip of "From the link" for a link with the start "jobboard".</summary>
+    internal const string JobBoardLinkTip = "Play the mission in OpenLancer as the game starts it from its link. The " +
+                                            "play starts docked at the base of the link. Accept the offer of the link on " +
+                                            "the job board to start the mission. The play start does not change.";
+
+    /// <summary>The state of "From the link" for a script and its host: the reason of the start plan when the item is off
+    /// (the script of a story slot, a script without a link, or a link that names another script), else the tooltip of
+    /// the start rule of the link.</summary>
+    internal static (string? Reason, string? Tooltip) LinkItem(string script, StartHost host) =>
+        StartPlan.MakeFromLink(script, host) is { CanStart: false, Reason: var reason }
+            ? (reason, null)
+            : (null, host.Link!.Start == MissionStart.JobBoard ? JobBoardLinkTip : LaunchLinkTip);
 
     /// <summary>The reason of Stop while no game runs.</summary>
     internal const string NoGameRuns = "No game runs.";

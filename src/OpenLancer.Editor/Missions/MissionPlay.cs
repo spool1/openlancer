@@ -221,6 +221,11 @@ internal sealed class MissionPlay(IMissionPlayEditor editor) : IMissionPlayHost
         return PlayFromPlayStart(script);
     }
 
+    /// <summary>"From the link" in the Play menu: plays a script as the start rule of its link starts it (section 5.2 of
+    /// the mission list design). The play start does not change.</summary>
+    public Task<PlayRequestResult> PlayFromLink(string script) =>
+        Request(new MissionPlayRequest(script, MissionStartPoint.MissionStart) { FromLink = true });
+
     /// <summary>
     /// The mission play request (section 7.2 of the M6c design). Play saves the active mod, then the start makes its
     /// plan from the model of the saved script and writes the start save and the test layer. While a mission play runs,
@@ -285,7 +290,7 @@ internal sealed class MissionPlay(IMissionPlayEditor editor) : IMissionPlayHost
                 EditErrorKind.NotFound);
         }
 
-        var plan = StartPlan.Make(index, host, request.Start, request.Place, request.PlaceBase);
+        var plan = request.PlanOf(index, host);
         return plan.CanStart ? null : PlayRequestResult.Refused(status, "StartRefused", plan.Reason!) with { Plan = plan };
     }
 

@@ -32,6 +32,17 @@ internal sealed record MissionPlayRequest(string Script, MissionStartPoint Start
     /// button of the Play start page and the menu item "From the play start". Only such a request makes the play start
     /// the mission start when its trigger is gone (decision D762).</summary>
     public bool FromPlayStart { get; init; }
+
+    /// <summary>True for a start from the link, the menu item "From the link" (section 5.2 of the mission list design).
+    /// The play starts docked at the base of the link, and the start rule of the link starts the mission. The start of the
+    /// request is then the mission start, and the place choice has no effect.</summary>
+    public bool FromLink { get; init; }
+
+    /// <summary>The start plan of the request for the model of its script: the plan of a start from the link, else the
+    /// plan of the start at the place choice.</summary>
+    /// <param name="play">The place of the play after the start check, or null (see <see cref="StartPlan.Make"/>).</param>
+    public StartPlan PlanOf(MissionIndex index, StartHost host, StartSavePlace? play = null) =>
+        FromLink ? StartPlan.MakeFromLink(Script, host) : StartPlan.Make(index, host, Start, Place, PlaceBase, play: play);
 }
 
 /// <summary>What a mission play start reads from the editor. <see cref="MissionPlay"/> gives it, and the tests give a
@@ -95,13 +106,15 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
     public string HostName => Plan?.Host.Name ?? MissionFiles.Display(Request.Script);
 
     public string StartName => Plan?.StartName ??
-                               StartPlan.NameOf(Request.Start.IsMissionStart ? StartKind.MissionStart : StartKind.Approximate,
-                                   Request.Start);
+                               (Request.FromLink ? StartPlan.LinkStartName
+                                   : StartPlan.NameOf(Request.Start.IsMissionStart ? StartKind.MissionStart
+                                       : StartKind.Approximate, Request.Start));
 
     public bool Approximate => Plan?.Kind == StartKind.Approximate;
 
-    // The plan uses the suggested place for a base choice without a base.
-    public bool ReadsScene => Request is not { Place: StartPlaceChoice.Base, PlaceBase: not null };
+    // The plan uses the suggested place for a base choice without a base. A start from the link is at the base of the
+    // link.
+    public bool ReadsScene => Request is not ({ Place: StartPlaceChoice.Base, PlaceBase: not null } or { FromLink: true });
 
     public IReadOnlySet<string> SetupTriggers =>
         (Plan?.Setup ?? []).Select(t => t.Nickname).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -146,7 +159,7 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
             }
         }
 
-        var plan = StartPlan.Make(index, startHost, Request.Start, Request.Place, Request.PlaceBase);
+        var plan = Request.PlanOf(index, startHost);
         if (!plan.CanStart)
         {
             return Refuse(plan.Reason!);
@@ -161,7 +174,7 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
         // point: the point after the start check, also for the Scene camera.
         if (plan.Kind == StartKind.Approximate)
         {
-            plan = StartPlan.Make(index, startHost, Request.Start, Request.Place, Request.PlaceBase, play: place);
+            plan = Request.PlanOf(index, startHost, place);
             if (!plan.CanStart)
             {
                 return Refuse(plan.Reason!);

@@ -85,7 +85,7 @@ public static class StartSaveText
         Text([PlayerSection(plan, place, time, ship), .. MissionPart(plan)]);
 
     /// <summary>The text of the description: "OpenLancer start: {slot}, {start}" (section 5.5 of the M6c design). A new
-    /// mission gives its nickname in place of the slot, and a start from the link has the start "From the link".</summary>
+    /// mission gives its nickname in place of the slot, and a start from the link has the start "Link start".</summary>
     public static string Description(StartPlan plan) => $"OpenLancer start: {plan.Host.Name}, {plan.StartName}";
 
     /// <summary>The hex form of a text that a save reads: four hex digits for each UTF-16 unit, high byte first. The text

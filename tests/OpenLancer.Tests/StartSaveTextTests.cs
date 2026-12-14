@@ -263,7 +263,7 @@ public sealed class StartSaveTextTests
             [BStoryMissionDone]
 
             """.ReplaceLineEndings("\r\n"), text);
-        Assert.Equal("OpenLancer start: ol_rescue, From the link", StartSaveText.Description(plan));
+        Assert.Equal("OpenLancer start: ol_rescue, Link start", StartSaveText.Description(plan));
         Assert.Equal((2, null, null), (save.OLMissions!.Version, save.OLMissions.Running, save.OLMissions.Script));
         Assert.Empty(save.OLMissions.Done);
         Assert.Throws<ArgumentException>(() => StartSaveText.OpenLancer(

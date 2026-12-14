@@ -1360,7 +1360,7 @@ public sealed class StartPlanTests
         Assert.Empty(plan.SavedTriggers);
         Assert.Empty(plan.Setup);
         Assert.Empty(plan.Warnings);
-        Assert.Equal((StartPlan.FromLinkName, "From the link"), (plan.StartName, StartPlan.FromLinkName));
+        Assert.Equal((StartPlan.LinkStartName, "Link start"), (plan.StartName, StartPlan.LinkStartName));
         Assert.Equal(
             [(@"DATA\MODS\ol_mod\ol_missions.ini", "[OLMission]\r\nnickname = ol_rescue\r\ntest = true\r\n")],
             plan.LayerPatches);

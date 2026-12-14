@@ -539,6 +539,67 @@ public sealed class MissionPlayTests : IDisposable
         Assert.Equal($"OpenLancer plays ol_test from {start.StartName}.", MissionPlayTexts.Start(start));
     }
 
+    /// <summary>
+    /// "From the link" in the Play menu plays a script as the start rule of its link starts it (section 5.2 of the mission
+    /// list design). The request saves as F5 does. The start save names no running mission, and the play starts docked
+    /// at the base of the link without a read of the Scene. The test layer gives the link the test key in the mission list
+    /// of its mod. The play start of the user does not change.
+    /// </summary>
+    [Fact]
+    public async Task AStartFromTheLinkWritesTheSaveAndTheLayerOfTheLinkAndKeepsThePlayStart()
+    {
+        editor.Host = StartHost.NewMission(StartPlanTests.Link);
+        var playStart = new PlayStartSetting("t_restore", "camera");
+        plays.SetPlayStart(ScriptPath, playStart);
+
+        var result = plays.PlayFromLink(ScriptPath);
+
+        var start = Assert.IsType<MissionPlayStart>(Assert.Single(editor.Requests));
+        Assert.Equal((true, MissionStartPoint.MissionStart, EditOrigin.User, false),
+            (start.Request.FromLink, start.Request.Start, start.Request.Origin, start.Request.FromPlayStart));
+        Assert.Equal([PlaySaveRule.Save], editor.Saves);
+        Assert.Null(editor.Asked);
+        Assert.True((await result.WaitAsync(Wait, TestContext.Current.CancellationToken)).Started);
+        Assert.Equal((false, StartPlan.LinkStartName), (start.ReadsScene, start.StartName));
+
+        var files = start.Prepare()!;
+
+        Assert.Null(start.Refusal);
+        Assert.Equal((true, StartPlaceKind.Base, "ol_base_b"), (start.Plan!.FromLink, start.Plan.Place.Kind,
+            start.Plan.Place.Base));
+        var save = File.ReadAllText(files.Save);
+        Assert.Contains("system = ol_sys_a\r\nbase = ol_base_b\r\n", save);
+        Assert.Contains("Mission = No_Mission\r\nMissionNum = 12\r\n", save);
+        Assert.Contains("[OLMissions]\r\nversion = 2\r\n\r\n", save);
+        Assert.DoesNotContain("running", save);
+        var list = Path.Combine(files.TestLayer!, "patches", "DATA", "MODS", "ol_mod", "ol_missions.ini");
+        Assert.Equal("[OLMission]\r\nnickname = ol_rescue\r\ntest = true\r\n", File.ReadAllText(list));
+        Assert.Equal([list], Directory.GetFiles(Path.Combine(files.TestLayer!, "patches"), "*", SearchOption.AllDirectories));
+        Assert.Equal("OpenLancer plays ol_rescue from Link start.", MissionPlayTexts.Start(start));
+        Assert.Empty(Console);
+        Assert.Equal(playStart, plays.PlayStartOf(ScriptPath));
+    }
+
+    /// <summary>A start from the link of the script of a story slot or of a script without a link does not start. The
+    /// start keeps the reason of the plan, and it writes no start save.</summary>
+    [Fact]
+    public void AStartFromTheLinkOfAScriptWithoutALinkTellsWhy()
+    {
+        var request = new MissionPlayRequest(ScriptPath, MissionStartPoint.MissionStart) { FromLink = true };
+        var slot = new MissionPlayStart(plays, request);
+
+        Assert.Null(slot.Prepare());
+
+        Assert.Equal(StartPlan.SlotLinkReason("M99"), slot.Refusal);
+        editor.Host = StartHost.NewMission("ol_test");
+        var none = new MissionPlayStart(plays, request);
+        Assert.Null(none.Prepare());
+        Assert.Equal(StartPlan.NoLinkReason, none.Refusal);
+        Assert.All([slot, none], s => Assert.Null(s.Plan));
+        Assert.False(File.Exists(PlayFolder.StartSavePath(editor.ProfilePath!)));
+        Assert.Empty(Console);
+    }
+
     /// <summary>The Console note of a start whose trigger is gone names the nickname of a new mission, as the banner of
     /// the play does.</summary>
     [Fact]
