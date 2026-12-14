@@ -242,11 +242,12 @@ A start in space at a point of the plan gets the start check of Play from camera
 A script without a story slot plays as a new mission, as the mission list of a mod starts it (see "Mission lists" in [MOD_FORMAT.md](MOD_FORMAT.md)). F5, a checkpoint and Play from here work as for a story slot, with these changes:
 
 - The start save names no story mission. Its section `[OLMissions]` names the new mission and its script, so the game starts the script at the load.
-- The nickname of the mission is the nickname of its link in the mission list. A script without a link gets the nickname `<mod id>_<file name>`.
+- The nickname of the mission is the nickname of its link in the mission list. A script without a link gets the nickname `<mod id>_<file name>`, with the file name without its extension, in lower case. A script outside a mod gets the file name alone. When a link has this nickname, a number goes at the end, for example `mymod_rescue_2`.
+- A save of the game cannot keep a script path of more than 59 characters below DATA, or a path with a ',' or a ';'. For a script without a link, the start refuses such a path before the launch, with the reason. The mission list skips a link with such a path.
 - The story stage is the stage of the first window of the link. A script without a link plays at stage 42, "After the story". The stage does not change at the accept, because a new mission does not move the story.
 - The start save sets no worth target, so the story waits. No story mission starts during the play.
 - At the mission start, the suggested start place is docked at the base of the link. A later start uses the place of the script. When no line of the script gives a place, it also uses the base of the link.
-- At the mission start, the game sends the accept after the load, as the plugin does when it starts the mission. A checkpoint start already has the accept. Another start has it when its path passes the accept.
+- At the mission start, the game sends the accept after the load, as the plugin does when it starts the mission. The Play log shows this accept as a "repair" line, because the start save has no accept. This is the expected start. A checkpoint start already has the accept. Another start has it when its path passes the accept.
 - The Console and the banner above the graph name the new mission by its nickname, for example "OpenLancer plays ol_rescue from Mission start." The graph shows the live view of the new mission (see "The live view" in [MISSIONS.md](MISSIONS.md)).
 
 A start in the linked game (Ctrl+F5) comes with a later version.

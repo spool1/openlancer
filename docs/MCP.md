@@ -1295,7 +1295,9 @@ The prompt `space_cutscene` gives all steps of a space cutscene with this tool (
 
 `mission_start_plan` gives the plan of a play of `script` from `start`, as the Play start page of the editor shows it. It changes nothing. `start` is `mission_start`, or the `trg:` or `sec:` reference of a trigger of the script. `start_place` is `suggested`, `camera`, or `base:` and the nickname of a base. `target` takes only `openlancer` in this version. A play from a trigger in a retail game comes with a later version.
 
-The result gives the plan in `plan`: the status, the kind of the start, the story state, the start place and the setup triggers. It also gives the replay path and the warnings. A plan that cannot start is data: `status` is `refused`, and `reason` tells why. For example, a path to the trigger that passes a trigger without a condition gives `refused`. A script without a story slot plays as a new mission, and its plan has no `slot`. A trigger that the script does not have gives `not_found`. A trigger of another script gives `invalid_argument`. A `prefab:` reference as `script` gives `invalid_argument` too, because a play starts only a mission script.
+The result gives the plan in `plan`: the status, the kind of the start, the story state, the start place and the setup triggers. It also gives the replay path and the warnings. A plan that cannot start is data: `status` is `refused`, and `reason` tells why. For example, a path to the trigger that passes a trigger without a condition gives `refused`.
+
+A script without a story slot plays as a new mission, and its plan has no `slot`. A script without a link also gives `refused` when a save of the game cannot keep its path. A trigger that the script does not have gives `not_found`. A trigger of another script gives `invalid_argument`. A `prefab:` reference as `script` gives `invalid_argument` too, because a play starts only a mission script.
 
 #### The generic tools on mission items
 
@@ -1736,7 +1738,7 @@ The reference gives the name of the trigger now. When you rename a trigger after
 
 The result also gives the state of Play, the mission and its script. `dropped` gives the number of changes that the game dropped because its queue was full. While only the game of a play copy runs, the result has no changes, because that game sends no changes to the editor. `game_runs` is then true.
 
-For a new mission outside the story slots, `mission` is the nickname of the new mission. When the editor cannot find the script of the mission, for example of a random mission of the job board, the result has no `script`. Each change then gives the nickname of its trigger.
+For a new mission outside the story slots, `mission` is the nickname of the new mission. Sometimes the editor cannot find the script of the mission. An example is a random mission of the job board. Then the result has no `script`. Each change then gives the nickname of its trigger.
 
 #### Images of the game
 

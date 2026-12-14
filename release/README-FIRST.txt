@@ -257,11 +257,12 @@ WHAT DOES NOT WORK YET
   mission_add_space_cutscene do it.
 - tools\olmissions\olmissions.dll is the mission plugin of the retail
   games. It starts the new missions of the mission lists of the mods.
-  Play (F5) does not read mission lists yet, and the export does not
-  install the plugin yet. To test a list in your game, copy the plugin
-  to DLLS\BIN of a copy of the game, and add its line to
-  EXE\freelancer.ini. The part "Mission lists" of the mod format page
-  tells the line:
+  Play (F5) reads the mission lists of the mods. It plays a script
+  without a story slot as a new mission. The part "Play a mission" of
+  the Play page tells how. The export does not install the plugin yet.
+  To test a list in your game, copy the plugin to DLLS\BIN of a copy
+  of the game, and add its line to EXE\freelancer.ini. The part
+  "Mission lists" of the mod format page tells the line:
 https://github.com/spool1/openlancer/blob/@DOCS_REF@/docs/MOD_FORMAT.md
 
 

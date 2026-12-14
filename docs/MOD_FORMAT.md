@@ -1373,7 +1373,7 @@ OpenLancer Play reads the mission lists of the mods of the play with the rules o
 - The length of the path of a list.
 - The length of the path of the `DATA` folder and the script path together.
 
-Play applies all other rules and gates of the plugin in the same order. The fork tests run the same scenarios as the plugin tests (see CONTRIBUTING.md).
+Play applies all other rules and gates of the plugin in the same order. The tests of the engine run the same scenarios as the plugin tests (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 - The Play log has a `decide` line for each decision, in the form of the plugin log. It also names each skipped link with the reason. The Play log is `OpenLancer.Play.log.txt` (see [PLAY.md](PLAY.md)).
 - The job board of a base in Play shows the offers of its `jobboard` links. Play shows the refusal of an offer in a popup. The retail games show it in the job board.
