@@ -54,6 +54,20 @@ public sealed class MissionLinkChecksTests
         });
     }
 
+    /// <summary>A section rule does not fire on a good value next to its case: a mission done first with a link, one
+    /// window, the line test = false and a worth below the worth of the next story mission.</summary>
+    [Theory]
+    [InlineData("after = act_plain")]
+    [InlineData("first_window = after_m05", "last_window = after_m05")]
+    [InlineData("test = false")]
+    [InlineData("worth_min = 15699")]
+    public void ASectionRuleDoesNotFireOnAGoodValue(params string[] lines)
+    {
+        using var ws = Workspace(Link(lines) + PlainLink());
+
+        Assert.Empty(ws.Session("act").Missions.LinkChecks());
+    }
+
     /// <summary>The worth warning takes the worth gaps of the earlier windows and of the first window: 3,500, 5,200 and
     /// 7,000 credits for the window after Mission 3. The window after the story has no gap.</summary>
     [Theory]

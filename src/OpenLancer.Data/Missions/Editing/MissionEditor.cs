@@ -265,10 +265,12 @@ public sealed partial class MissionEditor
     /// linked script.</param>
     internal IReadOnlyList<MissionLinkCheck> LinkChecks(string? script = null)
     {
+        // Without a list, the checks find nothing. The read of the lists alone is fast, and the names of the game data
+        // are not necessary then.
+        if (session.WorkingMissionLists().Count == 0)
+            return [];
         var inputs = world.Inputs().WithOverlay(session.MissionOverlay());
         var sections = MissionLinkChecks.Sections(inputs.Links, inputs.World, inputs.Ledger, inputs.ActiveModId);
-        if (inputs.Links.Lists.Count == 0)
-            return sections;
         var scripts = ScriptPaths();
         var linked = scripts
             .Where(p => script == null || VfsPath.Comparer.Equals(p, script))
