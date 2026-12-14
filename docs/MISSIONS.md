@@ -47,11 +47,18 @@ The toggle "base-game messages" shows the problems that the base game has too. T
 
 ### The Mission link page
 
-The Mission link page of the Inspector shows the link of the open mission to the story. A link is one section of the mission list of the mod. [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md tells the format. The info icon of the page tells what a link is and what it writes.
+The Mission link page of the Inspector shows the link of a mission script to the story. A link is one section of the mission list of the mod. [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md tells the format. The info icon of the page tells what a link is and what it writes.
+
+Two ways show the page:
+
+- Right-click a row of the Missions tab, then click "Link to the story...". On the row of a story slot, the item is off, and its tooltip gives the reason.
+- Click the toolbar chip "Link: {state}" of the Mission tab. It comes after the chip of the play start.
+
+The chip names the windows of the link, for example "Link: After Mission 3 or later", or "Link: Not linked". Its tooltip gives each part of the link, as the column Link does. When the link checks find errors, a warning chip follows it. The script of a story slot has no chip, because it cannot have a link.
 
 | Field | What it does |
 |---|---|
-| Script | The open mission. You cannot change this field. |
+| Script | The mission script of the link. You cannot change this field. |
 | Nickname | The name of the link. The editor makes it at the first change. The editor does not change a good nickname later, because saves name the mission by it. |
 | First window, Last window | The story windows in which the game can start the mission. When you pick no last window, it is After the story. |
 | Start | "At a launch from a base" or "On the job board of a base". |
@@ -236,6 +243,7 @@ In the Scene and Cutscene tabs, and in the Mission tab without an open mission, 
 |---|---|
 | Start | The point where Play starts the mission. Pick the mission start, a checkpoint or the trigger of the play start. |
 | Story slot or New mission | The story slot of the mission, or the nickname of a new mission outside the story slots. The start save names it. |
+| Link windows, Link start, Link base | For a new mission with a link: the story windows, the start and the base of the link. For example "After Mission 3 or later", "At a launch, after 3 s" and "Planet Manhattan (li01_01_base)". The Mission link page changes them. |
 | Story stage | The story stage in the start save. After the accept, it is the accept stage of the slot. A new mission does not change the stage. It plays at the stage of the first window of its link, or after the story when it has no link. |
 | Mission accepted | Yes when the start comes after the player accepts the mission. |
 | Start place | Where the player starts: the suggestion, a base that you pick, or the Scene camera. The suggestion is where the player is at this trigger in the game (see below). A base or a system that the game data does not have shows its reason under the field. The Scene camera without an open system, and a suggested Scene camera in a system that the Scene does not show, also show their reason. |

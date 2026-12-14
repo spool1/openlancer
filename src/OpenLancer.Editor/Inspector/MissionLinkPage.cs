@@ -16,8 +16,9 @@ using Keys = OpenLancer.Data.Missions.MissionLinkFields.Keys;
 namespace OpenLancer.Editor.Inspector;
 
 /// <summary>
-/// The Mission link page of the Inspector: the link of the open mission to the story, as named typed fields (see
-/// <see cref="MissionLinkPageModel"/>). Each change runs one command, so each change is one Undo step. A change that the
+/// The Mission link page of the Inspector: the link of a mission script to the story, as named typed fields (see
+/// <see cref="MissionLinkPageModel"/>). The row menu of the Missions tab and the toolbar chip of the Mission tab show it
+/// (see <see cref="MissionLinkWays"/>). Each change runs one command, so each change is one Undo step. A change that the
 /// command refuses keeps its values in the fields, and the reason shows at its field. The section of the link shows last
 /// as read-only raw INI with the marks of the link checks.
 /// </summary>

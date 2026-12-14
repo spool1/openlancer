@@ -99,8 +99,8 @@ internal sealed record LinkPageContext(MissionRunResult Result)
 }
 
 /// <summary>
-/// The Mission link page of the Inspector: the link of the open mission to the story, as named typed fields. The link is
-/// one <c>[OLMission]</c> section of a mission list. Each change makes one command <see cref="SetMissionLink"/> with
+/// The Mission link page of the Inspector: the link of a mission script to the story, as named typed fields. The link
+/// is one <c>[OLMission]</c> section of a mission list. Each change makes one command <see cref="SetMissionLink"/> with
 /// all fields of the link, so each change is one Undo step. "Remove link" makes one <see cref="RemoveMissionLink"/>. The
 /// model has no ImGui, so the tests check it.
 /// </summary>
@@ -129,8 +129,8 @@ internal sealed record MissionLinkPageModel
     public const string NotSet = "Not set";
 
     // The tooltips of the fields (UI rule 9).
-    public const string ScriptTip = "The mission script of the link: the open mission. The game starts it as a new " +
-                                    "mission outside the 14 story slots.";
+    public const string ScriptTip = "The mission script of the link. The game starts it as a new mission outside the " +
+                                    "14 story slots.";
     public const string NicknameTip = "The name of the link. The editor makes it at the first change. The editor does " +
                                       "not change a good nickname later, because saves name the mission by it.";
     public const string FirstWindowTip = "The first story window in which the game can start the mission. In a story " +
