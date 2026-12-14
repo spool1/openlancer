@@ -476,6 +476,31 @@ public sealed partial class AgentPlayToolTests
         Assert.Equal([1L, 2L, 3L], Changes(other).Select(c => c.Sequence));
     }
 
+    /// <summary>The trace of a new mission outside the story slots (section 5.1 of the mission list design): the game
+    /// names the mission by the nickname of its link, and the trace gives the script of the link and the trg: reference
+    /// of each change. A random mission of the job board maps to no script, so its changes give nicknames.</summary>
+    [Fact]
+    public void TheTraceOfANewMissionGivesItsScript()
+    {
+        var (host, editor) = Editor();
+        editor.Scripts =
+            [new(MissionTestData.Path, null, MissionScriptState.Replaced, "ol_mod", false) { Link = StartPlanTests.Link }];
+        editor.PlayStatus = PlayStatus.Running;
+        editor.Live.Started();
+        editor.Live.Take(new PlayEvent.MissionChanges("ol_rescue", true, 0,
+            [new MissionChange(100, "t_start", MissionChangeKind.Ran)]));
+
+        var trace = Ok(host, "mission_play_trace");
+        editor.Live.Take(new PlayEvent.MissionChanges("DestroyMission", true, 0,
+            [new MissionChange(100, "t_start", MissionChangeKind.Ran)]));
+        var random = Ok(host, "mission_play_trace");
+
+        Assert.Equal(("ol_rescue", Script), ((string?)trace["mission"], (string?)trace["script"]));
+        Assert.Equal(Trigger("t_start"), Changes(trace).Single().Trigger);
+        Assert.Equal(("DestroyMission", (string?)null), ((string?)random["mission"], (string?)random["script"]));
+        Assert.Equal("t_start", Changes(random).Single().Trigger);
+    }
+
     /// <summary>The limit cuts the changes of a long play into pages, and more tells that the play has more changes
     /// (section 8.4 of the MCP1 design). Without the limit, the page has the default rows of the limits. A limit above
     /// the largest page gives limit.</summary>
@@ -620,8 +645,18 @@ public sealed partial class AgentPlayToolTests
         /// <summary>The live trace of the mission of the game.</summary>
         public MissionLive Live { get; } = new(() => 0);
 
-        /// <summary>The script of the mission of the live trace, or null.</summary>
-        public string? LiveScript { get; set; }
+        /// <summary>The scripts of the last run of the mission checks.</summary>
+        public IReadOnlyList<MissionScriptInfo> Scripts { get; set; } = [];
+
+        private string? liveScript;
+
+        /// <summary>The script of the mission of the live trace: the script that a test sets, else the script that the
+        /// mission of the game maps to, as the Mission tab maps it. Or null.</summary>
+        public string? LiveScript
+        {
+            get => liveScript ?? MissionWorkspace.LiveScriptOf(Live.Mission, Scripts, null);
+            set => liveScript = value;
+        }
 
         public MissionIndex? IndexOf(string script) => Index;
 

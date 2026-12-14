@@ -88,8 +88,8 @@ public abstract record PlayEvent
     /// The trigger changes of the mission of the play since the last line (section 6.2 of the M6c design). The game
     /// writes at most one line each 100 ms, with at most 500 changes.
     /// </summary>
-    /// <param name="Mission">The name of the mission, for example <c>Mission_02</c>, or the type of a random
-    /// mission.</param>
+    /// <param name="Mission">The name of the mission: the nickname of a story mission, for example <c>Mission_02</c>,
+    /// the nickname of a new mission of a mission list, or the type of a random mission.</param>
     /// <param name="Reset">True in the first line after the game loaded the mission. The editor then clears the live
     /// trace of the play.</param>
     /// <param name="Dropped">The changes that the game dropped because its queue was full.</param>

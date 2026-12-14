@@ -319,8 +319,9 @@ internal sealed class MissionView : IDisposable
         /// <summary>No mission play runs.</summary>
         None,
 
-        /// <summary>The game runs a mission without a story slot, so the graph has no state of it.</summary>
-        NoSlot,
+        /// <summary>The game runs a mission that the editor cannot map to a script, so the graph has no state of
+        /// it.</summary>
+        UnknownMission,
 
         /// <summary>The graph shows another mission than the game runs.</summary>
         OtherMission,
@@ -329,22 +330,26 @@ internal sealed class MissionView : IDisposable
         Play,
     }
 
-    /// <summary>The text of the play banner while the game runs a mission without a story slot.</summary>
-    internal const string NoSlotBanner = "The game runs a mission that has no story slot.";
+    /// <summary>The text of the play banner while the game runs a mission that the editor cannot map to a script, for
+    /// example a random mission of the job board.</summary>
+    /// <param name="mission">The name of the mission that the game gives.</param>
+    internal static string UnknownMissionBanner(string mission) =>
+        $"The game runs the mission {mission}. The editor cannot find its script, so the graph shows no state.";
 
     /// <summary>The text of the play banner while the graph shows another mission than the game runs.</summary>
-    internal static string OtherMissionBanner(string liveSlot, string openSlot) =>
-        $"The game runs {liveSlot}. The graph shows {openSlot}.";
+    internal static string OtherMissionBanner(string liveHost, string openHost) =>
+        $"The game runs {liveHost}. The graph shows {openHost}.";
 
     /// <summary>The text of the play banner while the graph shows the mission of the game.</summary>
-    internal static string PlayBannerText(string slot, string start) =>
-        $"Play runs {slot} from {start}. The graph shows the state of the triggers in the game.";
+    internal static string PlayBannerText(string host, string start) =>
+        $"Play runs {host} from {start}. The graph shows the state of the triggers in the game.";
 
     /// <summary>
-    /// The play banner of a mission play: none while no mission play runs, the banner of a mission without a story slot,
-    /// the banner of another mission, or the banner of the play.
+    /// The play banner of a mission play: none while no mission play runs, the banner of a mission that the editor cannot
+    /// map, the banner of another mission, or the banner of the play.
     /// </summary>
-    /// <param name="liveScript">The script of the mission that the game runs, by its story slot, or null.</param>
+    /// <param name="liveScript">The script of the mission that the game runs (see
+    /// <see cref="MissionWorkspace.LiveScript"/>), or null.</param>
     /// <param name="liveKnown">True when a mission event named the mission of the game.</param>
     /// <param name="playScript">The script of the start of the mission play.</param>
     /// <param name="openScript">The script that the graph shows.</param>
@@ -358,7 +363,7 @@ internal sealed class MissionView : IDisposable
 
         // Before the first mission event, the game runs the script of the start.
         var live = liveScript ?? (liveKnown ? null : playScript);
-        return live == null ? PlayBanner.NoSlot
+        return live == null ? PlayBanner.UnknownMission
             : !string.Equals(live, openScript, StringComparison.OrdinalIgnoreCase) ? PlayBanner.OtherMission
             : PlayBanner.Play;
     }
@@ -385,18 +390,20 @@ internal sealed class MissionView : IDisposable
         var size = new Vector2(ImGui.GetContentRegionAvail().X, EditorLayout.StripHeight);
         switch (kind)
         {
-            case PlayBanner.NoSlot:
-                EditorLayout.Strip("##play-banner", () => BannerText(EditorIcons.Play, NoSlotBanner), size);
+            case PlayBanner.UnknownMission:
+                var mission = missions.Live.Mission!;
+                EditorLayout.Strip("##play-banner", () => BannerText(EditorIcons.Play, UnknownMissionBanner(mission)),
+                    size);
                 break;
             case PlayBanner.OtherMission:
                 var live = missions.LiveScript ?? play.Script;
-                var liveSlot = missions.Analysis(live)?.Script.Slot?.Slot ?? MissionFiles.Display(live);
-                var openSlot = analysis.Script.Slot?.Slot ?? MissionFiles.Display(analysis.Script.Path);
+                var liveHost = missions.Analysis(live)?.Script.Host.Name ?? MissionFiles.Display(live);
+                var openHost = analysis.Script.Host.Name;
                 EditorLayout.Strip("##play-banner", () =>
                 {
-                    BannerText(EditorIcons.Play, OtherMissionBanner(liveSlot, openSlot));
+                    BannerText(EditorIcons.Play, OtherMissionBanner(liveHost, openHost));
                     ImGui.SameLine();
-                    if (ImGui.SmallButton($"Open {liveSlot}"))
+                    if (ImGui.SmallButton($"Open {liveHost}"))
                     {
                         missions.OpenMission(live, show: true);
                     }

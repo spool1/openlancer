@@ -1,10 +1,14 @@
+using System.Collections.Generic;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
+using OpenLancer.Data.Missions.Run;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Missions;
+using OpenLancer.Editor.Play;
+using OpenLancer.Runtime.Play;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
 
@@ -12,7 +16,7 @@ namespace OpenLancer.Tests;
 
 /// <summary>
 /// The rules of the mission workspace that need no editor window (section 4 of the M6a design): the selection of a line
-/// of a problem, and the check of a kept selection of the Mission tab.
+/// of a problem, the check of a kept selection of the Mission tab, and the script of the mission of the live view.
 /// </summary>
 public sealed class MissionWorkspaceTests
 {
@@ -161,6 +165,73 @@ public sealed class MissionWorkspaceTests
     {
         Assert.Equal("Line 2: The game reads no such key. The editor kept the lines before the edit. Your text:\n[Trigger]\nx",
             MissionWorkspace.RawRefusal(["Line 2: The game reads no such key."], "[Trigger]\nx"));
+    }
+
+    /// <summary>
+    /// The live view maps the mission that the game names to a script (section 5.1 of the mission list design). A story
+    /// mission maps by its story slot, and a new mission by its link. A new mission without a link maps to the script of
+    /// the mission play that plays it, also when a link of another script has the same nickname. The game names a
+    /// random mission of the job board by its type, which maps to no script.
+    /// </summary>
+    [Fact]
+    public void TheMissionOfTheGameMapsToItsScript()
+    {
+        const string linked = @"DATA\MISSIONS\TEST\test.ini";
+        const string loose = @"DATA\MISSIONS\LOOSE\rescue.ini";
+        IReadOnlyList<MissionScriptInfo> scripts =
+        [
+            new(StartPlanTests.Slot.Path, StartPlanTests.Slot, MissionScriptState.Changed, "ol_mod", false),
+            new(linked, null, MissionScriptState.Replaced, "ol_mod", false) { Link = StartPlanTests.Link },
+            new(loose, null, MissionScriptState.Replaced, "ol", false),
+        ];
+        var play = new MissionWorkspace.LivePlay("ol_rescue", loose);
+
+        Assert.Equal(StartPlanTests.Slot.Path, MissionWorkspace.LiveScriptOf("MISSION_99", scripts, null));
+        Assert.Equal(linked, MissionWorkspace.LiveScriptOf("ol_rescue", scripts, null));
+        Assert.Equal(loose, MissionWorkspace.LiveScriptOf("ol_rescue", scripts, play));
+        Assert.Equal(loose, MissionWorkspace.LiveScriptOf("OL_RESCUE", [], play));
+        Assert.Equal(linked, MissionWorkspace.LiveScriptOf("ol_rescue", scripts, play with { Nickname = "ol_other" }));
+        Assert.Null(MissionWorkspace.LiveScriptOf("DestroyMission", scripts, play));
+        Assert.Null(MissionWorkspace.LiveScriptOf(null, scripts, play));
+        Assert.Null(MissionWorkspace.LiveScriptOf("ol_rescue", null, null));
+    }
+
+    /// <summary>The live view keeps the new mission of a mission play only. A story slot and a play without a plan give
+    /// none, so the nickname of a link never maps to the script of a story slot.</summary>
+    [Fact]
+    public void OnlyThePlanOfANewMissionGivesTheLivePlay()
+    {
+        Assert.Equal(new MissionWorkspace.LivePlay("ol_rescue", "s.ini"),
+            MissionWorkspace.LivePlay.Of(new Start("s.ini", StartHost.NewMission(StartPlanTests.Link))));
+        Assert.Equal(new MissionWorkspace.LivePlay("ol_test", "s.ini"),
+            MissionWorkspace.LivePlay.Of(new Start("s.ini", StartHost.NewMission("ol_test"))));
+        Assert.Null(MissionWorkspace.LivePlay.Of(new Start("s.ini", StartPlanTests.Host)));
+        Assert.Null(MissionWorkspace.LivePlay.Of(new Start("s.ini", null)));
+        Assert.Null(MissionWorkspace.LivePlay.Of(null));
+    }
+
+    /// <summary>A mission start with the plan of a host, or without a plan.</summary>
+    private sealed class Start(string script, StartHost? host) : IMissionStart
+    {
+        public string Script => script;
+
+        public string HostName => host?.Name ?? script;
+
+        public string StartName => "Mission start";
+
+        public bool Approximate => false;
+
+        public bool ReadsScene => false;
+
+        public IReadOnlySet<string> SetupTriggers { get; } = new HashSet<string>();
+
+        public StartPlan? Plan { get; } = host == null
+            ? null
+            : StartPlan.Make(MissionTestData.Index(StartPlanTests.Script), host, MissionStartPoint.MissionStart);
+
+        public string? Refusal => null;
+
+        public PlayStart.FromSave? Prepare() => null;
     }
 
     /// <summary>The note of the Mission tab while the session takes no edits (section 8.11 of the M6b design).</summary>

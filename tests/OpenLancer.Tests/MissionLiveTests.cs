@@ -239,6 +239,37 @@ public sealed class MissionLiveTests
         Assert.Equal(["t_start"], Names());
     }
 
+    /// <summary>
+    /// The live trace of a new mission (section 5.1 of the mission list design): the game names the mission by the
+    /// nickname of its link, and the query result gives the script of the link and the names of the session now. The
+    /// game of a random mission of the job board gives its type, so the result has no script and the names of the game.
+    /// </summary>
+    [Fact]
+    public void TheQueryResultOfANewMissionGivesItsScript()
+    {
+        IReadOnlyList<MissionScriptInfo> scripts =
+            [new(Path, null, MissionScriptState.Replaced, "ol_mod", false) { Link = StartPlanTests.Link }];
+        var live = Live();
+        live.Started();
+        live.Take(new PlayEvent.MissionChanges("ol_rescue", true, 0,
+            [new MissionChange(100, "t_start", MissionChangeKind.Ran)]));
+        live.Renamed(Renames(("t_start", "t_first")));
+
+        var result = live.Result(1, 0, PlayStatus.Running, gameRuns: false,
+            MissionWorkspace.LiveScriptOf(live.Mission, scripts, null));
+
+        Assert.Equal(("ol_rescue", Path), (result.Mission, result.Script));
+        Assert.Equal(["t_first"], result.Changes.Select(c => c.Trigger));
+
+        live.Take(new PlayEvent.MissionChanges("DestroyMission", true, 0,
+            [new MissionChange(100, "t_start", MissionChangeKind.Ran)]));
+        var random = live.Result(2, 0, PlayStatus.Running, gameRuns: false,
+            MissionWorkspace.LiveScriptOf(live.Mission, scripts, null));
+
+        Assert.Equal(("DestroyMission", null), (random.Mission, random.Script));
+        Assert.Equal(["t_start"], random.Changes.Select(c => c.Trigger));
+    }
+
     /// <summary>A change of the history with trigger renames in the test script.</summary>
     private static MissionScriptsChange Renames(params (string From, string To)[] renames) =>
         new(new Dictionary<string, long>(),

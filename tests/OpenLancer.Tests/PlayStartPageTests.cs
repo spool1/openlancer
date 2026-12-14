@@ -378,7 +378,8 @@ public sealed class PlayStartPageTests
             ("other start", MissionPlayStart.MissingPlayTrigger("M02", "t_wave")),
             ("mission start item", PlayMenu.MissionStartTip), ("checkpoint item", PlayMenu.CheckpointTip),
             ("restart item", PlayMenu.RestartTip), ("stop", PlayMenu.StopTip(false)), ("force stop", PlayMenu.StopTip(true)),
-            ("no slot banner", MissionView.NoSlotBanner), ("other banner", MissionView.OtherMissionBanner("M02", "M03")),
+            ("unknown mission banner", MissionView.UnknownMissionBanner("DestroyMission")),
+            ("other banner", MissionView.OtherMissionBanner("M02", "ol_rescue")),
             ("play banner", MissionView.PlayBannerText("M02", "Checkpoint t_restore")),
             ("no camera", MissionPlay.NoCameraSystem), ("unchecked point", EditorWindow.UncheckedPoint("New York (Li01)")),
             ("camera system", MissionPlay.CameraSystemReason("Li01")),
@@ -422,8 +423,9 @@ public sealed class PlayStartPageTests
     }
 
     /// <summary>The play banner of the Mission tab: none without a mission play, the banner of the play while the graph
-    /// shows the mission of the game, the banner of another mission, and the banner of a mission without a story slot
-    /// (section 6.3 of the M6c design). Before the first mission event, the game runs the script of the start.</summary>
+    /// shows the mission of the game, the banner of another mission, and the banner of a mission that the editor cannot
+    /// map (section 6.3 of the M6c design). Before the first mission event, the game runs the script of the start. A new
+    /// mission shows the banner of the play.</summary>
     [Fact]
     public void ThePlayBannerFollowsTheMissionOfTheGame()
     {
@@ -435,7 +437,16 @@ public sealed class PlayStartPageTests
         Assert.Equal(MissionView.PlayBanner.Play, MissionView.PlayBannerOf(true, null, false, m02, m02));
         Assert.Equal(MissionView.PlayBanner.OtherMission, MissionView.PlayBannerOf(true, m03, true, m02, m02));
         Assert.Equal(MissionView.PlayBanner.OtherMission, MissionView.PlayBannerOf(true, null, false, m03, m02));
-        Assert.Equal(MissionView.PlayBanner.NoSlot, MissionView.PlayBannerOf(true, null, true, m02, m02));
+        Assert.Equal(MissionView.PlayBanner.UnknownMission, MissionView.PlayBannerOf(true, null, true, m02, m02));
+        // A new mission maps to the script of its link, so the graph of that script shows the play.
+        const string rescue = @"DATA\MISSIONS\TEST\test.ini";
+        var live = MissionWorkspace.LiveScriptOf("ol_rescue",
+            [new MissionScriptInfo(rescue, null, MissionScriptState.Replaced, "ol_mod", false) { Link = StartPlanTests.Link }],
+            null);
+        Assert.Equal(MissionView.PlayBanner.Play, MissionView.PlayBannerOf(true, live, true, rescue, rescue));
+        Assert.Equal(MissionView.PlayBanner.OtherMission, MissionView.PlayBannerOf(true, live, true, rescue, m02));
+        Assert.Equal("The game runs the mission DestroyMission. The editor cannot find its script, so the graph shows no " +
+                     "state.", MissionView.UnknownMissionBanner("DestroyMission"));
     }
 
     private sealed class NamedStart : IMissionStart

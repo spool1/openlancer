@@ -95,14 +95,47 @@ internal sealed class MissionWorkspace
     private (MissionGraph Graph, int Version, long Tick, RunOverlay Overlay)? liveOverlay;
     private double stallCheck = double.NegativeInfinity;
 
+    // The new mission of the mission play whose mission the game loaded last, or null. It stays after the exit of the
+    // game, as the live trace does.
+    private LivePlay? livePlay;
+
     /// <summary>True while a mission play of OpenLancer runs.</summary>
     public bool MissionPlayRuns => window.Play.Mission != null && window.Play.Status != PlayStatus.Idle;
 
-    /// <summary>The script of the mission of the live trace, by its story slot, or null for a mission without a story
-    /// slot.</summary>
-    public string? LiveScript => Live.Mission is { } mission
-        ? Result?.Scripts.FirstOrDefault(s => string.Equals(s.Slot?.Controller, mission, StringComparison.OrdinalIgnoreCase))?.Path
-        : null;
+    /// <summary>The script of the mission of the live trace (see <see cref="LiveScriptOf"/>), or null.</summary>
+    public string? LiveScript => LiveScriptOf(Live.Mission, Result?.Scripts, livePlay);
+
+    /// <summary>The nickname and the script of the new mission of a mission play.</summary>
+    internal sealed record LivePlay(string Nickname, string Script)
+    {
+        /// <summary>The new mission of a mission start, or null for a story slot and before the first plan.</summary>
+        public static LivePlay? Of(IMissionStart? start) =>
+            start is { Plan.Host: { Slot: null } host } ? new LivePlay(host.Name, start.Script) : null;
+    }
+
+    /// <summary>
+    /// The script of a mission that the game names (section 5.1 of the mission list design). The nickname of a story
+    /// mission gives the script of its story slot. The nickname of the new mission of the mission play gives the script
+    /// of the play, also for a script without a link. The nickname of a link gives its script. Null for a mission that
+    /// the editor cannot map, for example a random mission of the job board.
+    /// </summary>
+    /// <param name="mission">The name of the mission that the game gives, or null.</param>
+    /// <param name="scripts">The scripts of the last run of the mission checks, or null.</param>
+    /// <param name="play">The new mission of the mission play, or null.</param>
+    internal static string? LiveScriptOf(string? mission, IReadOnlyList<MissionScriptInfo>? scripts, LivePlay? play)
+    {
+        if (mission == null)
+        {
+            return null;
+        }
+
+        bool Is(string? name) => string.Equals(name, mission, StringComparison.OrdinalIgnoreCase);
+        // The play comes before the links: the start save names the script of the play, also when a link of another
+        // script has the same nickname.
+        return scripts?.FirstOrDefault(s => Is(s.Slot?.Controller))?.Path
+               ?? (play != null && Is(play.Nickname) ? play.Script : null)
+               ?? scripts?.FirstOrDefault(s => Is(s.Link?.Nickname))?.Path;
+    }
 
     /// <summary>The live trace of a script while the graph shows it (section 6.3 of the M6c design): the game runs or ran
     /// the mission of the script, and the modder did not clear the trace. After the exit of the game, the dry run comes
@@ -138,11 +171,14 @@ internal sealed class MissionWorkspace
 
     /// <summary>
     /// Takes a mission event of the game (section 6.3 of the M6c design). The Console gets the end note of a trigger that
-    /// ends the mission (section 6.5). The trigger changes go to the Run log only.
+    /// ends the mission (section 6.5). The trigger changes go to the Run log only. The workspace also keeps the new
+    /// mission of the mission play that the game loads, for <see cref="LiveScript"/>.
     /// </summary>
     public void MissionChanged(PlayEvent.MissionChanges changes)
     {
-        Live.Take(changes, window.Play.LoadingMission?.SetupTriggers);
+        var loading = window.Play.LoadingMission;
+        livePlay = LivePlay.Of(loading);
+        Live.Take(changes, loading?.SetupTriggers);
         if (LiveScript is not { } script || Analysis(script) is not { } analysis)
             return;
         foreach (var note in LiveNotes.Ends(analysis, changes))

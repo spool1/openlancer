@@ -35,6 +35,28 @@ public sealed class MissionObserverQueueTests
         closed.Write();
     }
 
+    /// <summary>The game names a new mission of a mission list by its nickname (section 5.1 of the mission list design).
+    /// Each load gives its own event line with the name of the load, so the editor maps the changes of a new mission
+    /// after a story mission to the script of its link.</summary>
+    [Fact]
+    public void TheLinesOfANewMissionGiveItsNickname()
+    {
+        var observer = new MissionObserver();
+        var output = new System.IO.StringWriter();
+        var lines = new MissionLines(observer, output);
+        observer.MissionLoaded("Mission_02");
+        observer.TriggerChanged("t_start", MissionTriggerChange.Ran);
+        observer.MissionLoaded("ol_rescue");
+        observer.TriggerChanged("t_offer", MissionTriggerChange.Started);
+
+        lines.Write();
+        var events = output.ToString().Split('\n', System.StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => Assert.IsType<PlayEvent.MissionChanges>(PlayProtocol.ReadEvent(l.Trim()))).ToList();
+
+        Assert.Equal([("Mission_02", true, "t_start"), ("ol_rescue", true, "t_offer")],
+            events.Select(e => (e.Mission, e.Reset, e.Changes.Single().Trigger)));
+    }
+
     /// <summary>An output whose pipe the editor closed.</summary>
     private sealed class ClosedWriter : System.IO.TextWriter
     {
