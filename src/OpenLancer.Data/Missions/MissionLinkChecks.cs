@@ -35,6 +35,12 @@ public static class MissionLinkChecks
     internal static readonly IReadOnlyList<string> ErrorRules =
         ["L01", "L02", "L03", "L04", "L05", "L06", "L07", "L10", "L13", "L14"];
 
+    /// <summary>The message of rule L07: a link with <c>test = true</c>. The export gives it too (see
+    /// <see cref="Export.ModExport"/>).</summary>
+    internal const string TestText =
+        "The link has test = true. Only a play of one mission writes this line, into its test layer. With it, the " +
+        "game also starts the mission after its success and outside its windows. Remove the line.";
+
     /// <summary>
     /// Rules L01 to L08 and L14: the problems of each section of the lists, in the order of the engine reader. Each
     /// problem has the section as its target and the key of its line.
@@ -226,9 +232,7 @@ public static class MissionLinkChecks
         }
 
         if (fields.Test)
-            Add("L07", Keys.Test,
-                "The link has test = true. Only a play of one mission writes this line, into its test layer. With it, " +
-                "the game also starts the mission after its success and outside its windows. Remove the line.");
+            Add("L07", Keys.Test, TestText);
 
         if (fields.WorthMin is { } worth && fields.FirstWindow is { } window && StoryStartWorth(window) is var (label, limit) &&
             worth >= limit)

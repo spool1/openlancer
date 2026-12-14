@@ -9,6 +9,8 @@ using System.Threading.Tasks;
 using OpenLancer.Data;
 using OpenLancer.Data.Audio;
 using OpenLancer.Data.Export;
+using OpenLancer.Data.Missions;
+using OpenLancer.Data.Mods;
 using OpenLancer.Data.Publishing;
 using Xunit;
 using static OpenLancer.Tests.ExportGame;
@@ -607,6 +609,52 @@ public sealed class ModExportTests
         Assert.Equal([PackageForm.DropIn, PackageForm.Flmm], result.Packages.Select(p => p.Form));
         Assert.All(result.Packages, p => Assert.Null(p.Path));
         Assert.False(Directory.Exists(result.OutputFolder));
+    }
+
+    /// <summary>Only a play of one mission writes test = true, into its test layer. The save gate refuses the line, but
+    /// oltool export and the agent tools export the saved mod folder. So the export refuses each target, also the
+    /// target OpenLancer.</summary>
+    [Theory]
+    [InlineData(ModTargets.HdEdition, true)]
+    [InlineData(ModTargets.Vanilla, false)]
+    [InlineData(ModTargets.OpenLancer, false)]
+    public void ALinkWithTheTestLineRefusesEachTarget(string target, bool hd)
+    {
+        using var game = new ExportGame(hd);
+        game.AddInitialDlls();
+        var mod = game.Mod("m", new() { [@"files\DATA\MODS\m\ol_missions.ini"] = ListText + "\ntest = true\n" });
+
+        var result = ModExport.Run(game.Request(mod, ExportTarget.Find(target)!) with { Plugin = game.Plugin() });
+
+        Assert.False(result.Succeeded);
+        var error = Assert.Single(result.Problems);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal($@"Link m_one of the mission list DATA\MODS\m\ol_missions.ini: {MissionLinkChecks.TestText}",
+            error.Message);
+        Assert.Empty(result.Packages);
+        Assert.False(Directory.Exists(result.OutputFolder));
+    }
+
+    /// <summary>A patch line test = true gives the line to the link that the patch changes, so a patch of a list counts
+    /// too. A link without a nickname gets its number in the list.</summary>
+    [Fact]
+    public void APatchWithTheTestLineAndALinkWithoutANicknameRefuseTheExport()
+    {
+        using var game = new ExportGame();
+        var mod = game.Mod("m", new()
+        {
+            [@"patches\DATA\MODS\low\ol_missions.ini"] = "[OLMission]\nnickname = low_one\ntest = true\n",
+            [@"files\DATA\MODS\m\ol_missions.ini"] = ListText + "\n\n[OLMission]\nscript = missions\\m\\two.ini\ntest = true\n",
+        });
+
+        var result = ModExport.Run(game.Request(mod, ExportTarget.OpenLancer));
+
+        Assert.Equal(
+        [
+            $@"Link low_one of the mission list DATA\MODS\low\ol_missions.ini: {MissionLinkChecks.TestText}",
+            $@"Link number 2 of the mission list DATA\MODS\m\ol_missions.ini: {MissionLinkChecks.TestText}",
+        ], result.Problems.Select(p => p.Message));
+        Assert.Empty(result.Packages);
     }
 
     /// <summary>A mod without a mission list needs no plugin. Its packages are the same with and without a plugin, and

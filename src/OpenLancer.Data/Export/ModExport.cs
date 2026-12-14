@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Games;
 using OpenLancer.Data.IO;
+using OpenLancer.Data.Missions;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Overlay;
 using OpenLancer.Data.Publishing;
@@ -328,6 +330,14 @@ public static class ModExport
             prepared.Refused = true;
             return prepared;
         }
+        // The save gate refuses a test line, but oltool export and the agent tools export the saved mod folder. Each
+        // target gets the line, also the target OpenLancer, whose package is the mod folder.
+        if (TestLinks(mod) is { Count: > 0 } testLinks)
+        {
+            prepared.AddRange(testLinks);
+            prepared.Refused = true;
+            return prepared;
+        }
         if (!request.ChecklistOnly && InGitWorkTree(output))
             prepared.Add(Diagnostic.Warning(output, "The export folder is in a git repository. The packages hold merged " +
                                                     "game files. Do not commit them."));
@@ -434,6 +444,39 @@ public static class ModExport
 
     private static string? OutputRefusal(string output, ExportRequest request) =>
         FolderRefusal(output, request.Mod.Folder, GameRoots(request));
+
+    /// <summary>
+    /// Rule L07 of the mission links (<see cref="MissionLinkChecks.TestText"/>) for each mission list of the mod: each
+    /// whole file and each patch at <c>MODS\&lt;mod folder&gt;\ol_missions.ini</c> below a data folder. The check reads
+    /// the files of the mod alone, because the target OpenLancer can have no game files. A patch line
+    /// <c>test = true</c> gives the line to the link that the patch changes, so a patch counts too.
+    /// </summary>
+    private static List<Diagnostic> TestLinks(Mod mod)
+    {
+        var result = new List<Diagnostic>();
+        var lists = mod.Files.Concat(mod.Patches).Where(f => IsMissionList(f.Key))
+            .OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.Value, StringComparer.OrdinalIgnoreCase);
+        foreach (var (path, disk) in lists)
+        {
+            var sections = MissionListSection.Parse(File.ReadAllBytes(disk));
+            for (var i = 0; i < sections.Count; i++)
+            {
+                // The script check of the read needs the files of a game. Rule L07 does not use it.
+                var fields = MissionLinkFields.Read(sections[i], _ => true).Fields;
+                if (fields.Test)
+                    result.Add(Diagnostic.Error(disk,
+                        $"Link {fields.Nickname ?? $"number {i + 1}"} of the mission list {path}: " +
+                        MissionLinkChecks.TestText));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>True for the install path of a mission list: <c>MODS\&lt;mod folder&gt;\ol_missions.ini</c> below a data
+    /// folder.</summary>
+    private static bool IsMissionList(string path) =>
+        Path.GetFileName(path).Equals(MissionList.FileName, StringComparison.OrdinalIgnoreCase) &&
+        Path.GetFileName(VfsPath.Parent(VfsPath.Parent(path))).Equals("MODS", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Checks each listed screenshot (decision D586). A failure is an error, and then no screenshot goes into
     /// the export.</summary>
