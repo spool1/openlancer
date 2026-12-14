@@ -1264,7 +1264,7 @@ An entry of the saved `audio/lines.json` can have the source `speech_service`. T
 
 A mod can add new missions outside the 14 story slots of the game. The mission list of the mod tells when and where each new mission starts. The mission plugin of the retail games, `olmissions.dll`, reads the lists.
 
-In this version, only the plugin reads the lists. OpenLancer Play does not read them yet, and the export does not install the plugin yet. The release has the plugin in the folder `tools\olmissions`. To test a list in the game, install the plugin by hand in a copy of the game (see "The plugin line").
+OpenLancer Play also reads the lists (see "Mission lists in OpenLancer Play"). In this version, the export does not install the plugin yet. The release has the plugin in the folder `tools\olmissions`. To test a list in the game, install the plugin by hand in a copy of the game (see "The plugin line").
 
 The list of a mod is the whole file `DATA/MODS/<mod id>/ol_missions.ini`. Put it in `files/` of the mod. The plugin finds the lists itself, so `freelancer.ini` needs no `[Data]` line for them. The plugin reads the list of each folder in `DATA/MODS` in the order of the folder names. Upper-case and lower-case letters have the same place in this order.
 
@@ -1365,6 +1365,20 @@ The plugin also skips the list of a mod folder when the path of the list has 260
 The log also names each line that the plugin ignores: an unknown key, a line without `=` and a line before the first section. For an unknown section, the log has one line, and the plugin ignores each line of the section.
 
 `test = true` is only for a test of one mission. A link with it can start also after a success, outside its windows, before its `after` missions and below its `worth_min`. An exported mod must not have it.
+
+### Mission lists in OpenLancer Play
+
+OpenLancer Play reads the mission lists of the mods of the play with the rules of the plugin. Play leaves out two rules, because they depend on the folder of the retail game:
+
+- The length of the path of a list.
+- The length of the path of the `DATA` folder and the script path together.
+
+Play applies all other rules and gates of the plugin in the same order. The fork tests run the same scenarios as the plugin tests (see CONTRIBUTING.md).
+
+- The Play log has a `decide` line for each decision, in the form of the plugin log. It also names each skipped link with the reason. The Play log is `OpenLancer.Play.log.txt` (see [PLAY.md](PLAY.md)).
+- The job board of a base in Play shows the offers of its `jobboard` links. Play shows the refusal of an offer in a popup. The retail games show it in the job board.
+- The saves of Play keep the section `[OLMissions]` (see "The save section"). A save of Play keeps `mission_accepted = 1` while the player has accepted the running mission.
+- The game data of a reload of Play has the lists again, so a reload reads each change of a list.
 
 ### The plugin line
 
