@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Data.Mods;
@@ -60,6 +61,61 @@ public sealed class TestLayerTests
         Assert.Equal(TestLayer.ModId, Mod.Load(folder).Id);
         Assert.Equal(["layer"], Directory.GetDirectories(start).Select(d => Path.GetFileName(d)));
     }
+
+    /// <summary>
+    /// The patch of a start from the link (section 5.2 of the mission list design): the layer gives the link
+    /// <c>test = true</c> in the whole list file of a lower mod. The patch finds the <c>[OLMission]</c> section by its
+    /// nickname. The link keeps each other key, also each repeated <c>after</c> line, and the other links do not
+    /// change.
+    /// </summary>
+    [Fact]
+    public void ThePatchOfALinkGivesTheTestKeyToTheLinkInTheListOfALowerMod()
+    {
+        using var ws = new TestWorkspace();
+        ws.WriteBase(MissionTestData.Path, StartPlanTests.Script);
+        var low = ws.Mod("low", new() { [@"files\" + ListPath] = ListText });
+        var folder = Path.Combine(ws.Root, "test.play", "start", "layer");
+        TestLayer.Write(folder, ListPath, "[OLMission]\r\nnickname = ol_board\r\ntest = true\r\n");
+
+        var before = MissionList.Read(ws.Build(low).CreateFileSystem(), @"DATA\");
+        var overlay = ws.Build(low, Mod.Load(folder));
+        var after = MissionList.Read(overlay.CreateFileSystem(), @"DATA\");
+
+        Assert.Empty(overlay.Diagnostics);
+        Assert.Equal(["ol_first", "ol_board"], before.Links.Select(l => l.Nickname));
+        Assert.Equal(["ol_first", "ol_intro"], before.Find("ol_board")!.After);
+        Assert.False(before.Find("ol_board")!.Test);
+        Assert.Equal([before.Links[0], before.Links[1] with { Test = true }], after.Links);
+    }
+
+    private const string ListPath = @"DATA\MODS\ol_mod\ol_missions.ini";
+
+    /// <summary>A list with a launch link and a job-board link with each key of the format.</summary>
+    private const string ListText = """
+        [OLMission]
+        nickname = ol_first
+        script = missions\test\test.ini
+        first_window = after_m01
+        start = launch
+        base = ol_base_a
+        delay = 3
+
+        [OLMission]
+        nickname = ol_board
+        script = missions\test\test.ini
+        first_window = after_m03
+        last_window = after_m08
+        start = jobboard
+        base = ol_base_b
+        worth_min = 20000
+        after = ol_first
+        after = ol_intro
+        offer_title = 101
+        offer_text = 102
+        offer_briefing = 103
+        offer_icon = 2
+        offer_reward = 8000
+        """;
 
     [Fact]
     public void TheLayerIsNotAModOfTheProfile()
