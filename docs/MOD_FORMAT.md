@@ -1436,7 +1436,8 @@ A mod does not add this line with a patch, because a patch of `freelancer.ini` c
 - When the file of the game already has the line, the export adds no second line. A warning tells when that line is not the last `DLL` line.
 - When the file of the game has no `[Initial SP DLLs]` section, the export gives an error.
 - The export takes the plugin from the folder `tools\olmissions` next to the program. The package has it at `DLLS\BIN\olmissions.dll`. A mod does not hold this file.
-- The README of the package gives the line and its place, so a player can add it to their own `freelancer.ini`.
+- The drop-in zip holds the merged `freelancer.ini` with the line. Its README gives the line and its place, so a player can add it to their own `freelancer.ini`.
+- The FLMM package adds the line with an operation of its script (see "FLMM package").
 
 When the section has the line two times, the game creates the plugin two times. The first plugin is active and reads all mission lists. Each other plugin does nothing, and the log tells it. So two lines give one active plugin.
 
@@ -2628,7 +2629,7 @@ The export also refuses a mod with a mission list in these cases:
 
 - A link of a list of the mod has `test = true`. Only Play writes this line. The export then writes no package for any target.
 - The program has no plugin in `tools\olmissions` next to it. The export then refuses the packages of each retail target. The game stops at the main menu with the line and without the plugin. The reason tells how to get the plugin. In a source build, build it with `native/olmissions/build.ps1` (see [CONTRIBUTING.md](../CONTRIBUTING.md)). The Mods window checks and "Play this mod alone" show the same error.
-- In this version, the FLMM package refuses the plugin line, with the reason that it changes `[Initial SP DLLs]` of `freelancer.ini`. The drop-in zip carries the new missions.
+- A mission list or a script of a new mission has mod text, for example an offer text or a title. Then only the FLMM package of each retail target refuses (see "FLMM package"). The drop-in zip carries the new missions.
 
 A whole INI file or cutscene of the mod that replaces a file of the game with changes gives a warning. It undoes the changes of HD Edition and of other mods in that file.
 
@@ -2702,6 +2703,11 @@ OpenLancer ran one FLMM test, with a hand-made test package in FLMM 1.31 on vani
 - FLMM converts a binary INI file to text before it edits it. It writes `key = v1, v2`: the digits of an integer, six decimals for a float and the text of a string. OpenLancer writes a line without a value as the key alone. The sample mods and the FLMM test have no such line, so nobody tested this form. For example, the float of 16.3 becomes `16.299999`, and 91.5 becomes `91.500000`. The anchors and the `dest` lines of a binary file use this text, as the sample mods of FLMM do. The new lines keep the text of the merge, and the game reads both forms. Each binary file gives a warning: check the package with FLMM before you publish it.
 - A change that the operations cannot express puts the whole merged file into the package, with a warning. One example is a removed line or section. Others are a key line that does not directly follow its header, and an anchor that FLMM can find at more than one place. A whole file cannot hold the text of the mod, so such a change with text refuses the package.
 - A new whole INI file of the mod with mod text refuses the package, because FLMM reads its text macros only in script operations.
+- A mission list and the script of a new mission are new whole files. So an offer text, a title or another mod text in them refuses the package, and the reason names the mission list or the script. The FLMM package carries new missions only without mod text. The drop-in zip carries new missions with mod text.
+- The mission plugin is a whole file at `DLLS\BIN\olmissions.dll` (see "The plugin line"). The package copies it with no operation.
+- The plugin line is a `sectionappend` after the last `DLL` line of the last `[Initial SP DLLs]`. In both retail games, `[Initial MP DLLs]` has some of the same lines. So the anchor is the shortest run of lines below the header that ends at the last `DLL` line and that FLMM finds once. An anchor does not start at an empty line.
+- In the retail game, the anchor starts at the line of the story controller and ends at the last `DLL` line. In HD Edition, the last `DLL` line occurs once, so it is the anchor alone. When no run of lines is a valid anchor, the package refuses the line. The drop-in zip then carries the new missions.
+- When the package holds the plugin, the README tells what the plugin does. It gives the version and the SHA-256 of the plugin, and the preview note. FLMM copies the plugin and adds its line when you activate the mod. When you deactivate the mod, FLMM removes them. The README tells the player to deactivate the mod only when no new mission runs.
 - The route tables are whole files. The package copies them with no operation and no warning (see "Route tables").
 - A new `[Base]` of `universe.ini` goes directly before the first `[system]` (see "universe.ini"). An `append` puts a section at the end of the file, and FLMM changes only the lines below a header. So a new `[Base]` is a `filereplace`. Its `dest` holds the header line and the nickname line of the first `[system]`. Its `source` holds the `[Base]`, an empty line and the same two lines.
 - Two or more new bases go into the same `filereplace`. Its `source` holds each `[Base]` in the order of the merged file, with an empty line after each. Then come the two lines of the `dest`. With one operation for each base, the `source` of an earlier operation is no longer one block of lines after a later operation. The FLMM test did not show how FLMM removes a `filereplace`, and the test had one new base.
