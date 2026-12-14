@@ -237,7 +237,7 @@ void CheckLaunchCloses(const char* gate, const std::string& label)
 {
     Launch(BaseManhattan);
     std::string log = NewLog();
-    Check(Has(log, Format("-> olt01 gates=%s (no start)", gate)),
+    Check(Has(log, Format("decide launch olt01 wait gate=%s", gate)),
           Format("%s: a launch does not start (gate %s)", label.c_str(), gate));
 }
 
@@ -262,7 +262,7 @@ void CheckSuccess(const Success& row)
     }
     Launch(BaseManhattan);
     log = NewLog();
-    Check(Has(log, "-> olt01 gates=ok timer=3.0"),
+    Check(Has(log, "decide launch olt01 start gate=open base=Li01_01_Base timer=3.0"),
           Format("%s: in the window at stage %d a launch starts the mission timer", label.c_str(), row.stage));
     if (row.stage == 42) {
         FireTimers();
@@ -281,7 +281,7 @@ void CheckSuccess(const Success& row)
                  g_story.num));
     FireTimers();
     log = NewLog();
-    Check(Has(log, "timer olt01 gates=story_mission"),
+    Check(Has(log, "decide timer olt01 wait gate=story_mission"),
           Format("%s: the mission timer then does not start (gate story_mission)", label.c_str()));
 }
 
@@ -375,7 +375,7 @@ void TestFollowAtOnce()
     Launch(BaseManhattan);
     std::string log = NewLog();
     size_t check = log.find("story check: success, a window opens");
-    size_t launch = log.find("-> olt01 gates=ok timer=3.0");
+    size_t launch = log.find("decide launch olt01 start gate=open base=Li01_01_Base timer=3.0");
     Check(check != std::string::npos && launch != std::string::npos && check < launch,
           "a launch before the check timer runs the check first and starts the mission timer in window 18");
     FireTimers();
@@ -391,12 +391,12 @@ void TestFollowAtOnce()
     LoadStory("rank12.fl", "No_Mission", 12, 30000.0f, "window 12");
     Launch(BaseManhattan);
     log = NewLog();
-    Check(Has(log, "-> olt01 gates=ok timer=3.0"),
+    Check(Has(log, "decide launch olt01 start gate=open base=Li01_01_Base timer=3.0"),
           "window 12, worth below the target: a launch starts the mission timer");
     g_rankMoney = 0;   // the story started a mission, and the plugin did not see its test
     FireTimers();
     log = NewLog();
-    Check(Has(log, "story starts a mission at gate 12 (rank money") && Has(log, "timer olt01 gates=story_mission"),
+    Check(Has(log, "story starts a mission at gate 12 (rank money") && Has(log, "decide timer olt01 wait gate=story_mission"),
           "the money for the next rank shows a story start: the mission timer does not start");
     EndSession();
     NewLog();
@@ -449,7 +449,7 @@ void TestFollowLimits()
     Launch(BaseManhattan);
     log = NewLog();
     size_t check = log.find("story check: success, a window opens");
-    size_t launch = log.find("-> olt01 gates=ok timer=3.0");
+    size_t launch = log.find("decide launch olt01 start gate=open base=Li01_01_Base timer=3.0");
     Check(check != std::string::npos && launch != std::string::npos && check < launch && Has(log, Mirror()),
           "the next launch runs the check first and starts the mission timer in window 18");
     EndSession();
@@ -478,7 +478,7 @@ void TestFollowLimits()
           "Mission_07 then succeeds: the plugin opens window 24");
     Launch(BaseManhattan);
     log = NewLog();
-    Check(Has(log, "-> olt01 gates=ok timer=3.0"), "in window 24 a launch starts the mission timer");
+    Check(Has(log, "decide launch olt01 start gate=open base=Li01_01_Base timer=3.0"), "in window 24 a launch starts the mission timer");
     EndSession();
     NewLog();
 }

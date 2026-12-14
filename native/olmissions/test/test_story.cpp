@@ -21,7 +21,7 @@ void TestStoryHandOff()
           "load reads gate 5, worth below delta_worth");
     unsigned flid = StartByLaunch("F5");
     log = NewLog();
-    Check(Has(log, "gates=ok"), "worth below the gate: the plugin may start");
+    Check(Has(log, "decide launch olt01 start gate=open"), "worth below the gate: the plugin may start");
     ScriptSucceed(flid, 5000);
     log = NewLog();
     size_t success = log.find("event kind=3"), story = log.find("story starts a mission at gate 5 (mission");
@@ -40,7 +40,7 @@ void TestStoryHandOff()
     NewLog();
     Launch(BaseManhattan);
     log = NewLog();
-    Check(Has(log, "gates=story_next (no start)"), "worth above the gate: gate story_next, the plugin does not start");
+    Check(Has(log, "decide launch olt01 wait gate=story_next"), "worth above the gate: gate story_next, the plugin does not start");
     EndSession();
     NewLog();
 }

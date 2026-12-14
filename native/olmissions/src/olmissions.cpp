@@ -94,6 +94,9 @@ const unsigned OfferIdBase = 0x80000001u;   // bit 31 set: no script id can be e
 const unsigned OfferKind = 3;               // BaseSupport acts on 1 and 2 only
 const unsigned TimerStartEntry = 1;
 const unsigned TimerStoryCheck = 2;
+// The text buffers of a decision line. The log cuts a longer line.
+const size_t DetailSize = 1100;
+const size_t EventDetailSize = 300;
 const unsigned long NoOffer = 0xFFFFFFFFul;
 const unsigned TextAlreadyHaveMission = 0x730;
 
@@ -140,6 +143,44 @@ const char* PhaseName(Phase phase)
     return "?";
 }
 
+// The gates of a start, in the order of the check. Before each start and each offer, the
+// plugin checks them in this order, and the decision line names the first closed gate.
+//  1. single_player  The game is a single-player game, and the plugin works.
+//  2. story_mission  No story mission exists or can exist.
+//  3. live_mission   The player has no live mission.
+//  4. story_next     The story cannot start its next mission now.
+//  5. other_mission  No other new mission runs or waits for its start.
+//  6. done           The mission has no success yet.
+//  7. window         The story stage is in the windows of the link.
+//  8. after          Each mission of the "after" lines has a success.
+//  9. worth          The worth of the player is at least worth_min.
+// 10. system         Only at the start timer of a launch link: the player is still in the system
+//                    of the launch.
+// story_mission comes before live_mission: a live story mission closes both gates, and the log
+// must then name the story. Gates 1 to 5 keep the story safe, and they are the same for each
+// link. Gates 6 to 9 are the rules of the link. A link with test = true skips them.
+// OpenLancer Play uses the same order, so a mission starts in the same way in both.
+enum class Gate { Open, SinglePlayer, StoryMission, LiveMission, StoryNext, OtherMission, Done, Window, After, Worth,
+                  System };
+
+const char* GateName(Gate gate)
+{
+    switch (gate) {
+    case Gate::Open:         return "open";
+    case Gate::SinglePlayer: return "single_player";
+    case Gate::StoryMission: return "story_mission";
+    case Gate::LiveMission:  return "live_mission";
+    case Gate::StoryNext:    return "story_next";
+    case Gate::OtherMission: return "other_mission";
+    case Gate::Done:         return "done";
+    case Gate::Window:       return "window";
+    case Gate::After:        return "after";
+    case Gate::Worth:        return "worth";
+    case Gate::System:       return "system";
+    }
+    return "?";
+}
+
 class OlHost final : public ol::Controller, public ol::MissionEvents {
 public:
     OlHost(unsigned flid, const char* name);
@@ -170,12 +211,16 @@ private:
     void FreeText(ol::FmtText& text);
 
     // Gates and state queries
-    const char* FirstClosedGate(const Link& link, Phase requiredPhase);
+    Gate SharedGate(Phase requiredPhase);
+    Gate LinkGate(const Link& link, char* detail, size_t size);
+    Gate FirstClosedGate(const Link& link, Phase requiredPhase, char* detail, size_t size);
+    int PickLink(StartKind start, unsigned base, Gate& gate, char* detail, size_t size);
+    void Decide(const char* event, const Link& link, const char* action, Gate gate, const char* gateDetail,
+                const char* eventDetail);
     unsigned LiveMission();
     int RankMoney();
     double Worth();
     int Cash();
-    int FindLink(StartKind start, unsigned base) const;
     bool IsDone(const char* nick) const;
     bool AddDone(const char* nick);
     void DoneList(char* out, size_t size) const;
@@ -472,35 +517,34 @@ void OlHost::OnLaunch(const ol::LaunchData& launch)
 {
     if (launch.player != player_)
         return;
-    if (phase_ == Phase::Running || phase_ == Phase::Starting) {
-        Log("launch base=%u: plugin mission %s is %s (no start)", launch.base,
-            phase_ == Phase::Running ? runningNick_ : "-", PhaseName(phase_));
-        return;
-    }
-    int index = FindLink(StartKind::Launch, launch.base);
+    Gate gate = Gate::Open;
+    char detail[DetailSize];
+    int index = PickLink(StartKind::Launch, launch.base, gate, detail, sizeof(detail));
     if (index < 0) {
         Log("launch base=%u phase=%s: no link", launch.base, PhaseName(phase_));
         return;
     }
     const Link& link = links_[index];
-    const char* closed = FirstClosedGate(link, Phase::Idle);
-    if (closed != nullptr) {
-        Log("launch base=%s -> %s gates=%s (no start)", link.base, link.nick, closed);
+    char where[EventDetailSize];
+    if (gate != Gate::Open) {
+        _snprintf_s(where, _TRUNCATE, "base=%s", link.base);
+        Decide("launch", link, "wait", gate, detail, where);
         return;
     }
     // The start needs the player in this system when the timer comes.
     launchSystem_ = 0;
     api_.getSystem(player_, launchSystem_);
+    _snprintf_s(where, _TRUNCATE, "base=%s timer=%.1f system=%u", link.base, static_cast<double>(link.delay),
+                launchSystem_);
+    Decide("launch", link, "start", gate, detail, where);
     ol::TimerData timer = {TimerStartEntry, static_cast<unsigned>(index)};
     int result = api_.setTimer(flid_, timer, link.delay);
     if (result != 0) {
-        Log("launch base=%s -> %s gates=ok timer FAILED result=%d", link.base, link.nick, result);
+        Log("launch %s: timer FAILED result=%d, no start", link.nick, result);
         return;
     }
     phase_ = Phase::Starting;
     pendingIndex_ = index;
-    Log("launch base=%s -> %s gates=ok timer=%.1f system=%u", link.base, link.nick, static_cast<double>(link.delay),
-        launchSystem_);
 }
 
 void OlHost::OnTimer(const ol::TimerData& timer)
@@ -518,15 +562,18 @@ void OlHost::OnTimer(const ol::TimerData& timer)
         return;
     }
     const Link& link = links_[index];
-    const char* closed = FirstClosedGate(link, Phase::Starting);
-    unsigned system = 0;
-    if (closed == nullptr && link.start == StartKind::Launch) {
+    char detail[DetailSize];
+    Gate gate = FirstClosedGate(link, Phase::Starting, detail, sizeof(detail));
+    char where[EventDetailSize] = "";
+    if (link.start == StartKind::Launch) {
+        unsigned system = 0;
         api_.getSystem(player_, system);
-        if (system != launchSystem_)
-            closed = "system";
+        if (gate == Gate::Open && system != launchSystem_)
+            gate = Gate::System;
+        _snprintf_s(where, _TRUNCATE, "system=%u launch_system=%u", system, launchSystem_);
     }
-    if (closed != nullptr) {
-        Log("timer %s gates=%s system=%u (no start)", link.nick, closed, system);
+    Decide("timer", link, gate == Gate::Open ? "start" : "wait", gate, detail, where);
+    if (gate != Gate::Open) {
         phase_ = Phase::Idle;
         pendingIndex_ = -1;
         return;
@@ -669,15 +716,17 @@ void OlHost::OnBaseEnter(const ol::BaseData& base)
 {
     if (base.player != player_ || offerHandle_ != NoOffer)
         return;
-    int index = FindLink(StartKind::JobBoard, base.base);
+    Gate gate = Gate::Open;
+    char detail[DetailSize];
+    int index = PickLink(StartKind::JobBoard, base.base, gate, detail, sizeof(detail));
     if (index < 0)
         return;
     const Link& link = links_[index];
-    const char* closed = FirstClosedGate(link, Phase::Idle);
-    if (closed != nullptr) {
-        Log("base enter %s -> %s gates=%s (no offer)", link.base, link.nick, closed);
+    char where[EventDetailSize];
+    _snprintf_s(where, _TRUNCATE, "base=%s", link.base);
+    Decide("base_enter", link, gate == Gate::Open ? "offer" : "wait", gate, detail, where);
+    if (gate != Gate::Open)
         return;
-    }
     ol::OfferDesc desc;
     memset(&desc, 0, sizeof(desc));
     desc.base = base.base;
@@ -725,15 +774,19 @@ void OlHost::OnOfferResponse(const ol::OfferResponse& response)
         Log("offer response %s accepted=0 (offer stays)", link.nick);
         return;
     }
-    const char* closed = FirstClosedGate(link, Phase::Idle);
-    if (closed != nullptr) {
+    char detail[DetailSize];
+    Gate gate = FirstClosedGate(link, Phase::Idle, detail, sizeof(detail));
+    if (gate != Gate::Open) {
+        // The offer stays. The player can accept it again later.
+        Decide("accept", link, "wait", gate, detail, "answer=no");
         ol::FmtText reason;
         MakeText(reason, TextAlreadyHaveMission);
         api_.offerAnswer(offerHandle_, false, reason, player_);
         FreeText(reason);
-        Log("offer response %s accepted=1 -> refused gates=%s", link.nick, closed);
         return;
     }
+    // The start timer then checks the gates again.
+    Decide("accept", link, "start", gate, detail, "answer=yes timer=0.0");
     ol::FmtText empty;
     MakeText(empty, 0);
     api_.offerAnswer(offerHandle_, true, empty, player_);
@@ -744,12 +797,11 @@ void OlHost::OnOfferResponse(const ol::OfferResponse& response)
     ol::TimerData timer = {TimerStartEntry, static_cast<unsigned>(index)};
     int result = api_.setTimer(flid_, timer, 0.0f);
     if (result != 0) {
-        Log("offer response %s accepted=1 -> timer FAILED result=%d", link.nick, result);
+        Log("accept %s: timer FAILED result=%d, no start", link.nick, result);
         return;
     }
     phase_ = Phase::Starting;
     pendingIndex_ = index;
-    Log("offer response %s accepted=1 -> start timer", link.nick);
 }
 
 // ---------------------------------------------------------------------------
@@ -787,29 +839,126 @@ int OlHost::RankMoney()
     return money;
 }
 
-const char* OlHost::FirstClosedGate(const Link& link, Phase requiredPhase)
+// Gates 1 to 5, in the order of the Gate list. They are the same for each link.
+// requiredPhase: Idle for a launch, a base enter and an accept, Starting for the start timer.
+Gate OlHost::SharedGate(Phase requiredPhase)
 {
-    // The gates in order. The log names the first closed gate. story_mission comes before
-    // live_mission, because a live story mission closes both gates, and the log must name
-    // the story in that case.
     if (phase_ == Phase::Passive || player_ == 0 || !apiOk_ || !api_.singlePlayer())
-        return "single_player";
+        return Gate::SinglePlayer;
     // A gate check never comes inside the end of a story mission. So the story has set the
     // money for the next rank, and a waiting check can run now.
     RunStoryCheck();
     unsigned live = LiveMission();
     OnStoryCheck(live, "gate", false);
     if (story_.MissionMayExist())
-        return "story_mission";
+        return Gate::StoryMission;
     if (live != 0)
-        return "live_mission";
+        return Gate::LiveMission;
     if (story_.NextCanStart(Worth(), live))
-        return "story_next";
+        return Gate::StoryNext;
     if (phase_ != requiredPhase)
-        return "other_mission";
+        return Gate::OtherMission;
+    return Gate::Open;
+}
+
+// Gates 6 to 9: the rules of the link. A link with test = true skips them. A failure or an
+// abort does not close the done gate: only a success ends a new mission. detail gets the
+// values that close the gate, for the decision line.
+Gate OlHost::LinkGate(const Link& link, char* detail, size_t size)
+{
+    detail[0] = '\0';
+    if (link.test)
+        return Gate::Open;
     if (IsDone(link.nick))
-        return "done";
-    return nullptr;
+        return Gate::Done;
+    int stage = story_.Stage();
+    bool inWindow = false;
+    for (int window = link.firstWindow; window <= link.lastWindow && !inWindow; ++window)
+        inWindow = ol::WindowStage(window) == stage;
+    if (!inWindow) {
+        _snprintf_s(detail, size, _TRUNCATE, "stage=%d", stage);
+        return Gate::Window;
+    }
+    // An "after" line that names no link stops the link: no mission of that name can start.
+    for (size_t i = 0; i < link.afterCount; ++i) {
+        const char* after = links_.After(link, i);
+        if (links_.Find(after) < 0 || !IsDone(after)) {
+            _snprintf_s(detail, size, _TRUNCATE, "after=%s", after);
+            return Gate::After;
+        }
+    }
+    if (link.hasWorthMin) {
+        double worth = Worth();
+        if (worth < static_cast<double>(link.worthMin)) {
+            _snprintf_s(detail, size, _TRUNCATE, "worth=%.1f worth_min=%u", worth, link.worthMin);
+            return Gate::Worth;
+        }
+    }
+    return Gate::Open;
+}
+
+// Gates 1 to 9 for one link: the first closed gate, or Open.
+Gate OlHost::FirstClosedGate(const Link& link, Phase requiredPhase, char* detail, size_t size)
+{
+    detail[0] = '\0';
+    Gate gate = SharedGate(requiredPhase);
+    return gate != Gate::Open ? gate : LinkGate(link, detail, size);
+}
+
+// Picks the link for a launch or a base enter from the links with this start at this base, in
+// list order. The first link with all gates open wins, so the list order does not change a
+// chain of "after" lines. When no link is open, the decision names the first link whose first
+// closed gate is not done, or else the first link. So the log names the rule that stops the
+// next mission, not the success of a mission before it.
+// Returns -1 when the base has no link with this start. Then the plugin decides nothing.
+int OlHost::PickLink(StartKind start, unsigned base, Gate& gate, char* detail, size_t size)
+{
+    detail[0] = '\0';
+    int first = -1;
+    int named = -1;
+    Gate namedGate = Gate::Open;
+    for (size_t i = 0; i < links_.Count(); ++i) {
+        const Link& link = links_[i];
+        if (link.start != start || link.baseId == 0 || link.baseId != base)
+            continue;
+        if (first < 0) {
+            first = static_cast<int>(i);
+            gate = SharedGate(Phase::Idle);
+            if (gate != Gate::Open)
+                return first;
+        }
+        Gate linkGate = LinkGate(link, detail, size);
+        if (linkGate == Gate::Open) {
+            gate = Gate::Open;
+            return static_cast<int>(i);
+        }
+        if (named < 0 || (namedGate == Gate::Done && linkGate != Gate::Done)) {
+            named = static_cast<int>(i);
+            namedGate = linkGate;
+        }
+    }
+    if (named < 0)
+        return -1;
+    // Get the detail of the named link again: a later link wrote its own detail.
+    gate = LinkGate(links_[named], detail, size);
+    return named;
+}
+
+// The decision line. Each launch, start timer, base enter and offer accept that checks the
+// gates of a link writes exactly one, in this form:
+//     decide <event> <nickname> <action> gate=<gate>[ <gate detail>][ <event detail>][ test=true ...]
+// event:   launch, timer, base_enter or accept
+// action:  start (the start, or the timer of the start), offer (the job board shows the offer)
+//          or wait (no start now)
+// gate:    open for start and offer. Else the name of the first closed gate (GateName).
+// The gate detail gives the values that close the gate. A test link ends the line with a note
+// that gates 6 to 9 do not apply. The harness reads this form, so change them together.
+void OlHost::Decide(const char* event, const Link& link, const char* action, Gate gate, const char* gateDetail,
+                    const char* eventDetail)
+{
+    Log("decide %s %s %s gate=%s%s%s%s%s%s", event, link.nick, action, GateName(gate), gateDetail[0] ? " " : "",
+        gateDetail, eventDetail[0] ? " " : "", eventDetail,
+        link.test ? " test=true (the gates done, window, after and worth do not apply)" : "");
 }
 
 // Follows a start of the story. storyTest is true for the worth and mission messages: the
@@ -844,20 +993,6 @@ void OlHost::RunStoryCheck()
     Log("story check: %s (rankmoney=%d expected=%d): %s. story(mission=%s line=%d num=%d delta=%.1f)",
         ol::StoryEndName(end), rankMoney, story_.ExpectedRankMoney(), effect, story_.Mission(),
         story_.MissionMayExist() ? 1 : 0, story_.Stage(), static_cast<double>(story_.Target()));
-}
-
-// The first link with this start at this base that has no success yet and can start at all.
-// An "after" line that names no link stops a link, but not a test link: the "after" rule does
-// not apply to a test link.
-int OlHost::FindLink(StartKind start, unsigned base) const
-{
-    for (size_t i = 0; i < links_.Count(); ++i) {
-        const Link& link = links_[i];
-        if (link.start == start && link.baseId != 0 && link.baseId == base && (!link.afterMissing || link.test) &&
-            !IsDone(link.nick))
-            return static_cast<int>(i);
-    }
-    return -1;
 }
 
 bool OlHost::IsDone(const char* nick) const

@@ -32,7 +32,7 @@ void TestNewGame()
     Check(Has(log, "save='NewPlayer'"), "load logs the plain-text save name of Restart.fl");
     Launch(BaseManhattan);
     log = NewLog();
-    Check(Has(log, "launch base=Li01_01_Base -> olt01 gates=story_mission (no start)"),
+    Check(Has(log, "decide launch olt01 wait gate=story_mission base=Li01_01_Base"),
           "launch in a story mission: gate story_mission, no start");
     Check(!HasCall("timer "), "no timer set");
     Check(!HasCall("create "), "no script created");
@@ -57,7 +57,7 @@ void TestStartAndSuccess()
     Check(Has(log, Format("launch base=%u phase=idle: no link", BaseOther)), "launch from another base: no start");
     Launch(BaseManhattan);
     log = NewLog();
-    Check(Has(log, "launch base=Li01_01_Base -> olt01 gates=ok timer=3.0"), "launch from Manhattan: gates ok, timer 3 s");
+    Check(Has(log, "decide launch olt01 start gate=open base=Li01_01_Base timer=3.0"), "launch from Manhattan: gates ok, timer 3 s");
     Check(HasCall("timer flid=100 code=1 arg=0 seconds=3.0"), "SetTimer(own flid, {1, 0}, 3.0)");
     Check(!HasCall("create "), "no script before the timer");
     FireTimers();
@@ -83,7 +83,7 @@ void TestStartAndSuccess()
 
     Launch(BaseManhattan);
     log = NewLog();
-    Check(Has(log, "plugin mission olt01 is running (no start)"), "second launch during the mission: no second start");
+    Check(Has(log, "decide launch olt01 wait gate=live_mission"), "second launch during the mission: no second start");
 
     ScriptSucceed(flid, 5000);
     log = NewLog();

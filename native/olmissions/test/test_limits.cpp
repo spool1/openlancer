@@ -54,7 +54,7 @@ void TestHundredLinks()
     NewLog();
     unsigned flid = StartByLaunch("100 links");
     log = NewLog();
-    Check(flid != 0 && Has(log, "launch base=Li01_01_Base -> " + Nick("oll", 99) + " gates=ok") &&
+    Check(flid != 0 && Has(log, "decide launch " + Nick("oll", 99) + " start gate=open") &&
               Has(log, Format("start %s flid=%u", Nick("oll", 99).c_str(), flid)),
           "the 100th link starts when the first 99 have a success");
     EndSession();
@@ -134,7 +134,7 @@ void TestLongNickname()
     LoadSave(g_saveDir + "long2.fl", "long nickname, done");
     NewLog();
     Launch(BaseManhattan);
-    Check(Has(NewLog(), Format("launch base=%u phase=idle: no link", BaseManhattan)),
+    Check(Has(NewLog(), "decide launch " + nick + " wait gate=done"),
           "load: the long nickname is done, so the link does not start again");
     EndSession();
     NewLog();

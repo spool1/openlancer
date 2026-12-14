@@ -44,8 +44,7 @@ struct Link {
     unsigned    offerBriefing;
     unsigned    offerIcon;      // 1 to 6
     unsigned    offerReward;    // the credits that the offer shows
-    bool        test;
-    bool        afterMissing;   // an "after" line names no link, so the link never starts (a test link can)
+    bool        test;           // the gates done, window, after and worth do not apply
     unsigned    baseId;         // the id of the base. The plugin finds it at the login.
 };
 
@@ -66,7 +65,7 @@ private:
     bool ReadList(const char* mod, const char* path);
     bool ParseList(const char* mod, char* text, size_t size);
     bool Finish(const char* mod, const ListSection& section);
-    void FindMissingAfters();
+    void FindMissingAfters() const;
 
     Array<Link>        links_;
     Array<const char*> afters_;

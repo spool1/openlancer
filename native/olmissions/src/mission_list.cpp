@@ -537,14 +537,15 @@ bool MissionList::Finish(const char* mod, const ListSection& section)
     return true;
 }
 
-void MissionList::FindMissingAfters()
+// The after gate of the plugin stays closed for an "after" line that names no link. This log
+// line tells it once, at the read.
+void MissionList::FindMissingAfters() const
 {
     for (size_t i = 0; i < links_.Count(); ++i) {
-        Link& link = links_[i];
+        const Link& link = links_[i];
         for (size_t a = 0; a < link.afterCount; ++a) {
             const char* name = After(link, a);
             if (Find(name) < 0) {
-                link.afterMissing = true;
                 if (link.test)
                     Log("list %s: after %s names no link, but %s has test = true, so it can start", link.nick, name,
                         link.nick);
