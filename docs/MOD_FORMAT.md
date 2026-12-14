@@ -1264,7 +1264,9 @@ An entry of the saved `audio/lines.json` can have the source `speech_service`. T
 
 A mod can add new missions outside the 14 story slots of the game. The mission list of the mod tells when and where each new mission starts. The mission plugin of the retail games, `olmissions.dll`, reads the lists.
 
-OpenLancer Play also reads the lists (see "Mission lists in OpenLancer Play"). The export adds the plugin and its line to each package of a retail target (see "The plugin line" and "Export"). The release has the plugin in the folder `tools\olmissions`. To test a list in a retail game, install the drop-in zip in a copy of the game.
+OpenLancer Play also reads the lists (see "Mission lists in OpenLancer Play"). The export adds the plugin and its line to each package of a retail target (see "The plugin line" and "Export"). The release has the plugin in the folder `tools\olmissions`. To test a list in a retail game, use Play in the game (Ctrl+F5). It installs the plugin, its line and the lists into the play copy of the game (see "New missions" in [PLAY.md](PLAY.md#new-missions)).
+
+"Missions outside the story slots" in [MISSIONS.md](MISSIONS.md#missions-outside-the-story-slots) tells how to link, play and ship a new mission, the rules for its script and its known limits.
 
 The new missions in the retail games are a preview. OpenLancer did not confirm them in a play test of the retail games yet. The README of each package, the publish checklist and the Export dialog tell this.
 
@@ -1423,6 +1425,11 @@ Play applies all other rules and gates of the plugin in the same order. The test
 - The job board of a base in Play shows the offers of its `jobboard` links. Play shows the refusal of an offer in a popup. The retail games show it in the job board.
 - The saves of Play keep the section `[OLMissions]` (see "The save section"). A save of Play keeps `mission_accepted = 1` while the player has accepted the running mission.
 - The game data of a reload of Play has the lists again, so a reload reads each change of a list.
+
+Two cases differ from the retail games:
+
+- A save can name a story mission that the story does not know. When the save also names a running new mission, the plugin drops the new mission at the load. Play starts it again.
+- Play has no abort of a random mission of the job board yet. When the player does not finish such a mission, the next story mission and the new missions wait until the next load of a save.
 
 ### The plugin line
 

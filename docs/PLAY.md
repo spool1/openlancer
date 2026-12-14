@@ -225,7 +225,7 @@ The main menu of the game is not part of a play. When you quit to the menu, the 
 
 ## Play a mission
 
-A mission play starts a story mission at a point of its script: the mission start, a checkpoint or any trigger. The Mission tab sets the point. [MISSIONS.md](MISSIONS.md) tells how, in "Play from a trigger", and it also tells about the live view of the graph. This section tells what Play does.
+A mission play starts a mission at a point of its script: the mission start, a checkpoint or any trigger. The Mission tab sets the point. [MISSIONS.md](MISSIONS.md) tells how, in "Play from a trigger", and it also tells about the live view of the graph. This section tells what Play does.
 
 Play saves the edits of the active mod first, as F5 does. Then the editor makes the start plan from the saved script. It writes the start save `start\start.fl` and the test layer `start\layer\` into the play folder. The game loads the start save, and the mission starts at the point of the start. The other steps are the same as for Play from camera.
 
@@ -258,6 +258,8 @@ Play > Play mission > From the link plays a script with a link as the game start
 - For a link with the start "jobboard", open the job board of the base. It shows the offer of the link. Accept the offer to start the mission.
 
 The Console names this start "Link start", for example "OpenLancer plays ol_rescue from Link start." The item does not change the play start. For the script of a story slot and for a script without a link, the item is off. Its tooltip then gives the reason.
+
+Play has no abort of a random mission of the job board yet. When the player does not finish such a mission, the next story mission and the new missions wait until the next load of a save. [Known limits of new missions](MISSIONS.md#known-limits-of-new-missions) in MISSIONS.md lists the other limits.
 
 To start the link in the retail game, use Play > Play mission in the game > From the link (see [New missions](#new-missions) in "Play in the game"). A play from a trigger in the retail game comes with a later version.
 
@@ -411,7 +413,7 @@ Play in the game differs from Play in OpenLancer:
 
 ### New missions
 
-When the mods have a mission list, Play in the game also installs the mission plugin of the retail games, `olmissions.dll`. The merge adds its line to `[Initial SP DLLs]` of `EXE\freelancer.ini` in the play copy. The plugin starts the new missions of the lists in the game. See "Mission lists" in [MOD_FORMAT.md](MOD_FORMAT.md#mission-lists).
+When the mods have a mission list, Play in the game also installs the mission plugin of the retail games, `olmissions.dll`. The merge adds its line to `[Initial SP DLLs]` of `EXE\freelancer.ini` in the play copy. The plugin starts the new missions of the lists in the game. See "Mission lists" in [MOD_FORMAT.md](MOD_FORMAT.md#mission-lists). "Missions outside the story slots" in [MISSIONS.md](MISSIONS.md#missions-outside-the-story-slots) tells how to link, play and ship a new mission, and its known limits.
 
 - The plugin is a real file at `DLLS\BIN\olmissions.dll` of the play copy. Your game folder does not change.
 - A source build of the game loads the DLLs of `[Initial SP DLLs]` from `bin` (`path = .`). So its play copy gets the plugin at `bin\olmissions.dll`, and the line goes into `bin\freelancer.ini`.
