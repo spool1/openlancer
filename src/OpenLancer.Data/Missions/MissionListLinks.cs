@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using LibreLancer.Data.Ini;
+using LibreLancer.Data.IO;
+using LibreLancer.Data.Schema.MissionLists;
+using OpenLancer.Data.Editing;
+using OpenLancer.Data.IO;
+using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
+
+namespace OpenLancer.Data.Missions;
+
+/// <summary>A story window with its plain name and the story mission that starts after it.</summary>
+/// <param name="Window">The window of the engine table: its list value and its story stage.</param>
+/// <param name="Label">The plain name, for example "After Mission 3" or "After the story".</param>
+/// <param name="Next">The slot of the story mission that starts next, or null after the story.</param>
+public sealed record StoryWindow(MissionWindow Window, string Label, StorySlot? Next);
+
+/// <summary>
+/// The links of the mission lists of the mods: the missions outside the story slots. Each mod with such missions has one
+/// list, <c>DATA\MODS\&lt;mod folder&gt;\ol_missions.ini</c>. The engine reader reads the lists, with the rules of the
+/// game and of OpenLancer Play.
+/// </summary>
+public sealed class MissionListLinks
+{
+    private static readonly Lazy<IReadOnlyList<StoryWindow>> StoryWindows =
+        new(() => MissionWindow.All.Select(WindowOf).ToList());
+
+    private readonly MissionList list;
+    private readonly Dictionary<string, ListLink> byScript;
+
+    private MissionListLinks(MissionList list, Dictionary<string, ListLink> byScript)
+    {
+        this.list = list;
+        this.byScript = byScript;
+    }
+
+    /// <summary>No links.</summary>
+    public static MissionListLinks Empty { get; } = new(new MissionList(), []);
+
+    /// <summary>The story windows in the order of the story.</summary>
+    public static IReadOnlyList<StoryWindow> Windows => StoryWindows.Value;
+
+    /// <summary>The good links of all lists, in the order of the mod folders and then in list order.</summary>
+    public IReadOnlyList<ListLink> All => list.Links;
+
+    /// <summary>
+    /// Reads the lists of a file system. A text placeholder of the mod (<c>$str:</c> or <c>$ifc:</c>) can take the place
+    /// of a text id of an offer, because the edit view keeps a placeholder that has no text yet. The engine log gets each
+    /// link and each skipped link with the reason, so do not call this method in a worker run of the mission checks.
+    /// </summary>
+    /// <param name="files">The file system of the edit view.</param>
+    /// <param name="freelancerIni">The sections of <c>freelancer.ini</c>. They give the data folder.</param>
+    public static MissionListLinks Read(FileSystem files, IReadOnlyList<Section> freelancerIni)
+    {
+        if (DataPaths.Resolve(freelancerIni, "") is not { } data)
+            return Empty;
+        // The engine reader needs the data folder with the separator at the end. A data folder at the install root has
+        // no separator.
+        var dataPath = data.Length == 0 ? "" : data + "\\";
+        var list = MissionList.Read(files, dataPath, textPlaceholders: true);
+        var byScript = new Dictionary<string, ListLink>(VfsPath.Comparer);
+        foreach (var link in list.Links)
+        {
+            // When two links name one script, the first link in list order is the link of the script.
+            if (VfsPath.Normalize(dataPath + link.Script) is { } path)
+                byScript.TryAdd(path, link);
+        }
+        return new MissionListLinks(list, byScript);
+    }
+
+    /// <summary>The link of a script, or null. When two links name the script, the first link in list order.</summary>
+    /// <param name="path">The install path of the script.</param>
+    public ListLink? ForScript(string path) =>
+        VfsPath.Normalize(path) is { } normal ? byScript.GetValueOrDefault(normal) : null;
+
+    /// <summary>The link with this nickname, or null. Upper-case and lower-case letters are the same.</summary>
+    public ListLink? Find(string nickname) => list.Find(nickname);
+
+    /// <summary>
+    /// The nickname of a script without a link: <c>&lt;mod id&gt;_&lt;file name&gt;</c>, with the file name of the
+    /// script without its extension, in lower case. A script without a mod uses the file name alone. A ',' or a ';'
+    /// becomes a '_', because the reader refuses them in a nickname.
+    /// </summary>
+    /// <param name="path">The path of the script.</param>
+    /// <param name="modId">The mod of the script, or null.</param>
+    public static string DefaultNickname(string path, string? modId)
+    {
+        var name = path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+        var dot = name.LastIndexOf('.');
+        if (dot > 0)
+            name = name[..dot];
+        name = name.Trim().Replace(',', '_').Replace(';', '_').ToLowerInvariant();
+        var nickname = modId == null ? name : $"{modId}_{name}";
+        return nickname.Length > MissionList.MaxNickname ? nickname[..MissionList.MaxNickname] : nickname;
+    }
+
+    // The story stages give the story missions before and after the stage of a window. The story slots give their
+    // plain names.
+    private static StoryWindow WindowOf(MissionWindow window)
+    {
+        var items = StoryStages.Default.Items;
+        var before = SlotOf(items.Take(window.Stage + 1).LastOrDefault(i => i.Mission != null)?.Mission);
+        var next = SlotOf(items.Skip(window.Stage + 1).FirstOrDefault(i => i.Mission != null)?.Mission);
+        var label = next == null || before == null ? "After the story" : $"After {PlainName(before)}";
+        return new StoryWindow(window, label, next);
+    }
+
+    private static StorySlot? SlotOf(string? controller) => controller == null
+        ? null
+        : MissionSchema.Retail.StorySlots.FirstOrDefault(s =>
+            s.Controller.Equals(controller, StringComparison.OrdinalIgnoreCase));
+
+    // The plain name of a story mission: "Mission" and its number. The two parts of Mission 1 have one name.
+    private static string PlainName(StorySlot slot) =>
+        $"Mission {int.Parse(string.Concat(slot.Slot.Where(char.IsAsciiDigit)), CultureInfo.InvariantCulture)}";
+}
