@@ -7,6 +7,7 @@
     "login: a new server session starts, and the player logs in. The session before it ends.",
     "load: the player loads a save. 'story' gives the [StoryInfo] values: mission, stage (MissionNum) and delta_worth. 'worth' gives the worth. 'ol_missions' gives the lines of an [OLMissions] section.",
     "In 'story' of a load, next_mission and next_stage name the story mission that the story starts when the worth gets to delta_worth. A load with \"save\": \"last\" loads the last save of the scenario.",
+    "The story starts its next mission only when no mission is live. It checks at each worth message and when the player leaves a mission. So a worth at the target while a new mission runs starts the story mission when the player leaves the new mission.",
     "launch: the player leaves 'base'. The base exit comes first, then the launch.",
     "base_enter: the player docks at 'base'.",
     "offer_accept: the player accepts the job-board offer of the mission 'link'.",
@@ -24,8 +25,10 @@
     "event is launch, timer, base_enter or accept. action is start, offer or wait. gate is open, or the first gate that is closed.",
     "'gates' gives the order of the gate check. system applies only at the start timer of a launch link. story_mission comes before live_mission, so a live story mission gives story_mission.",
     "A link with test = true skips the gates done, window, after and worth.",
-    "At a launch, the first launch link of the base with all gates open starts. When no link is open, the decision names the first link that is not done. When each link is done, it names the first link.",
+    "At a launch, the plugin checks the gates from single_player to other_mission first. When one of them is closed, the decision names the first launch link of the base, also when that link is done.",
+    "When these gates are open, the first launch link of the base with all gates open starts. When no link is open, the decision names the first link whose first closed gate is not done. When each link is done, it names the first link.",
     "At a base enter, each job-board link of the base gets one decision, offer or wait. When a gate from single_player to other_mission is closed, only the first job-board link gets a decision.",
+    "While a job-board offer of the plugin is open, a base enter gives no decision. The offers close at a base exit, at a load and at an offer accept.",
     "A scenario stops at its first failed step."
   ],
   "gates": ["single_player", "story_mission", "live_mission", "story_next", "other_mission", "done", "window", "after", "worth", "system"],
@@ -55,6 +58,33 @@
         {"msg": "success", "reward": 5000},
         {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_launch wait gate=done"]},
         {"msg": "save", "ol_missions": ["version = 2", "done = scen_launch"]}
+      ]
+    },
+    {
+      "name": "launch_failure",
+      "about": "Only a success closes the done gate. After a failure, the save has no line of the mission, and the next launch starts the mission again.",
+      "lists": {
+        "scen_retry": [
+          "[OLMission]",
+          "nickname = scen_retry",
+          "script = missions\\scenarios\\retry.ini",
+          "first_window = after_m01",
+          "start = launch",
+          "base = Oltest_Base"
+        ]
+      },
+      "scripts": ["missions\\scenarios\\retry.ini"],
+      "steps": [
+        {"msg": "login"},
+        {"msg": "load", "story": {"mission": "No_Mission", "stage": 42, "delta_worth": -1}, "worth": 13850},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_retry start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_retry start gate=open"]},
+        {"msg": "failure"},
+        {"msg": "save", "ol_missions": ["version = 2"]},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_retry start gate=open"]},
+        {"msg": "timer", "decide": ["timer scen_retry start gate=open"]},
+        {"msg": "success", "reward": 5000},
+        {"msg": "save", "ol_missions": ["version = 2", "done = scen_retry"]}
       ]
     },
     {
@@ -365,7 +395,7 @@
     },
     {
       "name": "story_tracking",
-      "about": "The plugin follows the story in one session with no load. The success of Mission_06 starts Mission_07 at once. The success of Mission_07 opens a window. The reward of the new mission then takes the worth to the target, and the story starts Mission_08.",
+      "about": "The plugin follows the story in one session with no load. The success of Mission_06 starts Mission_07 at once. The success of Mission_07 opens a window. The worth gets to the target while the new mission runs, so the story waits. The story starts Mission_08 when the player leaves the new mission.",
       "lists": {
         "scen_track": [
           "[OLMission]",
@@ -389,6 +419,7 @@
         {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_track start gate=open"]},
         {"msg": "timer", "decide": ["timer scen_track start gate=open"]},
         {"msg": "worth", "worth": 60000},
+        {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_track wait gate=live_mission"]},
         {"msg": "success", "reward": 1000},
         {"msg": "launch", "base": "Oltest_Base", "decide": ["launch scen_track wait gate=story_mission"]}
       ]
