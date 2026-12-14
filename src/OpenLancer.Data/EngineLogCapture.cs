@@ -8,8 +8,9 @@ using LibreLancer;
 namespace OpenLancer.Data;
 
 /// <summary>
-/// Collects the warning and error lines that Librelancer writes through <see cref="FLLog"/> while it is active.
-/// Lines still go to the listener that was set before.
+/// Collects the warning and error lines that Librelancer writes through <see cref="FLLog"/> while it is active. A
+/// capture can also collect the lines of a lower severity, for example the info lines of a test. Lines still go to the
+/// listener that was set before.
 /// </summary>
 /// <remarks>
 /// <para>FLLog is global, so captures must not overlap. Lines that other threads write during a capture are
@@ -33,11 +34,13 @@ public sealed class EngineLogCapture : IUIThread, IDisposable
     private readonly string endSentinel;
     private readonly IUIThread previousThread;
     private readonly Action<string, LogSeverity> previousAppend;
+    private readonly LogSeverity minimum;
     private volatile bool collecting;
     private bool stopped;
 
-    private EngineLogCapture()
+    private EngineLogCapture(LogSeverity minimum)
     {
+        this.minimum = minimum;
         var id = Guid.NewGuid().ToString("N");
         startSentinel = "OpenLancer.EngineLogCapture.Start." + id;
         endSentinel = "OpenLancer.EngineLogCapture.End." + id;
@@ -46,11 +49,15 @@ public sealed class EngineLogCapture : IUIThread, IDisposable
         previousAppend = FLLog.AppendLine ?? ((_, _) => { });
     }
 
-    public static EngineLogCapture Start()
+    /// <summary>Starts a capture of the warning and error lines.</summary>
+    public static EngineLogCapture Start() => Start(LogSeverity.Warning);
+
+    /// <summary>Starts a capture of the lines with this severity or a higher severity.</summary>
+    public static EngineLogCapture Start(LogSeverity minimum)
     {
         lock (StartLock)
         {
-            var capture = new EngineLogCapture();
+            var capture = new EngineLogCapture(minimum);
             FLLog.UIThread = capture;
             FLLog.AppendLine = capture.Append;
             FLLog.Error("OpenLancer", capture.startSentinel);
@@ -69,12 +76,12 @@ public sealed class EngineLogCapture : IUIThread, IDisposable
     void IUIThread.QueueUIThread(Action work) => work();
 
     /// <summary>
-    /// Stops the capture. Returns the warning and error lines in arrival order, as "Severity Component: message", without
+    /// Stops the capture. Returns the captured lines in arrival order, as "Severity Component: message", without
     /// the time and the line number (see <see cref="EngineLine.Normalized"/>).
     /// </summary>
     public IReadOnlyList<string> Stop() => StopLines().Select(l => l.Normalized).ToList();
 
-    /// <summary>Stops the capture. Returns the warning and error lines in arrival order.</summary>
+    /// <summary>Stops the capture. Returns the captured lines in arrival order.</summary>
     public IReadOnlyList<EngineLine> StopLines()
     {
         lock (StartLock)
@@ -111,7 +118,7 @@ public sealed class EngineLogCapture : IUIThread, IDisposable
             endSeen.Set();
             return;
         }
-        if (collecting && severity >= LogSeverity.Warning)
+        if (collecting && severity >= minimum)
         {
             var parsed = EngineLine.Parse(line, severity);
             if (EngineLineRules.Match(parsed)?.Disposition != EngineLineDisposition.Drop)

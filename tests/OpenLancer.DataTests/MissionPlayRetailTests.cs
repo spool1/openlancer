@@ -12,6 +12,7 @@ using LibreLancer.Data.IO;
 using LibreLancer.Data.Schema.MissionLists;
 using LibreLancer.Resources;
 using LibreLancer.Server;
+using OpenLancer.Data;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Data.Mods;
@@ -360,6 +361,99 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         Assert.Equal([NewMissionData.Link], end.Save.OLMissions!.Done);
     }
 
+    /// <summary>
+    /// A start from a launch link (section 5.2 of the mission list design): the start save has no running mission, and
+    /// the test layer gives the link <c>test = true</c>. The play loads with no mission. A launch from the base of the
+    /// link starts the mission after the delay of the link, and the mission runs to its success. The link waits for a
+    /// mission without a success, so the decide lines show that the test key opened its gates.
+    /// </summary>
+    [Fact]
+    public void AStartFromALaunchLinkLoadsWithNoMissionAndALaunchStartsItAfterTheDelay()
+    {
+        var plan = newMissions.LinkPlan(NewMissionData.LaunchLink);
+        var layer = Path.Combine(folder, "layer");
+        TestLayer.Write(layer, plan);
+        var data = newMissions.WithLayer(layer);
+        Assert.True(data.Items.Ini.MissionLists.Find(NewMissionData.LaunchLink)!.Test);
+        Assert.False(newMissions.Data.Items.Ini.MissionLists.Find(NewMissionData.LaunchLink)!.Test);
+
+        using var capture = EngineLogCapture.Start(LogSeverity.Info);
+        using var play = new NewMissionPlay(data, newMissions.PlanSave(folder, plan));
+        play.Server.WaitForPacket(HeadlessServer.BaseEnterPacket, HeadlessServer.WaitLimit);
+        Assert.Empty(play.Loads);
+        var clock = Stopwatch.StartNew();
+        play.Server.Launch();
+        play.WaitForLoad(NewMissionData.LaunchLink);
+        var started = clock.Elapsed;
+        play.WaitForEnd();
+        var decisions = Decisions(capture);
+
+        Assert.Equal([NewMissionData.LaunchLink], play.Loads);
+        Assert.True(started >= TimeSpan.FromSeconds(NewMissionData.Delay),
+            $"The mission started {started.TotalSeconds:0.0} s after the launch.");
+        Assert.Equal(1, play.Count(NewMissionData.Accept, MissionChangeKind.Ran));
+        Assert.Equal(1, play.Count(NewMissionData.Win, MissionChangeKind.Ran));
+        Assert.Equal([$"launch {NewMissionData.LaunchLink} start gate=open", $"timer {NewMissionData.LaunchLink} start gate=open"],
+            decisions.Select(Head));
+        Assert.All(decisions, d => Assert.EndsWith(TestNote, d));
+        Assert.Contains($" base={NewMissionData.LaunchBase} timer={NewMissionData.Delay}.0 ", decisions[0]);
+    }
+
+    /// <summary>
+    /// A start from a job-board link (section 5.2 of the mission list design): the play loads docked at the base of the
+    /// link with no mission, and the job board of the base entry shows the offer of the link. The accept of the offer
+    /// starts the mission. Without the test layer, the same start save shows no offer, because the link waits for a
+    /// mission without a success.
+    /// </summary>
+    [Fact]
+    public void AStartFromAJobBoardLinkShowsItsOfferAtTheBaseEntryAndItsAcceptStartsTheMission()
+    {
+        var plan = newMissions.LinkPlan(NewMissionData.BoardLink);
+        var save = newMissions.PlanSave(folder, plan);
+        var layer = Path.Combine(folder, "layer");
+        TestLayer.Write(layer, plan);
+        IReadOnlyList<string> closed;
+        using (var capture = EngineLogCapture.Start(LogSeverity.Info))
+        using (var control = new NewMissionPlay(newMissions.Data, save))
+        {
+            control.Server.WaitForPacket(HeadlessServer.BaseEnterPacket, HeadlessServer.WaitLimit);
+            Assert.DoesNotContain(control.Server.BaseEnterOffers(), o => o.Reward == NewMissionData.Reward);
+            closed = Decisions(capture);
+        }
+
+        using var opened = EngineLogCapture.Start(LogSeverity.Info);
+        using var play = new NewMissionPlay(newMissions.WithLayer(layer), save);
+        play.Server.WaitForPacket(HeadlessServer.BaseEnterPacket, HeadlessServer.WaitLimit);
+        var offer = Assert.Single(play.Server.BaseEnterOffers(), o => o.Reward == NewMissionData.Reward);
+        Assert.Empty(play.Loads);
+        play.Server.AcceptMissionOffer(offer.Id);
+        play.WaitForEnd();
+        var decisions = Decisions(opened);
+
+        Assert.Equal([$"base_enter {NewMissionData.BoardLink} wait gate=after after={NewMissionData.Link} " +
+                      $"base={NewMissionData.Base}"], closed);
+        Assert.Equal([NewMissionData.BoardLink], play.Loads);
+        Assert.Equal(1, play.Count(NewMissionData.Accept, MissionChangeKind.Ran));
+        Assert.Equal(1, play.Count(NewMissionData.Win, MissionChangeKind.Ran));
+        Assert.Equal([$"base_enter {NewMissionData.BoardLink} offer gate=open",
+                $"accept {NewMissionData.BoardLink} start gate=open", $"timer {NewMissionData.BoardLink} start gate=open"],
+            decisions.Select(Head));
+        Assert.All(decisions, d => Assert.EndsWith(TestNote, d));
+    }
+
+    /// <summary>The end of a decide line of a link with <c>test = true</c>.</summary>
+    private const string TestNote = " test=true (the gates done, window, after and worth do not apply)";
+
+    /// <summary>The decide lines of the list runner in a capture, without the word "decide". The capture stops.</summary>
+    private static IReadOnlyList<string> Decisions(EngineLogCapture capture) =>
+        capture.StopLines()
+            .Where(l => l.Component == "ListMissions" && l.Message.StartsWith("decide ", StringComparison.Ordinal))
+            .Select(l => l.Message["decide ".Length..])
+            .ToList();
+
+    /// <summary>The event, the link, the action and the gate of a decide line.</summary>
+    private static string Head(string decision) => string.Join(' ', decision.Split(' ').Take(4));
+
     /// <summary>The server holds the launch events and the mission clock of a space entry until the client reports that it
     /// loaded the system (fork commit OL-0103). The wait starts with the spawn, and the trigger of the space entry runs
     /// only after the report.</summary>
@@ -509,6 +603,23 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         /// <summary>The base of the link, in Li01.</summary>
         public const string Base = "Li01_01_Base";
 
+        /// <summary>A launch link of the script at another base of Li01. It waits for the success of
+        /// <see cref="Link"/>, so only its test key lets it start in a start from the link.</summary>
+        public const string LaunchLink = ModId + "_launch";
+
+        /// <summary>The base of <see cref="LaunchLink"/>.</summary>
+        public const string LaunchBase = "Li01_03_Base";
+
+        /// <summary>The delay of <see cref="LaunchLink"/> in seconds.</summary>
+        public const int Delay = 2;
+
+        /// <summary>A job-board link of the script at <see cref="Base"/>. It also waits for the success of
+        /// <see cref="Link"/>.</summary>
+        public const string BoardLink = ModId + "_board";
+
+        /// <summary>The reward of the offer of <see cref="BoardLink"/>. The tests find the offer by it.</summary>
+        public const int Reward = 4321;
+
         private const string ModId = "m1bplay";
 
         private const string Checkpoint = ModId + "_checkpoint";
@@ -531,7 +642,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         public string PlanSave(string folder, StartPlan plan)
         {
             Assert.True(plan.CanStart, plan.Reason);
-            Assert.Equal((StartPlaceKind.Base, Base), (plan.Place.Kind, plan.Place.Base));
+            Assert.Equal((StartPlaceKind.Base, plan.Host.Link!.Base), (plan.Place.Kind, plan.Place.Base));
             var dock = RetailGame.Instance.Data.Items.Bases.Get(plan.Place.Base!)!;
             var file = Path.Combine(Directory.CreateDirectory(folder).FullName, "start.fl");
             File.WriteAllText(file, StartSaveText.OpenLancer(plan, StartSavePlace.AtBase(dock.System, dock.Nickname),
@@ -542,6 +653,10 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         /// <summary>The plan of a start of the script with the link of the mod as its host.</summary>
         public StartPlan Plan(MissionStartPoint start) =>
             StartPlan.Make(ScriptIndex(), StartHost.NewMission(Data.Items.Ini.MissionLists.Find(Link)!), start);
+
+        /// <summary>The plan of a start from a link of the script, as the editor makes it.</summary>
+        public StartPlan LinkPlan(string link) =>
+            StartPlan.MakeFromLink(@"DATA\" + Script, StartHost.NewMission(Data.Items.Ini.MissionLists.Find(link)!));
 
         /// <summary>The game data of the mod with a test layer, as Play builds it for a start with setup triggers. The
         /// data shares the convex shapes of the retail data (see <see cref="Load"/>).</summary>
@@ -579,6 +694,28 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
                 first_window = after_m03
                 start = launch
                 base = {Base}
+
+                [OLMission]
+                nickname = {LaunchLink}
+                script = {Script}
+                first_window = after_m03
+                start = launch
+                base = {LaunchBase}
+                delay = {Delay}
+                after = {Link}
+
+                [OLMission]
+                nickname = {BoardLink}
+                script = {Script}
+                first_window = after_m03
+                start = jobboard
+                base = {Base}
+                after = {Link}
+                offer_title = 0
+                offer_text = 0
+                offer_briefing = 0
+                offer_icon = 2
+                offer_reward = {Reward}
                 """);
             Write(workspace, @"DATA\" + Script, $"""
                 [Mission]
@@ -688,6 +825,14 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         /// <summary>Waits until the mission ends with <see cref="NewMissionData.Win"/> or
         /// <see cref="NewMissionData.Again"/>, or until <see cref="RunLimit"/> ends.</summary>
         public void WaitForEnd() => WaitForRun(NewMissionData.Win, NewMissionData.Again);
+
+        /// <summary>Waits until the server loaded the mission or <see cref="RunLimit"/> ends.</summary>
+        public void WaitForLoad(string mission)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!Loads.Contains(mission) && clock.Elapsed < RunLimit)
+                Thread.Sleep(20);
+        }
 
         /// <summary>Waits until one of the triggers ran or <see cref="RunLimit"/> ends.</summary>
         public void WaitForRun(params string[] triggers)

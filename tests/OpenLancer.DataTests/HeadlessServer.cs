@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -134,6 +135,24 @@ internal sealed class HeadlessServer : IDisposable
         return result.Task.WaitAsync(WaitLimit).GetAwaiter().GetResult();
     }
 
+    /// <summary>The player launches from the base, as the client asks the server.</summary>
+    public void Launch() => Remote().Launch();
+
+    /// <summary>The player accepts an offer of the job board, as the client asks the server.</summary>
+    public void AcceptMissionOffer(int id) => Remote().AcceptMissionOffer(id);
+
+    /// <summary>The offers of the job board in the last base entry packet. The packet class has no public type, so the
+    /// helper reads its field by name. A later rename of the field makes the read fail.</summary>
+    /// <exception cref="InvalidOperationException">The client has no base entry packet.</exception>
+    public IReadOnlyList<NetMissionOffer> BaseEnterOffers()
+    {
+        var packet = Client.Packets.LastOrDefault(p => p.GetType().Name == BaseEnterPacket) ??
+                     throw new InvalidOperationException("The client has no base entry packet.");
+        var field = packet.GetType().GetField("missionOffers") ??
+                    throw new InvalidOperationException($"{BaseEnterPacket} has no field missionOffers.");
+        return (NetMissionOffer[])field.GetValue(packet)!;
+    }
+
     /// <summary>Holds the report of each spawn packet until <see cref="ReleaseReports"/>, as a client that loads the
     /// system for a long time does. Call it before <see cref="Start"/>.</summary>
     public void HoldReports() => holdingReports = true;
@@ -147,7 +166,7 @@ internal sealed class HeadlessServer : IDisposable
     /// </summary>
     private async Task AnswerSpawns(CancellationToken token)
     {
-        var client = new RemoteServerPlayer(new LocalSender(Server), new NetResponseHandler());
+        var client = Remote();
         var answered = 0;
         while (!token.IsCancellationRequested)
         {
@@ -164,6 +183,9 @@ internal sealed class HeadlessServer : IDisposable
             }
         }
     }
+
+    /// <summary>The calls of the client to the server. Each call sends a packet as the local client does.</summary>
+    private RemoteServerPlayer Remote() => new(new LocalSender(Server), new NetResponseHandler());
 
     /// <summary>Gives each packet of the client to the server, as <c>EmbeddedServer</c> does.</summary>
     private sealed class LocalSender(GameServer server) : IPacketSender

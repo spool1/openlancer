@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using LibreLancer;
 using OpenLancer.Data;
 using Xunit;
@@ -5,7 +8,8 @@ using Xunit;
 namespace OpenLancer.Tests;
 
 /// <summary>The parser of FLLog lines and the key that compares two loads (section 3.2 of the console filter
-/// design).</summary>
+/// design), and the capture of the lines.</summary>
+[Collection(nameof(EngineLogCollection))]
 public sealed class EngineLineTests
 {
     private const string File = @"EXE\..\data\universe\systems\x01\x01.ini";
@@ -119,5 +123,23 @@ public sealed class EngineLineTests
     {
         Assert.Equal(LogSeverity.Error, EngineLine.Parse("[Error: 12:00:00] Ini: x")!.Severity);
         Assert.Equal(LogSeverity.Info, EngineLine.Parse("[Info: 12:00:00] Game: x")!.Severity);
+    }
+
+    /// <summary>A capture collects the warning and error lines. A capture with a lower severity also collects the info
+    /// lines, for example the decide lines of the list runner in a test.</summary>
+    [Fact]
+    public void ACaptureCollectsTheLinesOfItsSeverityAndAbove()
+    {
+        IReadOnlyList<string> Capture(LogSeverity? minimum)
+        {
+            using var capture = minimum is { } severity ? EngineLogCapture.Start(severity) : EngineLogCapture.Start();
+            FLLog.Info("OlTest", "info line");
+            FLLog.Warning("OlTest", "warning line");
+            return capture.Stop().Where(l => l.Contains("OlTest", StringComparison.Ordinal)).ToList();
+        }
+
+        Assert.Equal(["Warning OlTest: warning line"], Capture(null));
+        Assert.Equal(["Warning OlTest: warning line"], Capture(LogSeverity.Warning));
+        Assert.Equal(["Info OlTest: info line", "Warning OlTest: warning line"], Capture(LogSeverity.Info));
     }
 }
