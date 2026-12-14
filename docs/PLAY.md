@@ -416,7 +416,7 @@ When the mods have a mission list, Play in the game also installs the mission pl
 - The plugin is a real file at `DLLS\BIN\olmissions.dll` of the play copy. Your game folder does not change.
 - A source build of the game loads the DLLs of `[Initial SP DLLs]` from `bin` (`path = .`). So its play copy gets the plugin at `bin\olmissions.dll`, and the line goes into `bin\freelancer.ini`.
 - The editor takes the plugin from the folder `tools\olmissions` next to the editor, as the release has it. Without that file, Play stops with the reason. The game stops at the main menu when its line names a plugin file that is not there. When you build OpenLancer from its source code, build the plugin with its script (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
-- The Console names the log of the plugin in the play copy, `DLLS\BIN\olmissions.log` (`bin\olmissions.log` in a source build). The plugin writes the reason for each skipped link there. The play copy never copies the plugin log of your game, and an install keeps the log of the play copy.
+- The Console names the log of the plugin in the play copy, `DLLS\BIN\olmissions.log` (`bin\olmissions.log` in a source build). The plugin writes the reason for each skipped link there. At a game start, the plugin moves a log of 1 MiB or more to `olmissions.log.old` in the same folder. The play copy never copies the plugin logs of your game, and an install keeps the logs of the play copy.
 - An install without a mission list removes the plugin and its line from the play copy.
 - The new missions in the retail games are a preview. OpenLancer did not confirm them in a play test of the retail games yet. The Console tells this after each install with the plugin.
 

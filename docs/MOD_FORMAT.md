@@ -1353,6 +1353,8 @@ The rules of a list:
 
 The plugin skips a bad link and writes the reason in its log, `DLLS/BIN/olmissions.log` in the game folder. When the game folder is below `Program Files`, Windows can write the log to the VirtualStore folder of the user. That folder is `%LOCALAPPDATA%\VirtualStore`, then the path of the game folder. So test your mod with a copy of the game outside `Program Files`.
 
+The log has a size limit. When the log has 1 MiB or more at a game start, the plugin moves it to `olmissions.log.old` in the same folder and starts a new log. The move replaces an earlier `olmissions.log.old`. The first line of the new log names that file. The plugin does not move the log while the game runs, so the lines of one game stay in one file. When the plugin cannot move the log, it writes on to the same log and gives the reason there.
+
 A link is bad when one of these is true:
 
 - It has no `nickname`, `script`, `start`, `base` or `first_window`.
