@@ -14,6 +14,7 @@ using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Mods;
+using OpenLancer.Data.Overlay;
 
 namespace OpenLancer.Data.Editing;
 
@@ -32,6 +33,10 @@ public sealed partial class EditSession
     private IReadOnlyList<string>? missionScripts;
     private IReadOnlyList<string>? missionShipFiles;
     private int missionGeneration;
+
+    // The links of the mission lists, with the edit view and the sections of freelancer.ini of the read. The read writes
+    // each link to the engine log, so the session reads the lists once for each edit view, not at each run.
+    private (ModOverlay View, IReadOnlyList<Section> Ini, MissionListLinks Links)? missionLinks;
 
     /// <summary>The mission scripts of the edit view for the role <c>mission</c>: the scripts of the last run of the
     /// mission checks, or the slot scripts before the first run (section 14.1 of the M6a design).</summary>
@@ -93,9 +98,23 @@ public sealed partial class EditSession
             Ledger = new LedgerView(EditView.Ledger),
             Coverage = coverage,
             ActiveModId = ActiveMod?.Id,
+            Links = MissionLinksOf(files, ini),
             Options = new MissionCheckOptions(targets?.Contains(ModTargets.OpenLancer) == true),
             Generation = missionGeneration,
         };
+    }
+
+    /// <summary>The links of the mission lists of the edit view. The session reads the lists again only when the edit
+    /// view or <c>freelancer.ini</c> changes.</summary>
+    /// <param name="files">A file system of the edit view.</param>
+    /// <param name="ini">The sections of <c>freelancer.ini</c>.</param>
+    private MissionListLinks MissionLinksOf(FileSystem files, IReadOnlyList<Section> ini)
+    {
+        if (missionLinks is var (view, readIni, read) && ReferenceEquals(view, EditView) && ReferenceEquals(readIni, ini))
+            return read;
+        var links = MissionListLinks.Read(files, ini);
+        missionLinks = (EditView, ini, links);
+        return links;
     }
 
     /// <summary>The message of the guard of the mission files (decision D660).</summary>

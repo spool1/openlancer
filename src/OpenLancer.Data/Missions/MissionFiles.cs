@@ -7,6 +7,7 @@ using LibreLancer.Data.IO;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
+using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Data.Missions;
 
@@ -31,7 +32,11 @@ public enum MissionScriptState
 /// <param name="Slot">The story slot that loads the script, or null for another script.</param>
 /// <param name="ModId">The mod of <see cref="State"/>: the last mod that changes or replaces the script, or null.</param>
 /// <param name="InBase">True when the base folder without mods has the script.</param>
-public sealed record MissionScriptInfo(string Path, StorySlot? Slot, MissionScriptState State, string? ModId, bool InBase);
+public sealed record MissionScriptInfo(string Path, StorySlot? Slot, MissionScriptState State, string? ModId, bool InBase)
+{
+    /// <summary>The link of the mission list that names the script, or null. A slot script never has a link.</summary>
+    public ListLink? Link { get; init; }
+}
 
 /// <summary>
 /// Finds the mission scripts (decision D535): the 14 slot paths of the story slot table, and each other <c>.ini</c> file
@@ -136,12 +141,15 @@ public static class MissionFiles
 
     /// <summary>
     /// The scripts of the browser: the slot scripts in slot order, then the other scripts of the scan in path order.
+    /// Each other script gets its link of the mission lists.
     /// </summary>
     /// <param name="slotPaths">The install path of each slot script, in slot order, or null.</param>
     /// <param name="scanned">The scripts of <see cref="Scan"/>.</param>
     /// <param name="state">Gives the state, the mod and the base presence of a path.</param>
+    /// <param name="links">The links of the mission lists.</param>
     internal static IReadOnlyList<MissionScriptInfo> List(IReadOnlyList<(StorySlot Slot, string? Path)> slotPaths,
-        IReadOnlyList<string> scanned, Func<string, (MissionScriptState State, string? ModId, bool InBase)> state)
+        IReadOnlyList<string> scanned, Func<string, (MissionScriptState State, string? ModId, bool InBase)> state,
+        MissionListLinks links)
     {
         var result = new List<MissionScriptInfo>();
         var seen = new HashSet<string>(VfsPath.Comparer);
@@ -155,7 +163,7 @@ public static class MissionFiles
         foreach (var path in scanned.Where(p => seen.Add(p)).Order(StringComparer.OrdinalIgnoreCase))
         {
             var (s, mod, inBase) = state(path);
-            result.Add(new MissionScriptInfo(path, null, s, mod, inBase));
+            result.Add(new MissionScriptInfo(path, null, s, mod, inBase) { Link = links.ForScript(path) });
         }
         return result;
     }

@@ -50,6 +50,10 @@ public sealed record MissionInputs
     /// <summary>The active mod, or null.</summary>
     public string? ActiveModId { get; init; }
 
+    /// <summary>The links of the mission lists of the edit view. The UI thread reads them, because the read writes
+    /// to the engine log.</summary>
+    public MissionListLinks Links { get; init; } = MissionListLinks.Empty;
+
     /// <summary>The check options of the active mod.</summary>
     public MissionCheckOptions Options { get; init; } = new();
 
@@ -232,7 +236,7 @@ public static class MissionRun
             .Select(slot => (slot, MissionFiles.SlotPath(inputs.FreelancerIni, slot) is { } path &&
                                    inputs.FileExists(path) ? path : null))
             .ToList();
-        var scripts = MissionFiles.List(slotPaths, scanned, path => StateOf(inputs, path));
+        var scripts = MissionFiles.List(slotPaths, scanned, path => StateOf(inputs, path), inputs.Links);
 
         var analyses = new Dictionary<string, MissionAnalysis>(VfsPath.Comparer);
         foreach (var script in scripts.Where(s => s.State != MissionScriptState.Missing))
@@ -274,13 +278,17 @@ public static class MissionRun
         return Analyze(inputs, script, document, [], baseRun) with { HasFileBytes = false };
     }
 
-    /// <summary>The script info of a path: the story slot, the state, the mod and the base presence.</summary>
+    /// <summary>The script info of a path: the story slot, the state, the mod, the base presence and the link of a
+    /// script without a slot.</summary>
     internal static MissionScriptInfo Info(MissionInputs inputs, string path)
     {
         var slot = inputs.Schema.StorySlots.FirstOrDefault(s =>
             MissionFiles.SlotPath(inputs.FreelancerIni, s) is { } slotPath && VfsPath.Comparer.Equals(slotPath, path));
         var (state, mod, inBase) = StateOf(inputs, path);
-        return new MissionScriptInfo(path, slot, state, mod, inBase);
+        return new MissionScriptInfo(path, slot, state, mod, inBase)
+        {
+            Link = slot == null ? inputs.Links.ForScript(path) : null,
+        };
     }
 
     /// <summary>The base-game run of a script (decision D551): its index and its problems.</summary>
