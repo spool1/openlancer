@@ -561,7 +561,8 @@ internal sealed class MissionWorkspace
         }
 
         changedDuringRun.Clear();
-        Result = Linked(newer, missions);
+        // The link checks of the run do not have the edits of the lists and of the scripts while the run ran.
+        Result = Linked(newer, missions) with { LinkChecks = missions.LinkChecks() };
         rawTexts.Clear();
         marks.Clear();
         window.Log.ReplaceSet(MissionChecks.Source, Result.Problems.ToList());
@@ -631,23 +632,20 @@ internal sealed class MissionWorkspace
             return;
         }
 
-        var scripts = edits.Missions.ScriptPaths();
-        var analyses = new Dictionary<string, MissionAnalysis>(result.Analyses, VfsPath.Comparer);
         foreach (var path in change.Versions.Keys)
         {
             rawTexts.Remove(path);
             marks.Remove(path);
-            if (!result.IsScript(path) || !scripts.Contains(path, VfsPath.Comparer))
-            {
-                // The browser rows come from a run, so a new or deleted script needs one.
-                Run();
-                return;
-            }
-
-            analyses[path] = edits.Missions.Model(path).Analysis;
         }
 
-        Result = result with { Analyses = analyses };
+        if (AfterChange(result, change, edits.Missions) is not { } changed)
+        {
+            // The browser rows come from a run, so a new or deleted script needs one.
+            Run();
+            return;
+        }
+
+        Result = changed;
         window.Log.ReplaceSet(MissionChecks.Source, Result.Problems.ToList());
         // A rename, also its Undo and its Redo, keeps the selection on the renamed trigger (section 8.10 of the M6b
         // design).
@@ -656,6 +654,30 @@ internal sealed class MissionWorkspace
         {
             window.Selection = next;
         }
+    }
+
+    /// <summary>
+    /// The result after a change of the history: the model now of each changed script, and the link checks of the
+    /// session now. The link checks read the mission lists and the conversations of all scripts. So an edit of a list,
+    /// or of a script, can change the problems of a script that did not change. Null when a changed script was added or
+    /// deleted: then the browser rows need a new run.
+    /// </summary>
+    internal static MissionRunResult? AfterChange(MissionRunResult result, MissionScriptsChange change,
+        MissionEditor missions)
+    {
+        var scripts = missions.ScriptPaths();
+        var analyses = new Dictionary<string, MissionAnalysis>(result.Analyses, VfsPath.Comparer);
+        foreach (var path in change.Versions.Keys)
+        {
+            if (!result.IsScript(path) || !scripts.Contains(path, VfsPath.Comparer))
+            {
+                return null;
+            }
+
+            analyses[path] = missions.Model(path).Analysis;
+        }
+
+        return result with { Analyses = analyses, LinkChecks = missions.LinkChecks() };
     }
 
     /// <summary>Starts a run after a change of a ship build file, because the run reads the ship builds of all

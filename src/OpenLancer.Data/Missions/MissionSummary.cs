@@ -120,12 +120,12 @@ public static class MissionSummary
     public static IReadOnlyList<MissionRow> Rows(MissionRunResult result, bool showBaseGame) =>
         result.Scripts.Select(s => Row(result, s, showBaseGame)).ToList();
 
-    /// <summary>The row of one script.</summary>
+    /// <summary>The row of one script. Its problems include the problems of its links in the mission lists.</summary>
     public static MissionRow Row(MissionRunResult result, MissionScriptInfo script, bool showBaseGame)
     {
         var analysis = result.Of(script.Path);
         var slot = script.Slot;
-        var problems = analysis?.Problems ?? [];
+        IReadOnlyList<Diagnostic> problems = [.. analysis?.Problems ?? [], .. result.LinkProblemsOf(script.Path)];
         var shown = BaseGameMessages.Shown(problems, showBaseGame);
         return new MissionRow(script, slot?.Slot ?? "No slot", MissionFiles.Display(script.Path),
             slot == null ? "" : Number(slot.StartStage), slot == null ? "" : StageTooltip(slot.StartStage),

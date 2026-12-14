@@ -21,7 +21,9 @@ public sealed partial class MissionEditor
     public event Action<MissionEditResult>? Applied;
 
     /// <summary>Each change of a mission script by the history: a request, an undo, a redo or a restore. It comes from
-    /// <see cref="EditSession.Changed"/>.</summary>
+    /// <see cref="EditSession.Changed"/>. Each change of a mission list comes too, also when it changes the link of no
+    /// script, because the link checks read the lists (see <see cref="LinkChecks"/>). Then the change has no
+    /// versions.</summary>
     public event Action<MissionScriptsChange>? ScriptsChanged;
 
     /// <summary>Runs one command in the open batch of the caller, or in its own batch (section 4.0.4 of the M6b
@@ -305,19 +307,24 @@ public sealed partial class MissionEditor
     /// <summary>Gives the new versions and the trigger renames of each change of the history (section 4.2 of the M6b
     /// design). A step of a transaction, a preview and a cancel do not change the revision, so they change no
     /// version. A change of a link in a mission list changes the version of the script of the link too, because the
-    /// link is a part of the mission.</summary>
+    /// link is a part of the mission. A change of a list whose links name no script, for example a link to a script
+    /// that does not exist, gives a change without versions.</summary>
     private void OnHistory(EditChange change)
     {
         if (session.Revision == seenRevision)
             return;
         seenRevision = session.Revision;
         var scripts = new HashSet<string>(VfsPath.Comparer);
+        var lists = false;
         foreach (var path in change.Files)
         {
             if (session.OpenedDocument(path) is { } document && IsScript(document))
                 scripts.Add(document.Path);
             else if (session.IsMissionList(path))
+            {
+                lists = true;
                 scripts.UnionWith(LinkedScriptsChanged(path).Select(ScriptPathOf).OfType<string>());
+            }
         }
         var changed = new Dictionary<string, long>(VfsPath.Comparer);
         foreach (var script in scripts)
@@ -325,7 +332,7 @@ public sealed partial class MissionEditor
             versions[script] = Version(script) + 1;
             changed[script] = versions[script];
         }
-        if (changed.Count == 0)
+        if (changed.Count == 0 && !lists)
             return;
         var renames = change.Renames
             .Where(r => MissionIndex.Is(r.From.Id.Type, "Trigger") && r.From.Id.Key != null && r.To.Id.Key != null)

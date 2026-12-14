@@ -432,7 +432,9 @@ internal sealed partial record MissionPageModel(string Title, string Kind, char 
         }
 
         sections.Add(Overview(analysis, context.SystemName));
-        sections.Add(Problems(analysis, analysis.Problems, showBaseGame));
+        // The problems of the links of the script in the mission lists show here too.
+        sections.Add(Problems(analysis, [.. analysis.Problems, .. result.LinkProblemsOf(analysis.Script.Path)],
+            showBaseGame));
         if (!context.HidesOpenLancer)
             sections.Add(OpenLancer(index));
         sections.Add(VoiceLines(index, context));

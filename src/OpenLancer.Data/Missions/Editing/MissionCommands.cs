@@ -138,7 +138,8 @@ public sealed record MissionEditResult(EditStatus Status) : EditResult(Status)
 public sealed record RowMove(TriggerRef Trigger, int From, int To);
 
 /// <summary>The scripts that a change of the history changed, their new versions, and the renames of their triggers
-/// (section 4.4 of the M6b design).</summary>
+/// (section 4.4 of the M6b design). A change of a mission list that changes the link of no script has no
+/// versions.</summary>
 public sealed record MissionScriptsChange(IReadOnlyDictionary<string, long> Versions,
     IReadOnlyList<(TriggerRef From, TriggerRef To)> Renames);
 

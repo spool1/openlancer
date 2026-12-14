@@ -259,11 +259,12 @@ public sealed partial class MissionEditor
     /// The problems of the link checks that read more than one file, with the unsaved edits of the session (see
     /// <see cref="MissionLinkChecks"/>): the problems of each section of the mission lists of W, and the conversations of
     /// a linked script of the active mod that another script of W also has. The analysis of a script holds its other
-    /// link problems. Call it on the UI thread.
+    /// link problems. The editor takes them after each change of a script or of a list (see
+    /// <see cref="ScriptsChanged"/>). Call it on the UI thread.
     /// </summary>
     /// <param name="script">The install path of the only script whose conversations the check reads, or null for each
     /// linked script.</param>
-    internal IReadOnlyList<MissionLinkCheck> LinkChecks(string? script = null)
+    public IReadOnlyList<MissionLinkCheck> LinkChecks(string? script = null)
     {
         // Without a list, the checks find nothing. The read of the lists alone is fast, and the names of the game data
         // are not necessary then.

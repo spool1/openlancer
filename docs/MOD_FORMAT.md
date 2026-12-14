@@ -1384,7 +1384,7 @@ The editor writes the list of the active mod. The agent program uses the command
 - A delete of a script also removes the links of the script from the list of the active mod. One Undo gives both back.
 - When the last link goes, the list file goes too.
 
-The editor checks each link of each list, also a link that the plugin skips. The Console shows each problem. The problems of a script also give the problems of its links. A problem in the list of the active mod is an error or a warning. The same problem in the list of another mod is a warning.
+The editor checks each link of each list, also a link that the plugin skips. The Console shows each problem, and it shows the problems again after each change of a list or a script. The row of a script in the Missions tab and its Mission page also count and show the problems of its links. A problem in the list of the active mod is an error or a warning. The same problem in the list of another mod is a warning.
 
 These problems of a link are errors:
 

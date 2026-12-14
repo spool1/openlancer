@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Editing;
+using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Missions.Run;
@@ -100,6 +103,53 @@ public sealed class MissionWorkspaceTests
         Assert.Same(m.Missions.Model(MissionEdits.Script).Analysis, newer!.Of(MissionEdits.Script));
         Assert.Same(run.Of(MissionEdits.Script), unchanged!.Of(MissionEdits.Script));
         Assert.Null(added);
+    }
+
+    /// <summary>
+    /// An edit of a mission list gives the result the link checks of the session now. A fix of the base of a link
+    /// removes its error from the run, from the row and from the Mission page of its script. A remove of a link whose
+    /// script does not exist changes no script, but the change still comes and removes its error.
+    /// </summary>
+    [Fact]
+    public void AnEditOfAListGivesTheResultTheLinkChecksNow()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.Link("base = li99_99_base") +
+                                               LinkCheckData.Section("act_gone", @"missions\act\nothing.ini"));
+        var session = ws.Session("act");
+        var changes = new List<MissionScriptsChange>();
+        session.Missions.ScriptsChanged += changes.Add;
+        var run = MissionRun.Execute(session.Missions.RunInputs());
+        Assert.Equal(["L01", "L02"], LinkRules(run));
+        Assert.Equal(1, Row(run, LinkCheckData.Good).Errors);
+        Assert.Contains(GoodPageProblems(run), f => f.Value.Contains("li99_99_base"));
+
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new SetMissionLink(new ScriptRef(LinkCheckData.Good))
+        {
+            FirstWindow = "after_m03", Start = "launch", Base = "li01_01_base",
+        }).Status);
+        var fixedBase = MissionWorkspace.AfterChange(run, changes[^1], session.Missions)!;
+
+        Assert.Equal(LinkCheckData.Good, Assert.Single(changes[^1].Versions.Keys), VfsPath.Comparer);
+        Assert.Equal(["L01"], LinkRules(fixedBase));
+        Assert.Equal(0, Row(fixedBase, LinkCheckData.Good).Errors);
+        Assert.DoesNotContain(GoodPageProblems(fixedBase), f => f.Value.Contains("li99_99_base"));
+
+        var count = changes.Count;
+        session.Execute(Raw(EditCommand.DeleteSection(new SectionRef(LinkCheckData.ActListPath,
+            new SectionIdentity(MissionListSection.Type, "act_gone")))));
+
+        Assert.Equal(count + 1, changes.Count);
+        Assert.Empty(changes[^1].Versions);
+        Assert.Empty(LinkRules(MissionWorkspace.AfterChange(fixedBase, changes[^1], session.Missions)!));
+
+        static List<string> LinkRules(MissionRunResult result) =>
+            result.Problems.Where(LinkCheckData.IsLinkProblem).Select(p => p.Rule!).Order().ToList();
+        static MissionRow Row(MissionRunResult result, string script) =>
+            MissionSummary.Rows(result, showBaseGame: false)
+                .Single(r => VfsPath.Comparer.Equals(r.Script.Path, script));
+        static IReadOnlyList<PageField> GoodPageProblems(MissionRunResult result) =>
+            MissionPageModel.Mission(new PageContext(result, result.Of(LinkCheckData.Good)!, false, false))
+                .Section("problems")!.Fields;
     }
 
     /// <summary>
