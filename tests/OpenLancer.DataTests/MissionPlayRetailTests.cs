@@ -9,6 +9,7 @@ using LibreLancer;
 using LibreLancer.Data;
 using LibreLancer.Data.GameData;
 using LibreLancer.Data.IO;
+using LibreLancer.Data.Schema.MissionLists;
 using LibreLancer.Resources;
 using LibreLancer.Server;
 using OpenLancer.Data.Missions;
@@ -264,6 +265,9 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
     [Fact]
     public void TheStartSaveOfANewMissionStartsItAndItsSuccessDoesNotStartTheStory()
     {
+        // Play reads the list of the mod through the data of the play.
+        var link = newMissions.Data.Items.Ini.MissionLists.Find(NewMissionData.Link)!;
+        Assert.Equal((MissionStart.Launch, NewMissionData.Base, NewMissionData.Script), (link.Start, link.Base, link.Script));
         using var play = new NewMissionPlay(newMissions.Data, newMissions.StartSave(folder, null));
 
         play.WaitForEnd();
@@ -296,6 +300,30 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         Assert.Equal(1, play.Count(NewMissionData.Again, MissionChangeKind.Started));
         Assert.Equal(0, play.Count(NewMissionData.Again, MissionChangeKind.Ran));
         Assert.Equal(0, play.Count(NewMissionData.Accept, MissionChangeKind.Started));
+        Assert.Equal(1, play.Count(NewMissionData.Win, MissionChangeKind.Ran));
+    }
+
+    /// <summary>
+    /// An approximate start of a new mission after the accept (section 5.4 of the mission list design): the start save
+    /// has the accept, and the setup triggers of the test layer rebuild the state of the path. The observer reports the
+    /// triggers under the nickname of the link, no accept runs a second time, and the mission runs to its success.
+    /// </summary>
+    [Fact]
+    public void AnApproximateStartOfANewMissionAfterTheAcceptLoadsItsSetupWithNoSecondAccept()
+    {
+        var plan = newMissions.Plan(MissionStartPoint.At(NewMissionData.Win));
+        Assert.Equal((StartKind.Approximate, true), (plan.Kind, plan.Accepted));
+        var layer = Path.Combine(folder, "layer");
+        TestLayer.Write(layer, plan);
+
+        using var play = new NewMissionPlay(newMissions.WithLayer(layer), newMissions.PlanSave(folder, plan));
+        play.WaitForEnd();
+
+        Assert.Equal([NewMissionData.Link], play.Loads);
+        foreach (var setup in plan.Setup)
+            Assert.True(play.Count(setup.Nickname, MissionChangeKind.Ran) > 0, $"{setup.Nickname} did not run.");
+        Assert.Equal(0, play.Count(NewMissionData.Accept, MissionChangeKind.Ran));
+        Assert.Equal(0, play.Count(NewMissionData.Again, MissionChangeKind.Ran));
         Assert.Equal(1, play.Count(NewMissionData.Win, MissionChangeKind.Ran));
     }
 
@@ -496,11 +524,12 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         /// place.
         /// </summary>
         /// <param name="restore">The restore trigger of a checkpoint start, or null for the start of the mission.</param>
-        public string StartSave(string folder, string? restore)
+        public string StartSave(string folder, string? restore) =>
+            PlanSave(folder, Plan(restore == null ? MissionStartPoint.MissionStart : MissionStartPoint.At(restore)));
+
+        /// <summary>Writes the start save of a plan of the new mission.</summary>
+        public string PlanSave(string folder, StartPlan plan)
         {
-            var link = Data.Items.Ini.MissionLists.Find(Link)!;
-            var plan = StartPlan.Make(ScriptIndex(), StartHost.NewMission(link),
-                restore == null ? MissionStartPoint.MissionStart : MissionStartPoint.At(restore));
             Assert.True(plan.CanStart, plan.Reason);
             Assert.Equal((StartPlaceKind.Base, Base), (plan.Place.Kind, plan.Place.Base));
             var dock = RetailGame.Instance.Data.Items.Bases.Get(plan.Place.Base!)!;
@@ -508,6 +537,22 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
             File.WriteAllText(file, StartSaveText.OpenLancer(plan, StartSavePlace.AtBase(dock.System, dock.Nickname),
                 DateTime.Now));
             return file;
+        }
+
+        /// <summary>The plan of a start of the script with the link of the mod as its host.</summary>
+        public StartPlan Plan(MissionStartPoint start) =>
+            StartPlan.Make(ScriptIndex(), StartHost.NewMission(Data.Items.Ini.MissionLists.Find(Link)!), start);
+
+        /// <summary>The game data of the mod with a test layer, as Play builds it for a start with setup triggers. The
+        /// data shares the convex shapes of the retail data (see <see cref="Load"/>).</summary>
+        public GameDataManager WithLayer(string layer)
+        {
+            var workspace = loaded.Value.Workspace;
+            var files = PlayView.Build(ModProfile.Load(workspace.ProfilePath), workspace.ModId, layer).CreateFileSystem();
+            var data = new GameDataManager(new GameItemDb(files),
+                new ServerResourceManager(RetailGame.Instance.Data.Resources.ConvexCollection, files));
+            data.LoadData(null);
+            return data;
         }
 
         /// <summary>The index of the script of the mod, as the editor builds it.</summary>
