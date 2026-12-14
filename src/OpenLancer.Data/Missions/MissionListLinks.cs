@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using LibreLancer.Data.Ini;
 using LibreLancer.Data.IO;
 using LibreLancer.Data.Schema.MissionLists;
@@ -42,7 +43,9 @@ public sealed class MissionListLinks
     /// <summary>The story windows in the order of the story.</summary>
     public static IReadOnlyList<StoryWindow> Windows => StoryWindows.Value;
 
-    /// <summary>The good links of all lists, in the order of the mod folders and then in list order.</summary>
+    /// <summary>The good links of all lists, in the order of the mod folders and then in list order. A link can name the
+    /// script of a story slot, and this list keeps it. The game never starts such a link as a new mission, so use
+    /// <see cref="MissionScriptInfo.Link"/> for the link of a script.</summary>
     public IReadOnlyList<ListLink> All => list.Links;
 
     /// <summary>
@@ -70,30 +73,53 @@ public sealed class MissionListLinks
         return new MissionListLinks(list, byScript);
     }
 
-    /// <summary>The link of a script, or null. When two links name the script, the first link in list order.</summary>
+    /// <summary>The link of a script, or null. When two links name the script, the first link in list order. This method
+    /// also gives a link that names the script of a story slot. <see cref="MissionScriptInfo.Link"/> applies the rule
+    /// that a slot script has no link.</summary>
     /// <param name="path">The install path of the script.</param>
     public ListLink? ForScript(string path) =>
         VfsPath.Normalize(path) is { } normal ? byScript.GetValueOrDefault(normal) : null;
 
-    /// <summary>The link with this nickname, or null. Upper-case and lower-case letters are the same.</summary>
+    /// <summary>The link with this nickname, or null. Upper-case and lower-case letters are the same. This method also
+    /// gives a link that names the script of a story slot.</summary>
     public ListLink? Find(string nickname) => list.Find(nickname);
 
     /// <summary>
     /// The nickname of a script without a link: <c>&lt;mod id&gt;_&lt;file name&gt;</c>, with the file name of the
     /// script without its extension, in lower case. A script without a mod uses the file name alone. A ',' or a ';'
-    /// becomes a '_', because the reader refuses them in a nickname.
+    /// becomes a '_', because the reader refuses them in a nickname. When a link of the lists has the nickname, a number
+    /// goes at the end, for example <c>mymod_rescue_2</c>. So the new mission never shares the save state of a link.
     /// </summary>
     /// <param name="path">The path of the script.</param>
     /// <param name="modId">The mod of the script, or null.</param>
-    public static string DefaultNickname(string path, string? modId)
+    public string DefaultNickname(string path, string? modId)
     {
         var name = path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
         var dot = name.LastIndexOf('.');
         if (dot > 0)
             name = name[..dot];
         name = name.Trim().Replace(',', '_').Replace(';', '_').ToLowerInvariant();
-        var nickname = modId == null ? name : $"{modId}_{name}";
-        return nickname.Length > MissionList.MaxNickname ? nickname[..MissionList.MaxNickname] : nickname;
+        var stem = modId == null ? name : $"{modId}_{name}";
+        var nickname = Fit(stem, "");
+        for (var number = 2; Find(nickname) != null; number++)
+            nickname = Fit(stem, "_" + number.ToString(CultureInfo.InvariantCulture));
+        return nickname;
+    }
+
+    // The longest start of the text that fits the limit of the reader together with the suffix. The limit counts UTF-8
+    // bytes.
+    private static string Fit(string text, string suffix)
+    {
+        var budget = MissionList.MaxNickname - Encoding.UTF8.GetByteCount(suffix);
+        var (bytes, end) = (0, 0);
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (bytes + rune.Utf8SequenceLength > budget)
+                break;
+            bytes += rune.Utf8SequenceLength;
+            end += rune.Utf16SequenceLength;
+        }
+        return text[..end] + suffix;
     }
 
     // The story stages give the story missions before and after the stage of a window. The story slots give their

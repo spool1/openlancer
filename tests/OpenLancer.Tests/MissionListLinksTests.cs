@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LibreLancer.Data.Ini;
 using LibreLancer.Data.Schema.MissionLists;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Missions;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
@@ -17,6 +19,7 @@ public sealed class MissionListLinksTests
     private const string SlotScript = @"DATA\MISSIONS\M01A\m01a.ini";
     private const string Rescue = @"DATA\MISSIONS\LOW\rescue.ini";
     private const string Escort = @"DATA\MISSIONS\ACT\escort.ini";
+    private const string OtherEscort = @"DATA\MISSIONS\OTHER\escort.ini";
 
     private const string LowList = """
         [OLMission]
@@ -115,6 +118,24 @@ public sealed class MissionListLinksTests
     }
 
     [Fact]
+    public void TheSessionReadsTheListsAgainAfterASaveChangesTheEditView()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("low");
+        var first = session.MissionInputs(FullCoverage.Instance).Links;
+        var rescue = new SectionRef(@"DATA\MODS\low\ol_missions.ini", new SectionIdentity("OLMission", "low_rescue"));
+
+        session.Execute(EditSessionTests.Set(rescue, "first_window", new StringValue("after_m04")));
+        var saved = session.Save();
+
+        Assert.True(saved.Saved, string.Join("\n", saved.Problems));
+        var second = session.MissionInputs(FullCoverage.Instance).Links;
+        Assert.NotSame(first, second);
+        Assert.Equal("after_m04", second.Find("low_rescue")!.FirstWindow.Name);
+        Assert.Equal("after_m02", first.Find("low_rescue")!.FirstWindow.Name);
+    }
+
+    [Fact]
     public void AFolderWithoutListsHasNoLinks()
     {
         using var folder = new MissionFolder();
@@ -149,15 +170,46 @@ public sealed class MissionListLinksTests
     [InlineData("missions/side/escort.v2.ini", "my-mod", "my-mod_escort.v2")]
     [InlineData(@"DATA\MISSIONS\SIDE\side.ini", null, "side")]
     public void TheDefaultNicknameJoinsTheModAndTheFileName(string path, string? mod, string nickname) =>
-        Assert.Equal(nickname, MissionListLinks.DefaultNickname(path, mod));
+        Assert.Equal(nickname, MissionListLinks.Empty.DefaultNickname(path, mod));
 
     [Fact]
     public void TheDefaultNicknameIsNeverLongerThanTheReaderAllows()
     {
-        var nickname = MissionListLinks.DefaultNickname(@"DATA\MISSIONS\M\" + new string('a', 2000) + ".ini", "mymod");
+        var nickname = MissionListLinks.Empty.DefaultNickname(@"DATA\MISSIONS\M\" + new string('a', 2000) + ".ini", "mymod");
+        // The reader counts the UTF-8 bytes. Each 'é' is two bytes.
+        var wide = MissionListLinks.Empty.DefaultNickname(@"DATA\MISSIONS\M\" + new string('é', 2000) + ".ini", "mymod");
 
         Assert.Equal(MissionList.MaxNickname, nickname.Length);
         Assert.StartsWith("mymod_a", nickname);
+        Assert.Equal(MissionList.MaxNickname, System.Text.Encoding.UTF8.GetByteCount(wide));
+        Assert.Equal(6 + MissionList.MaxNickname / 2 - 3, wide.Length);
+    }
+
+    [Fact]
+    public void TheDefaultNicknameGetsANumberWhileALinkHasIt()
+    {
+        using var ws = Workspace();
+        var links = ws.Session("act").MissionInputs(FullCoverage.Instance).Links;
+
+        Assert.Equal("act_escort_2", links.DefaultNickname(@"DATA\MISSIONS\X\escort.ini", "act"));
+        Assert.Equal("low_rescue_2", links.DefaultNickname(@"DATA\MISSIONS\X\RESCUE.ini", "low"));
+        Assert.Equal("act_patrol", links.DefaultNickname(@"DATA\MISSIONS\X\patrol.ini", "act"));
+    }
+
+    [Fact]
+    public void AScriptWithoutASlotAndALinkPlaysAsANewMissionWithAFreeNickname()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+
+        var script = session.Missions.Model(OtherEscort).Analysis.Script;
+        var listed = MissionRun.Execute(session.MissionInputs(FullCoverage.Instance)).Scripts
+            .Single(s => s.Path.Equals(OtherEscort, StringComparison.OrdinalIgnoreCase));
+
+        // The link act_escort of another script has the default nickname, so the script gets a number.
+        Assert.Equal(("act", null), (script.ModId, script.Link));
+        Assert.Equal(("act_escort_2", null, null), (script.Host.Name, script.Host.Link, script.Host.Slot));
+        Assert.Equal(script.Host.Name, listed.Host.Name);
     }
 
     private static TestWorkspace Workspace()
@@ -173,6 +225,7 @@ public sealed class MissionListLinksTests
         {
             [@"files\DATA\MODS\act\ol_missions.ini"] = ActList,
             [@"files\" + Escort] = Story,
+            [@"files\" + OtherEscort] = Story,
             ["strings.json"] = """
                 { "strings": { "escort_title": "Escort" }, "infocards": { "escort_briefing": "<RDL/>" } }
                 """,

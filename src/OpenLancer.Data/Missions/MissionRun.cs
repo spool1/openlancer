@@ -288,6 +288,7 @@ public static class MissionRun
         return new MissionScriptInfo(path, slot, state, mod, inBase)
         {
             Link = slot == null ? inputs.Links.ForScript(path) : null,
+            NewMissionNickname = slot == null ? inputs.Links.DefaultNickname(path, mod) : null,
         };
     }
 

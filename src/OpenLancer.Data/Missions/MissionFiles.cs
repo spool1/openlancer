@@ -38,11 +38,15 @@ public sealed record MissionScriptInfo(string Path, StorySlot? Slot, MissionScri
     /// <summary>The link of the mission list that names the script, or null. A slot script never has a link.</summary>
     public ListLink? Link { get; init; }
 
+    /// <summary>The nickname of the script as a new mission without a link: the default nickname that no link of the
+    /// lists has (see <see cref="MissionListLinks.DefaultNickname"/>). Null when the script info has no lists.</summary>
+    public string? NewMissionNickname { get; init; }
+
     /// <summary>The host of a play of the script: its story slot, else a new mission with its link, else a new mission
-    /// with the default nickname of the script (see <see cref="MissionListLinks.DefaultNickname"/>).</summary>
+    /// with the default nickname of the script.</summary>
     public StartHost Host => Slot is { } slot ? StartHost.Story(slot)
         : Link is { } link ? StartHost.NewMission(link)
-        : StartHost.NewMission(MissionListLinks.DefaultNickname(Path, ModId));
+        : StartHost.NewMission(NewMissionNickname ?? MissionListLinks.Empty.DefaultNickname(Path, ModId));
 }
 
 /// <summary>
@@ -170,7 +174,11 @@ public static class MissionFiles
         foreach (var path in scanned.Where(p => seen.Add(p)).Order(StringComparer.OrdinalIgnoreCase))
         {
             var (s, mod, inBase) = state(path);
-            result.Add(new MissionScriptInfo(path, null, s, mod, inBase) { Link = links.ForScript(path) });
+            result.Add(new MissionScriptInfo(path, null, s, mod, inBase)
+            {
+                Link = links.ForScript(path),
+                NewMissionNickname = links.DefaultNickname(path, mod),
+            });
         }
         return result;
     }
