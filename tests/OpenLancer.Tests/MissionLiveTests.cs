@@ -39,8 +39,9 @@ public sealed class MissionLiveTests
         Act_ChangeState = FAIL, 1
         """;
 
-    /// <summary>The name of the test script in the Console texts. A script without a story slot shows its file.</summary>
-    private static readonly string Slot = MissionFiles.Display(Path);
+    /// <summary>The name of the test script in the Console texts. A script without a story slot plays as a new mission.
+    /// Without a link and without a mod, its nickname is the name of its file.</summary>
+    private const string Host = "test";
 
     private double now;
 
@@ -275,20 +276,26 @@ public sealed class MissionLiveTests
             rows);
     }
 
-    /// <summary>The end notes of the Console: a trigger that ends the mission with success or with fail.</summary>
+    /// <summary>The end notes of the Console: a trigger that ends the mission with success or with fail. A note names
+    /// the host of the script: its story slot, or the nickname of its new mission.</summary>
     [Fact]
     public void ATriggerThatEndsTheMissionGivesTheEndNote()
     {
         var analysis = Analysis();
+        var ends = Event(false, (100, "t_wait", MissionChangeKind.Ran), (100, "t_lose", MissionChangeKind.Started),
+            (200, "t_lose", MissionChangeKind.Ran));
 
-        var notes = LiveNotes.Ends(analysis, Event(false, (100, "t_wait", MissionChangeKind.Ran),
-            (100, "t_lose", MissionChangeKind.Started), (200, "t_lose", MissionChangeKind.Ran))).ToList();
+        var notes = LiveNotes.Ends(analysis, ends).ToList();
+        var linked = LiveNotes.Ends(analysis with { Script = analysis.Script with { Link = StartPlanTests.Link } }, ends);
+        var slot = LiveNotes.Ends(analysis with { Script = analysis.Script with { Slot = StartPlanTests.Slot } }, ends);
 
-        Assert.Equal([$"{Slot} ends with success at trigger 't_wait'.", $"{Slot} ends with fail at trigger 't_lose'."],
+        Assert.Equal([$"{Host} ends with success at trigger 't_wait'.", $"{Host} ends with fail at trigger 't_lose'."],
             notes);
+        Assert.Equal("ol_rescue ends with success at trigger 't_wait'.", linked.First());
+        Assert.Equal("M99 ends with success at trigger 't_wait'.", slot.First());
     }
 
-    /// <summary>The stall note names the trigger and the slot. A condition without effect in OpenLancer gets its own
+    /// <summary>The stall note names the trigger and the host of the script. A condition without effect in OpenLancer gets its own
     /// text. The origin is the base game when no mod changes the script, else the last mod that changes it.</summary>
     [Fact]
     public void TheStallNoteAndItsOrigin()
@@ -296,7 +303,7 @@ public sealed class MissionLiveTests
         var analysis = Analysis();
         var trigger = analysis.Index.Trigger("t_wait")!;
 
-        Assert.Equal($"Trigger 't_wait' of {Slot} waits for 10 minutes. Look in the graph for the event that it waits for.",
+        Assert.Equal($"Trigger 't_wait' of {Host} waits for 10 minutes. Look in the graph for the event that it waits for.",
             LiveNotes.Stall(analysis, trigger));
         var script = analysis.Script;
         Assert.Equal(MessageOrigin.BaseGame, LiveNotes.StallOrigin(script with { State = MissionScriptState.BaseGame }));
@@ -304,7 +311,7 @@ public sealed class MissionLiveTests
             LiveNotes.StallOrigin(script with { State = MissionScriptState.Changed, ModId = "act" }));
 
         var noEffect = Index(Script, coverage: new NoEffectCoverage()).Trigger("t_wait")!;
-        Assert.Equal($"Trigger 't_wait' of {Slot} waits for 10 minutes. Its condition has no effect in OpenLancer, so it " +
+        Assert.Equal($"Trigger 't_wait' of {Host} waits for 10 minutes. Its condition has no effect in OpenLancer, so it " +
                      "never runs here. The retail game runs it.", LiveNotes.Stall(analysis, noEffect));
         Assert.Empty(SteLint.Problems(LiveNotes.Stall(analysis, noEffect)));
     }

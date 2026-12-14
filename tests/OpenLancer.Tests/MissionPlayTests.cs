@@ -348,7 +348,7 @@ public sealed class MissionPlayTests : IDisposable
         Assert.True(File.Exists(fromSave.Save));
         Assert.True(Directory.Exists(fromSave.TestLayer));
         Assert.Equal("t_kill (approximate)", start.StartName);
-        Assert.Equal("M99", start.Slot);
+        Assert.Equal("M99", start.HostName);
         Assert.True(start.Approximate);
         Assert.Equal(start.Plan.Setup.Select(t => t.Nickname), start.SetupTriggers);
     }
@@ -535,6 +535,21 @@ public sealed class MissionPlayTests : IDisposable
         Assert.Contains("Mission = No_Mission\r\nMissionNum = 42\r\n", text);
         Assert.Contains("[OLMissions]\r\nversion = 2\r\nrunning = ol_test\r\nscript = MISSIONS\\TEST\\test.ini\r\n", text);
         Assert.Null(start.Refusal);
+        Assert.Equal("ol_test", start.HostName);
+        Assert.Equal($"OpenLancer plays ol_test from {start.StartName}.", MissionPlayTexts.Start(start));
+    }
+
+    /// <summary>The Console note of a start whose trigger is gone names the nickname of a new mission, as the banner of
+    /// the play does.</summary>
+    [Fact]
+    public void TheNoteOfAMissingStartNamesTheNewMission()
+    {
+        editor.Host = StartHost.NewMission("ol_test");
+        var start = new MissionPlayStart(plays, new MissionPlayRequest(ScriptPath, MissionStartPoint.At("t_gone")));
+
+        Assert.NotNull(start.Prepare());
+
+        Assert.Equal([OtherStartNote.Replace("M99", "ol_test")], Console);
     }
 
     private static MissionScriptsChange Renames(params (string From, string To)[] pairs) =>

@@ -2473,7 +2473,7 @@ public sealed class PlayControllerTests : IDisposable
     {
         public string Script => @"DATA\MISSIONS\M99\m99.ini";
 
-        public string Slot => "M99";
+        public string HostName => "M99";
 
         public string StartName { get; init; } = "Checkpoint t_restore";
 

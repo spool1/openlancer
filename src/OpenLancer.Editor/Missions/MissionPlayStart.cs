@@ -90,8 +90,9 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
 
     public string Script => Request.Script;
 
-    /// <summary>The story slot of the plan, or the file name of a script without a slot.</summary>
-    public string Slot => Plan?.Host.Slot?.Slot ?? MissionFiles.Display(Request.Script);
+    /// <summary>The name of the host of the plan: the story slot or the nickname of the new mission. The file name of
+    /// the script before the first plan.</summary>
+    public string HostName => Plan?.Host.Name ?? MissionFiles.Display(Request.Script);
 
     public string StartName => Plan?.StartName ??
                                StartPlan.NameOf(Request.Start.IsMissionStart ? StartKind.MissionStart : StartKind.Approximate,
@@ -132,17 +133,16 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
 
         if (Request.Start.Trigger is { } name && index.Trigger(name) is not { IsDuplicate: false })
         {
-            var slotName = startHost.Slot?.Slot ?? MissionFiles.Display(Script);
             var gone = Request.Start;
             Request = Request with { Start = MissionStartPoint.MissionStart };
             if (Request is { Origin: EditOrigin.User, FromPlayStart: true } && host.PlayStartOf(Request.Script).Equals(gone))
             {
-                host.Log.Add(ConsoleSeverity.Info, PlayController.Source, MissingStart(slotName, name));
+                host.Log.Add(ConsoleSeverity.Info, PlayController.Source, MissingStart(startHost.Name, name));
                 host.SetPlayStart(Request.Script, MissionStartPoint.MissionStart);
             }
             else
             {
-                host.Log.Add(ConsoleSeverity.Info, PlayController.Source, MissingPlayTrigger(slotName, name));
+                host.Log.Add(ConsoleSeverity.Info, PlayController.Source, MissingPlayTrigger(startHost.Name, name));
             }
         }
 
@@ -194,14 +194,14 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
     }
 
     /// <summary>The Console note of a play start whose trigger is gone (section 8.4 of the M6c design).</summary>
-    public static string MissingStart(string slot, string trigger) =>
-        $"The play start of {slot} named trigger '{trigger}'. The script does not have this trigger now. The play start " +
+    public static string MissingStart(string host, string trigger) =>
+        $"The play start of {host} named trigger '{trigger}'. The script does not have this trigger now. The play start " +
         "is the mission start again.";
 
     /// <summary>The Console note of another start whose trigger is gone, for example the start of a Play menu item or of
     /// an agent request. The play start of the settings does not change.</summary>
-    public static string MissingPlayTrigger(string slot, string trigger) =>
-        $"This play of {slot} started at trigger '{trigger}'. The script does not have this trigger now, so the game " +
+    public static string MissingPlayTrigger(string host, string trigger) =>
+        $"This play of {host} started at trigger '{trigger}'. The script does not have this trigger now, so the game " +
         "plays the mission start.";
 
     /// <summary>Keeps the reason. Play gives it to the Console, with the text of a start or of a restart.</summary>

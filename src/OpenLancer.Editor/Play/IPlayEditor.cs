@@ -101,8 +101,9 @@ internal interface IMissionStart
     /// <summary>The install path of the mission script.</summary>
     string Script { get; }
 
-    /// <summary>The story slot of the mission in the Console texts, for example "M02".</summary>
-    string Slot { get; }
+    /// <summary>The name of the host of the mission in the Console texts: the story slot, for example "M02", or the
+    /// nickname of a new mission.</summary>
+    string HostName { get; }
 
     /// <summary>The name of the start in the Console texts, for example "Checkpoint t_restore" (section 8.1 of the M6c
     /// design).</summary>
@@ -135,8 +136,8 @@ internal interface IMissionStart
 /// <summary>The texts of a mission play in the Console (section 8.4 of the M6c design).</summary>
 internal static class MissionPlayTexts
 {
-    /// <summary>The start note: "OpenLancer plays {slot} from {start}."</summary>
-    public static string Start(IMissionStart start) => $"OpenLancer plays {start.Slot} from {start.StartName}.";
+    /// <summary>The start note: "OpenLancer plays {host} from {start}."</summary>
+    public static string Start(IMissionStart start) => $"OpenLancer plays {start.HostName} from {start.StartName}.";
 
     /// <summary>The note of an approximate start.</summary>
     public const string Approximate = "This start is approximate. Setup triggers rebuild the state of the path. Some " +
@@ -144,14 +145,14 @@ internal static class MissionPlayTexts
 
     /// <summary>The restart note after a save.</summary>
     public static string Restart(int save, IMissionStart start) =>
-        $"Save {save} changed the files of the mission play. The game starts {start.Slot} again from {start.StartName}.";
+        $"Save {save} changed the files of the mission play. The game starts {start.HostName} again from {start.StartName}.";
 
     /// <summary>The refusal of a start: "Play from here is not available: {reason}"</summary>
     public static string Refused(string reason) => StartPlan.RefusalPrefix + reason;
 
-    /// <summary>The restart failure: "The game cannot start {slot} again. {reason}"</summary>
+    /// <summary>The restart failure: "The game cannot start {host} again. {reason}"</summary>
     public static string RestartFailed(IMissionStart start, string reason) =>
-        $"The game cannot start {start.Slot} again. {reason.TrimEnd()}";
+        $"The game cannot start {start.HostName} again. {reason.TrimEnd()}";
 
     /// <summary>The restart failure of a start that cannot start before the restart. The editor sends no restart, so
     /// the game keeps its mission and its data.</summary>

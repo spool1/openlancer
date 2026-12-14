@@ -23,10 +23,12 @@ internal sealed record LiveChange(long Sequence, double Time, string Trigger, Mi
 /// <param name="Status">The Play status of OpenLancer.</param>
 internal sealed record LiveTraceResult(int Play, IReadOnlyList<LiveChange> Changes, PlayStatus Status)
 {
-    /// <summary>The name of the mission of the game, for example <c>Mission_02</c>, or null.</summary>
+    /// <summary>The name of the mission of the game, for example <c>Mission_02</c> or the nickname of a new mission, or
+    /// null.</summary>
     public string? Mission { get; init; }
 
-    /// <summary>The install path of the script of the mission, or null for a mission without a story slot.</summary>
+    /// <summary>The install path of the script of the mission, or null for a mission that the editor cannot map, for
+    /// example a random mission of the job board.</summary>
     public string? Script { get; init; }
 
     /// <summary>The changes that the game dropped in the play because its queue was full.</summary>
@@ -66,8 +68,8 @@ internal sealed class MissionLive(Func<double> clock)
     /// <summary>The number of the play, from 1, or 0 before the first play.</summary>
     public int Play { get; private set; }
 
-    /// <summary>The name of the mission of the game, for example <c>Mission_02</c>, or null before the first event of a
-    /// play and after <see cref="Clear"/>.</summary>
+    /// <summary>The name of the mission of the game, for example <c>Mission_02</c> or the nickname of a new mission, or
+    /// null before the first event of a play and after <see cref="Clear"/>.</summary>
     public string? Mission { get; private set; }
 
     /// <summary>The steps of the live trace.</summary>
@@ -280,20 +282,20 @@ internal sealed class MissionLive(Func<double> clock)
 /// Run log only.</summary>
 internal static class LiveNotes
 {
-    /// <summary>The end notes of the triggers that ran in a mission event: "{slot} ends with success at trigger
-    /// '{trigger}'." or "{slot} ends with fail at trigger '{trigger}'."</summary>
+    /// <summary>The end notes of the triggers that ran in a mission event: "{host} ends with success at trigger
+    /// '{trigger}'." or "{host} ends with fail at trigger '{trigger}'."</summary>
     public static IEnumerable<string> Ends(MissionAnalysis analysis, PlayEvent.MissionChanges changes)
     {
-        var slot = SlotOf(analysis);
+        var host = HostOf(analysis);
         foreach (var change in changes.Changes.Where(c => c.Change == MissionChangeKind.Ran))
         {
             if (analysis.Index.Trigger(change.Trigger) is not { } trigger ||
                 trigger.ActionsOf("Act_ChangeState").FirstOrDefault()?.Value(0) is not { } state)
                 continue;
             if (MissionIndex.Is(state, "SUCCEED"))
-                yield return $"{slot} ends with success at trigger '{trigger.Nickname}'.";
+                yield return $"{host} ends with success at trigger '{trigger.Nickname}'.";
             else if (MissionIndex.Is(state, "FAIL"))
-                yield return $"{slot} ends with fail at trigger '{trigger.Nickname}'.";
+                yield return $"{host} ends with fail at trigger '{trigger.Nickname}'.";
         }
     }
 
@@ -301,9 +303,9 @@ internal static class LiveNotes
     /// its own text, because the trigger never runs here.</summary>
     public static string Stall(MissionAnalysis analysis, MissionTrigger trigger) =>
         trigger.Condition?.Mark == EngineMark.NoEffect
-            ? $"Trigger '{trigger.Nickname}' of {SlotOf(analysis)} waits for 10 minutes. Its condition has no effect in " +
+            ? $"Trigger '{trigger.Nickname}' of {HostOf(analysis)} waits for 10 minutes. Its condition has no effect in " +
               "OpenLancer, so it never runs here. The retail game runs it."
-            : $"Trigger '{trigger.Nickname}' of {SlotOf(analysis)} waits for 10 minutes. Look in the graph for the event " +
+            : $"Trigger '{trigger.Nickname}' of {HostOf(analysis)} waits for 10 minutes. Look in the graph for the event " +
               "that it waits for.";
 
     /// <summary>The origin of a stall note (decision D551 of the M6a design): the base game when no mod changes the
@@ -314,7 +316,6 @@ internal static class LiveNotes
             ? MessageOrigin.Mod(mod, ModEvidence.File)
             : MessageOrigin.BaseGame;
 
-    /// <summary>The story slot of a script, or its file name.</summary>
-    private static string SlotOf(MissionAnalysis analysis) =>
-        analysis.Script.Slot?.Slot ?? MissionFiles.Display(analysis.Script.Path);
+    /// <summary>The name of the host of a script: its story slot, or the nickname of its new mission.</summary>
+    private static string HostOf(MissionAnalysis analysis) => analysis.Script.Host.Name;
 }

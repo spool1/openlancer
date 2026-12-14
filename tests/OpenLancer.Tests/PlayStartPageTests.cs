@@ -442,7 +442,7 @@ public sealed class PlayStartPageTests
     {
         public string Script => @"DATA\MISSIONS\M02\m02.ini";
 
-        public string Slot => "M02";
+        public string HostName => "M02";
 
         public string StartName => "Checkpoint t_restore";
 

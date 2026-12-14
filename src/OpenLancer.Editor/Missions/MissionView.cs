@@ -405,7 +405,7 @@ internal sealed class MissionView : IDisposable
             default:
                 EditorLayout.Strip("##play-banner", () =>
                 {
-                    BannerText(EditorIcons.Play, PlayBannerText(play.Slot, play.StartName));
+                    BannerText(EditorIcons.Play, PlayBannerText(play.HostName, play.StartName));
                     ImGui.SameLine();
                     // The Stop of the Play menu: Force stop when the game does not respond.
                     var force = window.Play.ForceStop;

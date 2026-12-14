@@ -886,7 +886,7 @@ internal sealed class PlayController : IDisposable
             if (run.Wanted is { } wanted)
             {
                 run.Wanted = null;
-                var message = $"Play did not start {wanted.Mission!.Slot} from {wanted.Mission.StartName}: the " +
+                var message = $"Play did not start {wanted.Mission!.HostName} from {wanted.Mission.StartName}: the " +
                               $"validation of {EditController.SaveText(save)} found {Errors(errors)}.";
                 Log(ConsoleSeverity.Warning, message);
                 Finish(wanted, Refused("ValidationErrors", message));
@@ -1102,7 +1102,7 @@ internal sealed class PlayController : IDisposable
                 run.Place = StatusPlace(restarted.System, restarted.Base);
                 run.Shown = Math.Max(current, reload.Save);
                 run.Whole = current <= reload.Save;
-                Log(ConsoleSeverity.Info, $"The game started {run.Mission!.Slot} again from {run.Mission.StartName} " +
+                Log(ConsoleSeverity.Info, $"The game started {run.Mission!.HostName} again from {run.Mission.StartName} " +
                                           $"with {EditController.SaveText(reload.Save)} (restart " +
                                           $"{Seconds(TimeSpan.FromMilliseconds(restarted.Ms))} s).");
                 if (!run.Whole)
