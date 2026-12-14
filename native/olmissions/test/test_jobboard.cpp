@@ -264,7 +264,8 @@ void TestSeveralOffers()
     Check(CountCalls("offer create") == 2, "after the load, the next base enter makes the offers again");
     ExitManhattan();
 
-    // Gates 1 to 5 closed: one decision line names the first job-board link, and no offer shows.
+    // Gates 1 to 5 closed: one decision line names the first job-board link that is not done, and no
+    // offer shows. Here olo_b is done.
     g_msn = 999;
     g_calls.clear();
     NewLog();
@@ -273,6 +274,22 @@ void TestSeveralOffers()
     Check(Has(log, "decide base_enter olo_a wait gate=live_mission base=Li01_01_Base") &&
               !Has(log, "decide base_enter olo_c") && !HasCall("offer create"),
           "base enter with a live mission: one decision line for the first link, no offer");
+    g_msn = 0;
+    LoadSave(WriteOlSave("offers3.fl", "done = olo_a\ndone = olo_b\n"), "offers with olo_a and olo_b done");
+    g_msn = 999;
+    NewLog();
+    EnterManhattan();
+    log = NewLog();
+    Check(Has(log, "decide base_enter olo_c wait gate=live_mission base=Li01_01_Base") && CountOf(log, "decide") == 1,
+          "olo_a and olo_b done: the one decision line names olo_c, the first job-board link that is not done");
+    g_msn = 0;
+    LoadSave(WriteOlSave("offers4.fl", "done = olo_a\ndone = olo_b\ndone = olo_c\n"), "offers with each link done");
+    g_msn = 999;
+    NewLog();
+    EnterManhattan();
+    log = NewLog();
+    Check(Has(log, "decide base_enter olo_a wait gate=live_mission base=Li01_01_Base") && CountOf(log, "decide") == 1,
+          "each job-board link done: the one decision line names the first job-board link");
     g_msn = 0;
     EndSession();
     NewLog();

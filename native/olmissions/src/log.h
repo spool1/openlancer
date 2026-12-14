@@ -17,9 +17,10 @@ const char* DllFolder();
 // holds this DLL and <game>\DATA holds the data. The text is the full path.
 const char* DataFolder();
 
-// Writes one line to DLLS\BIN\olmissions.log: tick count in ms, process id, text. A line
-// longer than the log buffer is cut. Each line opens, appends and closes the file, so the
-// log survives a crash. The file calls are KERNEL32 only, so it also works in DllMain.
+// Writes one line to DLLS\BIN\olmissions.log: tick count in ms, process id, text. The function
+// cuts a line that is longer than the log buffer, and the cut line ends with "...". Each line
+// opens, appends and closes the file, so the log survives a crash. The file calls are KERNEL32
+// only, so it also works in DllMain.
 void Log(const char* format, ...);
 
 // Appends item to the comma list in out, for a log line. When the item does not fit, the list

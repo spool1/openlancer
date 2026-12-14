@@ -179,7 +179,8 @@ const char* PhaseName(Phase phase)
 // story_mission comes before live_mission: a live story mission closes both gates, and the log
 // must then name the story. Gates 1 to 5 keep the story safe, and they are the same for each
 // link. Gates 6 to 9 are the rules of the link. A link with test = true skips them.
-// OpenLancer Play uses the same order, so a mission starts in the same way in both.
+// The scenario file and OpenLancer Play must use the same order, so a mission starts in the same
+// way in both.
 enum class Gate { Open, SinglePlayer, StoryMission, LiveMission, StoryNext, OtherMission, Done, Window, After, Worth,
                   System };
 
@@ -240,6 +241,7 @@ private:
     Gate LinkGate(const Link& link, char* detail, size_t size);
     Gate FirstClosedGate(const Link& link, Phase requiredPhase, char* detail, size_t size);
     int PickLaunchLink(unsigned base, Gate& gate, char* detail, size_t size);
+    int SharedGateLink(StartKind kind, unsigned base, size_t first);
     void Decide(const char* event, const Link& link, const char* action, Gate gate, const char* gateDetail,
                 const char* eventDetail);
     unsigned LiveMission();
@@ -813,8 +815,8 @@ void OlHost::FreeText(ol::FmtText& text)
 }
 
 // At a base enter, the job board of the base shows one offer for each job-board link of the
-// base whose gates are open, in list order. Each offer has its own offer id. When gates 1 to 5
-// are closed, one decision line names the first job-board link of the base. Else each
+// base whose gates are open, in list order. Each offer has its own offer id. When one of gates
+// 1 to 5 is closed, one decision line names the job-board link of SharedGateLink. Else each
 // job-board link of the base gets one decision line: offer, or wait with its first closed gate.
 void OlHost::OnBaseEnter(const ol::BaseData& base)
 {
@@ -832,8 +834,10 @@ void OlHost::OnBaseEnter(const ol::BaseData& base)
             first = false;
             Gate shared = SharedGate(Phase::Idle);
             if (shared != Gate::Open) {
+                const Link& named = links_[SharedGateLink(StartKind::JobBoard, base.base, i)];
+                _snprintf_s(where, _TRUNCATE, "base=%s", named.base);
                 detail[0] = '\0';
-                Decide("base_enter", link, "wait", shared, detail, where);
+                Decide("base_enter", named, "wait", shared, detail, where);
                 return;
             }
         }
@@ -1047,7 +1051,8 @@ Gate OlHost::FirstClosedGate(const Link& link, Phase requiredPhase, char* detail
 // Picks the link for a launch from the launch links of this base, in list order. The first
 // link with all gates open wins, so the list order does not change a chain of "after" lines.
 // When no link is open, the decision names the first link whose first closed gate is not done,
-// or else the first link. So the log names the rule that stops the next mission, not the
+// or else the first link. When a gate from single_player to other_mission is closed, it names
+// the link of SharedGateLink. So the log names the rule that stops the next mission, not the
 // success of a mission before it.
 // Returns -1 when the base has no launch link. Then the plugin decides nothing.
 int OlHost::PickLaunchLink(unsigned base, Gate& gate, char* detail, size_t size)
@@ -1064,7 +1069,7 @@ int OlHost::PickLaunchLink(unsigned base, Gate& gate, char* detail, size_t size)
             first = static_cast<int>(i);
             gate = SharedGate(Phase::Idle);
             if (gate != Gate::Open)
-                return first;
+                return SharedGateLink(StartKind::Launch, base, i);
         }
         Gate linkGate = LinkGate(link, detail, size);
         if (linkGate == Gate::Open) {
@@ -1081,6 +1086,20 @@ int OlHost::PickLaunchLink(unsigned base, Gate& gate, char* detail, size_t size)
     // Get the detail of the named link again: a later link wrote its own detail.
     gate = LinkGate(links_[named], detail, size);
     return named;
+}
+
+// The link that a decision names when a gate from single_player to other_mission is closed. It
+// is the first link of this start kind at the base that the done gate does not close, or else
+// the first link. So the decision does not name a mission that never starts again. first is
+// the index of the first link of this start kind at the base.
+int OlHost::SharedGateLink(StartKind kind, unsigned base, size_t first)
+{
+    char detail[DetailSize];
+    for (size_t i = first; i < links_.Count(); ++i) {
+        if (StartsAt(links_[i], kind, base) && LinkGate(links_[i], detail, sizeof(detail)) != Gate::Done)
+            return static_cast<int>(i);
+    }
+    return static_cast<int>(first);
 }
 
 // The decision line. Each launch, start timer and offer accept that checks the gates of a link

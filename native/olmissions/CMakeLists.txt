@@ -18,12 +18,13 @@
 # Tests:
 #   ctest --test-dir <build folder> -C Release --output-on-failure
 # olmissions_harness runs "harness run" with the fake Common.dll and the fake Server.dll of the
-# build. It needs no game files and never skips, so CI can run it.
+# build. It needs no game files and never skips, so CI can run it. olmissions_scenarios and
+# olmissions_harness_root also need no game files.
 # olmissions_retail_base and olmissions_retail_hde run the harness with the game DLLs of
 # <OPENLANCER_BASE>\EXE and <OPENLANCER_HDE>\EXE, the variables of the retail tests of the repo.
-# Each retail entry runs two processes: "harness run" (the offline tests with the Common.dll
-# of the game and a fake Server.dll) and "harness retail" (the Server.dll of the game loads
-# the plugin). The harness copies the game DLLs into a test root below the build folder and never
+# Each retail entry runs two processes. "harness run" runs the offline tests with the Common.dll
+# of the game and a fake Server.dll. "harness retail" lets the Server.dll of the game load the
+# plugin. The harness copies the game DLLs into a test root below the build folder. It never
 # writes into the game folder. A retail entry skips when its variable is not set.
 cmake_minimum_required(VERSION 3.29)
 
@@ -123,7 +124,8 @@ target_compile_definitions(fake_server PRIVATE _HAS_EXCEPTIONS=0)
 # The fake Common.dll of the harness. It exports the INI_Reader and FmtStr members that the
 # plugin and the harness find, with its own small INI reader behind them. It goes into its own
 # folder, <build folder>/fake, because the harness copies every DLL of a DLL folder into its
-# test root. So the fake never sits next to the game DLLs of a retail entry.
+# test root. The fake folder holds only the fake, so a run copies only the fake. The fake never
+# sits next to harness.exe, where the loader could find it before the Common.dll of a game.
 add_library(fake_common SHARED test/fake_common.cpp)
 set_target_properties(fake_common PROPERTIES
     OUTPUT_NAME common

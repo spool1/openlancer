@@ -98,6 +98,10 @@ void TestLongNickname()
         return Check(false, "session start");
     std::string log = NewLog();
     Check(Has(log, "list " + nick + " mod=oltest_long start=launch"), "a nickname of 1000 characters is read in full");
+    size_t listLine = log.find("list " + nick);
+    size_t lineEnd = log.find('\n', listLine);   // NewLog removes each CR
+    Check(listLine != std::string::npos && lineEnd != std::string::npos && log.compare(lineEnd - 3, 3, "...") == 0,
+          "the list line is longer than the log buffer, so the log cuts it and ends it with '...'");
     Login();
     LoadSave(WriteSave("long0.fl", StoryFree, nullptr), "long nickname");
     unsigned first = StartByLaunch("long nickname");

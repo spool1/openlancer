@@ -2,7 +2,7 @@
 //
 // All names in this file are our own. The layouts, message ids and signatures are
 // facts of the retail game DLLs (Server.dll, Common.dll, Content.dll) of Freelancer 1.1
-// and HD Edition. The export names were checked with dumpbin.
+// and HD Edition. dumpbin shows the export names.
 //
 // This file is the only file that names the member call convention of the game DLLs.
 // The harness of the tests uses MemberCall too.

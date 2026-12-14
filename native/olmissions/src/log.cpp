@@ -60,9 +60,12 @@ void Log(const char* format, ...)
         head = 0;
     va_list args;
     va_start(args, format);
-    _vsnprintf_s(line + head, sizeof(line) - head - 2, _TRUNCATE, format, args);
+    int text = _vsnprintf_s(line + head, sizeof(line) - head - 2, _TRUNCATE, format, args);
     va_end(args);
     size_t length = strlen(line);
+    // A cut line ends with "...", so a reader sees the cut.
+    if (text < 0 && length >= static_cast<size_t>(head) + 3)
+        memcpy(line + length - 3, "...", 3);
     line[length++] = '\r';
     line[length++] = '\n';
     HANDLE file = CreateFileA(g_logPath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
