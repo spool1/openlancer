@@ -7,6 +7,7 @@ using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Strings;
 using OpenLancer.Editor.Missions;
+using OpenLancer.Studio.Commands;
 using Xunit;
 using static OpenLancer.Tests.LinkCheckData;
 using Keys = OpenLancer.Data.Missions.MissionLinkFields.Keys;
@@ -433,7 +434,7 @@ public sealed class MissionLinkPageModelTests
         {
             ActiveMod = session.ActiveMod?.Id,
             ReadOnly = session.Missions.LinkReadOnlyReason(script, result.Links),
-            Text = MissionLinkPageModel.TextsOf(session, _ => "", _ => ""),
+            Text = new ItemTexts(session, _ => "", _ => "").OfferText,
             BaseName = nickname => nickname == "li01_01_base" ? "Planet Manhattan" : null,
             Refusal = refusal,
             Revision = session.Revision,

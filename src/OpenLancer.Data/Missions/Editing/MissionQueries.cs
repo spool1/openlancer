@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
@@ -8,6 +9,7 @@ using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions.Prefabs;
 using OpenLancer.Data.Missions.Run;
 using OpenLancer.Data.Thn;
+using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Data.Missions.Editing;
 
@@ -18,7 +20,79 @@ namespace OpenLancer.Data.Missions.Editing;
 /// <param name="Errors">The errors that show: the errors of the active mod.</param>
 /// <param name="Warnings">The warnings that show. A problem of the base game does not count.</param>
 public sealed record MissionScriptRow(string Ref, string? Slot, MissionScriptState State, string? ModId, int Triggers,
-    int Errors, int Warnings, long Version);
+    int Errors, int Warnings, long Version)
+{
+    /// <summary>How the game starts the script: its story slot, its link, or never.</summary>
+    public MissionSlotState SlotState { get; init; }
+
+    /// <summary>The link of a script with the slot state <see cref="MissionSlotState.Linked"/>, else null.</summary>
+    public StoryLinkView? Link { get; init; }
+}
+
+/// <summary>The offer of a job-board link in JSON: the members of the argument <c>offer</c> of the tool
+/// <c>mission_set_link</c>.</summary>
+/// <param name="Title">The plain text of the title, or null when the text is unknown.</param>
+/// <param name="Text">The plain text of the offer, or null when the text is unknown.</param>
+/// <param name="Briefing">The plain text of the briefing, one paragraph on each line, or null when the text is
+/// unknown.</param>
+/// <param name="Icon">The icon of the offer, from 1 to 6.</param>
+/// <param name="Reward">The reward in credits.</param>
+public sealed record LinkOfferView(string? Title, string? Text, string? Briefing, uint Icon, uint Reward);
+
+/// <summary>
+/// The link of a new mission in JSON (section 7 of the mission link design). The fields have the form of the arguments
+/// of the tool <c>mission_set_link</c>, so a read feeds a change.
+/// </summary>
+/// <param name="Nickname">The nickname of the link: the name of the new mission in a save.</param>
+/// <param name="Mod">The mod of the mission list of the link.</param>
+/// <param name="FirstWindow">The first story window of the start, for example <c>after_m03</c>.</param>
+/// <param name="LastWindow">The last story window of the start.</param>
+/// <param name="Start"><c>launch</c> or <c>jobboard</c>.</param>
+/// <param name="Base">The nickname of the base of the start.</param>
+public sealed record StoryLinkView(string Nickname, string Mod, string FirstWindow, string LastWindow, string Start,
+    string Base)
+{
+    /// <summary>The seconds from the launch to the start of a launch start, else null.</summary>
+    public float? Delay { get; init; }
+
+    /// <summary>The worth in credits that the player needs, or null.</summary>
+    public uint? WorthMin { get; init; }
+
+    /// <summary>The <c>msn:</c> references of the scripts whose missions must have a success first.</summary>
+    public IReadOnlyList<string> After { get; init; } = [];
+
+    /// <summary>The nicknames of <c>after</c> lines that no link has, or null when each line has a link. The link
+    /// checks give the problem.</summary>
+    public IReadOnlyList<string>? AfterMissing { get; init; }
+
+    /// <summary>The offer of a job-board start, else null.</summary>
+    public LinkOfferView? Offer { get; init; }
+
+    /// <summary>The JSON form of a link.</summary>
+    /// <param name="links">The links of the mission lists. They give the scripts of the <c>after</c> lines.</param>
+    /// <param name="scriptRef">Gives the <c>msn:</c> reference of the install path of a script in normal form.</param>
+    /// <param name="text">Gives the plain text of an offer text: the text, and true for an infocard. Null gives no
+    /// texts.</param>
+    public static StoryLinkView Of(ListLink link, MissionListLinks links, Func<string, string> scriptRef,
+        Func<MissionText, bool, string?>? text)
+    {
+        var after = link.After.Select(n => (Name: n, Script: links.Find(n) is { } other ? links.ScriptOf(other) : null))
+            .ToList();
+        string? Text(MissionText value, bool infocard) => text?.Invoke(value, infocard);
+        return new StoryLinkView(link.Nickname, link.Mod, link.FirstWindow.Name, link.LastWindow.Name,
+            MissionLinkFields.StartValue(link.Start), link.Base)
+        {
+            Delay = link.Start == MissionStart.Launch ? link.Delay : null,
+            WorthMin = link.WorthMin,
+            After = [.. after.Where(a => a.Script != null).Select(a => scriptRef(a.Script!))],
+            AfterMissing = after.Any(a => a.Script == null) ? [.. after.Where(a => a.Script == null).Select(a => a.Name)] : null,
+            Offer = link.Start == MissionStart.JobBoard
+                ? new LinkOfferView(Text(link.OfferTitle, false), Text(link.OfferText, false),
+                    Text(link.OfferBriefing, true), link.OfferIcon, link.OfferReward)
+                : null,
+        };
+    }
+}
 
 /// <summary>An act of a mission: its triggers in file order.</summary>
 public sealed record MissionActView(int Number, string? System, IReadOnlyList<string> Triggers);
@@ -33,6 +107,12 @@ public sealed record MissionCastRow(string Ref, MissionSectionKind Kind, string?
 public sealed record MissionOverview(string Ref, long Version)
 {
     public string? Slot { get; init; }
+
+    /// <summary>How the game starts the script: its story slot, its link, or never.</summary>
+    public MissionSlotState SlotState { get; init; }
+
+    /// <summary>The link of a script with the slot state <see cref="MissionSlotState.Linked"/>, else null.</summary>
+    public StoryLinkView? Link { get; init; }
 
     public MissionScriptState State { get; init; }
 
@@ -221,22 +301,36 @@ public sealed class MissionQueries
         this.editor = editor;
     }
 
-    /// <summary>The rows of the Missions browser: each script of W with its slot, state, counts and version.</summary>
-    public IReadOnlyList<MissionScriptRow> ListScripts() =>
-    [
-        .. editor.ScriptPaths().Select(path =>
-        {
-            var model = editor.Model(path);
-            var shown = Shown(model.Problems).ToList();
-            var info = model.Analysis.Script;
-            return new MissionScriptRow(new ScriptRef(path).ToString(), info.Slot?.Slot, info.State, info.ModId,
-                model.Index.Triggers.Count, shown.Count(p => p.Severity == DiagnosticSeverity.Error),
-                shown.Count(p => p.Severity == DiagnosticSeverity.Warning), model.Version);
-        }),
-    ];
+    /// <summary>The rows of the Missions browser: each script of W with its slot, state, counts, version, slot state
+    /// and link.</summary>
+    /// <param name="offerText">Gives the plain text of an offer text of a link (see <see cref="StoryLinkView.Of"/>), or
+    /// null for no offer texts.</param>
+    public IReadOnlyList<MissionScriptRow> ListScripts(Func<MissionText, bool, string?>? offerText = null)
+    {
+        var links = editor.Links;
+        return
+        [
+            .. editor.ScriptPaths().Select(path =>
+            {
+                var model = editor.Model(path);
+                var shown = Shown(model.Problems).ToList();
+                var info = model.Analysis.Script;
+                return new MissionScriptRow(new ScriptRef(path).ToString(), info.Slot?.Slot, info.State, info.ModId,
+                    model.Index.Triggers.Count, shown.Count(p => p.Severity == DiagnosticSeverity.Error),
+                    shown.Count(p => p.Severity == DiagnosticSeverity.Warning), model.Version)
+                {
+                    SlotState = info.SlotState,
+                    Link = LinkOf(info, links, offerText),
+                };
+            }),
+        ];
+    }
 
-    /// <summary>The summary of a script: start triggers, acts, prefab instances, cast and problems.</summary>
-    public MissionOverview GetMission(ScriptRef script)
+    /// <summary>The summary of a script: start triggers, acts, prefab instances, cast, slot state, link and
+    /// problems.</summary>
+    /// <param name="offerText">Gives the plain text of an offer text of the link (see <see cref="StoryLinkView.Of"/>),
+    /// or null for no offer texts.</param>
+    public MissionOverview GetMission(ScriptRef script, Func<MissionText, bool, string?>? offerText = null)
     {
         var model = editor.Model(script.Path);
         var path = model.Script;
@@ -248,6 +342,8 @@ public sealed class MissionQueries
         return new MissionOverview(new ScriptRef(path).ToString(), model.Version)
         {
             Slot = model.Analysis.Script.Slot?.Slot,
+            SlotState = model.Analysis.Script.SlotState,
+            Link = LinkOf(model.Analysis.Script, editor.Links, offerText),
             State = model.Analysis.Script.State,
             ReadOnlyReason = model.ReadOnlyReason,
             StartTriggers = [.. index.StartTriggers.Select(Ref)],
@@ -525,6 +621,13 @@ public sealed class MissionQueries
         }
         return Problem.From(problem, reference ?? new ScriptRef(script).ToString());
     }
+
+    // The link of a script. A reference to a script takes the letter case of the file in the session.
+    private StoryLinkView? LinkOf(MissionScriptInfo script, MissionListLinks links,
+        Func<MissionText, bool, string?>? offerText) =>
+        script.Link is { } link
+            ? StoryLinkView.Of(link, links, p => new ScriptRef(session.OpenDocument(p)?.Path ?? p).ToString(), offerText)
+            : null;
 
     private static IEnumerable<Diagnostic> Shown(IEnumerable<Diagnostic> problems) =>
         problems.Where(p => p.Origin?.Kind != OriginKind.BaseGame);

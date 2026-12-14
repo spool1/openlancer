@@ -27,10 +27,32 @@ internal sealed record OpenLancerGapRow(string Name, int Lines, EngineMark Mark)
 /// <param name="Gaps">The names that OpenLancer does not run yet. The retail game runs them.</param>
 internal sealed record MissionListRow(string Ref, string? Slot, MissionScriptState State, string? ModId, int Triggers,
     int Errors, int Warnings, long Version, [property: JsonPropertyName("openlancer")] string OpenLancer,
-    IReadOnlyList<OpenLancerGapRow> Gaps);
+    IReadOnlyList<OpenLancerGapRow> Gaps)
+{
+    /// <summary>How the game starts the script: its story slot, its link, or never.</summary>
+    public MissionSlotState SlotState { get; init; }
+
+    /// <summary>The link of a linked script, else null.</summary>
+    public StoryLinkView? Link { get; init; }
+}
+
+/// <summary>A part of the story order of <c>list_missions</c> with <c>order: true</c>: a story mission, a story window
+/// with its new missions, or the scripts without a link. The Missions tab shows the same parts.</summary>
+/// <param name="Title">The plain name, for example "Mission 2" or "Free time after Mission 1 (stage 5)".</param>
+/// <param name="Text">The meaning of the part, as the story order of the Missions tab tells it.</param>
+/// <param name="Scripts">The <c>msn:</c> references of the scripts of the part, in story order.</param>
+internal sealed record StoryOrderRow(StoryOrderKind Kind, string Title, string Text, IReadOnlyList<string> Scripts)
+{
+    /// <summary>The name of the window of a window part, for example <c>after_m03</c>, else null.</summary>
+    public string? Window { get; init; }
+}
 
 /// <summary>The result of <c>list_missions</c>: the story slots and the other scripts.</summary>
-internal sealed record MissionsView(IReadOnlyList<MissionListRow> Scripts);
+internal sealed record MissionsView(IReadOnlyList<MissionListRow> Scripts)
+{
+    /// <summary>With <c>order: true</c>, the parts of the story order, else null.</summary>
+    public IReadOnlyList<StoryOrderRow>? StoryOrder { get; init; }
+}
 
 /// <summary>A group of the actions of a trigger: one chip of the summary level of the graph.</summary>
 /// <param name="Group">The id of the action group, for example <c>spawn</c>, or <c>other</c>.</param>
@@ -90,22 +112,45 @@ internal sealed record StartPlanResult(StartPlanView Plan);
 /// </summary>
 internal static class MissionQueryTools
 {
+    /// <summary>
+    /// The tool <c>list_missions</c>: the rows of the Missions browser with their slot state and link, and what OpenLancer
+    /// runs of each script. With <c>order: true</c>, the rows come in story order, and the parts of the story order of
+    /// the Missions tab come in <c>story_order</c> (see <see cref="MissionStoryOrder"/>).
+    /// </summary>
     public static ToolStep ListMissions(ToolCall call)
     {
         var missions = call.Session.Missions;
-        return ToolResult.Of(new MissionsView(missions.Queries.ListScripts().Select(row =>
+        var rows = missions.Queries.ListScripts(call.Texts.OfferText).Select(row =>
         {
-            var report = MissionSummary.OpenLancer(missions.Model(ScriptRef.Parse(row.Ref).Path).Index);
-            return new MissionListRow(row.Ref, row.Slot, row.State, row.ModId, row.Triggers, row.Errors, row.Warnings,
-                row.Version, report.Text, report.Gaps.Select(g => new OpenLancerGapRow(g.Name, g.Lines, g.Mark)).ToList());
-        }).ToList()));
+            var model = missions.Model(ScriptRef.Parse(row.Ref).Path);
+            var report = MissionSummary.OpenLancer(model.Index);
+            return (Info: model.Analysis.Script, Row: new MissionListRow(row.Ref, row.Slot, row.State, row.ModId,
+                row.Triggers, row.Errors, row.Warnings, row.Version, report.Text,
+                report.Gaps.Select(g => new OpenLancerGapRow(g.Name, g.Lines, g.Mark)).ToList())
+            {
+                SlotState = row.SlotState,
+                Link = row.Link,
+            });
+        }).ToList();
+        if (!call.Args.Flag("order"))
+            return ToolResult.Of(new MissionsView([.. rows.Select(r => r.Row)]));
+        // The parts keep the script infos of the rows, so each info finds its row.
+        var byInfo = new Dictionary<MissionScriptInfo, MissionListRow>(ReferenceEqualityComparer.Instance);
+        foreach (var (info, row) in rows)
+            byInfo[info] = row;
+        var parts = MissionStoryOrder.Parts([.. rows.Select(r => r.Info)], missions.Links);
+        return ToolResult.Of(new MissionsView([.. parts.SelectMany(p => p.Scripts).Select(s => byInfo[s])])
+        {
+            StoryOrder = [.. parts.Select(p => new StoryOrderRow(p.Kind, p.Title, p.Tooltip,
+                [.. p.Scripts.Select(s => byInfo[s].Ref)]) { Window = p.Window?.Window.Name })],
+        });
     }
 
     public static ToolStep GetMission(ToolCall call)
     {
         var session = call.Session;
         var script = ScriptRef.Parse(call.Args.Text("script")!);
-        var summary = session.Missions.Queries.GetMission(script);
+        var summary = session.Missions.Queries.GetMission(script, call.Texts.OfferText);
         var model = session.Missions.Model(script.Path);
         var report = MissionCompleteness.OfMission(model.Analysis);
         var view = new MissionView(summary, new CompletenessView(report.Title, report.Done, report.Total,

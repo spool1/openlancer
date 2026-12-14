@@ -137,7 +137,8 @@ public static class AgentTools
             typeof(Page<AssetItemRow>), ItemQueries.SearchAssets),
         Query("list_prop_groups", ToolGroup.Scene, new ToolInput(TextFilter), typeof(PropGroupsView),
             ItemQueries.ListPropGroups),
-        Query("list_missions", ToolGroup.Missions, ToolInput.None, typeof(MissionsView), MissionQueryTools.ListMissions),
+        Query("list_missions", ToolGroup.Missions, new ToolInput(new FlagParam("order")), typeof(MissionsView),
+            MissionQueryTools.ListMissions),
         Query("get_mission", ToolGroup.Missions, new ToolInput(
                 Text("script", true),
                 new TextParam("level", false, ["summary", "triggers"], "summary"),

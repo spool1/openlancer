@@ -28,6 +28,19 @@ public enum MissionScriptState
     Missing,
 }
 
+/// <summary>How the game starts a mission script: as a story mission, as a new mission with a link, or never.</summary>
+public enum MissionSlotState
+{
+    /// <summary>A story slot loads the script. The game code starts it in the story.</summary>
+    StorySlot,
+
+    /// <summary>A link of a mission list starts the script as a new mission in the story windows.</summary>
+    Linked,
+
+    /// <summary>No story slot loads the script, and no link starts it, so the game never starts it.</summary>
+    NotLinked,
+}
+
 /// <summary>One mission script of the browser (section 14.1 of the M6a design).</summary>
 /// <param name="Path">The install path in normal form.</param>
 /// <param name="Slot">The story slot that loads the script, or null for another script.</param>
@@ -41,6 +54,11 @@ public sealed record MissionScriptInfo(string Path, StorySlot? Slot, MissionScri
     /// <summary>The nickname of the script as a new mission without a link: the default nickname that no link of the
     /// lists has (see <see cref="MissionListLinks.DefaultNickname"/>). Null when the script info has no lists.</summary>
     public string? NewMissionNickname { get; init; }
+
+    /// <summary>How the game starts the script: its story slot, its link, or never.</summary>
+    public MissionSlotState SlotState => Slot != null ? MissionSlotState.StorySlot
+        : Link != null ? MissionSlotState.Linked
+        : MissionSlotState.NotLinked;
 
     /// <summary>The host of a play of the script: its story slot, else a new mission with its link, else a new mission
     /// with the default nickname of the script.</summary>

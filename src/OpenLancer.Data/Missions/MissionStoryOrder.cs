@@ -52,14 +52,21 @@ public static class MissionStoryOrder
     /// the order of the links: the order of the mod folders, then the list order. A mission comes after the missions of
     /// its window that it waits for, so a chain of "Missions done first" reads from top to bottom.
     /// </summary>
-    public static IReadOnlyList<StoryOrderPart> Parts(MissionRunResult result)
+    public static IReadOnlyList<StoryOrderPart> Parts(MissionRunResult result) => Parts(result.Scripts, result.Links);
+
+    /// <inheritdoc cref="Parts(MissionRunResult)"/>
+    /// <param name="scripts">The scripts, each with its slot and its link of <paramref name="links"/>.</param>
+    /// <param name="links">The links of the mission lists.</param>
+    public static IReadOnlyList<StoryOrderPart> Parts(IReadOnlyList<MissionScriptInfo> scripts, MissionListLinks links)
     {
-        var linked = InLinkOrder(result.Scripts.Where(s => s.Slot == null && s.Link != null), result.Links)
+        var linked = InLinkOrder(scripts.Where(s => s.SlotState == MissionSlotState.Linked), links)
             .ToLookup(s => s.Link!.FirstWindow.Index);
         var windows = new Queue<StoryWindow>(MissionListLinks.Windows);
         var parts = new List<StoryOrderPart>();
         // The slot scripts come in slot order, and the two slots of Mission 1 are next to each other.
-        var missions = result.Scripts.Where(s => s.Slot != null).GroupBy(s => MissionListLinks.PlainName(s.Slot!));
+        var missions = scripts.Where(s => s.Slot != null)
+            .OrderBy(s => s.Slot!.StartStage).ThenBy(s => s.Slot!.Slot, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(s => MissionListLinks.PlainName(s.Slot!));
         foreach (var mission in missions)
         {
             var start = mission.First().Slot!.StartStage;
@@ -72,7 +79,7 @@ public static class MissionStoryOrder
         }
         while (windows.TryDequeue(out var window))
             parts.Add(WindowPart(window, linked));
-        var notLinked = result.Scripts.Where(s => s.Slot == null && s.Link == null).ToList();
+        var notLinked = scripts.Where(s => s.SlotState == MissionSlotState.NotLinked).ToList();
         if (notLinked.Count > 0)
             parts.Add(new StoryOrderPart(StoryOrderKind.NotLinked, NotLinked, NotLinkedTooltip, notLinked));
         return parts;
@@ -133,14 +140,22 @@ public static class MissionStoryOrder
     /// Without a name, the text gives the nickname.</param>
     public static string LinkText(MissionScriptInfo script, Func<string, string?>? baseName = null) =>
         script.Slot is { } slot ? $"Story slot {slot.Slot}"
-        : script.Link is { } link ? $"{WindowsText(link)}: {StartText(link, baseName)}"
+        : script.Link is { } link ? LinkText(link, baseName)
         : NotLinked;
+
+    /// <summary>The windows and the start of a link, for example "After Mission 3 or later: At a launch from Planet
+    /// Manhattan, after 3 s".</summary>
+    /// <param name="baseName">The name of a base by its nickname, or null. Without a name, the text gives the
+    /// nickname.</param>
+    public static string LinkText(ListLink link, Func<string, string?>? baseName = null) =>
+        $"{WindowsText(link)}: {StartText(link, baseName)}";
 
     /// <summary>The tooltip of the column Link of a script: the slot, or the parts of the link in plain words, or why
     /// the game never starts the script.</summary>
     /// <param name="links">The links of the run. They tell whether a list names a script whose link the reader
     /// skips.</param>
-    /// <param name="baseName">The name of a base by its nickname (see <see cref="LinkText"/>).</param>
+    /// <param name="baseName">The name of a base by its nickname (see
+    /// <see cref="LinkText(MissionScriptInfo, Func{string, string?}?)"/>).</param>
     public static string LinkTooltip(MissionScriptInfo script, MissionListLinks links,
         Func<string, string?>? baseName = null)
     {
@@ -180,7 +195,8 @@ public static class MissionStoryOrder
 
     /// <summary>The start of a link in plain words: "At a launch from {base}, after {delay} s" or "On the job board of
     /// {base}". A launch start with no delay has no delay part.</summary>
-    /// <param name="baseName">The name of a base by its nickname (see <see cref="LinkText"/>).</param>
+    /// <param name="baseName">The name of a base by its nickname (see
+    /// <see cref="LinkText(MissionScriptInfo, Func{string, string?}?)"/>).</param>
     public static string StartText(ListLink link, Func<string, string?>? baseName = null)
     {
         var name = NameOf(link.Base, baseName);

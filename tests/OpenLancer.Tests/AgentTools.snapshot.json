@@ -2983,6 +2983,128 @@
                 ],
                 "description": "The story slot that loads the script, or none."
               },
+              "slot_state": {
+                "enum": [
+                  "story_slot",
+                  "linked",
+                  "not_linked"
+                ],
+                "description": "How the game starts the script. story_slot: a story slot loads the script. linked: a link starts it as a new mission. not_linked: the game never starts it."
+              },
+              "link": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "nickname": {
+                    "type": "string",
+                    "description": "The nickname of the link: the name of the new mission in a save."
+                  },
+                  "mod": {
+                    "type": "string",
+                    "description": "The mod of the mission list of the link. Only a link of the active mod can change."
+                  },
+                  "first_window": {
+                    "type": "string",
+                    "description": "The first story window of the start, for example after_m03."
+                  },
+                  "last_window": {
+                    "type": "string",
+                    "description": "The last story window of the start, for example after_story."
+                  },
+                  "start": {
+                    "type": "string",
+                    "description": "launch: the mission starts after a launch from the base. jobboard: the job board of the base offers the mission."
+                  },
+                  "base": {
+                    "type": "string",
+                    "description": "The nickname of the base of the start."
+                  },
+                  "delay": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "For a launch: the seconds from the launch to the start. Else none."
+                  },
+                  "worth_min": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "The worth in credits that the player needs, or none."
+                  },
+                  "after": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The msn: references of the scripts whose missions must have a success first."
+                  },
+                  "after_missing": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The nicknames of the missions done first that no link has, or none. The game never starts such a link."
+                  },
+                  "offer": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The title of the offer as plain text, or none when the text is not known."
+                      },
+                      "text": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The text of the offer as plain text, or none when the text is not known."
+                      },
+                      "briefing": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The briefing as plain text, one paragraph on each line, or none when the text is not known."
+                      },
+                      "icon": {
+                        "type": "integer",
+                        "description": "The icon of the offer, from 1 to 6."
+                      },
+                      "reward": {
+                        "type": "integer",
+                        "description": "The reward in credits."
+                      }
+                    },
+                    "required": [
+                      "icon",
+                      "reward"
+                    ],
+                    "description": "For the job board: the offer. Else none."
+                  }
+                },
+                "required": [
+                  "nickname",
+                  "mod",
+                  "first_window",
+                  "last_window",
+                  "start",
+                  "base"
+                ],
+                "description": "The link of a linked script, in the form of the arguments of mission_set_link, else none."
+              },
               "state": {
                 "enum": [
                   "base_game",
@@ -5872,10 +5994,16 @@
     {
       "name": "list_missions",
       "title": "List the mission scripts",
-      "description": "Lists the mission scripts: the story slots and the other scripts, with their state in the mod, their counts and their versions. This tool changes nothing.",
+      "description": "Lists the mission scripts: the story slots and the other scripts, with their state in the mod, their counts and their versions. Each script has its slot state: story_slot, linked or not_linked, and a linked script has its link. This tool changes nothing.",
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "order": {
+            "type": "boolean",
+            "default": false,
+            "description": "True gives the scripts in story order, as the story order of the Missions tab shows them. Then story_order gives each story mission, each story window with its new missions, and the scripts without a link."
+          }
+        },
         "additionalProperties": false
       },
       "outputSchema": {
@@ -5963,6 +6091,128 @@
                     ]
                   },
                   "description": "The names that OpenLancer does not run yet. The retail game runs them."
+                },
+                "slot_state": {
+                  "enum": [
+                    "story_slot",
+                    "linked",
+                    "not_linked"
+                  ],
+                  "description": "How the game starts the script. story_slot: a story slot loads the script. linked: a link starts it as a new mission. not_linked: the game never starts it."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "nickname": {
+                      "type": "string",
+                      "description": "The nickname of the link: the name of the new mission in a save."
+                    },
+                    "mod": {
+                      "type": "string",
+                      "description": "The mod of the mission list of the link. Only a link of the active mod can change."
+                    },
+                    "first_window": {
+                      "type": "string",
+                      "description": "The first story window of the start, for example after_m03."
+                    },
+                    "last_window": {
+                      "type": "string",
+                      "description": "The last story window of the start, for example after_story."
+                    },
+                    "start": {
+                      "type": "string",
+                      "description": "launch: the mission starts after a launch from the base. jobboard: the job board of the base offers the mission."
+                    },
+                    "base": {
+                      "type": "string",
+                      "description": "The nickname of the base of the start."
+                    },
+                    "delay": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "For a launch: the seconds from the launch to the start. Else none."
+                    },
+                    "worth_min": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "The worth in credits that the player needs, or none."
+                    },
+                    "after": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The msn: references of the scripts whose missions must have a success first."
+                    },
+                    "after_missing": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The nicknames of the missions done first that no link has, or none. The game never starts such a link."
+                    },
+                    "offer": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "title": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The title of the offer as plain text, or none when the text is not known."
+                        },
+                        "text": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The text of the offer as plain text, or none when the text is not known."
+                        },
+                        "briefing": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The briefing as plain text, one paragraph on each line, or none when the text is not known."
+                        },
+                        "icon": {
+                          "type": "integer",
+                          "description": "The icon of the offer, from 1 to 6."
+                        },
+                        "reward": {
+                          "type": "integer",
+                          "description": "The reward in credits."
+                        }
+                      },
+                      "required": [
+                        "icon",
+                        "reward"
+                      ],
+                      "description": "For the job board: the offer. Else none."
+                    }
+                  },
+                  "required": [
+                    "nickname",
+                    "mod",
+                    "first_window",
+                    "last_window",
+                    "start",
+                    "base"
+                  ],
+                  "description": "The link of a linked script, in the form of the arguments of mission_set_link, else none."
                 }
               },
               "required": [
@@ -5976,7 +6226,55 @@
                 "gaps"
               ]
             },
-            "description": "The mission scripts: the story slots, then the other scripts."
+            "description": "The mission scripts: the story slots, then the other scripts. With order true, the scripts in story order."
+          },
+          "story_order": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "mission",
+                    "window",
+                    "not_linked"
+                  ],
+                  "description": "mission for a story mission, window for a story window, or not_linked for the scripts without a link."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The name of the part, for example Mission 2 or Free time after Mission 1 (stage 5)."
+                },
+                "text": {
+                  "type": "string",
+                  "description": "What the part means, for example the worth that the story waits for in a window."
+                },
+                "scripts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The msn: references of the scripts of the part, in story order. A window can have none."
+                },
+                "window": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name of the window of a window part, for example after_m03, as first_window of mission_set_link takes it. Else none."
+                }
+              },
+              "required": [
+                "kind",
+                "title",
+                "text",
+                "scripts"
+              ]
+            },
+            "description": "With order true: the parts of the story order. Each story mission, each story window with its new missions, and the scripts without a link, in story order. Else none."
           },
           "rev": {
             "type": "string",
@@ -6087,7 +6385,7 @@
     {
       "name": "get_mission",
       "title": "Get a mission script",
-      "description": "Gives the summary of one mission script: the start triggers, the acts, the prefab instances, the cast, the completeness and the problems. The level triggers also gives the triggers in pages. This tool changes nothing. Get the scripts from list_missions first.",
+      "description": "Gives the summary of one mission script: the start triggers, the acts, the prefab instances, the cast, the completeness and the problems. It also gives the slot state and the link. The problems include the problems of the link. The level triggers also gives the triggers in pages. This tool changes nothing. Get the scripts from list_missions first.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6148,6 +6446,128 @@
                   "null"
                 ],
                 "description": "The story slot that loads the script, or none."
+              },
+              "slot_state": {
+                "enum": [
+                  "story_slot",
+                  "linked",
+                  "not_linked"
+                ],
+                "description": "How the game starts the script. story_slot: a story slot loads the script. linked: a link starts it as a new mission. not_linked: the game never starts it."
+              },
+              "link": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "nickname": {
+                    "type": "string",
+                    "description": "The nickname of the link: the name of the new mission in a save."
+                  },
+                  "mod": {
+                    "type": "string",
+                    "description": "The mod of the mission list of the link. Only a link of the active mod can change."
+                  },
+                  "first_window": {
+                    "type": "string",
+                    "description": "The first story window of the start, for example after_m03."
+                  },
+                  "last_window": {
+                    "type": "string",
+                    "description": "The last story window of the start, for example after_story."
+                  },
+                  "start": {
+                    "type": "string",
+                    "description": "launch: the mission starts after a launch from the base. jobboard: the job board of the base offers the mission."
+                  },
+                  "base": {
+                    "type": "string",
+                    "description": "The nickname of the base of the start."
+                  },
+                  "delay": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "For a launch: the seconds from the launch to the start. Else none."
+                  },
+                  "worth_min": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "The worth in credits that the player needs, or none."
+                  },
+                  "after": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The msn: references of the scripts whose missions must have a success first."
+                  },
+                  "after_missing": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The nicknames of the missions done first that no link has, or none. The game never starts such a link."
+                  },
+                  "offer": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The title of the offer as plain text, or none when the text is not known."
+                      },
+                      "text": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The text of the offer as plain text, or none when the text is not known."
+                      },
+                      "briefing": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The briefing as plain text, one paragraph on each line, or none when the text is not known."
+                      },
+                      "icon": {
+                        "type": "integer",
+                        "description": "The icon of the offer, from 1 to 6."
+                      },
+                      "reward": {
+                        "type": "integer",
+                        "description": "The reward in credits."
+                      }
+                    },
+                    "required": [
+                      "icon",
+                      "reward"
+                    ],
+                    "description": "For the job board: the offer. Else none."
+                  }
+                },
+                "required": [
+                  "nickname",
+                  "mod",
+                  "first_window",
+                  "last_window",
+                  "start",
+                  "base"
+                ],
+                "description": "The link of a linked script, in the form of the arguments of mission_set_link, else none."
               },
               "state": {
                 "enum": [

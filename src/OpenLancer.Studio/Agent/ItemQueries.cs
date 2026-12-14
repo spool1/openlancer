@@ -189,7 +189,10 @@ internal static class ItemQueries
         switch (reference.Kind)
         {
             case ItemRefKind.Script:
-                return ToolResult.Of(new ItemView(ItemViewKind.MissionScript) { MissionScript = missions.GetMission(ScriptRef.Parse(text)) });
+                return ToolResult.Of(new ItemView(ItemViewKind.MissionScript)
+                {
+                    MissionScript = missions.GetMission(ScriptRef.Parse(text), call.Texts.OfferText),
+                });
             case ItemRefKind.Trigger:
                 return ToolResult.Of(new ItemView(ItemViewKind.Trigger) { Trigger = missions.GetTrigger(TriggerRef.Parse(text)) });
             case ItemRefKind.Label:

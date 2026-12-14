@@ -88,7 +88,7 @@ internal sealed class MissionLinkPage(EditorWindow window, PropertyGrid grid) : 
         {
             ActiveMod = session.Edits.ActiveMod?.Id,
             ReadOnly = readOnly,
-            Text = MissionLinkPageModel.TextsOf(session.Edits, session.Name, session.InfoText),
+            Text = session.Texts.OfferText,
             BaseName = nickname => MissionsBrowser.BaseNameOf(session, nickname),
             Refusal = refusal,
             Revision = session.Edits.Revision,

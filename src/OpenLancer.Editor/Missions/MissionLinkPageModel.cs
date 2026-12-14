@@ -10,8 +10,6 @@ using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
-using OpenLancer.Data.Strings;
-using OpenLancer.Studio.Commands;
 using Keys = OpenLancer.Data.Missions.MissionLinkFields.Keys;
 
 namespace OpenLancer.Editor.Missions;
@@ -295,29 +293,6 @@ internal sealed record MissionLinkPageModel
 
         string? TextOf(MissionText? text, bool infocard) => text is { } value ? context.Text(value, infocard) : null;
     }
-
-    /// <summary>
-    /// Gives the plain text of an offer text of a session: the text of a placeholder of the mod, or the text of a text
-    /// id of the game data. An infocard gives its plain text, one paragraph on each line. Each line ends with a LF, as
-    /// in a text field.
-    /// </summary>
-    /// <param name="name">Gives the text of a string resource.</param>
-    /// <param name="info">Gives the plain text of an infocard.</param>
-    public static Func<MissionText, bool, string?> TextsOf(EditSession edits, Func<int, string> name,
-        Func<int, string> info) => (text, infocard) =>
-    {
-        if (text.Placeholder is { } value)
-        {
-            if (!StringPlaceholder.TryParse(value, out var placeholder) || edits.Text(placeholder) is not { } own)
-                return null;
-            return Lines(placeholder.Kind == StringKind.Infocard ? ItemTexts.PlainText(own) : own);
-        }
-        var id = (int)Math.Min(text.Ids, int.MaxValue);
-        return (infocard ? info(id) : name(id)) is { Length: > 0 } found ? Lines(found) : null;
-    };
-
-    /// <summary>A text with a LF at the end of each line but the last, as a text field gives it.</summary>
-    private static string Lines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     /// <summary>The section of the link of a script: the first section of the list of the active mod that names the
     /// script, else the first section of another list that names it. (null, -1) when no section names it.</summary>

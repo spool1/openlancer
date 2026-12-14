@@ -1,6 +1,7 @@
 using System;
 using LibreLancer.Data;
 using LibreLancer.Data.GameData.World;
+using LibreLancer.Data.Schema.MissionLists;
 using LibreLancer.Infocards;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Strings;
@@ -84,6 +85,27 @@ internal sealed class ItemTexts(EditSession edits, Func<int, string> name, Func<
 
     /// <summary>The plain text of an infocard in RDL XML.</summary>
     public static string PlainText(string xml) => RDLParse.Parse(xml).ExtractText().TrimEnd();
+
+    /// <summary>
+    /// The plain text of an offer text of a mission link: the text of a placeholder of the mod, or the text of a text id
+    /// of the game data. An infocard gives its plain text, one paragraph on each line. Each line ends with a LF, as in a
+    /// text field. Null when the text is unknown. The Mission link page and the agent tools show offer texts with it.
+    /// </summary>
+    /// <param name="infocard">True for a text whose text id names an infocard: the briefing.</param>
+    public string? OfferText(MissionText text, bool infocard)
+    {
+        if (text.Placeholder is { } value)
+        {
+            if (!StringPlaceholder.TryParse(value, out var placeholder) || edits.Text(placeholder) is not { } own)
+                return null;
+            return Lines(placeholder.Kind == StringKind.Infocard ? PlainText(own) : own);
+        }
+        var id = (int)Math.Min(text.Ids, int.MaxValue);
+        return (infocard ? info(id) : name(id)) is { Length: > 0 } found ? Lines(found) : null;
+    }
+
+    /// <summary>A text with a LF at the end of each line but the last, as a text field gives it.</summary>
+    private static string Lines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
 
     /// <summary>The string resource id of the name of an item, or 0 when the item has no name.</summary>
     public static int NameIds(object? item) => item switch

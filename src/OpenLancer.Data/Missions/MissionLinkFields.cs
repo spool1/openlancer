@@ -350,12 +350,7 @@ public sealed record MissionLinkFields
         Add(Keys.Script, Script);
         Add(Keys.FirstWindow, FirstWindow?.Name);
         Add(Keys.LastWindow, LastWindow?.Name);
-        Add(Keys.Start, Start switch
-        {
-            MissionStart.Launch => LaunchText,
-            MissionStart.JobBoard => JobBoardText,
-            _ => null,
-        });
+        Add(Keys.Start, Start is { } start ? StartValue(start) : null);
         Add(Keys.Base, Base);
         Add(Keys.Delay, Delay is { } delay ? NumberText(delay) : null);
         Add(Keys.WorthMin, WorthMin?.ToString(CultureInfo.InvariantCulture));
@@ -388,6 +383,9 @@ public sealed record MissionLinkFields
 
     private const string LaunchText = "launch";
     private const string JobBoardText = "jobboard";
+
+    /// <summary>The value of a start in a list: <c>launch</c> or <c>jobboard</c>.</summary>
+    public static string StartValue(MissionStart start) => start == MissionStart.JobBoard ? JobBoardText : LaunchText;
 
     // The checks of the engine reader in its order. A line whose value the read could not read gives its problem of
     // the read in place of the checks of its field. Typed fields also get the problems of the values that the read of

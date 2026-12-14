@@ -184,8 +184,15 @@ public sealed class MissionListLinks
 
     /// <summary>The install path in normal form of the script of a section, or null when the section has no script or
     /// its path is not a path of the game data. The engine reader looks for the script below the DATA folder.</summary>
-    public string? ScriptOf(MissionLinkRead section) =>
-        dataPath != null && section.Fields.Script is { } script ? VfsPath.Normalize(dataPath + script) : null;
+    public string? ScriptOf(MissionLinkRead section) => InstallPath(section.Fields.Script);
+
+    /// <summary>The install path in normal form of the script of a link, or null when its path is not a path of the game
+    /// data.</summary>
+    public string? ScriptOf(ListLink link) => InstallPath(link.Script);
+
+    // The install path of a script path of a list: the reader looks for the script below the DATA folder.
+    private string? InstallPath(string? script) =>
+        dataPath != null && script != null ? VfsPath.Normalize(dataPath + script) : null;
 
     /// <summary>True when a section of a list names the script, also a section that the engine reader skips. So the
     /// script is a new mission that the mod means to link, also while its link has a problem.</summary>
