@@ -179,9 +179,44 @@ public sealed class MissionLinkFieldsTests
         AssertSameLink(Assert.Single(engine.Links), read.Fields, "mymod");
     }
 
+    /// <summary>Values that the engine reader keeps, although typed fields cannot have them: a CR inside a value of a
+    /// file with LF line ends, also at the start of the value.</summary>
+    public static TheoryData<string> KeptValues => new()
+    {
+        With(LaunchText, "base", "li01\rx"),
+        With(LaunchText, "nickname", "\rmymod_rescue"),
+        With(JobBoardText, "offer_title", "$str:mymod\rtitle"),
+    };
+
     [Theory]
-    [InlineData("75", 60f)]
-    [InlineData("-2", 0f)]
+    [MemberData(nameof(KeptValues))]
+    public void AValueThatTheEngineReaderKeepsIsNoProblemOfTheRead(string text)
+    {
+        // The folder writes a text with CR LF line ends, so the list gets its bytes here.
+        using var folder = Folder(("mymod", ""));
+        File.WriteAllBytes(Path.Combine(folder.Root, "DATA", "MODS", "mymod", MissionList.FileName),
+            Encoding.UTF8.GetBytes("[OLMission]\n" + text));
+
+        var engine = MissionList.Read(folder.Files(), @"DATA\", textPlaceholders: true);
+        var read = MissionListLinks.Read(folder.Files(), folder.FreelancerIni()).Lists.Single().Sections.Single();
+
+        Assert.Contains('\r', string.Concat(read.Section.Lines.Select(l => l.Value)));
+        Assert.Empty(read.Problems);
+        AssertSameLink(Assert.Single(engine.Links), read.Fields, "mymod");
+    }
+
+    /// <summary>A delay outside the range and the delay that the engine reader uses. A number with more digits than a
+    /// double can hold is infinite for the reader.</summary>
+    public static TheoryData<string, float> FarDelays => new()
+    {
+        { "75", 60f },
+        { "-2", 0f },
+        { "1" + new string('0', 400), 60f },
+        { "-1" + new string('0', 400), 0f },
+    };
+
+    [Theory]
+    [MemberData(nameof(FarDelays))]
     public void ADelayOutsideTheRangeIsAProblemButTheReaderKeepsTheLink(string delay, float used)
     {
         using var folder = Folder(("mymod", "[OLMission]\n" + With(LaunchText, "delay", delay)));
@@ -194,6 +229,9 @@ public sealed class MissionLinkFieldsTests
         var problem = Assert.Single(read.Problems);
         Assert.Equal((DelayRange, "delay"), (problem.Kind, problem.Key));
         Assert.False(problem.Skips);
+        // The fields give the same problem, and their write gives a delay that the reader reads again.
+        Assert.Equal([DelayRange], read.Fields.Problems(_ => true).Select(p => p.Kind));
+        Assert.Equal([DelayRange], ReadOne(read.Fields.Write().Text).Problems.Select(p => p.Kind));
     }
 
     [Fact]
@@ -303,6 +341,28 @@ public sealed class MissionLinkFieldsTests
         Assert.Equal([(TextNotKept, "nickname"), (TextNotKept, "base"), (NotANumber, "delay"), (TextNotKept, "after")],
             problems.Select(p => (p.Kind, p.Key)));
         Assert.All(problems, p => Assert.True(p.Skips));
+        // The INI files of the editor end a line at a CR, so a typed text cannot have one. The read of a list file keeps
+        // a CR inside a value, as the engine reader does.
+        Assert.Equal([(TextNotKept, "base")],
+            (Launch with { Base = "li01\rx" }).Problems(_ => true).Select(p => (p.Kind, p.Key)));
+        Assert.Equal([(NotANumber, "delay")],
+            (Launch with { Delay = double.PositiveInfinity }).Problems(_ => true).Select(p => (p.Kind, p.Key)));
+    }
+
+    [Theory]
+    [InlineData("Rescue")]
+    [InlineData("$str:")]
+    [InlineData("$STR:x")]
+    [InlineData("1x")]
+    public void ATypedOfferTextThatIsNotAPlaceholderOfTheModIsNotAText(string placeholder)
+    {
+        var fields = JobBoard with { OfferTitle = new MissionText(0, placeholder) };
+
+        Assert.Equal([(NotAText, "offer_title")], fields.Problems(_ => true).Select(p => (p.Kind, p.Key)));
+        // The engine reader skips the section that the fields write.
+        using var folder = Folder(("mymod", fields.Write().Text));
+        Assert.Empty(MissionList.Read(folder.Files(), @"DATA\", textPlaceholders: true).Links);
+        Assert.Equal([NotAText], ReadOne(fields.Write().Text).Problems.Select(p => p.Kind));
     }
 
     [Fact]

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using System.Text;
 using LibreLancer.Data;
 using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Editing;
@@ -412,21 +411,21 @@ public sealed record StartPlan
 
     /// <summary>
     /// The reason when a save of the game cannot keep the script path of a new mission, or null. These are the rules of
-    /// <see cref="MissionList.ScriptProblem"/> that do not need the files of the game. Play checks the file too.
+    /// <see cref="MissionList.ScriptProblem"/> that do not need the files of the game (see
+    /// <see cref="MissionLinkFields.ScriptPathKind"/>). Play checks the file too.
     /// </summary>
     /// <param name="script">The install path of the script.</param>
-    internal static string? ScriptPathProblem(string script)
-    {
-        var value = ContentPaths.DataValue(script) ?? script;
-        // The engine counts the UTF-8 bytes, as the mission plugin does.
-        if (Encoding.UTF8.GetByteCount(value) > MissionList.MaxScriptPath)
-            return $"The path of the script below DATA has more than {MissionList.MaxScriptPath} characters, so a save " +
-                   "of the game cannot keep it. Use a shorter folder name or file name.";
-        if (value.AsSpan().IndexOfAny(',', ';') >= 0)
-            return "The path of the script has a ',' or a ';', so a save of the game cannot keep it. Rename the folder " +
-                   "or the file.";
-        return null;
-    }
+    internal static string? ScriptPathProblem(string script) =>
+        MissionLinkFields.ScriptPathKind(ContentPaths.DataValue(script) ?? script) switch
+        {
+            MissionLinkProblemKind.ScriptTooLong =>
+                $"The path of the script below DATA has more than {MissionList.MaxScriptPath} characters, so a save " +
+                "of the game cannot keep it. Use a shorter folder name or file name.",
+            MissionLinkProblemKind.ScriptMarks =>
+                "The path of the script has a ',' or a ';', so a save of the game cannot keep it. Rename the folder " +
+                "or the file.",
+            _ => null,
+        };
 
     /// <summary>The source of the suggested place at the mission start of a new mission with a link.</summary>
     public static string LinkPlaceSource(string link) =>

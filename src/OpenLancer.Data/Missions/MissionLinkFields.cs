@@ -135,7 +135,8 @@ public enum MissionLinkProblemKind
     /// <summary>A job-board link has no offer icon from 1 to 6.</summary>
     NoOfferIcon,
     /// <summary>A text is empty, has a line break, or has a space or a tab at its start or end. The list cannot keep it
-    /// as it is.</summary>
+    /// as it is. In the read of a section, a line break is a LF or a CR at the end of a text, as for the engine reader.
+    /// In typed fields, each CR is a line break too, because the INI files of the editor end a line at a CR.</summary>
     TextNotKept,
     /// <summary>The delay is outside 0 to 60 seconds. The reader uses the nearest value in the range, so it keeps the
     /// link.</summary>
@@ -257,7 +258,7 @@ public sealed record MissionLinkFields
             OfferReward = Whole(Keys.OfferReward),
             Test = ReadTest(),
         };
-        return new MissionLinkRead(section, fields, fields.Check(scriptExists, bad));
+        return new MissionLinkRead(section, fields, fields.Check(scriptExists, bad, typed: false));
 
         MissionWindow? Window(string key)
         {
@@ -287,8 +288,11 @@ public sealed record MissionLinkFields
         {
             if (section.Value(key) is not { } text)
                 return null;
+            // A number with more digits than a double can hold is infinite for the engine reader, and the reader keeps
+            // the link with the nearest delay in the range. The field keeps the largest finite number, so a write gives
+            // digits that the reader reads again.
             if (ParseNumber(text, out var value))
-                return value;
+                return Math.Clamp(value, double.MinValue, double.MaxValue);
             bad[key] = new(MissionLinkProblemKind.NotANumber, key, $"{NameOf(key)} '{text}' is not a number.");
             return null;
         }
@@ -312,8 +316,7 @@ public sealed record MissionLinkFields
                 return new MissionText(0, text);
             if (ParseWhole(text, out var ids))
                 return new MissionText(ids);
-            bad[key] = new(MissionLinkProblemKind.NotAText, key,
-                $"{NameOf(key)} '{text}' is not a text id and not a text of the mod ($str: or $ifc:).");
+            bad[key] = NotAText(key, text);
             return null;
         }
 
@@ -332,7 +335,7 @@ public sealed record MissionLinkFields
     /// that skips the link gives a link that the reader skips.</summary>
     /// <param name="scriptExists">True when the game data has a file at a script path (see <see cref="Read"/>).</param>
     public IReadOnlyList<MissionLinkProblem> Problems(Func<string, bool> scriptExists) =>
-        Check(scriptExists, new Dictionary<string, MissionLinkProblem>());
+        Check(scriptExists, new Dictionary<string, MissionLinkProblem>(), typed: true);
 
     /// <summary>
     /// Writes the fields as a section, in the key order of the lists: nickname, script, first_window, last_window,
@@ -387,8 +390,10 @@ public sealed record MissionLinkFields
     private const string JobBoardText = "jobboard";
 
     // The checks of the engine reader in its order. A line whose value the read could not read gives its problem of
-    // the read in place of the checks of its field.
-    private List<MissionLinkProblem> Check(Func<string, bool> scriptExists, Dictionary<string, MissionLinkProblem> bad)
+    // the read in place of the checks of its field. Typed fields also get the problems of the values that the read of
+    // a section cannot give, and a CR in a text is a line break for them.
+    private List<MissionLinkProblem> Check(Func<string, bool> scriptExists, Dictionary<string, MissionLinkProblem> bad,
+        bool typed)
     {
         var problems = new List<MissionLinkProblem>();
 
@@ -409,12 +414,12 @@ public sealed record MissionLinkFields
             Add(MissionLinkProblemKind.NoScript, Keys.Script, "The link has no script.");
         else if (Kept(Keys.Script, Script))
         {
-            // The rules of MissionList.ScriptProblem of the engine, in its order.
-            if (Encoding.UTF8.GetByteCount(Script) > MissionList.MaxScriptPath)
+            var pathKind = ScriptPathKind(Script);
+            if (pathKind == MissionLinkProblemKind.ScriptTooLong)
                 Add(MissionLinkProblemKind.ScriptTooLong, Keys.Script,
                     $"The script path '{Script}' has more than {MissionList.MaxScriptPath} characters. The game " +
                     "cannot open a longer path.");
-            else if (Script.AsSpan().IndexOfAny(',', ';') >= 0)
+            else if (pathKind == MissionLinkProblemKind.ScriptMarks)
                 Add(MissionLinkProblemKind.ScriptMarks, Keys.Script,
                     $"The script path '{Script}' has a ',' or a ';'. A save of the game cannot keep it.");
             else if (!scriptExists(Script))
@@ -442,8 +447,12 @@ public sealed record MissionLinkFields
         Bad(Keys.WorthMin);
         foreach (var (key, text) in OfferTexts())
         {
-            if (!Bad(key) && text?.Placeholder is { } placeholder)
+            if (Bad(key) || text?.Placeholder is not { } placeholder)
+                continue;
+            if (IsPlaceholder(placeholder))
                 Kept(key, placeholder);
+            else
+                problems.Add(NotAText(key, placeholder));
         }
         Bad(Keys.OfferIcon);
         Bad(Keys.OfferReward);
@@ -483,11 +492,12 @@ public sealed record MissionLinkFields
             return true;
         }
 
-        // Adds a problem when the list cannot keep a text as it is, and returns true when it can.
+        // Adds a problem when the list cannot keep a text as it is, and returns true when it can. The engine reader ends
+        // a line at a LF. It removes the spaces and tabs at the two ends of a value, and the CR at its end.
         bool Kept(string key, string text)
         {
-            if (text.Length > 0 && text.AsSpan().IndexOfAny('\r', '\n') < 0 && text[0] is not (' ' or '\t') &&
-                text[^1] is not (' ' or '\t'))
+            if (text.Length > 0 && text.AsSpan().IndexOfAny(typed ? "\r\n" : "\n") < 0 && text[0] is not (' ' or '\t') &&
+                text[^1] is not (' ' or '\t' or '\r'))
                 return true;
             Add(MissionLinkProblemKind.TextNotKept, key,
                 $"{NameOf(key)} '{text}' is empty, has a line break, or has a space at its start or end. The list " +
@@ -495,6 +505,18 @@ public sealed record MissionLinkFields
             return false;
         }
     }
+
+    /// <summary>
+    /// The problem of a script path that the game cannot use, or null. The rules of <c>MissionList.ScriptProblem</c> of
+    /// the engine, in its order: at most <see cref="MissionList.MaxScriptPath"/> UTF-8 bytes, and no ',' or ';'.
+    /// </summary>
+    /// <param name="script">The path of the script below the DATA folder.</param>
+    /// <returns><see cref="MissionLinkProblemKind.ScriptTooLong"/>, <see cref="MissionLinkProblemKind.ScriptMarks"/> or
+    /// null.</returns>
+    internal static MissionLinkProblemKind? ScriptPathKind(string script) =>
+        Encoding.UTF8.GetByteCount(script) > MissionList.MaxScriptPath ? MissionLinkProblemKind.ScriptTooLong
+        : script.AsSpan().IndexOfAny(',', ';') >= 0 ? MissionLinkProblemKind.ScriptMarks
+        : null;
 
     private IEnumerable<(string Key, MissionText? Text)> OfferTexts() =>
         [(Keys.OfferTitle, OfferTitle), (Keys.OfferText, OfferText), (Keys.OfferBriefing, OfferBriefing)];
@@ -521,6 +543,10 @@ public sealed record MissionLinkFields
         Keys.OfferReward => "Shown reward",
         _ => key,
     };
+
+    private static MissionLinkProblem NotAText(string key, string text) =>
+        new(MissionLinkProblemKind.NotAText, key,
+            $"{NameOf(key)} '{text}' is not a text id and not a text of the mod ($str: or $ifc:).");
 
     private static bool IsPlaceholder(string text) =>
         text.Length > 5 && (text.StartsWith("$str:", StringComparison.Ordinal) ||
