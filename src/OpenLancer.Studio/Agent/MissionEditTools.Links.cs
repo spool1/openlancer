@@ -94,16 +94,14 @@ internal static partial class MissionEditTools
 
     /// <summary>The argument of an error of the link commands. A script of <c>after</c> without a link names its row.
     /// An error of a field names the argument of the field, and each other error names <c>script</c>.</summary>
-    /// <remarks>The target of the error names the script by its path below the data folder (see
-    /// <see cref="MissionFiles.Display"/>).</remarks>
+    /// <remarks>The target of the error is the <c>msn:</c> reference of the script.</remarks>
     private static string LinkField(EditError error, IReadOnlyList<ScriptRef> after)
     {
         if (error is { Detail: MissionErrors.AfterNotLinked, Target: { } target })
         {
             for (var i = 0; i < after.Count; i++)
             {
-                var shown = "msn:" + MissionFiles.Display(VfsPath.Normalize(after[i].Path) ?? after[i].Path);
-                if (string.Equals(shown, target, StringComparison.OrdinalIgnoreCase))
+                if (VfsPath.Comparer.Equals("msn:" + (VfsPath.Normalize(after[i].Path) ?? after[i].Path), target))
                     return $"after[{i}]";
             }
         }

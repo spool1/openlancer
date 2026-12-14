@@ -87,7 +87,7 @@ public sealed record SetMissionLink(ScriptRef Script) : MissionCommand
         var script = LinkableScript(d, lists);
         var at = lists.ActiveIndexOf(script);
         if (at == null && lists.OtherModOf(script) is { } mod)
-            throw d.Refuse(MissionErrors.LowerModLinkError(MissionFiles.Display(script), mod));
+            throw d.Refuse(MissionErrors.LowerModLinkError(script, mod));
         var old = at is { } index ? lists.ActiveRead(index) : null;
         // The reader skips a link with a bad nickname, and a link with the nickname of an earlier good link. Such a link
         // gets a new nickname.
@@ -216,9 +216,9 @@ public sealed record SetMissionLink(ScriptRef Script) : MissionCommand
             if (VfsPath.Comparer.Equals(path, script))
                 throw d.Refuse(MissionErrors.LinkLoopError([nickname, nickname]));
             if (d.Session.StorySlotOf(path) is { } slot)
-                throw d.Refuse(MissionErrors.AfterSlotError(MissionFiles.Display(path), slot.Slot));
+                throw d.Refuse(MissionErrors.AfterSlotError(path, slot.Slot));
             if (lists.LinkNickname(path) is not { } name)
-                throw d.Refuse(MissionErrors.AfterNotLinkedError(MissionFiles.Display(path)));
+                throw d.Refuse(MissionErrors.AfterNotLinkedError(path));
             if (!names.Contains(name, StringComparer.OrdinalIgnoreCase))
                 names.Add(name);
         }
@@ -283,15 +283,15 @@ public sealed record RemoveMissionLink(ScriptRef Script) : MissionCommand
         if (Index is { } at)
         {
             if (!lists.Names(at, script))
-                throw d.Refuse(MissionErrors.NoLinkError(MissionFiles.Display(script)) with { Field = "index" });
+                throw d.Refuse(MissionErrors.NoLinkError(script) with { Field = "index" });
             index = at;
         }
         else if (lists.ActiveIndexOf(script) is { } first)
             index = first;
         else if (lists.OtherModOf(script) is { } mod)
-            throw d.Refuse(MissionErrors.LowerModLinkError(MissionFiles.Display(script), mod));
+            throw d.Refuse(MissionErrors.LowerModLinkError(script, mod));
         else
-            throw d.Refuse(MissionErrors.NoLinkError(MissionFiles.Display(script)));
+            throw d.Refuse(MissionErrors.NoLinkError(script));
         lists.CheckScript(script, remove: true);
         lists.TouchScript(script);
         d.Inverse(lists.Remove(Script, index, DeleteReason.Target, null));
@@ -361,9 +361,9 @@ internal sealed class MissionLinkLists
     /// <param name="remove">True for a remove: the reason tells how to remove the link by hand.</param>
     public static EditError? ScriptError(EditSession session, string script, bool remove) =>
         session.StorySlotOf(script) is { } slot
-            ? MissionErrors.SlotScriptError(MissionFiles.Display(script), slot.Slot, remove) with { Field = "script" }
+            ? MissionErrors.SlotScriptError(script, slot.Slot, remove) with { Field = "script" }
             : session.OpenDocument(script) is { State.Exists: true, IsWholeFile: false }
-                ? MissionErrors.LinkNotWholeFileError(MissionFiles.Display(script), remove) with { Field = "script" }
+                ? MissionErrors.LinkNotWholeFileError(script, remove) with { Field = "script" }
                 : null;
 
     /// <summary>True when the game data has a file at a script path of a list line.</summary>

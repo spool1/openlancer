@@ -311,7 +311,7 @@ public sealed partial class MissionEditor
             return error.Message;
         var own = session.MissionListPath(session.ActiveMod!.Id);
         return named.Count > 0 && !named.Any(l => VfsPath.Comparer.Equals(l.Path, own))
-            ? MissionErrors.LowerModLinkError(MissionFiles.Display(path), named[0].Mod).Message
+            ? MissionErrors.LowerModLinkError(path, named[0].Mod).Message
             : null;
     }
 

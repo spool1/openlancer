@@ -520,7 +520,7 @@ public static class MissionErrors
     /// the Undo of the remove would then write a link that the editor refuses.</param>
     internal static EditError SlotScriptError(string script, string slot, bool remove = false) =>
         new(EditErrorKind.Refused, SlotScript,
-            $"Script {script} is the script of the story slot {slot}. The game starts the slot scripts in a fixed " +
+            $"Script {Shown(script)} is the script of the story slot {slot}. The game starts the slot scripts in a fixed " +
             "order, so a slot script cannot have a link. " + (remove ? RemoveByHand : "Make a new script for the new mission."))
         {
             Target = Script(script),
@@ -529,7 +529,7 @@ public static class MissionErrors
     /// <param name="remove">True for a remove of a link that a hand edit wrote (see <see cref="SlotScriptError"/>).</param>
     internal static EditError LinkNotWholeFileError(string script, bool remove = false) =>
         new(EditErrorKind.Refused, NotWholeFile,
-            $"Script {script} is not a whole file of the active mod. Only a script of the active mod can have a link " +
+            $"Script {Shown(script)} is not a whole file of the active mod. Only a script of the active mod can have a link " +
             "in the mission list of the mod. " + (remove ? RemoveByHand : "Make a new script in the active mod."))
         {
             Target = Script(script),
@@ -545,7 +545,7 @@ public static class MissionErrors
 
     internal static EditError LowerModLinkError(string script, string mod) =>
         new(EditErrorKind.Refused, LowerModLink,
-            $"The link of script {script} is in the mission list of the mod '{mod}'. The editor changes only the " +
+            $"The link of script {Shown(script)} is in the mission list of the mod '{mod}'. The editor changes only the " +
             $"mission list of the active mod. Change the link in the mod '{mod}'.") { Target = Script(script) };
 
     /// <summary>A field of a link has a value that the game cannot use.</summary>
@@ -556,12 +556,12 @@ public static class MissionErrors
 
     internal static EditError AfterNotLinkedError(string script) =>
         new(EditErrorKind.InvalidValue, AfterNotLinked,
-            $"Script {script} has no link, so the game never starts its mission. A mission of 'Missions done first' " +
-            $"needs a link. Link script {script} first.") { Field = "after", Target = Script(script) };
+            $"Script {Shown(script)} has no link, so the game never starts its mission. A mission of 'Missions done first' " +
+            $"needs a link. Link script {Shown(script)} first.") { Field = "after", Target = Script(script) };
 
     internal static EditError AfterSlotError(string script, string slot) =>
         new(EditErrorKind.InvalidValue, AfterNotLinked,
-            $"Script {script} is the script of the story slot {slot}. 'Missions done first' takes only new missions " +
+            $"Script {Shown(script)} is the script of the story slot {slot}. 'Missions done first' takes only new missions " +
             "with a link. Use the first window for the story missions.") { Field = "after", Target = Script(script) };
 
     /// <summary>The missions of "Missions done first" make a loop.</summary>
@@ -572,12 +572,16 @@ public static class MissionErrors
             "mission of the loop. Remove a mission from the loop.") { Field = "after" };
 
     internal static EditError NoLinkError(string script) =>
-        new(EditErrorKind.NotFound, NoLink, $"Script {script} has no link in the mission list of the active mod.")
+        new(EditErrorKind.NotFound, NoLink, $"Script {Shown(script)} has no link in the mission list of the active mod.")
         {
             Target = Script(script),
         };
 
     private static string Script(string script) => "msn:" + script;
+
+    /// <summary>The path of a script in a text: its path below the data folder (see <see cref="MissionFiles.Display"/>).
+    /// The target of a link error keeps the install path, so it is a reference.</summary>
+    private static string Shown(string script) => MissionFiles.Display(script);
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 

@@ -232,6 +232,33 @@ public sealed partial class AgentMissionToolTests
         Assert.Equal(before, Links.State(session));
     }
 
+    /// <summary>
+    /// The target of a refusal of a script is the <c>msn:</c> reference of that script, so an agent can read it with
+    /// <c>get_mission</c>. The message names the script by its path below the data folder.
+    /// </summary>
+    [Theory]
+    [InlineData("slot", Links.SlotScript)]
+    [InlineData("rescue", Links.Rescue)]
+    [InlineData("shared", Links.Shared)]
+    [InlineData("after", Links.Patrol)]
+    public void TheTargetOfARefusalIsTheReferenceOfTheScript(string more, string script)
+    {
+        var (ws, _, host) = OpenLinks();
+        using var __ = ws;
+        var arguments = more == "after"
+            ? LaunchLink(Links.Escort, $"\"after\": [ {Json("msn:" + script)} ]")
+            : LaunchLink(script);
+
+        var result = Call(host, "mission_set_link", arguments);
+
+        Assert.True(result.IsError, result.Text);
+        Assert.Equal("msn:" + script, (string?)result.Content["target"], ignoreCase: true);
+        Assert.Contains($"script {MissionFiles.Display(script)} ", (string?)result.Content["message"],
+            StringComparison.OrdinalIgnoreCase);
+        var read = Call(host, "get_mission", $$"""{ "script": {{Json((string)result.Content["target"]!)}} }""");
+        Assert.False(read.IsError, read.Text);
+    }
+
     /// <summary>A job-board link without its briefing and its icon names <c>offer.briefing</c>, and a delay of a
     /// job-board link names <c>delay</c>.</summary>
     [Fact]
