@@ -255,6 +255,14 @@ WHAT DOES NOT WORK YET
 - The editor has no hand tools that add shots to a space cutscene or
   play it in a mission. The agent tools cutscene_add_shot and
   mission_add_space_cutscene do it.
+- tools\olmissions\olmissions.dll is the mission plugin of the retail
+  games. It starts the new missions of the mission lists of the mods.
+  Play (F5) does not read mission lists yet, and the export does not
+  install the plugin yet. To test a list in your game, copy the plugin
+  to DLLS\BIN of a copy of the game, and add its line to
+  EXE\freelancer.ini. The part "Mission lists" of the mod format page
+  tells the line:
+https://github.com/spool1/openlancer/blob/@DOCS_REF@/docs/MOD_FORMAT.md
 
 
 WHERE OPENLANCER KEEPS FILES

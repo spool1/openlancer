@@ -1264,6 +1264,8 @@ An entry of the saved `audio/lines.json` can have the source `speech_service`. T
 
 A mod can add new missions outside the 14 story slots of the game. The mission list of the mod tells when and where each new mission starts. The mission plugin of the retail games, `olmissions.dll`, reads the lists.
 
+In this version, only the plugin reads the lists. OpenLancer Play does not read them yet, and the export does not install the plugin yet. The release has the plugin in the folder `tools\olmissions`. To test a list in the game, install the plugin by hand in a copy of the game (see "The plugin line").
+
 The list of a mod is the whole file `DATA/MODS/<mod id>/ol_missions.ini`. Put it in `files/` of the mod. The plugin finds the lists itself, so `freelancer.ini` needs no `[Data]` line for them. The plugin reads the list of each folder in `DATA/MODS` in the order of the folder names. Upper-case and lower-case letters have the same place in this order.
 
 Each `[OLMission]` section of a list is one link: one mission script and the rules of its start. The example shows a list as the game gets it:
@@ -1315,7 +1317,7 @@ In the mod folder, write a text placeholder in place of each text id of an offer
 
 Many `jobboard` links can name the same base. When the player enters the base, its job board shows one offer for each of these links that can start, in list order. A mission with a success shows no offer. When the player leaves the base or loads a save, the job board removes the offers.
 
-When the player accepts an offer, its mission starts. Only one new mission runs at a time, so the job board then removes the other offers of new missions. When a rule stops a mission after its offer shows, the job board refuses the mission. The game uses the same refusal while the player has a mission. Then all offers stay.
+When the player accepts an offer, its mission starts. Only one new mission runs at a time, so the job board then removes the other offers of new missions. When a rule stops a mission after its offer shows, the job board refuses the mission. The game uses the same refusal while the player has a mission. Then all offers stay. The refusal text always tells that the player has a mission, also when another rule stops the mission. For example, a purchase can take the worth of the player below `worth_min`.
 
 A window is a time in which no story mission runs. The story then waits until the worth of the player gets to a fixed sum, and starts its next mission. A new mission can start only in a window.
 
@@ -1345,11 +1347,15 @@ The rules of a list:
 - An `after` line that names no link stops its link. That link never starts, but a link with `test = true` can start.
 - A delay below 0 becomes 0, and a delay above 60 becomes 60.
 
-The plugin skips a bad link and writes the reason in its log, `DLLS/BIN/olmissions.log` in the game folder. A link is bad when one of these is true:
+The plugin skips a bad link and writes the reason in its log, `DLLS/BIN/olmissions.log` in the game folder. When the game folder is below `Program Files`, Windows can write the log to the VirtualStore folder of the user. That folder is `%LOCALAPPDATA%\VirtualStore`, then the path of the game folder. So test your mod with a copy of the game outside `Program Files`.
+
+A link is bad when one of these is true:
 
 - It has no `nickname`, `script`, `start`, `base` or `first_window`.
 - Its `start` or a window has an unknown value, or its last window comes before its first window.
-- Its `delay` is not a number, its `worth_min` or an offer key is not a whole number, or its `test` is not `true` or `false`.
+- Its `delay` is not a number.
+- Its `worth_min` or an offer key is not a whole number.
+- Its `test` is not `true` or `false`.
 - Its nickname breaks a rule above, or a link of an earlier list has the same nickname.
 - Its script path breaks a rule above, or the script file is not below `DATA`.
 - It is a `jobboard` link without `offer_title`, `offer_text` or `offer_briefing`, or with an `offer_icon` outside 1 to 6.
@@ -1362,13 +1368,15 @@ The log also names each line that the plugin ignores: an unknown key, a line wit
 
 ### The plugin line
 
-The game loads the plugin from this line in the section `[Initial SP DLLs]` of `EXE/freelancer.ini`:
+The plugin file is `DLLS/BIN/olmissions.dll` in the game folder. The game loads it from this line in the section `[Initial SP DLLs]` of `EXE/freelancer.ini`. The line is the last `DLL` line of the section:
 
 ```ini
 DLL = olmissions.dll, olmissions, NORMAL
 ```
 
-Each mod with new missions has the same line. When two mods add it, the game creates the plugin two times. The first plugin is active and reads all mission lists. Each other plugin does nothing, and the log tells it. So two mods with the line give one active plugin.
+A mod does not add this line with a patch, because a patch of `freelancer.ini` can add only `[Data]` lines. The export of a later version adds the plugin and the line. In this version, add them by hand to a copy of the game.
+
+When the section has the line two times, the game creates the plugin two times. The first plugin is active and reads all mission lists. Each other plugin does nothing, and the log tells it. So two lines give one active plugin.
 
 ### The save section
 
@@ -1384,12 +1392,12 @@ script = missions\mymod\rescue.ini
 
 | Key | Value |
 |---|---|
-| `version` | The form of the section. The plugin writes 2. It also reads 1, which has the same keys. For a higher version, it reads the keys that it knows and writes a log line. |
+| `version` | The form of the section. The plugin writes 2. It also reads 1, which has the same keys. For another version, it reads the keys that it knows and writes a log line. A missing `version` line or a value that is not a number is also another version. The next save writes version 2 with only the keys that the plugin knows. |
 | `done` | The nickname of a new mission with a success. The section has one `done` line for each such mission, with no limit on the count. |
 | `running` | The nickname of the new mission that runs. The save has this line only while a new mission runs. |
 | `script` | The script path of the running mission. At a load, the plugin starts this script again, so a later change of the list does not stop the running mission. |
 
-After a load, the script of `script` is usually the live mission of the player again. If it is not, the plugin accepts the mission again, as at a start, and writes a log line. This occurs for a save that has `mission_accepted = 0` in the `[MissionState]` of the script, for example a save that the game makes during the accept.
+After a load, the script of `script` is usually the live mission of the player again. If it is not, the plugin accepts the mission again, as at a start, and writes a log line. This occurs for a save that has `mission_accepted = 0` in the `[MissionState]` of the script. The game can make such a save during the accept. Sometimes the plugin cannot accept the mission again: its timer fails, another mission is live, or the script does not join. Then the plugin ends the mission and writes the reason in its log. The next save has no `running` line.
 
 ## Rules
 
