@@ -31,6 +31,11 @@ internal record EditToolResult : EditResult
 
     /// <summary>The lines whose row index the mission commands changed, or null without mission commands.</summary>
     public IReadOnlyList<RowMove>? RowMoves { get; init; }
+
+    /// <summary>How to play each script that the <c>create_script</c> commands of the call made, by the path that the
+    /// session stores, or null. The texts tell the state after the last command of the call (section 7 of the mission
+    /// link design).</summary>
+    public IReadOnlyDictionary<string, string>? Play { get; init; }
 }
 
 /// <summary>
@@ -57,6 +62,16 @@ internal sealed class EditScope
     /// <summary>The inverse and the row map of each mission request of the call, in order.</summary>
     private readonly List<(MissionCommand? Inverse, RowMap? Rows)> missionRuns = [];
 
+    /// <summary>The paths of the <c>create_script</c> commands of the call, in order.</summary>
+    private readonly List<string> madeScripts = [];
+
+    /// <summary>The texts of the items of the call, for the names in the play texts.</summary>
+    private readonly ItemTexts texts;
+
+    /// <summary>How to play each script that the call made, after its last command, or null (see
+    /// <see cref="EndCall"/>).</summary>
+    private IReadOnlyDictionary<string, string>? play;
+
     /// <summary>The index in <see cref="missionRuns"/> of the first mission request of the step.</summary>
     private int stepMissionStart;
 
@@ -78,10 +93,11 @@ internal sealed class EditScope
     /// <summary>The most seconds of new audio of one call (<see cref="AgentLimits.AudioSeconds"/>).</summary>
     private readonly int audioLimit;
 
-    internal EditScope(EditSession session, EditBatch batch, AgentLimits limits)
+    internal EditScope(EditSession session, EditBatch batch, AgentLimits limits, ItemTexts texts)
     {
         Session = session;
         Batch = batch;
+        this.texts = texts;
         sectionLimit = limits.EditSections;
         audioLimit = limits.AudioSeconds;
         checks = new EditChecks(session, batch, limits.EditSections);
@@ -122,18 +138,37 @@ internal sealed class EditScope
             stepStart), missionRuns.Skip(stepMissionStart).ToList());
     }
 
-    /// <summary>Makes the cutscene references of the call after its last command (see <see cref="CutsceneResults"/>).
-    /// Call it before the preview or the commit, because a preview puts back W before the call.</summary>
-    internal void EndCall() => cutscenes.EndCall();
+    /// <summary>Makes the cutscene references of the call after its last command (see <see cref="CutsceneResults"/>),
+    /// and the play text of each script that the call made (see <see cref="MissionQueryTools.PlayText"/>). Call it
+    /// before the preview or the commit, because a preview puts back W before the call.</summary>
+    internal void EndCall()
+    {
+        cutscenes.EndCall();
+        var made = new Dictionary<string, string>(OpenLancer.Data.IO.VfsPath.Comparer);
+        foreach (var path in madeScripts)
+        {
+            // A later command of the call can delete the new script.
+            if (InstallPaths.TryParse(path) is { } normal &&
+                Session.OpenDocument(normal) is { HoldsScript: true, State.Exists: true } document)
+            {
+                made.TryAdd(document.Path, MissionQueryTools.PlayText(Session, texts, document.Path));
+            }
+        }
+        play = made.Count > 0 ? made : null;
+    }
 
     /// <summary>The net result of all commands of the call. Its adds, renames, changes, deletes and select come from the
     /// parts of the batch in their order (see <see cref="EditResult.Net"/>). The references of cutscene items come after
     /// them (see <see cref="CutsceneResults"/>). An event reference holds an index, and a later part can change the
     /// index, so the text compare of the net result cannot follow it. A call with mission commands gives their inverse
     /// and their row moves when the call applied or is a preview.</summary>
-    internal EditResult CallResult(EditResult batchResult) =>
-        WithMission(cutscenes.Call(EditResult.Net(batchResult, Batch.Parts), Batch.Parts),
-            batchResult.Status is EditStatus.Applied or EditStatus.Previewed ? missionRuns : null);
+    internal EditResult CallResult(EditResult batchResult)
+    {
+        var done = batchResult.Status is EditStatus.Applied or EditStatus.Previewed;
+        var result = WithMission(cutscenes.Call(EditResult.Net(batchResult, Batch.Parts), Batch.Parts),
+            done ? missionRuns : null);
+        return done && play != null && result is EditToolResult mission ? mission with { Play = play } : result;
+    }
 
     /// <summary>
     /// Runs a mission request in the batch of the call, on top of the commands before it (section 7.4 of the MCP1
@@ -196,6 +231,7 @@ internal sealed class EditScope
         if (inverseCommands > AgentLimits.MissionCommands)
             throw Budget(MissionEditTools.InverseBudget, "limit_mission_inverse", commandsField);
         missionRuns.Add((result.Inverse, result.Rows));
+        madeScripts.AddRange(MadeScripts(batch.Commands));
         stepConfirmations.AddRange(result.Asked.Select(a => a.Message).Distinct());
         return result;
     }
@@ -240,6 +276,22 @@ internal sealed class EditScope
             {
                 Field = "audio_file",
             });
+        }
+    }
+
+    /// <summary>The paths of the <c>create_script</c> commands of a list of commands, also in a command group at each
+    /// level.</summary>
+    private static IEnumerable<string> MadeScripts(IEnumerable<MissionCommand> commands)
+    {
+        foreach (var command in commands)
+        {
+            if (command is CreateScript create)
+                yield return create.Path;
+            else if (command is CommandGroup group)
+            {
+                foreach (var path in MadeScripts(group.Commands))
+                    yield return path;
+            }
         }
     }
 
@@ -479,7 +531,7 @@ internal static class EditTools
         }
         using (batch)
         {
-            var scope = new EditScope(session, batch, call.Limits);
+            var scope = new EditScope(session, batch, call.Limits, call.Texts);
             scope.StartStep();
             body(scope);
             scope.EndCall();

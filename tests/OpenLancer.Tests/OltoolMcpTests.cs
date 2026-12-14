@@ -464,7 +464,7 @@ public sealed class OltoolMcpTests
 
             // 1. A new script has no story slot. It plays as a new mission, so its plan is ready and has no slot.
             await Call("studio_status");
-            await Call("mission_edit", $$"""{ "commands": [ { "kind": "create_script", "path": {{Json(test)}} } ] }""");
+            var created = await Call("mission_edit", $$"""{ "commands": [ { "kind": "create_script", "path": {{Json(test)}} } ] }""");
             var newMission = (await Call("mission_start_plan", $$"""{ "script": {{Json($"msn:{test}")}} }"""))
                 .GetProperty("plan");
 
@@ -559,6 +559,8 @@ public sealed class OltoolMcpTests
 
             Assert.Equal(("ready", "mission_start"), (Text(newMission, "status"), Text(newMission, "kind")));
             Assert.False(newMission.TryGetProperty("slot", out var slot) && slot.ValueKind != JsonValueKind.Null);
+            Assert.StartsWith("This script has no story slot and no link.",
+                created.GetProperty("play").GetProperty(test).GetString());
             Assert.Equal(($"msn:{Story}", "M02", "act"), (Text(picked, "ref"), Text(picked, "slot"), Text(picked, "mod_id")));
             Assert.Equal([$"sec:{StoryShips}#NPCShipArch/my_pirate_build"], Texts(build.GetProperty("adds")));
             Assert.Equal("Agent: Add the pirate ambush", Text(batch, "undo_label"));

@@ -18,6 +18,10 @@ internal sealed record BatchResult : EditResult
     /// <summary>The result of each step, in order. A step has the status, the revision, the files and the script
     /// versions of the batch, so the revision of a step is a valid <c>if_revision</c> for the next call.</summary>
     public IReadOnlyList<EditToolResult> Steps { get; init; }
+
+    /// <summary>How to play each script that a step made, after the last step, or null (see
+    /// <see cref="EditToolResult.Play"/>).</summary>
+    public IReadOnlyDictionary<string, string>? Play { get; init; }
 }
 
 /// <summary>
@@ -92,7 +96,10 @@ internal static class BatchTool
                     throw Failed(i, JsonSerializer.Deserialize<EditError>(error.Content, EditJson.Options)!);
                 results.Add(scope.StepResult());
             }
-        }, result => ToolResult.Of(new BatchResult(result, results.Select(r => Step(r, result)).ToList())));
+        }, result => ToolResult.Of(new BatchResult(result, results.Select(r => Step(r, result)).ToList())
+        {
+            Play = (result as EditToolResult)?.Play,
+        }));
     }
 
     /// <summary>The result of a step with the status, the revision, the files and the script versions of the batch. A

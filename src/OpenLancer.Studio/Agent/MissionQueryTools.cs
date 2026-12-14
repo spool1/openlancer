@@ -4,11 +4,13 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using OpenLancer.Data;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
 using OpenLancer.Data.Editing.Fields;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Editing;
 using OpenLancer.Data.Missions.Run;
+using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Studio.Agent;
 
@@ -161,6 +163,39 @@ internal static class MissionQueryTools
         // A trigger reference names the first trigger with its nickname, as the game does.
         var triggers = model.Index.Triggers.Where(t => !t.IsDuplicate).ToList();
         return ToolResult.Of(view with { Triggers = call.Paged(triggers, t => Summary(model, t, lines)) });
+    }
+
+    /// <summary>
+    /// How to play a script, in plain words (section 7 of the mission link design, plan note P8): its story slot, or
+    /// its link with the windows and the start, or why the game never starts it. The text gives the story stage of a
+    /// play with <c>mission_play</c> and F5 too. The result of <c>create_script</c> gives it for each new script.
+    /// </summary>
+    /// <param name="texts">The texts of the items, for the name of the base of a link.</param>
+    /// <param name="script">The install path of a mission script of W.</param>
+    internal static string PlayText(EditSession session, ItemTexts texts, string script)
+    {
+        var missions = session.Missions;
+        var info = missions.Model(script).Analysis.Script;
+        (string, object) stage = ("stage", info.Host.StartStage);
+        return info switch
+        {
+            { Slot: { } slot } => AgentTexts.Error("play_story_slot", ("slot", slot.Slot), stage),
+            { Link: { } link } => AgentTexts.Error("play_linked", ("mission", link.Nickname),
+                ("windows", MissionStoryOrder.WindowsText(link)),
+                ("start", MissionStoryOrder.StartText(link, n => BaseName(session, texts, n))), stage),
+            _ when missions.Links.Names(info.Path) => AgentTexts.Error("play_skipped_link", stage),
+            _ => AgentTexts.Error("play_not_linked", stage),
+        };
+    }
+
+    /// <summary>The name of a base of W by its nickname, or null when W has no such base or the base has no
+    /// name.</summary>
+    private static string? BaseName(EditSession session, ItemTexts texts, string nickname)
+    {
+        if (session.Lists.List("base")?.Find(nickname) is not { } entry)
+            return null;
+        var name = entry.Name ?? (entry.Section is { } section ? texts.NameOf(section) : null);
+        return string.IsNullOrEmpty(name) ? null : name;
     }
 
     public static ToolStep GetTrigger(ToolCall call) => ToolResult.Of(

@@ -11358,6 +11358,16 @@
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
           },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+          },
           "status": {
             "enum": [
               "applied",
@@ -11945,6 +11955,16 @@
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
           },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+          },
           "status": {
             "enum": [
               "applied",
@@ -12529,6 +12549,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -13141,6 +13171,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -13770,6 +13810,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -51348,6 +51398,16 @@
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
           },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+          },
           "status": {
             "enum": [
               "applied",
@@ -52011,6 +52071,16 @@
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
           },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+          },
           "status": {
             "enum": [
               "applied",
@@ -52632,6 +52702,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -53261,6 +53341,16 @@
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
           },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+          },
           "status": {
             "enum": [
               "applied",
@@ -53861,6 +53951,16 @@
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
           },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+          },
           "status": {
             "enum": [
               "applied",
@@ -54439,6 +54539,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -55034,6 +55144,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -55671,6 +55791,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -56335,6 +56465,16 @@
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
           },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+          },
           "status": {
             "enum": [
               "applied",
@@ -56947,6 +57087,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -57799,6 +57949,16 @@
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
           },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+          },
           "status": {
             "enum": [
               "applied",
@@ -58480,6 +58640,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -61134,6 +61304,16 @@
               ]
             },
             "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
           },
           "status": {
             "enum": [
@@ -68327,6 +68507,16 @@
                   },
                   "description": "The lines of triggers whose place in their trigger changed. Each line comes once, with its place before the call and its place after the call."
                 },
+                "play": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "How to play each new script of create_script, by its path: the story slot, the link, or how to link it. Else none."
+                },
                 "status": {
                   "enum": [
                     "applied",
@@ -68733,6 +68923,16 @@
               }
             },
             "description": "The result of each step, in order. Each step has the status, the revision, the files and the versions of the batch. A step with mission commands also has its inverse."
+          },
+          "play": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "How to play each new script of create_script in a step, by its path, after the last step. Else none."
           },
           "status": {
             "enum": [

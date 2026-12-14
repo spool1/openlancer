@@ -10,11 +10,26 @@ namespace OpenLancer.Tests;
 /// <summary>
 /// The slot state of the scripts in the agent tools (section 7 of the mission link design, box 7 of the issue):
 /// <c>list_missions</c> gives the slot state and the link of each script, and with <c>order: true</c> the story order.
-/// <c>get_mission</c> gives them in its summary, with the problems of the link. The data is the synthetic data of
-/// <see cref="MissionLinkCommandsTests"/>.
+/// <c>get_mission</c> gives them in its summary, with the problems of the link. The result of <c>create_script</c> tells
+/// how to play each new script. The data is the synthetic data of <see cref="MissionLinkCommandsTests"/>.
 /// </summary>
 public sealed partial class AgentMissionToolTests
 {
+    private const string Fresh = @"DATA\MISSIONS\ACT\fresh.ini";
+
+    /// <summary>The play text of a script without a story slot and without a link.</summary>
+    private const string NotLinkedPlay =
+        "This script has no story slot and no link. mission_play and F5 play it at its mission start at stage 42, " +
+        "after the story. Link it with mission_set_link to start it in the story.";
+
+    /// <summary>The play text of the fresh script with the launch link of <see cref="LaunchLink"/>.</summary>
+    private static string LinkedPlay(string baseText) =>
+        "The link act_fresh starts this script in the story. Windows: After Mission 3 or later. " +
+        $"Start: At a launch from {baseText}, after 3 s. mission_play and F5 play it at its mission start at stage 12, " +
+        "the stage of the first window.";
+
+    private static string CreateFresh => $$"""{ "kind": "create_script", "path": {{Json(Fresh)}} }""";
+
     /// <summary>The rows of list_missions by their reference.</summary>
     private static JsonObject Row(JsonObject result, string script) =>
         result["scripts"]!.AsArray().Single(r => (string?)r!["ref"] == "msn:" + script)!.AsObject();
@@ -141,5 +156,91 @@ public sealed partial class AgentMissionToolTests
         Assert.Equal(("Escort the convoy", "A convoy needs an escort.", "Meet the convoy.\nTake it to the station.", 2, 8000),
             ((string?)link["offer"]!["title"], (string?)link["offer"]!["text"], (string?)link["offer"]!["briefing"],
                 (int)link["offer"]!["icon"]!, (int)link["offer"]!["reward"]!));
+    }
+
+    /// <summary>The result of create_script gives in play how to play the new script. A script without a link plays
+    /// after the story, and the text tells how to link it. A preview gives the text too, and a call without a new script
+    /// gives no play.</summary>
+    [Fact]
+    public void ANewScriptWithoutALinkTellsHowToPlayAndLinkIt()
+    {
+        var (ws, session, host) = OpenLinks(actList: null);
+        using var _ = ws;
+
+        var preview = Ok(host, "mission_edit", $$"""{ "commands": [ {{CreateFresh}} ], "preview": true }""");
+        var result = Ok(host, "mission_edit", $$"""{ "commands": [ {{CreateFresh}} ] }""");
+        var other = Ok(host, "mission_set_link", LaunchLink(Fresh));
+
+        Assert.Equal(NotLinkedPlay, (string?)preview["play"]![Fresh]);
+        Assert.Equal(NotLinkedPlay, (string?)result["play"]![Fresh]);
+        Assert.Single(result["play"]!.AsObject());
+        Assert.Null(other["play"]);
+        Assert.True(session.CanUndo);
+    }
+
+    /// <summary>A new script that the same call links gets the windows and the start of its link, with the name of the
+    /// base. In edit_batch, the batch gives the text after the last step, and the steps give none.</summary>
+    [Fact]
+    public void ANewScriptWithALinkTellsItsWindowsAndItsStart()
+    {
+        var (ws, _, host) = OpenLinks(actList: null);
+        using var _ = ws;
+        var link = $$"""
+            { "kind": "set_mission_link", "script": {{Json("msn:" + Fresh)}}, "first_window": "after_m03",
+              "start": "launch", "base": "li01_01_base" }
+            """;
+
+        var edit = Ok(host, "mission_edit", $$"""{ "commands": [ {{CreateFresh}}, {{link}} ], "preview": true }""");
+        var batch = Ok(host, "edit_batch", $$"""
+            { "steps": [ { "tool": "mission_edit", "arguments": { "commands": [ {{CreateFresh}} ] } },
+                         { "tool": "mission_set_link", "arguments": {{LaunchLink(Fresh)}} } ] }
+            """);
+
+        Assert.Equal(LinkedPlay("li01_01_base"), (string?)edit["play"]![Fresh]);
+        Assert.Equal(LinkedPlay("li01_01_base"), (string?)batch["play"]![Fresh]);
+        Assert.All(batch["steps"]!.AsArray(), s => Assert.Null(s!["play"]));
+    }
+
+    /// <summary>The start of the play text names a base by its name in the game data.</summary>
+    [Fact]
+    public void ThePlayTextNamesTheBaseByItsName()
+    {
+        using var ws = Links.Workspace(actList: null);
+        ws.WriteBase(@"DATA\UNIVERSE\universe.ini",
+            "[System]\nnickname = li01\n\n[Base]\nnickname = li01_01_base\nstrid_name = 5001\n");
+        var host = new TestAgentHost(ws.Session("act"));
+        host.Names[5001] = "Planet Manhattan";
+
+        var result = Ok(host, "edit_batch", $$"""
+            { "steps": [ { "tool": "mission_edit", "arguments": { "commands": [ {{CreateFresh}} ] } },
+                         { "tool": "mission_set_link", "arguments": {{LaunchLink(Fresh)}} } ] }
+            """);
+
+        Assert.Equal(LinkedPlay("Planet Manhattan"), (string?)result["play"]![Fresh]);
+    }
+
+    /// <summary>A list that names the path of a new script with a link that the game skips gives the text of a skipped
+    /// link: the game never starts the script, and get_mission gives the problems.</summary>
+    [Fact]
+    public void ANewScriptWhoseLinkTheGameSkipsTellsIt()
+    {
+        var (ws, _, host) = OpenLinks(Links.HandList + """
+
+
+            [OLMission]
+            nickname = act_fresh
+            script = missions\act\fresh.ini
+            first_window = after_m03
+            start = nowhere
+            base = li01_01_base
+            """);
+        using var _ = ws;
+
+        var result = Ok(host, "mission_edit", $$"""{ "commands": [ {{CreateFresh}} ], "preview": true }""");
+
+        Assert.Equal(
+            "A mission list names this script, but the game skips the link. get_mission gives the problems of the link. " +
+            "mission_play and F5 play the script at its mission start at stage 42, after the story.",
+            (string?)result["play"]![Fresh]);
     }
 }
