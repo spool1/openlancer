@@ -219,6 +219,22 @@ public sealed partial class AgentMissionToolTests
         Assert.Equal(LinkedPlay("Planet Manhattan"), (string?)result["play"]![Fresh]);
     }
 
+    /// <summary>A new script at the path of a story slot that the game data does not have gives the text of the story
+    /// slot: the game code starts it in the story.</summary>
+    [Fact]
+    public void ANewScriptOfAStorySlotTellsItsSlot()
+    {
+        const string slotPath = @"DATA\MISSIONS\M02\m02.ini";
+        var (ws, _, host) = OpenLinks(actList: null);
+        using var _ = ws;
+
+        var result = Ok(host, "mission_edit",
+            $$"""{ "commands": [ { "kind": "create_script", "path": {{Json(slotPath)}} } ], "preview": true }""");
+
+        Assert.Matches(@"^The game starts this script as the story mission of slot M02\. mission_play and F5 play it at " +
+                       @"its mission start at stage \d+\.$", (string?)result["play"]![slotPath]);
+    }
+
     /// <summary>A list that names the path of a new script with a link that the game skips gives the text of a skipped
     /// link: the game never starts the script, and get_mission gives the problems.</summary>
     [Fact]

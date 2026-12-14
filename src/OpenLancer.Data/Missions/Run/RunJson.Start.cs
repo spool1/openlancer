@@ -88,7 +88,8 @@ public enum StartHostKind
     NewMission,
 }
 
-/// <summary>The host of a play in JSON (section 5.2 of the mission list design): the story slot, or the new mission.</summary>
+/// <summary>The host of a play in JSON (section 5.2 of the mission list design): the story slot, or the new
+/// mission.</summary>
 /// <param name="Name">The story slot, for example <c>M02</c>, or the nickname of the new mission. A save keeps the state
 /// of the mission under this name.</param>
 public sealed record StartHostView(StartHostKind Kind, string Name)

@@ -85,7 +85,9 @@ public sealed record StoryLinkView(string Nickname, string Mod, string FirstWind
             Delay = link.Start == MissionStart.Launch ? link.Delay : null,
             WorthMin = link.WorthMin,
             After = [.. after.Where(a => a.Script != null).Select(a => scriptRef(a.Script!))],
-            AfterMissing = after.Any(a => a.Script == null) ? [.. after.Where(a => a.Script == null).Select(a => a.Name)] : null,
+            AfterMissing = after.Any(a => a.Script == null)
+                ? [.. after.Where(a => a.Script == null).Select(a => a.Name)]
+                : null,
             Offer = link.Start == MissionStart.JobBoard
                 ? new LinkOfferView(Text(link.OfferTitle, false), Text(link.OfferText, false),
                     Text(link.OfferBriefing, true), link.OfferIcon, link.OfferReward)
