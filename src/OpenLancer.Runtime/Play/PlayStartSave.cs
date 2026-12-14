@@ -8,9 +8,11 @@ namespace OpenLancer.Runtime.Play;
 
 /// <summary>
 /// The start save of a mission play (section 5.5 of the M6c design): a plain-text save that the editor writes. The
-/// OpenLancer game reads these parts of it: <c>[StoryInfo]</c>, <c>[MissionState]</c>, <c>[TriggerSave]</c>, the
-/// place lines of <c>[Player]</c>, and the ship lines of <c>[Player]</c> when it has them. The other lines of the play
-/// save come from its multiplayer new character. With <c>ship_archetype</c>, the play takes the ship, the
+/// OpenLancer game reads these parts of it: <c>[StoryInfo]</c>, <c>[OLMissions]</c>, <c>[MissionState]</c>,
+/// <c>[TriggerSave]</c>, the place lines of <c>[Player]</c>, and the ship lines of <c>[Player]</c> when it has them. A
+/// start save of a story mission names the mission in <c>[StoryInfo]</c>. A start save of a new mission outside the
+/// story slots names <c>No_Mission</c> there, and <c>[OLMissions]</c> names the running mission and its script. The
+/// other lines of the play save come from its multiplayer new character. With <c>ship_archetype</c>, the play takes the ship, the
 /// <c>equip</c> lines and the <c>cargo</c> lines of the start save, and the ship package of the play has no effect.
 /// Without <c>ship_archetype</c>, the play uses the ship package of the play, or the ship of the new character.
 /// </summary>

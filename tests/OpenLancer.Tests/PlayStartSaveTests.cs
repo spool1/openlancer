@@ -91,4 +91,89 @@ public sealed class PlayStartSaveTests : IDisposable
         Assert.Null(PlayStartSave.TryRead(System.IO.Path.Combine(folder, "missing.fl"), out var problem));
         Assert.Contains("cannot be read", problem);
     }
+
+    private const string NewMission = "m1b_rescue";
+
+    private const string NewScript = @"missions\m1b\rescue.ini";
+
+    /// <summary>
+    /// The mission part of a start save of a new mission outside the story slots (section 5.2 of the mission list
+    /// design), docked at a base. <paramref name="olMissions"/> holds the lines of <c>[OLMissions]</c> after the
+    /// version, or null for no such section.
+    /// </summary>
+    private string WriteNewMission(string? olMissions)
+    {
+        var file = System.IO.Path.Combine(folder, "new.fl");
+        var section = olMissions == null ? "" : $"[OLMissions]\r\nversion = 2\r\n{olMissions}\r\n";
+        File.WriteAllText(file, "[Player]\r\ndescription = 0041\r\nsystem = ol_sys_a\r\nbase = ol_base_a\r\n\r\n" +
+                                "[StoryInfo]\r\nMission = No_Mission\r\nMissionNum = 12\r\ndelta_worth = -1\r\n\r\n" +
+                                section + "\r\n[MissionState]\r\nmission_accepted = 0\r\n\r\n[BStoryMissionDone]\r\n");
+        return file;
+    }
+
+    /// <summary>The game data of the reason checks: the script of the new mission, and a <c>freelancer.ini</c> without
+    /// the resource DLLs, so that the data reads no DLL.</summary>
+    private static GameItemDb Items(TestWorkspace ws)
+    {
+        ws.WriteBase(@"EXE\freelancer.ini", "[Freelancer]\ndata path = ..\\data\n");
+        ws.WriteBase(@"DATA\MISSIONS\M1B\rescue.ini", "[Mission]\n");
+        return new GameItemDb(ws.Build().CreateFileSystem());
+    }
+
+    /// <summary>A start save of a new mission reads back with the story values and the running mission.</summary>
+    [Fact]
+    public void AStartSaveOfANewMissionGivesTheRunningMissionAndItsScript()
+    {
+        var start = PlayStartSave.Read(WriteNewMission($"running = {NewMission}\r\nscript = {NewScript}"));
+
+        Assert.Equal(("No_Mission", 12, -1), (start.Save.StoryInfo!.Mission, start.Save.StoryInfo.MissionNum,
+            start.Save.StoryInfo.DeltaWorth));
+        Assert.Equal((NewMission, NewScript), (start.Save.OLMissions!.Running, start.Save.OLMissions.Script));
+        Assert.Equal(0, start.Save.MissionState!.MissionAccepted);
+        Assert.Equal(new PlayStart.AtBase("ol_base_a"), start.Place);
+    }
+
+    /// <summary>A start save with no story mission can start when <c>[OLMissions]</c> names a running mission whose
+    /// script the game data has. Upper-case and lower-case letters of the path are the same.</summary>
+    [Fact]
+    public void AStartSaveOfANewMissionWhoseScriptTheDataHasCanStart()
+    {
+        using var ws = new TestWorkspace();
+        var items = Items(ws);
+
+        var start = PlayStartSave.Read(WriteNewMission($"running = {NewMission}\r\nscript = {NewScript}"));
+
+        Assert.Null(PlaySave.MissionProblem(items, start.Save));
+    }
+
+    /// <summary>The reasons of a start save with no story mission whose new mission cannot start.</summary>
+    /// <param name="olMissions">The lines of <c>[OLMissions]</c> after the version, with a <c>|</c> between two lines,
+    /// or null for no such section.</param>
+    [Theory]
+    [InlineData(null,
+        "The start save names the mission 'No_Mission' and no running new mission in [OLMissions]. The game loads no " +
+        "mission.")]
+    [InlineData("done = m1b_intro",
+        "The start save names the mission 'No_Mission' and no running new mission in [OLMissions]. The game loads no " +
+        "mission.")]
+    [InlineData("running = m1b_rescue",
+        "The start save names the new mission 'm1b_rescue' in [OLMissions], but it has no script line. The game loads " +
+        "no mission.")]
+    [InlineData(@"running = m1b_rescue|script = missions\m1b\gone.ini",
+        @"The start save names the script 'missions\m1b\gone.ini' of the new mission 'm1b_rescue'. The game cannot " +
+        "load the script: script file not found.")]
+    [InlineData(@"running = m1b_rescue|script = missions\m1b\a_script_path_that_is_longer_than_the_game_allows.ini",
+        @"The start save names the script 'missions\m1b\a_script_path_that_is_longer_than_the_game_allows.ini' of the " +
+        "new mission 'm1b_rescue'. The game cannot load the script: script path has more than 59 characters.")]
+    public void AStartSaveWithNoStoryMissionGivesTheReasonWhenItsNewMissionCannotStart(string? olMissions,
+        string expected)
+    {
+        using var ws = new TestWorkspace();
+        var items = Items(ws);
+
+        var start = PlayStartSave.Read(WriteNewMission(olMissions?.Replace("|", "\r\n")));
+
+        Assert.Equal(expected, PlaySave.MissionProblem(items, start.Save));
+        Assert.Empty(SteLint.Problems(expected));
+    }
 }

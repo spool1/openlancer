@@ -219,6 +219,43 @@ public sealed class PlaySaveTests
             "player.";
     }
 
+    /// <summary>The save of a play takes the story, the new missions, the mission state and the saved triggers of the
+    /// start save. The server loads the running new mission of <c>[OLMissions]</c> from them.</summary>
+    [Fact]
+    public void ThePlaySaveTakesTheMissionPartsOfTheStartSave()
+    {
+        var start = SaveGame.FromString("start.fl", """
+            [StoryInfo]
+            Mission = No_Mission
+            MissionNum = 12
+            delta_worth = -1
+
+            [OLMissions]
+            version = 2
+            done = m1b_intro
+            running = m1b_rescue
+            script = missions\m1b\rescue.ini
+
+            [MissionState]
+            mission_accepted = 1
+
+            [TriggerSave]
+            trigger = 1234
+            """);
+        var save = new SaveGame { StoryInfo = new StoryInfo { Mission = "Mission_01a" } };
+
+        PlaySave.TakeMissionParts(save, start);
+
+        Assert.Same(start.StoryInfo, save.StoryInfo);
+        Assert.Same(start.OLMissions, save.OLMissions);
+        Assert.Equal(["m1b_intro"], save.OLMissions!.Done);
+        Assert.Equal(("m1b_rescue", @"missions\m1b\rescue.ini"), (save.OLMissions.Running, save.OLMissions.Script));
+        Assert.Same(start.MissionState, save.MissionState);
+        Assert.Equal([1234], save.TriggerSave.Select(t => t.Trigger));
+        // The play save has its own list, so a change of the play save does not change the start save.
+        Assert.NotSame(start.TriggerSave, save.TriggerSave);
+    }
+
     /// <summary>A start save with the <c>[Player]</c> section of the start save, docked at a base.</summary>
     private static PlayStartSave Saved(SavePlayer start) =>
         new(new SaveGame { Player = start }, new PlayStart.AtBase("test_base"));

@@ -5,6 +5,7 @@ using LibreLancer.Data;
 using LibreLancer.Data.GameData;
 using LibreLancer.Data.GameData.Items;
 using LibreLancer.Data.GameData.Market;
+using LibreLancer.Data.Schema.MissionLists;
 using LibreLancer.Data.Schema.NewCharDB;
 using LibreLancer.Data.Schema.Save;
 using LibreLancer.Server;
@@ -16,9 +17,9 @@ namespace OpenLancer.Runtime.Play;
 /// The save that starts a play (section 10.3 of the M4 design). It is the multiplayer new-character save of the server,
 /// with the start point of the editor. When the user selected a ship package, the save has the ship of that package
 /// (decision D15). Without a start save, the save has no <c>[StoryInfo]</c>, so the game starts in free roam. A mission
-/// play copies the story, mission and trigger parts of its start save into the save (section 5.6 of the M6c design).
-/// When the start save has a ship, the save takes the ship and its lines from the start save, and the ship package has
-/// no effect (see <see cref="PlayStartSave"/>).
+/// play copies the mission parts of its start save into the save (see <see cref="TakeMissionParts"/>). When the start
+/// save has a ship, the save takes the ship and its lines from the start save, and the ship package has no effect (see
+/// <see cref="PlayStartSave"/>).
 /// </summary>
 public static class PlaySave
 {
@@ -31,6 +32,9 @@ public static class PlaySave
 
     /// <summary>The template of the new-character save. <c>GameServer.NewCharacter</c> reads it.</summary>
     private const string TemplateFile = @"EXE\mpnewcharacter.fl";
+
+    /// <summary>The <c>Mission</c> value of <c>[StoryInfo]</c> when no story mission runs.</summary>
+    private const string NoMission = "No_Mission";
 
     /// <summary>Tells if the data can start the play. <see cref="Create"/> runs this check first.</summary>
     /// <param name="package">The nickname of the ship package, or null for the package of a new multiplayer
@@ -74,9 +78,10 @@ public static class PlaySave
     /// </summary>
     /// <remarks>
     /// The save of a mission play (section 5.6 of the M6c design) is the new character at the place of the start save,
-    /// with the <c>[StoryInfo]</c>, <c>[MissionState]</c> and <c>[TriggerSave]</c> parts of the start save. The server
-    /// then loads the mission of the story. Without a saved trigger, it starts the start triggers. When the start save
-    /// has a ship, the save gets the ship lines of the start save, not the package (see <see cref="GiveShip"/>).
+    /// with the mission parts of the start save (see <see cref="TakeMissionParts"/>). The server then loads the mission
+    /// of the story, or the new mission of <c>[OLMissions]</c>. Without a saved trigger, it starts the start triggers.
+    /// When the start save has a ship, the save gets the ship lines of the start save, not the package (see
+    /// <see cref="GiveShip"/>).
     /// </remarks>
     /// <exception cref="ArgumentException">The data cannot start the play. The message is the reason of
     /// <see cref="Check"/>.</exception>
@@ -104,22 +109,42 @@ public static class PlaySave
         }
         GiveShip(player, saved, package == null ? null : items.GetShipPackage(FLHash.CreateID(package)), items.Equipment);
         if (saved != null)
-        {
-            save.StoryInfo = saved.Save.StoryInfo;
-            save.MissionState = saved.Save.MissionState;
-            save.TriggerSave = [.. saved.Save.TriggerSave];
-        }
+            TakeMissionParts(save, saved.Save);
         return save;
     }
 
-    /// <summary>The reason when the storyline of the game data does not have the mission of a start save, or null. The
-    /// server would load no mission. The reason also tells about an ambient script of <c>[MissionState]</c> whose base or
-    /// room the game data does not have, because the server stops at such a line when it loads the save.</summary>
+    /// <summary>
+    /// Copies the mission parts of a start save into the save of a play: <c>[StoryInfo]</c>, <c>[OLMissions]</c>,
+    /// <c>[MissionState]</c> and <c>[TriggerSave]</c>. The server loads the story mission of <c>[StoryInfo]</c>, or the
+    /// new mission that <c>[OLMissions]</c> names as running.
+    /// </summary>
+    internal static void TakeMissionParts(SaveGame save, SaveGame start)
+    {
+        save.StoryInfo = start.StoryInfo;
+        save.OLMissions = start.OLMissions;
+        save.MissionState = start.MissionState;
+        save.TriggerSave = [.. start.TriggerSave];
+    }
+
+    /// <summary>
+    /// The reason when the server would load no mission from a start save, or null. A start save names a mission of the
+    /// storyline of the game data, or it names <c>No_Mission</c> and a new mission in <c>[OLMissions]</c>. The game
+    /// data must have the script of the new mission, and the script path must obey the rules of the mission lists. The
+    /// reason also tells about an ambient script of <c>[MissionState]</c> whose base or room the game data does not
+    /// have, because the server stops at such a line when it loads the save.
+    /// </summary>
     internal static string? MissionProblem(GameItemDb items, SaveGame save)
     {
         var mission = save.StoryInfo?.Mission;
-        if (!items.Ini.Storyline.Missions.Any(m => m.Nickname.Equals(mission, StringComparison.OrdinalIgnoreCase)))
+        if (NoMission.Equals(mission, StringComparison.OrdinalIgnoreCase))
+        {
+            if (NewMissionProblem(items, save.OLMissions) is { } problem)
+                return problem;
+        }
+        else if (!items.Ini.Storyline.Missions.Any(m => m.Nickname.Equals(mission, StringComparison.OrdinalIgnoreCase)))
+        {
             return $"The start save names the mission '{mission}', which the storyline of the game data does not have.";
+        }
         foreach (var ambient in save.MissionState?.Ambients ?? [])
         {
             if (items.Bases.Get(ambient.Base.Hash) is not { } dock)
@@ -131,6 +156,22 @@ public static class PlaySave
         }
 
         return null;
+    }
+
+    /// <summary>The reason when the server cannot start the running new mission of <c>[OLMissions]</c>, or null. The
+    /// server uses the same script check when it loads the save.</summary>
+    private static string? NewMissionProblem(GameItemDb items, OLMissions? section)
+    {
+        if (section?.Running is not { Length: > 0 } running)
+            return $"The start save names the mission '{NoMission}' and no running new mission in [OLMissions]. " +
+                   "The game loads no mission.";
+        if (section.Script is not { Length: > 0 } script)
+            return $"The start save names the new mission '{running}' in [OLMissions], but it has no script line. " +
+                   "The game loads no mission.";
+        return MissionList.ScriptProblem(items.VFS, items.Ini.Freelancer.DataPath, script) is { } problem
+            ? $"The start save names the script '{script}' of the new mission '{running}'. The game cannot load the " +
+              $"script: {problem}."
+            : null;
     }
 
     /// <summary>
