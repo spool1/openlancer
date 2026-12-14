@@ -1260,6 +1260,99 @@ The import refuses a file larger than 50 MB, a file that does not decode and a f
 
 An entry of the saved `audio/lines.json` can have the source `speech_service`. Then the publish checklist shows a recommended item: say so on the mod page (see "The Mods window").
 
+## Mission lists
+
+A mod can add new missions outside the 14 story slots of the game. The mission list of the mod tells when and where each new mission starts. The mission plugin of the retail games, `olmissions.dll`, reads the lists.
+
+The list of a mod is the whole file `DATA/MODS/<mod id>/ol_missions.ini`. Put it in `files/` of the mod. The plugin finds the lists itself, so `freelancer.ini` needs no `[Data]` line for them. The plugin reads the list of each folder in `DATA/MODS` in the order of the folder names. Upper-case and lower-case letters have the same place in this order.
+
+Each `[OLMission]` section of a list is one link: one mission script and the rules of its start. The example shows a list as the game gets it:
+
+```ini
+[OLMission]
+nickname = mymod_rescue
+script = missions\mymod\rescue.ini
+first_window = after_m03
+last_window = after_story
+start = launch
+base = Li01_01_Base
+delay = 3
+worth_min = 20000
+after = mymod_intro
+
+[OLMission]
+nickname = mymod_escort
+script = missions\mymod\escort.ini
+first_window = after_m03
+start = jobboard
+base = Li01_01_Base
+after = mymod_intro
+after = mymod_rescue
+offer_title = 459000
+offer_text = 459001
+offer_briefing = 459002
+offer_icon = 2
+offer_reward = 8000
+```
+
+| Key | Value | Necessary |
+|---|---|---|
+| `nickname` | The name of the link. Saves keep it, so do not change it after a release. Start it with the mod id, so that it is not the nickname of a link of another mod. | yes |
+| `script` | The path of the mission script below `DATA`, for example `missions\mymod\rescue.ini`. Do not use the script of a story slot. | yes |
+| `first_window` | The first story window in which the mission can start (see the windows below). | yes |
+| `last_window` | The last story window in which the mission can start: the first window or a later window. Default: `after_story`. | no |
+| `start` | `launch`: the mission starts after the player launches from the base. `jobboard`: the job board of the base shows an offer for the mission. | yes |
+| `base` | The nickname of the base. | yes |
+| `delay` | Only for `launch`: the seconds from the launch to the start, 0 to 60. Default: 3. | no |
+| `worth_min` | The worth in credits that the player needs, as a whole number. No line or an empty value means no rule. | no |
+| `after` | The nickname of a new mission that must have a success first. Write one line for each mission. | no |
+| `offer_title`, `offer_text`, `offer_briefing` | Only for `jobboard`: the text ids of the title, the text and the briefing of the offer. | yes for `jobboard` |
+| `offer_icon` | Only for `jobboard`: the icon of the offer on the job board, 1 to 6. | yes for `jobboard` |
+| `offer_reward` | Only for `jobboard`: the reward in credits that the offer shows. The script pays its own reward. Default: 0. | no |
+| `test` | `true` or `false`. Only for a test of one mission (see below). Default: `false`. | no |
+
+In the mod folder, write a text placeholder in place of each text id of an offer (see "Text: strings.json"). The game gets the text ids.
+
+A window is a time in which no story mission runs. The story then waits until the worth of the player gets to a fixed sum, and starts its next mission. A new mission can start only in a window.
+
+| Window | Time |
+|---|---|
+| `after_m01` | After the success of Mission 1, until the story starts Mission 2. |
+| `after_m02` | After Mission 2, until the story starts Mission 3. |
+| `after_m03` | After Mission 3, until the story starts Mission 4. |
+| `after_m04` | After Mission 4, until the story starts Mission 5. |
+| `after_m05` | After Mission 5, until the story starts Mission 6. |
+| `after_m07` | After Mission 7, until the story starts Mission 8. |
+| `after_m08` | After Mission 8, until the story starts Mission 9. |
+| `after_story` | After the last story mission. This window stays open. |
+
+The story starts Mission 7 at once after Mission 6, and Missions 10 to 13 at once after the mission before them. So no window comes after Missions 6, 9, 10, 11 and 12.
+
+The rules of a list:
+
+- Write one `after` line for each mission. A comma list names no link.
+- A value goes to the end of its line. Do not put a comment after a value. A line that starts with `;` is a comment.
+- When a key other than `after` has two lines in a section, the last line counts.
+- When two links have the same nickname, the link of the first list wins. Upper-case and lower-case letters are the same in a nickname.
+- A nickname has at most 1000 characters. The game reads at most 1023 characters of a line of a save, and the save keeps the nickname on one line.
+- A nickname and a script path have no `,` and no `;`. The game ends a value of a save at these characters.
+- The script path has at most 59 characters. The game does not open a longer script path.
+- An `after` line that names no link stops its link. That link never starts.
+- A delay below 0 becomes 0, and a delay above 60 becomes 60.
+
+The plugin skips a bad link and writes the reason in its log, `DLLS/BIN/olmissions.log` in the game folder. A link is bad when one of these is true:
+
+- It has no `nickname`, `script`, `start`, `base` or `first_window`.
+- Its `start` or a window has an unknown value, or its last window comes before its first window.
+- Its `delay` is not a number, its `worth_min` or an offer key is not a whole number, or its `test` is not `true` or `false`.
+- Its nickname breaks a rule above, or a link of an earlier list has the same nickname.
+- Its script path breaks a rule above, or the script file is not below `DATA`.
+- It is a `jobboard` link without `offer_title`, `offer_text` or `offer_briefing`, or with an `offer_icon` outside 1 to 6.
+
+The log also names each line that the plugin ignores: an unknown key, a line of an unknown section, a line without `=` and a line before the first section.
+
+`test = true` is only for a test of one mission. A link with it can start also after a success, outside its windows, before its `after` missions and below its `worth_min`. An exported mod must not have it.
+
 ## Rules
 
 - INI content and THN content in a mod must be ASCII. Text in `strings.json` can use any characters.
