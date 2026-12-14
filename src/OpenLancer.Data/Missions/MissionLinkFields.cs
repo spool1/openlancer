@@ -134,8 +134,8 @@ public enum MissionLinkProblemKind
     NoOfferText,
     /// <summary>A job-board link has no offer icon from 1 to 6.</summary>
     NoOfferIcon,
-    /// <summary>A text has a line break, or a space or a tab at its start or end. The list cannot keep it as it
-    /// is.</summary>
+    /// <summary>A text is empty, has a line break, or has a space or a tab at its start or end. The list cannot keep it
+    /// as it is.</summary>
     TextNotKept,
     /// <summary>The delay is outside 0 to 60 seconds. The reader uses the nearest value in the range, so it keeps the
     /// link.</summary>
@@ -392,7 +392,8 @@ public sealed record MissionLinkFields
     {
         var problems = new List<MissionLinkProblem>();
 
-        if (Nickname == null)
+        // The reader takes an empty value as no value.
+        if (string.IsNullOrEmpty(Nickname))
             Add(MissionLinkProblemKind.NoNickname, Keys.Nickname, "The link has no nickname.");
         else if (Kept(Keys.Nickname, Nickname))
         {
@@ -404,7 +405,7 @@ public sealed record MissionLinkFields
                     $"The nickname '{Nickname}' has a ',' or a ';'. A save of the game cannot keep it.");
         }
 
-        if (Script == null)
+        if (string.IsNullOrEmpty(Script))
             Add(MissionLinkProblemKind.NoScript, Keys.Script, "The link has no script.");
         else if (Kept(Keys.Script, Script))
         {
@@ -423,7 +424,7 @@ public sealed record MissionLinkFields
         if (!Bad(Keys.Start) && Start == null)
             Add(MissionLinkProblemKind.NoStart, Keys.Start, "The link has no start.");
 
-        if (Base == null)
+        if (string.IsNullOrEmpty(Base))
             Add(MissionLinkProblemKind.NoBase, Keys.Base, "The link has no base.");
         else
             Kept(Keys.Base, Base);
@@ -489,7 +490,8 @@ public sealed record MissionLinkFields
                 text[^1] is not (' ' or '\t'))
                 return true;
             Add(MissionLinkProblemKind.TextNotKept, key,
-                $"{NameOf(key)} '{text}' has a line break, or a space at its start or end. The list cannot keep it.");
+                $"{NameOf(key)} '{text}' is empty, has a line break, or has a space at its start or end. The list " +
+                "cannot keep it.");
             return false;
         }
     }

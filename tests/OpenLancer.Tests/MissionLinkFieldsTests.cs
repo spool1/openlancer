@@ -322,6 +322,9 @@ public sealed class MissionLinkFieldsTests
             (Launch with { Start = MissionStart.JobBoard }).Problems(_ => true).Select(p => p.Kind));
         Assert.Equal([NoNickname, NoScript, NoStart, NoBase, NoFirstWindow],
             new MissionLinkFields().Problems(_ => true).Select(p => p.Kind));
+        // The reader takes an empty value as no value. An empty mission of "Missions done first" has no line.
+        Assert.Equal([NoNickname, NoScript, NoBase, TextNotKept],
+            (Launch with { Nickname = "", Script = "", Base = "", After = [""] }).Problems(_ => true).Select(p => p.Kind));
         Assert.Equal("A link on the job board needs an offer title.",
             (JobBoard with { OfferTitle = null }).Problems(_ => true).Single().Message);
     }
