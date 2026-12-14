@@ -23,14 +23,6 @@ std::string Nick(const char* prefix, int i)
     return Format("%s_%03d_abcdefghijklmnopqrstuvwxyz", prefix, i);
 }
 
-// The [OLMissions] section of a save text, without the line ends of the file.
-std::string OlSection(const std::string& save)
-{
-    size_t start = save.find("[OLMissions]");
-    size_t end = save.find("[Time]", start);
-    return start == std::string::npos || end == std::string::npos ? std::string() : save.substr(start, end - start);
-}
-
 void TestHundredLinks()
 {
     // 100 links in two lists. A save has a success for the first 99, so a launch starts the 100th.

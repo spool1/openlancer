@@ -106,12 +106,18 @@ const unsigned TextAlreadyHaveMission = 0x730;
 
 enum class Phase { Passive, Idle, Starting, Running };
 
+// The version of the save section [OLMissions] that the plugin writes. The plugin also reads
+// version 1, the form of an early test build. Version 1 has the same keys.
+const int SaveVersion = 2;
+
 // What a load reads from the save, besides the story mirror and the done list.
 struct SaveInfo {
     ol::TextPool texts;
+    bool         section = false;   // the save has [OLMissions]
+    int          version = 0;       // 0 when the section has no version line
     const char*  running = "";
     const char*  script = "";
-    char         name[48] = {};   // the save name in the load list, for the log
+    char         name[48] = {};     // the save name in the load list, for the log
 };
 
 // The [Player] description of a save is UTF-16 text as hex, 4 digits for each character.
@@ -417,11 +423,18 @@ void OlHost::OnLoad(const ol::LoadData& load)
     bool storyFirst = rankMoney == static_cast<int>(story_.Target());
     char done[512];
     DoneList(done, sizeof(done));
+    char version[16] = "-";
+    if (info.section)
+        _snprintf_s(version, _TRUNCATE, "%d", info.version);
     Log("load player=%u story(mission=%s line=%d num=%d delta=%.1f) rankmoney=%d story_first=%s worth=%.1f "
-        "msn=%u done=%s running=%s save='%s'",
+        "msn=%u done=%s running=%s save_version=%s save='%s'",
         player_, story_.Mission()[0] ? story_.Mission() : "-", story_.MissionMayExist() ? 1 : 0, story_.Stage(),
         static_cast<double>(story_.Target()), rankMoney, storyFirst ? "yes" : "unknown", Worth(), LiveMission(),
-        done, info.running[0] ? info.running : "-", info.name);
+        done, info.running[0] ? info.running : "-", version, info.name);
+    // A later plugin can write a higher version. The keys that this plugin knows keep their meaning.
+    if (info.section && info.version != 1 && info.version != SaveVersion)
+        Log("load: save version %d is not 1 or %d, the plugin reads only the keys that it knows", info.version,
+            SaveVersion);
 
     if (info.running[0] == '\0')
         return;
@@ -464,9 +477,12 @@ bool OlHost::ReadSave(void* reader, SaveInfo& info)
                     story_.ReadTarget(api_.iniFloat(reader, 0));
             }
         } else if (api_.iniIsHeader(reader, "OLMissions")) {
+            info.section = true;
             while (api_.iniReadValue(reader)) {
                 const char** text = nullptr;
-                if (api_.iniIsValue(reader, "done"))
+                if (api_.iniIsValue(reader, "version"))
+                    info.version = api_.iniInt(reader, 0);
+                else if (api_.iniIsValue(reader, "done"))
                     memory = AddDone(api_.iniString(reader, 0)) && memory;
                 else if (api_.iniIsValue(reader, "running"))
                     text = &info.running;
@@ -490,7 +506,9 @@ void OlHost::OnSave(const ol::SaveData& save)
     if (save.player != player_)
         return;
     api_.crtFputs("[OLMissions]\n", save.file);
-    PutLine(save.file, "version", "1");
+    char version[16];
+    _snprintf_s(version, _TRUNCATE, "%d", SaveVersion);
+    PutLine(save.file, "version", version);
     for (size_t i = 0; i < done_.Count(); ++i)
         PutLine(save.file, "done", done_[i]);
     if (phase_ == Phase::Running && scriptFlid_ != 0) {

@@ -37,7 +37,7 @@ void TestNewGame()
     Check(!HasCall("timer "), "no timer set");
     Check(!HasCall("create "), "no script created");
     std::string saved = ReadFileText(WriteSave("newgame2.fl", StoryNewGame, nullptr));
-    Check(Has(saved, "[OLMissions]\nversion = 1\n\n[Time]") || Has(saved, "[OLMissions]\r\nversion = 1\r\n\r\n[Time]"),
+    Check(Has(saved, "[OLMissions]\nversion = 2\n\n[Time]") || Has(saved, "[OLMissions]\r\nversion = 2\r\n\r\n[Time]"),
           "save writes an empty [OLMissions] section through the msvcrt FILE*");
     EndSession();
     log = NewLog();
@@ -76,7 +76,7 @@ void TestStartAndSuccess()
     Check(g_msn == flid, "player's live mission is the script");
 
     std::string saved = ReadFileText(WriteSave("running.fl", StoryFree, ScriptBlockKeySave));
-    Check(Has(saved, "[OLMissions]\nversion = 1\nrunning = olt01\nscript = missions\\olplugin\\olt01.ini\n"),
+    Check(Has(saved, "[OLMissions]\nversion = 2\nrunning = olt01\nscript = missions\\olplugin\\olt01.ini\n"),
           "save during the mission: running and script lines");
     size_t story = saved.find("[StoryInfo]"), plugin = saved.find("[OLMissions]"), state = saved.find("[MissionState]");
     Check(story < plugin && plugin < state, "file order: [StoryInfo], [OLMissions], [MissionState]");
@@ -92,7 +92,7 @@ void TestStartAndSuccess()
     Check(Has(log, Format("destroyed flid=%u nick=olt01 ended=success", flid)), "script end logged as success");
     Check(!Has(log, "story starts"), "free time (MissionNum 42): no story start");
     saved = ReadFileText(WriteSave("after.fl", StoryFree, nullptr));
-    Check(Has(saved, "[OLMissions]\nversion = 1\ndone = olt01\n\n"), "save after success: done = olt01, no running line");
+    Check(Has(saved, "[OLMissions]\nversion = 2\ndone = olt01\n\n"), "save after success: done = olt01, no running line");
     g_calls.clear();
     Launch(BaseManhattan);
     Check(!HasCall("timer "), "a done mission does not start again");

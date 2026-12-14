@@ -739,16 +739,28 @@ void WriteTextFile(const std::string& path, const std::string& text)
     fclose(file);
 }
 
-std::string WriteOlSave(const char* name, const std::string& olMissions, const char* storyBlock)
+std::string WriteSaveText(const char* name, const std::string& body)
 {
     std::string path = g_saveDir + name;
     void* file = g_crt.fopen(path.c_str(), "w+t");
     g_crt.fputs("[Player]\ndescription = 004F004C\nmoney = 500\nbase = Li01_01_Base\n\n", file);
-    g_crt.fputs(storyBlock != nullptr ? storyBlock : StoryFree, file);
-    g_crt.fputs(("[OLMissions]\nversion = 1\n" + olMissions + "\n").c_str(), file);
+    g_crt.fputs(body.c_str(), file);
     g_crt.fputs("[Time]\nseconds = 100\n", file);
     g_crt.fclose(file);
     return path;
+}
+
+std::string WriteOlSave(const char* name, const std::string& olMissions, const char* storyBlock)
+{
+    return WriteSaveText(name, std::string(storyBlock != nullptr ? storyBlock : StoryFree) +
+                                   "[OLMissions]\nversion = 2\n" + olMissions + "\n");
+}
+
+std::string OlSection(const std::string& save)
+{
+    size_t start = save.find("[OLMissions]");
+    size_t end = save.find("[Time]", start);
+    return start == std::string::npos || end == std::string::npos ? std::string() : save.substr(start, end - start);
 }
 
 }  // namespace harness
