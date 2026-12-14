@@ -277,7 +277,8 @@ public static class MissionRun
         var linkChecks = MissionLinkChecks.Sections(inputs.Links, inputs.World, inputs.Ledger, inputs.ActiveModId)
             .Concat(MissionLinkChecks.Dialogs(
                 ordered.Where(a => MissionLinkChecks.ChecksScript(a.Script, inputs.Links, inputs.ActiveModId)),
-                ordered.Select(a => (a.Script.Path, (IReadOnlyList<Section>)a.Document.Sections.Select(s => s.Section).ToList())),
+                ordered.Select(a => a.Script),
+                p => analyses[p].Document.Sections.Select(s => s.Section).ToList(),
                 inputs.Ledger, inputs.ActiveModId))
             .ToList();
         return new MissionRunResult(inputs.Generation, scripts, analyses, shipFiles, watch.Elapsed)

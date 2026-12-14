@@ -105,23 +105,30 @@ public static class MissionLinkChecks
 
     /// <summary>
     /// Rule L13 for each script that the rules check (see <see cref="ChecksScript"/>): each conversation whose nickname
-    /// another script also has. Each problem has the origin of its script.
+    /// another script that the game loads also has. Each problem has the origin of its script.
     /// </summary>
+    /// <remarks>The game loads the script of a story slot and the script of a link that the engine reader keeps. It never
+    /// loads another script, for example a draft without a link, so the conversations of such a script cannot clash.
+    /// </remarks>
     /// <param name="linked">The analyses of the scripts that the rule checks.</param>
-    /// <param name="scripts">The install path and the sections of each mission script.</param>
+    /// <param name="scripts">The info with the links of each mission script.</param>
+    /// <param name="sectionsOf">The sections of a script by its install path. The rule reads only the scripts that the
+    /// game loads.</param>
     /// <param name="ledger">Which mod changes which script and section.</param>
     /// <param name="activeModId">The active mod, or null.</param>
     internal static IReadOnlyList<MissionLinkCheck> Dialogs(IEnumerable<MissionAnalysis> linked,
-        IEnumerable<(string Path, IReadOnlyList<Section> Sections)> scripts, IMissionLedger ledger, string? activeModId)
+        IEnumerable<MissionScriptInfo> scripts, Func<string, IReadOnlyList<Section>> sectionsOf, IMissionLedger ledger,
+        string? activeModId)
     {
         var checkedScripts = linked.ToList();
         if (checkedScripts.Count == 0)
             return [];
-        // The scripts that have each conversation nickname, without letter case.
+        // The scripts that the game loads and that have each conversation nickname, without letter case.
         var owners = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (path, sections) in scripts)
+        foreach (var path in scripts.Where(s => s.SlotState != MissionSlotState.NotLinked).Select(s => s.Path))
         {
-            foreach (var name in sections.Where(s => MissionIndex.Is(s.Name, "Dialog")).Select(NicknameOf).OfType<string>())
+            foreach (var name in sectionsOf(path).Where(s => MissionIndex.Is(s.Name, "Dialog")).Select(NicknameOf)
+                         .OfType<string>())
             {
                 if (!owners.TryGetValue(name, out var paths))
                     owners[name] = paths = [];

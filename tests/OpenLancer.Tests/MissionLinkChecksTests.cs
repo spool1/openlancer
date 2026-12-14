@@ -188,9 +188,35 @@ public sealed class MissionLinkChecksTests
         Assert.Equal(("L13", DiagnosticSeverity.Error, "dx_shared", "nickname"),
             (check.Problem.Rule, check.Problem.Severity, check.Problem.Target!.Id.Key, check.Problem.Key));
         Assert.Equal(Talk, check.Script, ignoreCase: true);
-        Assert.Contains(@"MISSIONS\BASE\talk.ini", check.Problem.Message, System.StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(@"MISSIONS\LOW\rescue.ini", check.Problem.Message, System.StringComparison.OrdinalIgnoreCase);
         Assert.Single(session.Missions.Queries.GetProblems(new ScriptRef(Talk)), p => p.Rule == "L13");
         Assert.Empty(session.Missions.LinkChecks(Good));
+    }
+
+    /// <summary>Rule L13 compares only with the scripts that the game loads: the script of a story slot and the script of
+    /// a link that the reader keeps. The game never loads a script of the base game without a slot or a draft of the mod
+    /// without a link. The base script talk.ini also has the conversation dx_shared, and it gives no problem.</summary>
+    [Theory]
+    [InlineData(@"DATA\MISSIONS\M01A\m01a.ini", true)]
+    [InlineData(@"DATA\MISSIONS\BASE\own.ini", false)]
+    [InlineData(@"DATA\MISSIONS\ACT\talk_v2.ini", false)]
+    public void RuleL13ComparesOnlyWithTheScriptsThatTheGameLoads(string other, bool clash)
+    {
+        using var ws = Workspace(Section("act_talk", @"missions\act\talk.ini"));
+        var text = (other.Contains("M01A") ? MissionTestData.Story : "[Mission]") + "\n\n" + Dialog("dx_own");
+        if (other.Contains(@"\ACT\"))
+            System.IO.File.WriteAllText(System.IO.Path.Combine(ws.ModFolder("act"), "files", other), text);
+        else
+            ws.WriteBase(other, text);
+        var session = ws.Session("act");
+
+        var checks = session.Missions.LinkChecks();
+
+        string[] keys = clash ? ["dx_own", "dx_shared"] : ["dx_shared"];
+        Assert.Equal(keys, checks.Select(c => c.Problem.Target!.Id.Key).Order());
+        Assert.All(checks, c =>
+            Assert.DoesNotContain(@"\BASE\", c.Problem.Message, System.StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(clash ? 2 : 1, session.Missions.Queries.GetProblems(new ScriptRef(Talk)).Count(p => p.Rule == "L13"));
     }
 
     [Fact]
@@ -297,11 +323,11 @@ internal static class LinkCheckData
     }
 
     /// <summary>A conversation in the system li01.</summary>
-    private static string Dialog(string nickname) => $"[Dialog]\nnickname = {nickname}\nsystem = li01\n\n";
+    public static string Dialog(string nickname) => $"[Dialog]\nnickname = {nickname}\nsystem = li01\n\n";
 
-    /// <summary>A workspace with the mods low and act. The base game has the story slot script, a script with the
-    /// conversation dx_shared and the base li01_01_base. The act mod has the list text and one script for each script
-    /// rule.</summary>
+    /// <summary>A workspace with the mods low and act. The base game has the story slot script, a script without a slot
+    /// with the conversation dx_shared and the base li01_01_base. The low mod links its script rescue.ini, which also has
+    /// the conversation dx_shared. The act mod has the list text and one script for each script rule.</summary>
     public static TestWorkspace Workspace(string actList, string lowList = LowList)
     {
         var ws = new TestWorkspace();
@@ -311,7 +337,7 @@ internal static class LinkCheckData
         ws.Mod("low", new Dictionary<string, string>
         {
             [@"files\DATA\MODS\low\ol_missions.ini"] = lowList,
-            [@"files\" + Rescue] = MissionTestData.Story,
+            [@"files\" + Rescue] = MissionTestData.Story + "\n\n" + Dialog("dx_shared"),
         });
         ws.Mod("act", new Dictionary<string, string>
         {

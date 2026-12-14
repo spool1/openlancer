@@ -265,8 +265,8 @@ public sealed partial class MissionEditor
     /// <summary>
     /// The problems of the link checks that read more than one file, with the unsaved edits of the session (see
     /// <see cref="MissionLinkChecks"/>): the problems of each section of the mission lists of W, and the conversations of
-    /// a linked script of the active mod that another script of W also has. The analysis of a script holds its other
-    /// link problems. The editor takes them after each change of a script or of a list (see
+    /// a linked script of the active mod that another script of W also has, when the game loads that script. The analysis
+    /// of a script holds its other link problems. The editor takes them after each change of a script or of a list (see
     /// <see cref="ScriptsChanged"/>). Call it on the UI thread.
     /// </summary>
     /// <param name="script">The install path of the only script whose conversations the check reads, or null for each
@@ -279,13 +279,13 @@ public sealed partial class MissionEditor
             return [];
         var inputs = world.Inputs().WithOverlay(session.MissionOverlay());
         var sections = MissionLinkChecks.Sections(inputs.Links, inputs.World, inputs.Ledger, inputs.ActiveModId);
-        var scripts = ScriptPaths();
+        var scripts = ScriptPaths().Select(p => MissionRun.Info(inputs, p)).ToList();
         var linked = scripts
-            .Where(p => script == null || VfsPath.Comparer.Equals(p, script))
-            .Where(p => MissionLinkChecks.ChecksScript(MissionRun.Info(inputs, p), inputs.Links, inputs.ActiveModId))
-            .Select(p => Model(p).Analysis);
-        var dialogs = MissionLinkChecks.Dialogs(linked,
-            scripts.Select(p => (p, session.OpenDocument(p)?.Working ?? Array.Empty<Section>())), inputs.Ledger, inputs.ActiveModId);
+            .Where(s => script == null || VfsPath.Comparer.Equals(s.Path, script))
+            .Where(s => MissionLinkChecks.ChecksScript(s, inputs.Links, inputs.ActiveModId))
+            .Select(s => Model(s.Path).Analysis);
+        var dialogs = MissionLinkChecks.Dialogs(linked, scripts,
+            p => session.OpenDocument(p)?.Working ?? Array.Empty<Section>(), inputs.Ledger, inputs.ActiveModId);
         return [.. sections, .. dialogs];
     }
 

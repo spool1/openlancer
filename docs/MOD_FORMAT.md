@@ -1404,7 +1404,7 @@ The editor also checks each script of the active mod that a link names. A script
 - Error: the trigger of the accept has `Act_Save`. The save then has the mission as not accepted.
 - Warning: no trigger after the accept has `Act_Save`. The save of the game at the accept has no name in the load list. Add a save early in the mission.
 - Warning: the script has no `Act_ChangeState = SUCCEED`. The mission never gets a success, so the missions that wait for it never start.
-- Error: a conversation (`[Dialog]`) of the script has the nickname of a conversation of another script. The game keeps one list of conversations for all scripts, and the first conversation with a nickname wins.
+- Error: a conversation (`[Dialog]`) of the script has the nickname of a conversation of another script that the game loads. The game loads the script of each story slot and the script of each link. The game keeps one list of conversations for all scripts, and the first conversation with a nickname wins. A script without a slot and without a link never loads, so its conversations give no error.
 
 ### Mission lists in OpenLancer Play
 
