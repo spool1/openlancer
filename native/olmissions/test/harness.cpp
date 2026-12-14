@@ -169,6 +169,7 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
     TestGatesAndEdges();
     TestLinkGates();
     TestJobBoard();
+    TestSeveralOffers();
     TestLists();
     TestLimits();
     TestInstances();

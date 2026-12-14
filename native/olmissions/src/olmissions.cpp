@@ -98,8 +98,21 @@ const unsigned TimerRepairAccept = 3;     // arg = the id of the script
 // The text buffers of a decision line. The log cuts a longer line.
 const size_t DetailSize = 1100;
 const size_t EventDetailSize = 300;
-const unsigned long NoOffer = 0xFFFFFFFFul;
+// The text of the game job board when it refuses an accept: the player has a mission already.
 const unsigned TextAlreadyHaveMission = 0x730;
+
+// True when the link has this start at this base. A link whose base the game does not know has
+// base id 0, and it never starts.
+bool StartsAt(const Link& link, StartKind start, unsigned base)
+{
+    return link.start == start && link.baseId != 0 && link.baseId == base;
+}
+
+// An open offer of the plugin on the job board.
+struct Offer {
+    unsigned long handle;   // from MissionVendorOfferCreate
+    int           index;    // the link. The offer id is OfferIdBase + index.
+};
 
 // ---------------------------------------------------------------------------
 // The host: one instance for each server session
@@ -217,7 +230,8 @@ private:
     void SendAccept(unsigned flid);
     void DropScript(unsigned flid);
     void ClearRun();
-    void CloseOffer(const char* reason);
+    bool CreateOffer(unsigned base, int index);
+    void CloseOffers(const char* reason);
     void MakeText(ol::FmtText& text, unsigned id);
     void FreeText(ol::FmtText& text);
 
@@ -225,7 +239,7 @@ private:
     Gate SharedGate(Phase requiredPhase);
     Gate LinkGate(const Link& link, char* detail, size_t size);
     Gate FirstClosedGate(const Link& link, Phase requiredPhase, char* detail, size_t size);
-    int PickLink(StartKind start, unsigned base, Gate& gate, char* detail, size_t size);
+    int PickLaunchLink(unsigned base, Gate& gate, char* detail, size_t size);
     void Decide(const char* event, const Link& link, const char* action, Gate gate, const char* gateDetail,
                 const char* eventDetail);
     unsigned LiveMission();
@@ -255,8 +269,7 @@ private:
     int         cashAtStart_ = 0;
     int         pendingIndex_ = -1;
     unsigned    launchSystem_ = 0;      // the system of the player at the last launch
-    unsigned long offerHandle_ = NoOffer;
-    int         offerIndex_ = -1;
+    ol::Array<Offer> offers_;           // the open offers, in list order
 
     // The nicknames of the new missions with a success.
     ol::Array<const char*> done_;
@@ -410,7 +423,7 @@ void OlHost::OnLoad(const ol::LoadData& load)
         ClearRun();
         api_.ctlDestroy(old);
     }
-    CloseOffer("load");
+    CloseOffers("load");
     phase_ = Phase::Idle;
     pendingIndex_ = -1;
     done_.Clear();
@@ -542,7 +555,7 @@ void OlHost::OnLaunch(const ol::LaunchData& launch)
         return;
     Gate gate = Gate::Open;
     char detail[DetailSize];
-    int index = PickLink(StartKind::Launch, launch.base, gate, detail, sizeof(detail));
+    int index = PickLaunchLink(launch.base, gate, detail, sizeof(detail));
     if (index < 0) {
         Log("launch base=%u phase=%s: no link", launch.base, PhaseName(phase_));
         return;
@@ -799,24 +812,46 @@ void OlHost::FreeText(ol::FmtText& text)
     api_.fmtDestroy(&text);
 }
 
+// At a base enter, the job board of the base shows one offer for each job-board link of the
+// base whose gates are open, in list order. Each offer has its own offer id. When gates 1 to 5
+// are closed, one decision line names the first job-board link of the base. Else each
+// job-board link of the base gets one decision line: offer, or wait with its first closed gate.
 void OlHost::OnBaseEnter(const ol::BaseData& base)
 {
-    if (base.player != player_ || offerHandle_ != NoOffer)
+    if (base.player != player_ || offers_.Count() != 0)
         return;
-    Gate gate = Gate::Open;
+    bool first = true;
     char detail[DetailSize];
-    int index = PickLink(StartKind::JobBoard, base.base, gate, detail, sizeof(detail));
-    if (index < 0)
-        return;
-    const Link& link = links_[index];
     char where[EventDetailSize];
-    _snprintf_s(where, _TRUNCATE, "base=%s", link.base);
-    Decide("base_enter", link, gate == Gate::Open ? "offer" : "wait", gate, detail, where);
-    if (gate != Gate::Open)
-        return;
+    for (size_t i = 0; i < links_.Count(); ++i) {
+        const Link& link = links_[i];
+        if (!StartsAt(link, StartKind::JobBoard, base.base))
+            continue;
+        _snprintf_s(where, _TRUNCATE, "base=%s", link.base);
+        if (first) {
+            first = false;
+            Gate shared = SharedGate(Phase::Idle);
+            if (shared != Gate::Open) {
+                detail[0] = '\0';
+                Decide("base_enter", link, "wait", shared, detail, where);
+                return;
+            }
+        }
+        Gate gate = LinkGate(link, detail, sizeof(detail));
+        Decide("base_enter", link, gate == Gate::Open ? "offer" : "wait", gate, detail, where);
+        if (gate == Gate::Open && !CreateOffer(base.base, static_cast<int>(i)))
+            return;
+    }
+}
+
+// Shows the offer of one link on the job board of the base. Returns false when the plugin has
+// no memory for the offer. Then no offer stays open, and the plugin goes passive.
+bool OlHost::CreateOffer(unsigned base, int index)
+{
+    const Link& link = links_[index];
     ol::OfferDesc desc;
     memset(&desc, 0, sizeof(desc));
-    desc.base = base.base;
+    desc.base = base;
     desc.offerId = OfferIdBase + static_cast<unsigned>(index);
     desc.kind = OfferKind;
     desc.iconClass = link.offerIcon;
@@ -825,38 +860,52 @@ void OlHost::OnBaseEnter(const ol::BaseData& base)
     MakeText(desc.briefing, link.offerBriefing);
     desc.reward = link.offerReward;
     desc.filter = player_;
-    offerHandle_ = api_.offerCreate(desc);
-    offerIndex_ = index;
+    Offer offer = {api_.offerCreate(desc), index};
     FreeText(desc.title);
     FreeText(desc.summary);
     FreeText(desc.briefing);
-    Log("offer create %s base=%s id=0x%08X handle=%lu", link.nick, link.base, desc.offerId, offerHandle_);
+    if (!offers_.Push(offer)) {
+        // The plugin cannot answer an offer that it does not keep.
+        api_.offerDestroy(&offer.handle);
+        CloseOffers("out of memory");
+        NoMemory("offers");
+        return false;
+    }
+    Log("offer create %s base=%s id=0x%08X handle=%lu", link.nick, link.base, desc.offerId, offer.handle);
+    return true;
 }
 
 void OlHost::OnBaseExit(const ol::BaseData& base)
 {
     if (base.player == player_)
-        CloseOffer("base exit");
+        CloseOffers("base exit");
 }
 
-void OlHost::CloseOffer(const char* reason)
+// Removes each open offer of the plugin from the job board.
+void OlHost::CloseOffers(const char* reason)
 {
-    if (offerHandle_ == NoOffer)
-        return;
-    unsigned long handle = offerHandle_;
-    api_.offerDestroy(&offerHandle_);
-    offerHandle_ = NoOffer;
-    offerIndex_ = -1;
-    Log("offer destroy handle=%lu (%s)", handle, reason);
+    for (size_t i = 0; i < offers_.Count(); ++i) {
+        unsigned long handle = offers_[i].handle;
+        api_.offerDestroy(&handle);
+        Log("offer destroy %s handle=%lu (%s)", links_[offers_[i].index].nick, offers_[i].handle, reason);
+    }
+    offers_.Clear();
 }
 
+// The answer of the player to an offer of the plugin. The client keeps the job board open
+// until the answer, so the plugin answers each accept of an open offer.
 void OlHost::OnOfferResponse(const ol::OfferResponse& response)
 {
-    if (response.player != player_ || offerHandle_ == NoOffer || offerIndex_ < 0)
+    if (response.player != player_ || response.kind != OfferKind)
         return;
-    if (response.offerId != OfferIdBase + static_cast<unsigned>(offerIndex_) || response.kind != OfferKind)
+    size_t slot = 0;
+    while (slot < offers_.Count() && OfferIdBase + static_cast<unsigned>(offers_[slot].index) != response.offerId)
+        ++slot;
+    if (slot == offers_.Count())
         return;
-    const Link& link = links_[offerIndex_];
+    int index = offers_[slot].index;
+    unsigned long handle = offers_[slot].handle;
+    const Link& link = links_[index];
     if (!response.accepted) {
         Log("offer response %s accepted=0 (offer stays)", link.nick);
         return;
@@ -864,11 +913,12 @@ void OlHost::OnOfferResponse(const ol::OfferResponse& response)
     char detail[DetailSize];
     Gate gate = FirstClosedGate(link, Phase::Idle, detail, sizeof(detail));
     if (gate != Gate::Open) {
-        // The offer stays. The player can accept it again later.
+        // The refusal of the game job board. Each offer stays, and the player can accept it
+        // again later.
         Decide("accept", link, "wait", gate, detail, "answer=no");
         ol::FmtText reason;
         MakeText(reason, TextAlreadyHaveMission);
-        api_.offerAnswer(offerHandle_, false, reason, player_);
+        api_.offerAnswer(handle, false, reason, player_);
         FreeText(reason);
         return;
     }
@@ -876,10 +926,12 @@ void OlHost::OnOfferResponse(const ol::OfferResponse& response)
     Decide("accept", link, "start", gate, detail, "answer=yes timer=0.0");
     ol::FmtText empty;
     MakeText(empty, 0);
-    api_.offerAnswer(offerHandle_, true, empty, player_);
+    api_.offerAnswer(handle, true, empty, player_);
     FreeText(empty);
-    int index = offerIndex_;
-    CloseOffer("accepted");
+    // One new mission runs at a time, so the other offers go too.
+    char reason[DetailSize];
+    _snprintf_s(reason, _TRUNCATE, "accept of %s", link.nick);
+    CloseOffers(reason);
     // Start from a timer, outside this broadcast. Time 0 fires on the next server frame.
     ol::TimerData timer = {TimerStartEntry, static_cast<unsigned>(index)};
     int result = api_.setTimer(flid_, timer, 0.0f);
@@ -992,13 +1044,13 @@ Gate OlHost::FirstClosedGate(const Link& link, Phase requiredPhase, char* detail
     return gate != Gate::Open ? gate : LinkGate(link, detail, size);
 }
 
-// Picks the link for a launch or a base enter from the links with this start at this base, in
-// list order. The first link with all gates open wins, so the list order does not change a
-// chain of "after" lines. When no link is open, the decision names the first link whose first
-// closed gate is not done, or else the first link. So the log names the rule that stops the
-// next mission, not the success of a mission before it.
-// Returns -1 when the base has no link with this start. Then the plugin decides nothing.
-int OlHost::PickLink(StartKind start, unsigned base, Gate& gate, char* detail, size_t size)
+// Picks the link for a launch from the launch links of this base, in list order. The first
+// link with all gates open wins, so the list order does not change a chain of "after" lines.
+// When no link is open, the decision names the first link whose first closed gate is not done,
+// or else the first link. So the log names the rule that stops the next mission, not the
+// success of a mission before it.
+// Returns -1 when the base has no launch link. Then the plugin decides nothing.
+int OlHost::PickLaunchLink(unsigned base, Gate& gate, char* detail, size_t size)
 {
     detail[0] = '\0';
     int first = -1;
@@ -1006,7 +1058,7 @@ int OlHost::PickLink(StartKind start, unsigned base, Gate& gate, char* detail, s
     Gate namedGate = Gate::Open;
     for (size_t i = 0; i < links_.Count(); ++i) {
         const Link& link = links_[i];
-        if (link.start != start || link.baseId == 0 || link.baseId != base)
+        if (!StartsAt(link, StartKind::Launch, base))
             continue;
         if (first < 0) {
             first = static_cast<int>(i);
@@ -1031,8 +1083,9 @@ int OlHost::PickLink(StartKind start, unsigned base, Gate& gate, char* detail, s
     return named;
 }
 
-// The decision line. Each launch, start timer, base enter and offer accept that checks the
-// gates of a link writes exactly one, in this form:
+// The decision line. Each launch, start timer and offer accept that checks the gates of a link
+// writes exactly one. A base enter writes one for each job-board link of the base (see
+// OnBaseEnter). The form:
 //     decide <event> <nickname> <action> gate=<gate>[ <gate detail>][ <event detail>][ test=true ...]
 // event:   launch, timer, base_enter or accept
 // action:  start (the start, or the timer of the start), offer (the job board shows the offer)

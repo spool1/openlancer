@@ -161,6 +161,7 @@ std::map<unsigned, FakeScript> g_scripts;
 struct PendingTimer { unsigned flid; ol::TimerData data; float seconds; };
 std::vector<PendingTimer> g_timers;
 unsigned char g_lastOffer[0x60] = {};
+unsigned long g_nextOfferHandle = FirstOfferHandle;
 
 void Record(const std::string& call)
 {
@@ -299,7 +300,10 @@ bool __cdecl FakeSinglePlayer() { return g_single; }
 
 int __cdecl FakeGetBaseId(unsigned& id, const char* nickname)
 {
-    id = _stricmp(nickname, "Li01_01_Base") == 0 ? BaseManhattan : 0;
+    if (_stricmp(nickname, "Li01_01_Base") == 0)
+        id = BaseManhattan;
+    else
+        id = _stricmp(nickname, OtherBaseNick) == 0 ? BaseOther : 0;
     return 0;
 }
 
@@ -322,7 +326,7 @@ unsigned long __cdecl FakeOfferCreate(const void* desc)
     Record(Format("offer create base=%u id=0x%08X kind=%u icon=%u title=%u summary=%u briefing=%u reward=%u filter=%u",
                   words[0], words[1], words[2], words[3], TextId(bytes + 0x10), TextId(bytes + 0x28),
                   TextId(bytes + 0x40), words[0x58 / 4], words[0x5C / 4]));
-    return OfferHandle;
+    return g_nextOfferHandle++;
 }
 
 void __cdecl FakeOfferDestroy(unsigned long* handle)
@@ -598,6 +602,7 @@ void ResetWorld()
     g_scriptsJoin = true;
     g_storyHook = nullptr;
     g_timerResult = 0;
+    g_nextOfferHandle = FirstOfferHandle;
 }
 }  // namespace
 

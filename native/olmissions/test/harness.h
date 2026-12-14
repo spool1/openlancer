@@ -76,7 +76,10 @@ const unsigned BaseManhattan = 0x1001;
 const unsigned BaseOther = 0x1002;
 const unsigned SystemLi01 = 0x2001;
 const unsigned SystemOther = 0x2002;
-const unsigned long OfferHandle = 77;
+// The fake Server.dll knows the base OtherBaseNick as BaseOther.
+const char* const OtherBaseNick = "Oltest_Other_Base";
+// The handle of the first offer of a session. Each next offer gets the next number.
+const unsigned long FirstOfferHandle = 77;
 
 // The calls of the plugin to the fake Server.dll, in order.
 extern std::vector<std::string> g_calls;
@@ -179,6 +182,7 @@ void TestStoryOrder();        // test_story_order.cpp
 void TestGatesAndEdges();     // test_gates.cpp
 void TestLinkGates();         // test_link_gates.cpp
 void TestJobBoard();          // test_jobboard.cpp
+void TestSeveralOffers();     // test_jobboard.cpp
 void TestLists();             // test_lists.cpp
 void TestLimits();            // test_limits.cpp
 void TestInstances();         // test_instances.cpp
