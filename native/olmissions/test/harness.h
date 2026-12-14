@@ -141,7 +141,8 @@ void Launch(unsigned base);
 std::string MakeFreeTimeSaveWithRunning(const char* name);
 unsigned StartByLaunch(const char* label);
 void WriteTextFile(const std::string& path, const std::string& text);
-std::string WriteOlSave(const char* name, const std::string& olMissions);
+// A save with the given [OLMissions] body after the story block. storyBlock nullptr means StoryFree.
+std::string WriteOlSave(const char* name, const std::string& olMissions, const char* storyBlock = nullptr);
 
 extern const char* const StoryNewGame;
 extern const char* const StoryFree;
@@ -160,6 +161,7 @@ void TestSaveLoad();          // test_saves.cpp
 void TestStoryHandOff();      // test_story.cpp
 void TestStoryOrder();        // test_story_order.cpp
 void TestGatesAndEdges();     // test_gates.cpp
+void TestLinkGates();         // test_link_gates.cpp
 void TestJobBoard();          // test_jobboard.cpp
 void TestLists();             // test_lists.cpp
 void TestLimits();            // test_limits.cpp

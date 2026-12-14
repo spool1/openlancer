@@ -723,13 +723,12 @@ void WriteTextFile(const std::string& path, const std::string& text)
     fclose(file);
 }
 
-// A save with the given [OLMissions] body after the free-time story block.
-std::string WriteOlSave(const char* name, const std::string& olMissions)
+std::string WriteOlSave(const char* name, const std::string& olMissions, const char* storyBlock)
 {
     std::string path = g_saveDir + name;
     void* file = g_crt.fopen(path.c_str(), "w+t");
     g_crt.fputs("[Player]\ndescription = 004F004C\nmoney = 500\nbase = Li01_01_Base\n\n", file);
-    g_crt.fputs(StoryFree, file);
+    g_crt.fputs(storyBlock != nullptr ? storyBlock : StoryFree, file);
     g_crt.fputs(("[OLMissions]\nversion = 1\n" + olMissions + "\n").c_str(), file);
     g_crt.fputs("[Time]\nseconds = 100\n", file);
     g_crt.fclose(file);

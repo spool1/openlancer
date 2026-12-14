@@ -30,12 +30,14 @@ void TestJobBoard()
     Check(HasCall(Format("offer create base=%u id=0x80000001 kind=3 icon=1 title=22200 summary=22220 briefing=22220 reward=5000 filter=1", BaseManhattan)),
           "BaseEnter: offer description built with the FmtStr of Common.dll (ids 22200, 22220), kind 3, filter = player");
     Check(Has(log, "offer create olt01"), "offer logged");
+    Check(Has(log, "decide base_enter olt01 offer gate=open base=Li01_01_Base"), "base enter: one decision line, offer");
 
     // Refusal while another mission is live.
     g_msn = 999;
     ol::OfferResponse response = {0x80000001u, 3, 1, {0, 0, 0}, Player};
     HostMessage(ol::MsgOfferResponse, &response);
     Check(HasCall("offer answer handle=77 accepted=0 reason=1840 player=1"), "accept with a live mission: refused with text 0x730");
+    Check(Has(NewLog(), "decide accept olt01 wait gate=live_mission answer=no"), "refused accept: one decision line, wait");
     g_msn = 0;
 
     // Accept.
@@ -49,11 +51,18 @@ void TestJobBoard()
     unsigned flid = g_nextFlid - 1;
     log = NewLog();
     Check(Has(log, Format("start olt01 flid=%u", flid)), "the timer starts the script");
+    Check(Has(log, "decide accept olt01 start gate=open answer=yes timer=0.0") && Has(log, "decide timer olt01 start gate=open"),
+          "accept and start timer: one decision line each, start");
     ol::BaseData exitBase = {BaseManhattan, Player};
     g_calls.clear();
     HostMessage(ol::MsgBaseExit, &exitBase);
     Check(!HasCall("offer destroy"), "no second destroy of the closed offer");
     ScriptSucceed(flid, 5000);
+    NewLog();
+    g_calls.clear();
+    HostMessage(ol::MsgBaseEnter, &enter);
+    Check(Has(NewLog(), "decide base_enter olt01 wait gate=done base=Li01_01_Base") && !HasCall("offer create"),
+          "base enter after the success: gate done, no offer");
     EndSession();
     NewLog();
 

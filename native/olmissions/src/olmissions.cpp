@@ -805,7 +805,7 @@ void OlHost::OnOfferResponse(const ol::OfferResponse& response)
 }
 
 // ---------------------------------------------------------------------------
-// Gates: the rules that keep the story safe
+// Gates: the rules of each start and each offer
 // ---------------------------------------------------------------------------
 
 unsigned OlHost::LiveMission()
