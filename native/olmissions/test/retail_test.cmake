@@ -5,7 +5,7 @@
 #   VARIABLE  the environment variable with the game folder (the folder with EXE and DATA)
 #   HARNESS   harness.exe
 #   PLUGIN    olmissions.dll
-#   DATA      the test data folder (the mission lists and the test mission)
+#   DATA      the test data folder (the test mods with their mission lists, and the test mission)
 # The entry runs "harness run" and then "harness retail" in two processes, because the fake
 # Server.dll of "run" and the retail Server.dll of "retail" have the same module name.
 # Exit code 77 tells CTest to skip the entry: the variable is not set.

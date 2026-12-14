@@ -288,7 +288,7 @@ void CheckSuccess(const Success& row)
 void TestOrderInOneSession()
 {
     printf("\n== story order: from a new game to after the story in one session\n");
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     g_storyHook = StoryHook;
@@ -304,7 +304,7 @@ void TestOrderInOneSession()
 void TestNoSuccess()
 {
     printf("\n== story order: a failure, an abort and other ends change nothing until the next load\n");
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     g_storyHook = StoryHook;
@@ -365,7 +365,7 @@ void TestNoSuccess()
 void TestFollowAtOnce()
 {
     printf("\n== story order: the gates use the new stage at once\n");
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     g_storyHook = StoryHook;
@@ -384,7 +384,7 @@ void TestFollowAtOnce()
     EndSession();
     NewLog();
 
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     g_storyHook = StoryHook;
@@ -406,7 +406,7 @@ void TestFollowAtOnce()
 void TestFollowLimits()
 {
     printf("\n== story order: ends that the plugin does not follow, and a check without its timer\n");
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     g_storyHook = StoryHook;
@@ -457,7 +457,7 @@ void TestFollowLimits()
 
     // A direct follow that the plugin misses: another message comes between the reward and the
     // leave. Each mission of the chain opens the same window, so the next success opens it.
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     g_storyHook = StoryHook;

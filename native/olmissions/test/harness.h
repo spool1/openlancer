@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstddef>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -110,12 +111,28 @@ bool InstallFakeServer(const std::string& path);
 extern std::string g_pluginPath;
 extern std::string g_binDir;
 extern std::string g_saveDir;
+// The DATA folder of the test root, and the test data folder of the source tree.
+extern std::string g_dataDir;
+extern std::string g_fixtureDir;
+
+// The test mods in <test data folder>\MODS. Each one has the link olt01 at Manhattan.
+extern const char* const ModLaunch;     // a launch start
+extern const char* const ModJobBoard;   // a job-board offer
+
+// Removes each mod folder of DATA\MODS in the test root, then copies the named test mods
+// into it.
+bool UseTestMods(std::initializer_list<const char*> mods);
+// Writes DATA\MODS\<folder>\ol_missions.ini in the test root.
+void WriteModList(const std::string& folder, const std::string& text);
 
 std::string ReadFileText(const std::string& path);
 std::string NewLog();
 // Checks the attach line of the plugin log against the version resource of the plugin DLL.
 void CheckAttachVersion(const std::string& log, const std::string& pluginPath);
-bool StartSession(const char* listName);
+// Starts a session with only the test mod `mod` in DATA\MODS.
+bool StartSession(const char* mod);
+// Starts a session with the mod folders that DATA\MODS holds now.
+bool StartSessionWithMods();
 void EndSession();
 void Login();
 std::string WriteSave(const char* name, const char* storyBlock, const char* scriptBlock);
@@ -144,6 +161,7 @@ void TestStoryHandOff();      // test_story.cpp
 void TestStoryOrder();        // test_story_order.cpp
 void TestGatesAndEdges();     // test_gates.cpp
 void TestJobBoard();          // test_jobboard.cpp
+void TestLists();             // test_lists.cpp
 void TestLimits();            // test_limits.cpp
 
 }  // namespace harness

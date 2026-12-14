@@ -1,8 +1,9 @@
 # olmissions: the mission plugin for the retail games, and its offline tests.
 #
-# The retail game loads olmissions.dll from DLLS\BIN through a line of the [Initial SP DLLs]
-# list in freelancer.ini. The plugin reads its mission lists and starts new missions outside
-# the 14 story slots. The games are 32-bit, so the plugin is a 32-bit DLL. It links the static
+# The retail game loads olmissions.dll from DLLS\BIN through the line
+# "DLL = olmissions.dll, olmissions, NORMAL" of the [Initial SP DLLs] list in freelancer.ini.
+# The plugin reads the mission list of each mod, DATA\MODS\<mod folder>\ol_missions.ini, and
+# starts new missions outside the 14 story slots. The games are 32-bit, so the plugin is a 32-bit DLL. It links the static
 # runtime and imports only from KERNEL32.
 #
 # Build, test and check (Visual Studio 2022 or later with the C++ x86 tools, CMake 3.29 or later):
@@ -105,7 +106,8 @@ file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/olmissions_version.
 # No C++ exceptions and no RTTI in the DLLs that the game loads.
 set(OLMISSIONS_DLL_OPTIONS /W4 /WX /EHs-c- /GR-)
 
-add_library(olmissions SHARED src/olmissions.cpp src/story.cpp src/olmissions.def src/olmissions.rc)
+add_library(olmissions SHARED src/olmissions.cpp src/log.cpp src/mission_list.cpp src/story.cpp src/olmissions.def
+            src/olmissions.rc)
 target_include_directories(olmissions PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_options(olmissions PRIVATE ${OLMISSIONS_DLL_OPTIONS} /Brepro)
 target_compile_definitions(olmissions PRIVATE _HAS_EXCEPTIONS=0)
@@ -136,7 +138,7 @@ target_compile_definitions(fake_common PRIVATE _HAS_EXCEPTIONS=0)
 add_executable(harness
     test/harness.cpp test/harness_core.cpp
     test/test_launch.cpp test/test_saves.cpp test/test_story.cpp test/test_story_order.cpp test/test_gates.cpp
-    test/test_jobboard.cpp test/test_limits.cpp)
+    test/test_jobboard.cpp test/test_lists.cpp test/test_limits.cpp)
 target_include_directories(harness PRIVATE src)
 target_compile_options(harness PRIVATE /W4 /WX /EHsc)
 # The harness reads the version resource of the plugin. The plugin itself imports only KERNEL32.

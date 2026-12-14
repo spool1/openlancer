@@ -303,12 +303,6 @@ int __cdecl FakeGetBaseId(unsigned& id, const char* nickname)
     return 0;
 }
 
-int __cdecl FakeGetSystemId(unsigned& id, const char* nickname)
-{
-    id = _stricmp(nickname, "Li01") == 0 ? SystemLi01 : 0;
-    return 0;
-}
-
 int __cdecl FakeGetSystem(const unsigned&, unsigned& system) { system = g_system; return 0; }
 int __cdecl FakeGetMsnId(unsigned, unsigned& mission) { mission = g_msn; return 0; }
 int __cdecl FakeInspectCash(const unsigned&, int& cash) { cash = g_cash; return 0; }
@@ -434,7 +428,7 @@ bool InstallFakeServer(const std::string& path)
     typedef void (__cdecl* InstallFn)(const FakeTable*);
     InstallFn install = reinterpret_cast<InstallFn>(GetProcAddress(fake, "Fake_Install"));
     FakeTable table = {FakeCreate, FakeDestroy, FakeSend, FakeSetTimer, FakeSinglePlayer, FakeGetBaseId,
-                       FakeGetSystemId, FakeGetSystem, FakeGetMsnId, FakeInspectCash, FakeGetAssetValue,
+                       FakeGetSystem, FakeGetMsnId, FakeInspectCash, FakeGetAssetValue,
                        FakeGetRankMoney, FakeOfferCreate, FakeOfferDestroy, FakeOfferAnswer};
     install(&table);
     return true;
@@ -447,11 +441,71 @@ bool InstallFakeServer(const std::string& path)
 std::string g_pluginPath;   // root\DLLS\BIN\olmissions.dll
 std::string g_binDir;       // root\DLLS\BIN\ (with backslash)
 std::string g_saveDir;      // root\saves\ (with backslash)
+std::string g_dataDir;      // root\DATA\ (with backslash)
+std::string g_fixtureDir;   // the test data folder (with backslash)
+
+const char* const ModLaunch = "oltest_launch";
+const char* const ModJobBoard = "oltest_jobboard";
 
 namespace {
 HMODULE g_plugin = nullptr;
 size_t g_logMark = 0;
+
+const char* const ListFile = "ol_missions.ini";
+
+// Removes each mod folder of DATA\MODS. The harness writes only the list file into a mod
+// folder. So a folder with another file stays, and the session does not start.
+bool ClearMods()
+{
+    std::string mods = g_dataDir + "MODS\\";
+    CreateDirectoryA(mods.c_str(), nullptr);
+    std::vector<std::string> folders;
+    WIN32_FIND_DATAA found;
+    HANDLE find = FindFirstFileA((mods + "*").c_str(), &found);
+    if (find != INVALID_HANDLE_VALUE) {
+        do {
+            if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0 && strcmp(found.cFileName, ".") != 0 &&
+                strcmp(found.cFileName, "..") != 0)
+                folders.push_back(found.cFileName);
+        } while (FindNextFileA(find, &found));
+        FindClose(find);
+    }
+    bool ok = true;
+    for (const std::string& folder : folders) {
+        std::string dir = mods + folder + "\\";
+        DeleteFileA((dir + ListFile).c_str());
+        if (!RemoveDirectoryA(dir.c_str())) {
+            printf("FAIL cannot remove the mod folder %s (error %lu)\n", dir.c_str(), GetLastError());
+            ok = false;
+        }
+    }
+    return ok;
+}
 }  // namespace
+
+bool UseTestMods(std::initializer_list<const char*> mods)
+{
+    if (!ClearMods())
+        return false;
+    for (const char* mod : mods) {
+        std::string dir = g_dataDir + "MODS\\" + mod + "\\";
+        CreateDirectoryA(dir.c_str(), nullptr);
+        std::string from = g_fixtureDir + "MODS\\" + mod + "\\" + ListFile;
+        if (!CopyFileA(from.c_str(), (dir + ListFile).c_str(), FALSE)) {
+            printf("FAIL copy %s (error %lu)\n", from.c_str(), GetLastError());
+            return false;
+        }
+    }
+    return true;
+}
+
+void WriteModList(const std::string& folder, const std::string& text)
+{
+    std::string dir = g_dataDir + "MODS\\" + folder + "\\";
+    CreateDirectoryA((g_dataDir + "MODS").c_str(), nullptr);
+    CreateDirectoryA(dir.c_str(), nullptr);
+    WriteTextFile(dir + ListFile, text);
+}
 
 std::string ReadFileText(const std::string& path)
 {
@@ -542,7 +596,16 @@ void ResetWorld()
 }
 }  // namespace
 
-bool StartSession(const char* listName)
+bool StartSession(const char* mod)
+{
+    if (!UseTestMods({mod})) {
+        Check(false, Format("put the test mod %s into DATA\\MODS", mod));
+        return false;
+    }
+    return StartSessionWithMods();
+}
+
+bool StartSessionWithMods()
 {
     ResetWorld();
     g_plugin = LoadLibraryA(g_pluginPath.c_str());
@@ -556,7 +619,7 @@ bool StartSession(const char* listName)
         Check(false, "GetProcAddress CreateInstance");
         return false;
     }
-    g_host = create(PluginFlid, listName, nullptr);
+    g_host = create(PluginFlid, "olmissions", nullptr);
     return g_host != nullptr;
 }
 

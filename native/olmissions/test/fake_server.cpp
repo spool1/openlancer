@@ -62,11 +62,6 @@ FAKE_EXPORT int __cdecl GetBaseID(unsigned int& id, const char* nickname)
     return g_table.getBaseId(id, nickname);
 }
 
-FAKE_EXPORT int __cdecl GetSystemID(unsigned int& id, const char* nickname)
-{
-    return g_table.getSystemId(id, nickname);
-}
-
 namespace Player {
 FAKE_EXPORT int __cdecl GetSystem(const unsigned int& player, unsigned int& system)
 {

@@ -11,17 +11,18 @@ namespace harness {
 void TestNewGame()
 {
     printf("\n== new game: the plugin stays idle, so the story stays safe\n");
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     std::string log = NewLog();
     CheckAttachVersion(log, g_pluginPath);
-    Check(Has(log, "CreateInstance flid=100 name=olmissions.ini parms=00000000"), "CreateInstance gets flid, name, NULL parms");
-    Check(Has(log, "list olt01 start=launch base=Li01_01_Base system=Li01 delay=3.0 script=missions\\olplugin\\olt01.ini file=found"),
-          "mission list read, script file found under DATA");
-    Check(Has(log, "create flid=100 name=olmissions.ini missions=1 (olt01) api=ok"), "all game functions found (api=ok)");
+    Check(Has(log, "CreateInstance flid=100 name=olmissions parms=00000000"), "CreateInstance gets flid, name, NULL parms");
+    Check(Has(log, "list olt01 mod=oltest_launch start=launch base=Li01_01_Base first_window=after_m01(5) "
+                   "last_window=after_story(42) delay=3.0 worth_min=- after=- test=false script=missions\\olplugin\\olt01.ini"),
+          "mission list of the test mod read, script file found under DATA");
+    Check(Has(log, "create flid=100 name=olmissions links=1 (olt01) api=ok"), "all game functions found (api=ok)");
     Login();
     log = NewLog();
-    Check(Has(log, Format("ids olt01 base=Li01_01_Base:%u system=Li01:%u", BaseManhattan, SystemLi01)), "base and system ids resolved at login");
+    Check(Has(log, Format("ids olt01 base=Li01_01_Base:%u", BaseManhattan)), "base id resolved at login");
     Check(Has(log, "login player=1 phase=idle"), "login logged");
 
     std::string save = WriteSave("restart.fl", StoryNewGame, nullptr);
@@ -46,14 +47,14 @@ void TestNewGame()
 void TestStartAndSuccess()
 {
     printf("\n== free time: launch start, accept, success and pay\n");
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     LoadSave(WriteSave("f42.fl", StoryFree, nullptr), "F42");
     Check(Has(NewLog(), "save='OL'"), "load logs the save name decoded from the hex [Player] description");
     Launch(BaseOther);
     std::string log = NewLog();
-    Check(Has(log, Format("launch base=%u phase=idle: no list entry", BaseOther)), "launch from another base: no start");
+    Check(Has(log, Format("launch base=%u phase=idle: no link", BaseOther)), "launch from another base: no start");
     Launch(BaseManhattan);
     log = NewLog();
     Check(Has(log, "launch base=Li01_01_Base -> olt01 gates=ok timer=3.0"), "launch from Manhattan: gates ok, timer 3 s");

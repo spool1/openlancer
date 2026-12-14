@@ -11,10 +11,14 @@ namespace harness {
 void TestJobBoard()
 {
     printf("\n== job-board offer\n");
-    if (!StartSession("olmissions-jobboard.ini"))
+    if (!StartSession(ModJobBoard))
         return Check(false, "session start");
     std::string log = NewLog();
-    Check(Has(log, "create flid=100 name=olmissions-jobboard.ini missions=1 (olt01) api=ok"), "the 2nd DLL value selects the list file");
+    Check(Has(log, "list olt01 mod=oltest_jobboard start=jobboard base=Li01_01_Base first_window=after_m01(5) "
+                   "last_window=after_story(42) offer_title=22200 offer_text=22220 offer_briefing=22220 offer_icon=1 "
+                   "offer_reward=5000 worth_min=- after=- test=false"),
+          "the job-board link of the test mod has all offer keys");
+    Check(Has(log, "create flid=100 name=olmissions links=1 (olt01) api=ok"), "one link from DATA\\MODS");
     Login();
     LoadSave(WriteSave("jb.fl", StoryFree, nullptr), "job board");
     NewLog();
@@ -54,7 +58,7 @@ void TestJobBoard()
     NewLog();
 
     // BaseExit closes an open offer.
-    if (!StartSession("olmissions-jobboard.ini"))
+    if (!StartSession(ModJobBoard))
         return Check(false, "session start");
     Login();
     LoadSave(WriteSave("jb2.fl", StoryFree, nullptr), "job board 2");

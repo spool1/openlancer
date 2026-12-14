@@ -11,7 +11,7 @@ namespace harness {
 void TestSaveLoad()
 {
     printf("\n== save and load of a running mission\n");
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     LoadSave(WriteSave("f42b.fl", StoryFree, nullptr), "F42");
@@ -20,7 +20,7 @@ void TestSaveLoad()
     EndSession();   // Load Game ends the server session
     NewLog();
 
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "second session start");
     Login();
     g_cash = 777;

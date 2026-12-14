@@ -18,6 +18,8 @@
 //   harness.exe run <game name> <DLL folder> <olmissions.dll> <data folder>
 //   harness.exe retail <game name> <DLL folder> <olmissions.dll> <data folder>
 //   harness.exe script <game name> <DLL folder> <ini file>
+// The data folder holds the test mods (MODS\<mod>\ol_missions.ini) and the test script
+// (MISSIONS\olplugin\olt01.ini). The harness copies them into DATA of its test root.
 // run:    the offline tests with the Common.dll of the DLL folder and the fake Server.dll.
 //         The DLL folder is the EXE folder of a game or the fake folder of the build.
 // retail: the retail Server.dll of the DLL folder loads the plugin (the loader test).
@@ -99,6 +101,21 @@ bool MakeTestRoot(const char* prefix, const std::string& game, const std::string
     return ok;
 }
 
+// Makes DLLS\BIN and DATA in the test root and copies the test script into DATA. Each session
+// copies the test mods that it needs (UseTestMods).
+bool MakeGameFolders(const TestRoot& test, const std::string& dataFolder)
+{
+    const std::string& root = test.root;
+    g_binDir = root + "DLLS\\BIN\\";
+    g_dataDir = root + "DATA\\";
+    g_fixtureDir = dataFolder + "\\";
+    std::string scripts = g_dataDir + "MISSIONS\\OLPLUGIN\\";
+    for (const std::string& dir : {root + "DLLS\\", g_binDir, g_dataDir, g_dataDir + "MISSIONS\\", scripts, g_dataDir + "MODS\\"})
+        CreateDirectoryA(dir.c_str(), nullptr);
+    DeleteFileA((g_binDir + "olmissions.log").c_str());
+    return CopyTo(g_fixtureDir + "MISSIONS\\olplugin\\olt01.ini", scripts + "olt01.ini");
+}
+
 std::string FullPath(const std::string& path)
 {
     char full[MAX_PATH] = {};
@@ -126,17 +143,12 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
     TestRoot test;
     if (!MakeTestRoot("root", game, dllFolder, test))
         return 2;
-    const std::string& root = test.root;
-    g_binDir = root + "DLLS\\BIN\\";
-    g_saveDir = root + "saves\\";
-    std::string dataDir = root + "DATA\\MISSIONS\\OLPLUGIN\\";
-    for (const std::string& dir : {root + "DLLS\\", g_binDir, root + "DATA\\", root + "DATA\\MISSIONS\\", dataDir, g_saveDir})
-        CreateDirectoryA(dir.c_str(), nullptr);
-    DeleteFileA((g_binDir + "olmissions.log").c_str());
+    if (!MakeGameFolders(test, dataFolder))
+        return 2;
+    g_saveDir = test.root + "saves\\";
+    CreateDirectoryA(g_saveDir.c_str(), nullptr);
     g_pluginPath = g_binDir + "olmissions.dll";
-    if (!CopyTo(pluginDll, g_pluginPath) || !CopyTo(dataFolder + "\\olmissions.ini", g_binDir + "olmissions.ini") ||
-        !CopyTo(dataFolder + "\\olmissions-jobboard.ini", g_binDir + "olmissions-jobboard.ini") ||
-        !CopyTo(dataFolder + "\\olt01.ini", dataDir + "olt01.ini"))
+    if (!CopyTo(pluginDll, g_pluginPath))
         return 2;
 
     if (!LoadCommon(test.gameDir))
@@ -154,6 +166,7 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
     TestStoryOrder();
     TestGatesAndEdges();
     TestJobBoard();
+    TestLists();
     TestLimits();
 
     printf("\nRESULT %s: %d passed, %d failed (plugin log: %solmissions.log)\n", g_fail == 0 ? "PASS" : "FAIL", g_pass,
@@ -197,16 +210,12 @@ int RetailLoader(const std::string& game, const std::string& dllFolder, const st
     TestRoot test;
     if (!MakeTestRoot("retail", game, dllFolder, test))
         return 2;
-    const std::string& root = test.root;
-    std::string bin = root + "DLLS\\BIN\\";
-    std::string dataDir = root + "DATA\\MISSIONS\\OLPLUGIN\\";
-    for (const std::string& dir : {root + "DLLS\\", bin, root + "DATA\\", root + "DATA\\MISSIONS\\", dataDir})
-        CreateDirectoryA(dir.c_str(), nullptr);
+    // The plugin reads the lists of DATA\MODS. It skips a link whose script file is not under DATA.
+    if (!MakeGameFolders(test, dataFolder) || !UseTestMods({ModLaunch}))
+        return 2;
+    std::string bin = g_binDir;
     std::string plugin = bin + "olmissions.dll";
-    DeleteFileA((bin + "olmissions.log").c_str());
-    // The plugin skips a list entry whose script file is not under DATA.
-    if (!CopyTo(pluginDll, plugin) || !CopyTo(dataFolder + "\\olmissions.ini", bin + "olmissions.ini") ||
-        !CopyTo(dataFolder + "\\olt01.ini", dataDir + "olt01.ini"))
+    if (!CopyTo(pluginDll, plugin))
         return 2;
 
     // Watchdog: retail code can show a modal error box when it expects a started game. The
@@ -247,16 +256,17 @@ int RetailLoader(const std::string& game, const std::string& dllFolder, const st
         return 1;
 
     // The id maker can give 0 for its first id. Create then returns 0 before it loads anything.
-    unsigned flid = create(plugin.c_str(), "olmissions.ini", nullptr, ol::PrioNormal);
+    unsigned flid = create(plugin.c_str(), "olmissions", nullptr, ol::PrioNormal);
     if (flid == 0)
-        flid = create(plugin.c_str(), "olmissions.ini", nullptr, ol::PrioNormal);
+        flid = create(plugin.c_str(), "olmissions", nullptr, ol::PrioNormal);
     Check(flid != 0, Format("retail pub::Controller::Create loads the plugin and keeps it: flid=%u", flid));
-    g_binDir = bin;
     std::string log = NewLog();
     CheckAttachVersion(log, plugin);
-    Check(Has(log, Format("CreateInstance flid=%u name=olmissions.ini parms=00000000", flid)),
-          "retail Create calls CreateInstance(flid, name, NULL)");
-    Check(Has(log, "missions=1 (olt01) api=ok"), "all 29 game functions found in this game's Server.dll, Common.dll, msvcrt.dll");
+    Check(Has(log, Format("CreateInstance flid=%u name=olmissions parms=00000000", flid)),
+          "retail Create calls CreateInstance(flid, name, NULL) with the name of the DLL line");
+    Check(Has(log, Format("list olt01 mod=%s start=launch", ModLaunch)) && Has(log, "links=1 (olt01) api=ok"),
+          "the plugin reads the list of DATA\\MODS and finds all 28 game functions in this game's Server.dll, "
+          "Common.dll, msvcrt.dll");
 
     // RULE for each send in this test: send only a message whose plugin handler calls no
     // universe or player function of the game. The universe and the player exist only in a

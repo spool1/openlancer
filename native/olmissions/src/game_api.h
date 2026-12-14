@@ -127,7 +127,6 @@ struct GameApi {
     int           (__cdecl* setTimer)(const unsigned& flid, const TimerData& data, float seconds);
     bool          (__cdecl* singlePlayer)();
     int           (__cdecl* getBaseId)(unsigned& id, const char* nickname);
-    int           (__cdecl* getSystemId)(unsigned& id, const char* nickname);
     int           (__cdecl* getSystem)(const unsigned& player, unsigned& system);
     int           (__cdecl* getMsnId)(unsigned player, unsigned& mission);
     int           (__cdecl* inspectCash)(const unsigned& player, int& cash);

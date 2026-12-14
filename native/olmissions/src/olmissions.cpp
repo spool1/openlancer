@@ -2,74 +2,30 @@
 // outside the 14 story slots.
 //
 // The game loads this DLL from the freelancer.ini list [Initial SP DLLs]:
-//     DLL = olmissions.dll, olmissions.ini, NORMAL
-// The plugin reads its own mission list, starts Content.dll's GenericMission with its
-// own create parameters, gets the accept and success events, and keeps a running
-// mission in its own save section [OLMissions]. It never patches memory.
+//     DLL = olmissions.dll, olmissions, NORMAL
+// The plugin reads the mission lists of the mods (mission_list.h), starts Content.dll's
+// GenericMission with its own create parameters, gets the accept and success events, and
+// keeps a running mission in its own save section [OLMissions]. It never patches memory.
 // All code in this file is our own.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <new>
 
 #include "game_api.h"
+#include "heap.h"
+#include "log.h"
+#include "mission_list.h"
 #include "olmissions_version.h"
 #include "story.h"
 
-extern "C" IMAGE_DOS_HEADER __ImageBase;
-
 namespace {
 
-// ---------------------------------------------------------------------------
-// Paths and the log file
-// ---------------------------------------------------------------------------
-
-char g_dllDir[MAX_PATH];    // folder of this DLL, with a trailing backslash
-char g_logPath[MAX_PATH];
-
-void InitPaths()
-{
-    char path[MAX_PATH] = {};
-    DWORD length = GetModuleFileNameA(reinterpret_cast<HMODULE>(&__ImageBase), path, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH)
-        path[0] = '\0';
-    char* slash = strrchr(path, '\\');
-    if (slash != nullptr)
-        slash[1] = '\0';
-    else
-        path[0] = '\0';
-    strcpy_s(g_dllDir, path);
-    _snprintf_s(g_logPath, _TRUNCATE, "%solmissions.log", g_dllDir);
-}
-
-// One line: tick count in ms, process id, text. Each line opens, appends and closes the
-// file, so the log survives a crash. The file calls are KERNEL32 only, so it also works in DllMain.
-void Log(const char* format, ...)
-{
-    char line[1200];
-    int head = _snprintf_s(line, _TRUNCATE, "%lu pid=%lu ", GetTickCount(), GetCurrentProcessId());
-    if (head < 0)
-        head = 0;
-    va_list args;
-    va_start(args, format);
-    _vsnprintf_s(line + head, sizeof(line) - head - 2, _TRUNCATE, format, args);
-    va_end(args);
-    size_t length = strlen(line);
-    line[length++] = '\r';
-    line[length++] = '\n';
-    HANDLE file = CreateFileA(g_logPath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                              OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-        return;
-    DWORD written = 0;
-    WriteFile(file, line, static_cast<DWORD>(length), &written, nullptr);
-    CloseHandle(file);
-}
+using ol::Log;
 
 // ---------------------------------------------------------------------------
 // Game functions
@@ -91,7 +47,6 @@ int ResolveGameApi(ol::GameApi& api)
         {"server.dll", "?SetTimer@pub@@YAHABIABUTimerExpired@Controller@1@M@Z", reinterpret_cast<void**>(&api.setTimer)},
         {"server.dll", "?SinglePlayer@pub@@YA_NXZ", reinterpret_cast<void**>(&api.singlePlayer)},
         {"server.dll", "?GetBaseID@pub@@YAHAAIPBD@Z", reinterpret_cast<void**>(&api.getBaseId)},
-        {"server.dll", "?GetSystemID@pub@@YAHAAIPBD@Z", reinterpret_cast<void**>(&api.getSystemId)},
         {"server.dll", "?GetSystem@Player@pub@@YAHABIAAI@Z", reinterpret_cast<void**>(&api.getSystem)},
         {"server.dll", "?GetMsnID@Player@pub@@YAHIAAI@Z", reinterpret_cast<void**>(&api.getMsnId)},
         {"server.dll", "?InspectCash@Player@pub@@YAHABIAAH@Z", reinterpret_cast<void**>(&api.inspectCash)},
@@ -129,146 +84,18 @@ int ResolveGameApi(ol::GameApi& api)
 }
 
 // ---------------------------------------------------------------------------
-// The mission list
+// The links
 // ---------------------------------------------------------------------------
 
-enum class StartKind { Launch, JobBoard };
+using ol::Link;
+using ol::StartKind;
 
-struct ListEntry {
-    char      nick[32];
-    char      script[MAX_PATH];
-    StartKind start;
-    char      base[64];
-    char      system[64];
-    float     delay;
-    unsigned  baseId;
-    unsigned  systemId;
-    unsigned  offerTitle;
-    unsigned  offerText;
-    unsigned  offerBriefing;
-    unsigned  offerIcon;
-    unsigned  offerReward;
-};
-
-const int MaxEntries = 32;
-const int MaxDone = 64;
 const unsigned OfferIdBase = 0x80000001u;   // bit 31 set: no script id can be equal to it
 const unsigned OfferKind = 3;               // BaseSupport acts on 1 and 2 only
 const unsigned TimerStartEntry = 1;
 const unsigned TimerStoryCheck = 2;
 const unsigned long NoOffer = 0xFFFFFFFFul;
 const unsigned TextAlreadyHaveMission = 0x730;
-
-// The longest script path. Story keeps a script path in a 60-byte buffer, so the retail
-// game never opens a longer one. The plugin uses the same limit.
-const size_t MaxScriptPath = 59;
-// GenericMission joins the DATA folder and the script path into a buffer of this size, and
-// it does not check the length. A longer path overflows that buffer in Content.dll.
-const size_t GameJoinBuffer = 0x104;
-
-unsigned ReadListUInt(const char* section, const char* key, unsigned fallback, const char* path)
-{
-    return GetPrivateProfileIntA(section, key, static_cast<int>(fallback), path);
-}
-
-// Returns nullptr when GenericMission can open the script safely. Else returns the reason.
-// A script that the game cannot open has no triggers, but its accept still makes it the
-// live mission. Then the job board and Story stay blocked until the player aborts it.
-const char* ScriptProblem(const char* script)
-{
-    if (script[0] == '\0')
-        return "no script path";
-    if (strlen(script) > MaxScriptPath)
-        return "script path has more than 59 characters";
-    // The usual layout: <game>\DLLS\BIN holds this DLL and <game>\DATA holds the scripts.
-    char joined[2 * MAX_PATH];
-    _snprintf_s(joined, _TRUNCATE, "%s..\\..\\DATA\\%s", g_dllDir, script);
-    char full[GameJoinBuffer];
-    DWORD length = GetFullPathNameA(joined, sizeof(full), full, nullptr);
-    if (length == 0 || length >= sizeof(full))
-        return "DATA folder and script path have 260 characters or more";
-    DWORD attributes = GetFileAttributesA(full);
-    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
-        return "script file not found";
-    return nullptr;
-}
-
-// Appends item to the comma list in out. When the item does not fit, the list ends with
-// "..." and the function returns false, so the caller stops. Each append keeps room for
-// that end mark. strcat_s is not used: when the text does not fit, it calls the CRT
-// invalid-parameter handler, and in a /MT build that handler ends the game process.
-bool AppendListItem(char* out, size_t size, const char* item)
-{
-    const char* const endMark = ",...";
-    size_t used = strlen(out);
-    size_t separator = used > 0 ? 1 : 0;
-    if (used + separator + strlen(item) + strlen(endMark) + 1 > size) {
-        strncat_s(out, size, used > 0 ? endMark : endMark + 1, _TRUNCATE);
-        return false;
-    }
-    if (separator != 0)
-        strncat_s(out, size, ",", _TRUNCATE);
-    strncat_s(out, size, item, _TRUNCATE);
-    return true;
-}
-
-// Reads <dll folder>\<listName>. Returns the number of entries.
-int ReadMissionList(const char* listName, ListEntry* entries)
-{
-    char path[MAX_PATH];
-    _snprintf_s(path, _TRUNCATE, "%s%s", g_dllDir, listName);
-    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) {
-        Log("list missing path=%s", path);
-        return 0;
-    }
-    char sections[4096] = {};
-    GetPrivateProfileSectionNamesA(sections, sizeof(sections), path);
-    int count = 0;
-    for (const char* section = sections; *section != '\0' && count < MaxEntries; section += strlen(section) + 1) {
-        ListEntry& entry = entries[count];
-        memset(&entry, 0, sizeof(entry));
-        strncpy_s(entry.nick, section, _TRUNCATE);
-        GetPrivateProfileStringA(section, "script", "", entry.script, sizeof(entry.script), path);
-        char start[32] = {};
-        GetPrivateProfileStringA(section, "start", "launch", start, sizeof(start), path);
-        GetPrivateProfileStringA(section, "base", "", entry.base, sizeof(entry.base), path);
-        GetPrivateProfileStringA(section, "system", "", entry.system, sizeof(entry.system), path);
-        char delay[32] = {};
-        GetPrivateProfileStringA(section, "delay", "3", delay, sizeof(delay), path);
-        entry.delay = static_cast<float>(atof(delay));
-        entry.offerTitle = ReadListUInt(section, "offer_title", 0, path);
-        entry.offerText = ReadListUInt(section, "offer_text", 0, path);
-        entry.offerBriefing = ReadListUInt(section, "offer_briefing", 0, path);
-        entry.offerIcon = ReadListUInt(section, "offer_icon", 1, path);
-        entry.offerReward = ReadListUInt(section, "offer_reward", 0, path);
-
-        if (_stricmp(start, "launch") == 0) {
-            entry.start = StartKind::Launch;
-        } else if (_stricmp(start, "jobboard") == 0) {
-            entry.start = StartKind::JobBoard;
-        } else {
-            Log("list skip %s: unknown start=%s", entry.nick, start);
-            continue;
-        }
-        if (entry.script[0] == '\0' || entry.base[0] == '\0') {
-            Log("list skip %s: script and base are necessary", entry.nick);
-            continue;
-        }
-        if (entry.delay < 0.0f)
-            entry.delay = 0.0f;
-        if (entry.offerIcon < 1 || entry.offerIcon > 6)
-            entry.offerIcon = 1;
-        const char* problem = ScriptProblem(entry.script);
-        if (problem != nullptr) {
-            Log("list skip %s: %s (script=%s)", entry.nick, problem, entry.script);
-            continue;
-        }
-        Log("list %s start=%s base=%s system=%s delay=%.1f script=%s file=found", entry.nick, start, entry.base,
-            entry.system, entry.delay, entry.script);
-        ++count;
-    }
-    return count;
-}
 
 // ---------------------------------------------------------------------------
 // The host: one instance for each server session
@@ -278,9 +105,10 @@ enum class Phase { Passive, Idle, Starting, Running };
 
 // What a load reads from the save, besides the story mirror and the done list.
 struct SaveInfo {
-    char running[32];
-    char script[MAX_PATH];
-    char name[48];      // the save name in the load list, for the log
+    ol::TextPool texts;
+    const char*  running = "";
+    const char*  script = "";
+    char         name[48] = {};   // the save name in the load list, for the log
 };
 
 // The [Player] description of a save is UTF-16 text as hex, 4 digits for each character.
@@ -333,7 +161,7 @@ private:
     void RunStoryCheck();
 
     // Steps
-    void ReadSave(void* reader, SaveInfo& info);
+    bool ReadSave(void* reader, SaveInfo& info);
     void StartScript(int index);
     void ReloadScript(const char* nick, const char* script, void* reader);
     void ClearRun();
@@ -342,36 +170,41 @@ private:
     void FreeText(ol::FmtText& text);
 
     // Gates and state queries
-    const char* FirstClosedGate(const ListEntry& entry, Phase requiredPhase);
+    const char* FirstClosedGate(const Link& link, Phase requiredPhase);
     unsigned LiveMission();
     int RankMoney();
     double Worth();
     int Cash();
+    int FindLink(StartKind start, unsigned base) const;
     bool IsDone(const char* nick) const;
-    void AddDone(const char* nick);
+    bool AddDone(const char* nick);
     void DoneList(char* out, size_t size) const;
+    void NoMemory(const char* what);
+    void PutLine(void* file, const char* key, const char* value);
 
     unsigned    flid_;
-    char        name_[64];
     bool        apiOk_ = false;
+    bool        memoryOk_ = true;
     ol::GameApi api_ = {};
-    ListEntry   entries_[MaxEntries];
-    int         entryCount_ = 0;
+    ol::MissionList links_;
 
     Phase       phase_ = Phase::Passive;
     unsigned    player_ = 0;
     unsigned    scriptFlid_ = 0;
-    char        runningNick_[32] = {};
-    char        runningScript_[MAX_PATH] = {};
+    const char* runningNick_ = "";     // a text of links_ or of runTexts_
+    const char* runningScript_ = "";
+    ol::TextPool runTexts_;
     bool        rejoining_ = false;
     bool        succeeded_ = false;
     int         cashAtStart_ = 0;
     int         pendingIndex_ = -1;
+    unsigned    launchSystem_ = 0;      // the system of the player at the last launch
     unsigned long offerHandle_ = NoOffer;
     int         offerIndex_ = -1;
 
-    char        done_[MaxDone][32] = {};
-    int         doneCount_ = 0;
+    // The nicknames of the new missions with a success.
+    ol::Array<const char*> done_;
+    ol::TextPool           doneTexts_;
 
     ol::StoryMirror story_;
 
@@ -381,18 +214,20 @@ private:
     Recent      recent_[3] = {Recent::Other, Recent::Other, Recent::Other};
 };
 
+// The second value of the DLL line is the name. The plugin only logs it.
 OlHost::OlHost(unsigned flid, const char* name) : flid_(flid)
 {
-    strncpy_s(name_, name != nullptr && name[0] != '\0' ? name : "olmissions.ini", _TRUNCATE);
     int missing = ResolveGameApi(api_);
     apiOk_ = missing == 0;
-    entryCount_ = ReadMissionList(name_, entries_);
+    memoryOk_ = links_.Read();
     char nicks[512] = {};
-    for (int i = 0; i < entryCount_ && AppendListItem(nicks, sizeof(nicks), entries_[i].nick); ++i) {
+    for (size_t i = 0; i < links_.Count() && ol::AppendLogItem(nicks, sizeof(nicks), links_[i].nick); ++i) {
     }
-    phase_ = apiOk_ ? Phase::Idle : Phase::Passive;
-    Log("create flid=%u name=%s missions=%d (%s) api=%s", flid_, name_, entryCount_, nicks[0] ? nicks : "-",
-        apiOk_ ? "ok" : "MISSING");
+    phase_ = apiOk_ && memoryOk_ ? Phase::Idle : Phase::Passive;
+    Log("create flid=%u name=%s links=%u (%s) api=%s", flid_, name != nullptr ? name : "(null)",
+        static_cast<unsigned>(links_.Count()), nicks[0] ? nicks : "-", apiOk_ ? "ok" : "MISSING");
+    if (!memoryOk_)
+        Log("out of memory (mission lists): the plugin stays passive");
 }
 
 void OlHost::OnMessage(int msg, const void* data)
@@ -472,8 +307,9 @@ void OlHost::OnMissionEvent(unsigned kind, unsigned chapter, unsigned missionFli
     Log("event kind=%u chapter=%u flid=%u ours=%u (%s)", kind, chapter, missionFlid, scriptFlid_, meaning);
     if (kind == ol::EventSucceeded && missionFlid == scriptFlid_ && scriptFlid_ != 0) {
         succeeded_ = true;
-        AddDone(runningNick_);
         Log("success %s cash %d -> %d", runningNick_, cashAtStart_, Cash());
+        if (!AddDone(runningNick_))
+            NoMemory("done list");
     }
 }
 
@@ -483,20 +319,21 @@ void OlHost::OnLogin(unsigned player)
         Log("login player=%u: game functions missing, plugin stays passive", player);
         return;
     }
+    if (!memoryOk_) {
+        Log("login player=%u: out of memory, plugin stays passive", player);
+        return;
+    }
     if (!api_.singlePlayer()) {
         phase_ = Phase::Passive;
         Log("login player=%u: multiplayer, plugin stays passive", player);
         return;
     }
     player_ = player;
-    for (int i = 0; i < entryCount_; ++i) {
-        ListEntry& entry = entries_[i];
-        entry.baseId = 0;
-        entry.systemId = 0;
-        api_.getBaseId(entry.baseId, entry.base);
-        if (entry.system[0] != '\0')
-            api_.getSystemId(entry.systemId, entry.system);
-        Log("ids %s base=%s:%u system=%s:%u", entry.nick, entry.base, entry.baseId, entry.system, entry.systemId);
+    for (size_t i = 0; i < links_.Count(); ++i) {
+        Link& link = links_[i];
+        link.baseId = 0;
+        api_.getBaseId(link.baseId, link.base);
+        Log("ids %s base=%s:%u", link.nick, link.base, link.baseId);
     }
     Log("login player=%u phase=%s", player_, PhaseName(phase_));
 }
@@ -520,11 +357,15 @@ void OlHost::OnLoad(const ol::LoadData& load)
     CloseOffer("load");
     phase_ = Phase::Idle;
     pendingIndex_ = -1;
-    doneCount_ = 0;
+    done_.Clear();
+    doneTexts_.Clear();
     story_.Clear();
 
-    SaveInfo info = {};
-    ReadSave(load.reader, info);
+    SaveInfo info;
+    if (!ReadSave(load.reader, info)) {
+        NoMemory("save");
+        return;
+    }
 
     // Story runs before this plugin. Story sets the rank money from delta_worth.
     int rankMoney = RankMoney();
@@ -545,7 +386,7 @@ void OlHost::OnLoad(const ol::LoadData& load)
         return;
     }
     // The save is data that a player can edit. Check its script path as the list read does.
-    const char* problem = ScriptProblem(info.script);
+    const char* problem = ol::ScriptProblem(info.script);
     if (problem != nullptr) {
         Log("load: running=%s dropped: %s (script=%s)", info.running, problem, info.script);
         return;
@@ -553,8 +394,10 @@ void OlHost::OnLoad(const ol::LoadData& load)
     ReloadScript(info.running, info.script, load.reader);
 }
 
-void OlHost::ReadSave(void* reader, SaveInfo& info)
+// Returns false when the heap has no memory.
+bool OlHost::ReadSave(void* reader, SaveInfo& info)
 {
+    bool memory = true;
     ol::ReaderState state;
     api_.iniGetState(reader, state);
     api_.iniReset(reader);
@@ -577,40 +420,52 @@ void OlHost::ReadSave(void* reader, SaveInfo& info)
             }
         } else if (api_.iniIsHeader(reader, "OLMissions")) {
             while (api_.iniReadValue(reader)) {
+                const char** text = nullptr;
                 if (api_.iniIsValue(reader, "done"))
-                    AddDone(api_.iniString(reader, 0));
+                    memory = AddDone(api_.iniString(reader, 0)) && memory;
                 else if (api_.iniIsValue(reader, "running"))
-                    strncpy_s(info.running, api_.iniString(reader, 0), _TRUNCATE);
+                    text = &info.running;
                 else if (api_.iniIsValue(reader, "script"))
-                    strncpy_s(info.script, api_.iniString(reader, 0), _TRUNCATE);
+                    text = &info.script;
+                if (text != nullptr) {
+                    const char* copy = info.texts.Copy(api_.iniString(reader, 0));
+                    memory = copy != nullptr && memory;
+                    if (copy != nullptr)
+                        *text = copy;
+                }
             }
         }
     }
     api_.iniSetState(reader, state);
+    return memory;
 }
 
 void OlHost::OnSave(const ol::SaveData& save)
 {
     if (save.player != player_)
         return;
-    char line[MAX_PATH + 32];
     api_.crtFputs("[OLMissions]\n", save.file);
-    api_.crtFputs("version = 1\n", save.file);
-    for (int i = 0; i < doneCount_; ++i) {
-        _snprintf_s(line, _TRUNCATE, "done = %s\n", done_[i]);
-        api_.crtFputs(line, save.file);
-    }
+    PutLine(save.file, "version", "1");
+    for (size_t i = 0; i < done_.Count(); ++i)
+        PutLine(save.file, "done", done_[i]);
     if (phase_ == Phase::Running && scriptFlid_ != 0) {
-        _snprintf_s(line, _TRUNCATE, "running = %s\n", runningNick_);
-        api_.crtFputs(line, save.file);
-        _snprintf_s(line, _TRUNCATE, "script = %s\n", runningScript_);
-        api_.crtFputs(line, save.file);
+        PutLine(save.file, "running", runningNick_);
+        PutLine(save.file, "script", runningScript_);
     }
     api_.crtFputs("\n", save.file);
     char done[512];
     DoneList(done, sizeof(done));
     Log("save player=%u running=%s done=%s worth=%.1f msn=%u", player_,
         phase_ == Phase::Running ? runningNick_ : "-", done, Worth(), LiveMission());
+}
+
+// Writes "key = value" with no limit on the length of the value.
+void OlHost::PutLine(void* file, const char* key, const char* value)
+{
+    api_.crtFputs(key, file);
+    api_.crtFputs(" = ", file);
+    api_.crtFputs(value, file);
+    api_.crtFputs("\n", file);
 }
 
 void OlHost::OnLaunch(const ol::LaunchData& launch)
@@ -622,34 +477,30 @@ void OlHost::OnLaunch(const ol::LaunchData& launch)
             phase_ == Phase::Running ? runningNick_ : "-", PhaseName(phase_));
         return;
     }
-    int index = -1;
-    for (int i = 0; i < entryCount_; ++i) {
-        const ListEntry& entry = entries_[i];
-        if (entry.start == StartKind::Launch && entry.baseId != 0 && entry.baseId == launch.base &&
-            !IsDone(entry.nick)) {
-            index = i;
-            break;
-        }
-    }
+    int index = FindLink(StartKind::Launch, launch.base);
     if (index < 0) {
-        Log("launch base=%u phase=%s: no list entry", launch.base, PhaseName(phase_));
+        Log("launch base=%u phase=%s: no link", launch.base, PhaseName(phase_));
         return;
     }
-    const ListEntry& entry = entries_[index];
-    const char* closed = FirstClosedGate(entry, Phase::Idle);
+    const Link& link = links_[index];
+    const char* closed = FirstClosedGate(link, Phase::Idle);
     if (closed != nullptr) {
-        Log("launch base=%s -> %s gates=%s (no start)", entry.base, entry.nick, closed);
+        Log("launch base=%s -> %s gates=%s (no start)", link.base, link.nick, closed);
         return;
     }
+    // The start needs the player in this system when the timer comes.
+    launchSystem_ = 0;
+    api_.getSystem(player_, launchSystem_);
     ol::TimerData timer = {TimerStartEntry, static_cast<unsigned>(index)};
-    int result = api_.setTimer(flid_, timer, entry.delay);
+    int result = api_.setTimer(flid_, timer, link.delay);
     if (result != 0) {
-        Log("launch base=%s -> %s gates=ok timer FAILED result=%d", entry.base, entry.nick, result);
+        Log("launch base=%s -> %s gates=ok timer FAILED result=%d", link.base, link.nick, result);
         return;
     }
     phase_ = Phase::Starting;
     pendingIndex_ = index;
-    Log("launch base=%s -> %s gates=ok timer=%.1f", entry.base, entry.nick, entry.delay);
+    Log("launch base=%s -> %s gates=ok timer=%.1f system=%u", link.base, link.nick, static_cast<double>(link.delay),
+        launchSystem_);
 }
 
 void OlHost::OnTimer(const ol::TimerData& timer)
@@ -661,20 +512,21 @@ void OlHost::OnTimer(const ol::TimerData& timer)
     if (timer.code != TimerStartEntry)
         return;
     int index = static_cast<int>(timer.arg);
-    if (phase_ != Phase::Starting || index != pendingIndex_ || index < 0 || index >= entryCount_) {
+    if (phase_ != Phase::Starting || index != pendingIndex_ || index < 0 ||
+        static_cast<size_t>(index) >= links_.Count()) {
         Log("timer index=%u phase=%s: ignored", timer.arg, PhaseName(phase_));
         return;
     }
-    const ListEntry& entry = entries_[index];
-    const char* closed = FirstClosedGate(entry, Phase::Starting);
+    const Link& link = links_[index];
+    const char* closed = FirstClosedGate(link, Phase::Starting);
     unsigned system = 0;
-    if (closed == nullptr && entry.systemId != 0) {
+    if (closed == nullptr && link.start == StartKind::Launch) {
         api_.getSystem(player_, system);
-        if (system != entry.systemId)
+        if (system != launchSystem_)
             closed = "system";
     }
     if (closed != nullptr) {
-        Log("timer %s gates=%s system=%u (no start)", entry.nick, closed, system);
+        Log("timer %s gates=%s system=%u (no start)", link.nick, closed, system);
         phase_ = Phase::Idle;
         pendingIndex_ = -1;
         return;
@@ -686,22 +538,22 @@ void OlHost::OnTimer(const ol::TimerData& timer)
 // into the main controller list, and the save that the accept starts holds its block.
 void OlHost::StartScript(int index)
 {
-    const ListEntry& entry = entries_[index];
+    const Link& link = links_[index];
     ol::ScriptParms parms;
     parms.player = player_;
     parms.events = this;
-    strncpy_s(parms.script, entry.script, _TRUNCATE);
+    strncpy_s(parms.script, link.script, _TRUNCATE);
     unsigned flid = api_.ctlCreate("Content.dll", "GenericMission", &parms, ol::PrioLowest);
     pendingIndex_ = -1;
     if ((flid & ol::IdMask) == 0) {
-        Log("start %s: create FAILED", entry.nick);
+        Log("start %s: create FAILED", link.nick);
         phase_ = Phase::Idle;
         return;
     }
     // Set the running state before the accept, so the accept save writes the running line.
     scriptFlid_ = flid;
-    strncpy_s(runningNick_, entry.nick, _TRUNCATE);
-    strncpy_s(runningScript_, entry.script, _TRUNCATE);
+    runningNick_ = link.nick;
+    runningScript_ = link.script;
     phase_ = Phase::Running;
     succeeded_ = false;
     cashAtStart_ = Cash();
@@ -716,18 +568,26 @@ void OlHost::StartScript(int index)
 
     unsigned live = LiveMission();
     if (live != (flid & ol::IdMask)) {
-        Log("start %s flid=%u: accept FAILED msn=%u, script destroyed", entry.nick, flid, live);
+        Log("start %s flid=%u: accept FAILED msn=%u, script destroyed", link.nick, flid, live);
         ClearRun();
         api_.ctlDestroy(flid);
         return;
     }
-    Log("start %s flid=%u script=%s msn=%u cash=%d", entry.nick, flid, entry.script, live, cashAtStart_);
+    Log("start %s flid=%u script=%s msn=%u cash=%d", link.nick, flid, link.script, live, cashAtStart_);
 }
 
 // Runs inside the PlayerLoad broadcast, in the order that Story uses for its own missions:
 // create, then PlayerLoad, then MissionStart.
 void OlHost::ReloadScript(const char* nick, const char* script, void* reader)
 {
+    // The save texts live only in this load. No script runs now, so runTexts_ holds no text that is in use.
+    runTexts_.Clear();
+    nick = runTexts_.Copy(nick);
+    script = runTexts_.Copy(script);
+    if (nick == nullptr || script == nullptr) {
+        NoMemory("running mission");
+        return;
+    }
     ol::ScriptParms parms;
     parms.player = player_;
     parms.events = this;
@@ -738,8 +598,8 @@ void OlHost::ReloadScript(const char* nick, const char* script, void* reader)
         return;
     }
     scriptFlid_ = flid;
-    strncpy_s(runningNick_, nick, _TRUNCATE);
-    strncpy_s(runningScript_, script, _TRUNCATE);
+    runningNick_ = nick;
+    runningScript_ = script;
     phase_ = Phase::Running;
     succeeded_ = false;
     cashAtStart_ = Cash();
@@ -780,8 +640,9 @@ void OlHost::ClearRun()
 {
     scriptFlid_ = 0;
     succeeded_ = false;
-    runningNick_[0] = '\0';
-    runningScript_[0] = '\0';
+    runningNick_ = "";
+    runningScript_ = "";
+    runTexts_.Clear();
     if (phase_ != Phase::Passive)
         phase_ = Phase::Idle;
 }
@@ -808,21 +669,13 @@ void OlHost::OnBaseEnter(const ol::BaseData& base)
 {
     if (base.player != player_ || offerHandle_ != NoOffer)
         return;
-    int index = -1;
-    for (int i = 0; i < entryCount_; ++i) {
-        const ListEntry& entry = entries_[i];
-        if (entry.start == StartKind::JobBoard && entry.baseId != 0 && entry.baseId == base.base &&
-            !IsDone(entry.nick)) {
-            index = i;
-            break;
-        }
-    }
+    int index = FindLink(StartKind::JobBoard, base.base);
     if (index < 0)
         return;
-    const ListEntry& entry = entries_[index];
-    const char* closed = FirstClosedGate(entry, Phase::Idle);
+    const Link& link = links_[index];
+    const char* closed = FirstClosedGate(link, Phase::Idle);
     if (closed != nullptr) {
-        Log("base enter %s -> %s gates=%s (no offer)", entry.base, entry.nick, closed);
+        Log("base enter %s -> %s gates=%s (no offer)", link.base, link.nick, closed);
         return;
     }
     ol::OfferDesc desc;
@@ -830,18 +683,18 @@ void OlHost::OnBaseEnter(const ol::BaseData& base)
     desc.base = base.base;
     desc.offerId = OfferIdBase + static_cast<unsigned>(index);
     desc.kind = OfferKind;
-    desc.iconClass = entry.offerIcon;
-    MakeText(desc.title, entry.offerTitle);
-    MakeText(desc.summary, entry.offerText);
-    MakeText(desc.briefing, entry.offerBriefing);
-    desc.reward = entry.offerReward;
+    desc.iconClass = link.offerIcon;
+    MakeText(desc.title, link.offerTitle);
+    MakeText(desc.summary, link.offerText);
+    MakeText(desc.briefing, link.offerBriefing);
+    desc.reward = link.offerReward;
     desc.filter = player_;
     offerHandle_ = api_.offerCreate(desc);
     offerIndex_ = index;
     FreeText(desc.title);
     FreeText(desc.summary);
     FreeText(desc.briefing);
-    Log("offer create %s base=%s id=0x%08X handle=%lu", entry.nick, entry.base, desc.offerId, offerHandle_);
+    Log("offer create %s base=%s id=0x%08X handle=%lu", link.nick, link.base, desc.offerId, offerHandle_);
 }
 
 void OlHost::OnBaseExit(const ol::BaseData& base)
@@ -867,18 +720,18 @@ void OlHost::OnOfferResponse(const ol::OfferResponse& response)
         return;
     if (response.offerId != OfferIdBase + static_cast<unsigned>(offerIndex_) || response.kind != OfferKind)
         return;
-    const ListEntry& entry = entries_[offerIndex_];
+    const Link& link = links_[offerIndex_];
     if (!response.accepted) {
-        Log("offer response %s accepted=0 (offer stays)", entry.nick);
+        Log("offer response %s accepted=0 (offer stays)", link.nick);
         return;
     }
-    const char* closed = FirstClosedGate(entry, Phase::Idle);
+    const char* closed = FirstClosedGate(link, Phase::Idle);
     if (closed != nullptr) {
         ol::FmtText reason;
         MakeText(reason, TextAlreadyHaveMission);
         api_.offerAnswer(offerHandle_, false, reason, player_);
         FreeText(reason);
-        Log("offer response %s accepted=1 -> refused gates=%s", entry.nick, closed);
+        Log("offer response %s accepted=1 -> refused gates=%s", link.nick, closed);
         return;
     }
     ol::FmtText empty;
@@ -891,12 +744,12 @@ void OlHost::OnOfferResponse(const ol::OfferResponse& response)
     ol::TimerData timer = {TimerStartEntry, static_cast<unsigned>(index)};
     int result = api_.setTimer(flid_, timer, 0.0f);
     if (result != 0) {
-        Log("offer response %s accepted=1 -> timer FAILED result=%d", entry.nick, result);
+        Log("offer response %s accepted=1 -> timer FAILED result=%d", link.nick, result);
         return;
     }
     phase_ = Phase::Starting;
     pendingIndex_ = index;
-    Log("offer response %s accepted=1 -> start timer", entry.nick);
+    Log("offer response %s accepted=1 -> start timer", link.nick);
 }
 
 // ---------------------------------------------------------------------------
@@ -934,7 +787,7 @@ int OlHost::RankMoney()
     return money;
 }
 
-const char* OlHost::FirstClosedGate(const ListEntry& entry, Phase requiredPhase)
+const char* OlHost::FirstClosedGate(const Link& link, Phase requiredPhase)
 {
     // The gates in order. The log names the first closed gate. story_mission comes before
     // live_mission, because a live story mission closes both gates, and the log must name
@@ -954,7 +807,7 @@ const char* OlHost::FirstClosedGate(const ListEntry& entry, Phase requiredPhase)
         return "story_next";
     if (phase_ != requiredPhase)
         return "other_mission";
-    if (IsDone(entry.nick))
+    if (IsDone(link.nick))
         return "done";
     return nullptr;
 }
@@ -993,30 +846,53 @@ void OlHost::RunStoryCheck()
         story_.MissionMayExist() ? 1 : 0, story_.Stage(), static_cast<double>(story_.Target()));
 }
 
+// The first link with this start at this base that has no success yet and can start at all.
+int OlHost::FindLink(StartKind start, unsigned base) const
+{
+    for (size_t i = 0; i < links_.Count(); ++i) {
+        const Link& link = links_[i];
+        if (link.start == start && link.baseId != 0 && link.baseId == base && !link.afterMissing &&
+            !IsDone(link.nick))
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
 bool OlHost::IsDone(const char* nick) const
 {
-    for (int i = 0; i < doneCount_; ++i) {
+    for (size_t i = 0; i < done_.Count(); ++i) {
         if (_stricmp(done_[i], nick) == 0)
             return true;
     }
     return false;
 }
 
-void OlHost::AddDone(const char* nick)
+// Returns false when the heap has no memory.
+bool OlHost::AddDone(const char* nick)
 {
-    if (nick == nullptr || nick[0] == '\0' || IsDone(nick) || doneCount_ >= MaxDone)
-        return;
-    strncpy_s(done_[doneCount_], nick, _TRUNCATE);
-    ++doneCount_;
+    if (nick == nullptr || nick[0] == '\0' || IsDone(nick))
+        return true;
+    const char* copy = doneTexts_.Copy(nick);
+    return copy != nullptr && done_.Push(copy);
 }
 
+// The done list for a log line. A long list ends with "...".
 void OlHost::DoneList(char* out, size_t size) const
 {
     out[0] = '\0';
-    for (int i = 0; i < doneCount_ && AppendListItem(out, size, done_[i]); ++i) {
+    for (size_t i = 0; i < done_.Count() && ol::AppendLogItem(out, size, done_[i]); ++i) {
     }
-    if (doneCount_ == 0)
+    if (done_.Count() == 0)
         strncpy_s(out, size, "-", _TRUNCATE);
+}
+
+// The heap has no memory for a list or a text of the plugin. The plugin then starts nothing
+// more in this process.
+void OlHost::NoMemory(const char* what)
+{
+    memoryOk_ = false;
+    phase_ = Phase::Passive;
+    Log("out of memory (%s): the plugin goes passive", what);
 }
 
 }  // namespace
@@ -1029,8 +905,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(instance);
-        InitPaths();
-        Log("attach dll=%solmissions.dll version=%s", g_dllDir, OLMISSIONS_VERSION_TEXT);
+        ol::InitPaths();
+        Log("attach dll=%solmissions.dll version=%s", ol::DllFolder(), OLMISSIONS_VERSION_TEXT);
     } else if (reason == DLL_PROCESS_DETACH) {
         Log("detach");
     }

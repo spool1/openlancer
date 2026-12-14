@@ -11,7 +11,7 @@ namespace harness {
 void TestStoryHandOff()
 {
     printf("\n== story gate 5: the story continues after the plugin mission\n");
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     g_rankMoney = 15850;   // what Story sets from delta_worth before the plugin runs
@@ -32,7 +32,7 @@ void TestStoryHandOff()
     EndSession();
     NewLog();
 
-    if (!StartSession("olmissions.ini"))
+    if (!StartSession(ModLaunch))
         return Check(false, "session start");
     Login();
     g_rankMoney = 10000;   // what Story sets from delta_worth before the plugin runs
