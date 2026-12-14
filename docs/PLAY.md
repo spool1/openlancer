@@ -247,6 +247,7 @@ A script without a story slot plays as a new mission, as the mission list of a m
 - The start save sets no worth target, so the story waits. No story mission starts during the play.
 - At the mission start, the suggested start place is docked at the base of the link. A later start uses the place of the script. When no line of the script gives a place, it also uses the base of the link.
 - At the mission start, the game sends the accept after the load, as the plugin does when it starts the mission. A checkpoint start already has the accept. Another start has it when its path passes the accept.
+- The Console and the banner above the graph name the new mission by its nickname, for example "OpenLancer plays ol_rescue from Mission start." The graph shows the live view of the new mission (see "The live view" in [MISSIONS.md](MISSIONS.md)).
 
 A start in the linked game (Ctrl+F5) comes with a later version.
 

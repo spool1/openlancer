@@ -406,7 +406,9 @@ While a mission play runs, the graph shows the state of the triggers in the Open
 | Not in the graph: {trigger} | The game runs a trigger that the graph does not have, for example after an edit that you did not save. |
 | The game dropped {n} changes. | The game sent the changes too fast. The graph can miss some of them. |
 
-The banner above the graph names the play and has a Stop button. The button is Force stop when the game does not respond, as in the Play menu. When the graph shows another mission than the game runs, the banner has a button that opens the mission of the game. While a mission play runs, a second banner tells that OpenLancer runs the triggers with its own rules. The dry run shows the retail rules.
+The banner above the graph names the play and has a Stop button. The button is Force stop when the game does not respond, as in the Play menu. When the graph shows another mission than the game runs, the banner has a button that opens the mission of the game. A new mission outside the story slots also shows its live view, with the nickname of the new mission in the banner. Sometimes the editor cannot find the script of the mission of the game, for example of a random mission of the job board. The banner then names the mission, and the graph shows no state.
+
+While a mission play runs, a second banner tells that OpenLancer runs the triggers with its own rules. The dry run shows the retail rules.
 
 The OpenLancer game differs from the retail game in some trigger rules. They are about two conditions, lines before the nickname, repeated nicknames, triggers without a condition and the order of starts. They are also about restarts, repeatable triggers, Cnd_SystemEnter, Cnd_SpaceEnter with a system and the COMPLETE state.
 
