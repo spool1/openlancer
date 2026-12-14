@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using LibreLancer.Data;
+using LibreLancer.Data.Schema.MissionLists;
+using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Data.Missions.Run;
 
@@ -52,9 +54,6 @@ public enum StartKind
 
     /// <summary>Any other trigger. Setup triggers rebuild the state of the path to it.</summary>
     Approximate,
-
-    /// <summary>A script without a story slot. Only the linked game can start it (milestone M6c-3).</summary>
-    TestScript,
 }
 
 /// <summary>Why a plan does not start (section 8.4 of the M6c design).</summary>
@@ -62,9 +61,6 @@ public enum StartRefusal
 {
     /// <summary>The plan can start.</summary>
     None,
-
-    /// <summary>The script has no story slot.</summary>
-    NoSlot,
 
     /// <summary>The script has no such trigger.</summary>
     NoTrigger,
@@ -156,6 +152,53 @@ public sealed record StartMissionState(int Title, int Offer, IReadOnlyList<(stri
 }
 
 /// <summary>
+/// The host of a play start (section 5.2 of the mission list design): the story slot that loads the script, or a new
+/// mission outside the story slots. A new mission has a nickname, and the link of its mission list or no link. The host
+/// gives the story stage and the mission part of the start save.
+/// </summary>
+public sealed record StartHost
+{
+    private StartHost(StorySlot? slot, string name, ListLink? link)
+    {
+        Slot = slot;
+        Name = name;
+        Link = link;
+    }
+
+    /// <summary>The story slot, or null for a new mission.</summary>
+    public StorySlot? Slot { get; }
+
+    /// <summary>The link of a new mission, or null for a story slot and for a new mission without a link.</summary>
+    public ListLink? Link { get; }
+
+    /// <summary>The name in the UI texts and in the save: the story slot, for example <c>M02</c>, or the nickname of the
+    /// new mission.</summary>
+    public string Name { get; }
+
+    /// <summary>The story stage before the accept: the start stage of the slot, or the stage of the first window of the
+    /// link. A new mission without a link plays after the story, where no story mission can start.</summary>
+    public int StartStage => Slot?.StartStage ?? (Link?.FirstWindow ?? AfterStory).Stage;
+
+    /// <summary>The story stage after the accept: the accept stage of the slot. A new mission does not move the story,
+    /// so its stage does not change.</summary>
+    public int AcceptStage => Slot?.AcceptStage ?? StartStage;
+
+    /// <summary>The window after the last story mission. It stays open.</summary>
+    private static MissionWindow AfterStory => MissionWindow.All[^1];
+
+    /// <summary>The host of a script of a story slot.</summary>
+    public static StartHost Story(StorySlot slot) => new(slot, slot.Slot, null);
+
+    /// <summary>The host of a new mission with the link of a mission list. The nickname is the nickname of the
+    /// link.</summary>
+    public static StartHost NewMission(ListLink link) => new(null, link.Nickname, link);
+
+    /// <summary>The host of a new mission without a link.</summary>
+    /// <param name="nickname">The nickname of the mission in the save section of the new missions.</param>
+    public static StartHost NewMission(string nickname) => new(null, nickname, null);
+}
+
+/// <summary>
 /// The start plan of a play from a trigger (section 5.3 of the M6c design, decisions D748 and D749): the kind of the
 /// start, the story stage, the accept, the triggers that wait at the start, the triggers of the start save, the setup
 /// triggers and the start place. A plan that cannot start is data: <see cref="Refusal"/> and <see cref="Reason"/> say
@@ -173,8 +216,8 @@ public sealed record StartPlan
 
     public StartKind Kind { get; init; }
 
-    /// <summary>The story slot of the script, or null.</summary>
-    public StorySlot? Slot { get; init; }
+    /// <summary>The story slot or the new mission of the script.</summary>
+    public required StartHost Host { get; init; }
 
     public StartRefusal Refusal { get; init; }
 
@@ -240,32 +283,25 @@ public sealed record StartPlan
     public bool Combat { get; init; }
 
     /// <summary>The name of the start in the UI texts (section 8.1 of the M6c design): "Mission start", "Checkpoint
-    /// {trigger}", "{trigger} (approximate)" or "Test script".</summary>
+    /// {trigger}" or "{trigger} (approximate)".</summary>
     public string StartName => NameOf(Kind, Start);
 
     /// <summary>The setup triggers as the INI text of a patch: each section with <c>ol.new = true</c> (section 5.4 of
     /// the M6c design). Empty when the plan has no setup trigger.</summary>
     public string SetupPatch => StartSetup.Patch(Setup);
 
-    /// <summary>The name of a start: "Mission start", "Checkpoint {trigger}", "{trigger} (approximate)" or "Test
-    /// script".</summary>
+    /// <summary>The name of a start: "Mission start", "Checkpoint {trigger}" or "{trigger} (approximate)".</summary>
     public static string NameOf(StartKind kind, MissionStartPoint start) => kind switch
     {
         StartKind.MissionStart when start.Trigger is { } trigger => $"Mission start ({trigger})",
         StartKind.MissionStart => "Mission start",
         StartKind.Checkpoint => $"Checkpoint {start.Trigger}",
-        StartKind.TestScript => "Test script",
         _ => $"{start.Trigger} (approximate)",
     };
 
     /// <summary>The text of the warning of a trigger that no root reaches (section 8.3 of the M6c design).</summary>
     public static string NoPathWarning(string trigger) =>
         $"No start trigger and no checkpoint leads to trigger '{trigger}'. The play starts only this trigger.";
-
-    /// <summary>The reason of a script without a story slot (section 8.4 of the M6c design). The sentence about Ctrl+F5
-    /// comes with the start in the linked game (milestone M6c-3).</summary>
-    public const string NoSlotReason = "This mission script has no story slot. OpenLancer can start only the scripts of " +
-                                       "the 14 story slots.";
 
     /// <summary>The reason of a start at a trigger that the script does not have.</summary>
     public static string NoTriggerReason(string trigger) =>
@@ -279,16 +315,15 @@ public sealed record StartPlan
         "the dock and lane rules, the reputations and other state from before the save. This version does not " +
         "restore that state.";
 
-    /// <summary>The kind of a start: a script without a story slot gives a test script, the mission start and a start
-    /// trigger give the mission start, a restore trigger gives a checkpoint, and each other trigger gives an
-    /// approximate start. A trigger that the script does not have gives an approximate start too.</summary>
-    public static StartKind KindOf(MissionIndex index, StorySlot? slot, MissionStartPoint start) =>
-        slot == null ? StartKind.TestScript
-        : start.Trigger is not { } name ? StartKind.MissionStart
+    /// <summary>The kind of a start: the mission start and a start trigger give the mission start, a restore trigger
+    /// gives a checkpoint, and each other trigger gives an approximate start. A trigger that the script does not have
+    /// gives an approximate start too. The kind does not depend on the host.</summary>
+    public static StartKind KindOf(MissionIndex index, MissionStartPoint start) =>
+        start.Trigger is not { } name ? StartKind.MissionStart
         : index.Trigger(name) is { IsDuplicate: false } trigger ? KindOf(index, trigger)
         : StartKind.Approximate;
 
-    /// <summary>The kind of a start at a trigger of a script with a story slot.</summary>
+    /// <summary>The kind of a start at a trigger.</summary>
     internal static StartKind KindOf(MissionIndex index, MissionTrigger trigger) =>
         index.StartTriggers.Contains(trigger) ? StartKind.MissionStart
         : StartGraph.Of(index).IsCheckpoint(trigger) ? StartKind.Checkpoint
@@ -298,7 +333,7 @@ public sealed record StartPlan
     /// Makes the plan of a start (section 5.3 of the M6c design). The plan reads only the index, so it is pure: the same
     /// index, start and place choice give the same plan.
     /// </summary>
-    /// <param name="slot">The story slot of the script, or null.</param>
+    /// <param name="host">The story slot or the new mission of the script.</param>
     /// <param name="place">The place choice of the user.</param>
     /// <param name="placeBase">The base of <see cref="StartPlaceChoice.Base"/>, else null.</param>
     /// <param name="checkSetup">False skips the mission checks of the setup triggers (section 5.3, step 11). They build
@@ -307,18 +342,18 @@ public sealed record StartPlan
     /// <param name="play">The place of the play after the start check, or null. The setup of the world makes the objects
     /// of its system and puts the companions next to it. Without it, a start at the Scene camera keeps each world line of
     /// the path.</param>
-    public static StartPlan Make(MissionIndex index, StorySlot? slot, MissionStartPoint start,
+    public static StartPlan Make(MissionIndex index, StartHost host, MissionStartPoint start,
         StartPlaceChoice place = StartPlaceChoice.Suggested, string? placeBase = null, bool checkSetup = true,
         StartSavePlace? play = null)
     {
-        var plan = new StartPlan { Script = index.Document.Path, Start = start, Slot = slot };
-        if (slot == null)
-            return plan with { Kind = StartKind.TestScript, Refusal = StartRefusal.NoSlot, Reason = NoSlotReason };
         var replay = StartReplay.Run(index, start);
-        plan = plan with
+        var plan = new StartPlan
         {
+            Script = index.Document.Path,
+            Start = start,
+            Host = host,
             Kind = replay.Kind,
-            Stage = slot.StartStage,
+            Stage = host.StartStage,
             ActiveSet = replay.ActiveSet.Select(t => t.Nickname).ToList(),
             Path = replay.Path.Select(t => t.Nickname).ToList(),
             Warnings = replay.Warnings,
@@ -327,8 +362,12 @@ public sealed record StartPlan
             return plan with { Refusal = replay.Refusal, Reason = replay.Reason };
 
         var story = StoryPath(index, replay.Chosen);
-        var accepted = story.Any(t => t != replay.Chosen && IsAccept(t));
-        var notes = slot.Notes.Select(n => MissionSchema.Retail.SlotNotes.GetValueOrDefault(n)).OfType<string>();
+        // The list runner accepts a new mission at once when it starts the mission. So a checkpoint of a new mission
+        // always comes after the accept.
+        var accepted = host.Slot == null && replay.Kind == StartKind.Checkpoint ||
+                       story.Any(t => t != replay.Chosen && IsAccept(t));
+        var notes = (host.Slot?.Notes ?? []).Select(n => MissionSchema.Retail.SlotNotes.GetValueOrDefault(n))
+            .OfType<string>();
         // A restore trigger at the root of the replay rebuilds the triggers of a checkpoint, but not the rest of the
         // state of a saved game.
         IReadOnlyList<string> restored = replay.Kind != StartKind.MissionStart && replay.Root is { StartsActive: false } root
@@ -341,14 +380,18 @@ public sealed record StartPlan
             StartPlaceChoice.Camera => StartPlace.Camera("The Scene camera."),
             _ => null,
         };
-        var suggestion = StartPlaces.Suggest(index, replay, picked);
+        // The mission start of a new mission with a link is at the base of the link. A later start uses the place of the
+        // script, and the base of the link only when no line of the path gives a place.
+        var atLink = replay.Kind == StartKind.MissionStart && host.Link != null;
+        var linkBase = LinkPlace(host, atLink);
+        var suggestion = StartPlaces.Suggest(index, replay, picked ?? (atLink ? linkBase : null), linkBase);
         plan = plan with
         {
-            Stage = accepted ? slot.AcceptStage : slot.StartStage,
+            Stage = accepted ? host.AcceptStage : host.StartStage,
             Accepted = accepted,
             Warnings = [.. plan.Warnings, .. restored, .. notes, .. suggestion.Warnings],
             Place = suggestion.Place,
-            Suggested = suggestion.Suggested,
+            Suggested = atLink ? linkBase! : suggestion.Suggested,
         };
         return StartSetup.Apply(plan, index, replay, story, checkSetup, StartAnchor.Of(index, plan.Place, play));
     }
@@ -361,6 +404,24 @@ public sealed record StartPlan
     /// </summary>
     internal static IReadOnlyList<MissionTrigger> StoryPath(MissionIndex index, MissionTrigger? chosen) =>
         chosen == null ? [] : StartGraph.Of(index).StoryPath(chosen);
+
+    /// <summary>The source of the suggested place at the mission start of a new mission with a link.</summary>
+    public static string LinkPlaceSource(string link) =>
+        $"The base of link {link} in the mission list. The new mission starts at this base.";
+
+    /// <summary>The source of the suggested place of a later start of a new mission with a link, when no line of the
+    /// path gives a place.</summary>
+    public static string LinkFallbackSource(string link) =>
+        $"No line of the path gives a place, so the play starts at the base of link {link} in the mission list.";
+
+    /// <summary>The base of the link of a new mission as a start place, or null without a link. The list runner starts
+    /// the mission at a launch from this base, at the entry to this base or at an offer of its job board.</summary>
+    /// <param name="missionStart">True for the mission start, false for a later start.</param>
+    private static StartPlace? LinkPlace(StartHost host, bool missionStart) =>
+        host.Link is { } link
+            ? new StartPlace(StartPlaceKind.Base, null, link.Base, Vector3.Zero, Quaternion.Identity,
+                missionStart ? LinkPlaceSource(link.Nickname) : LinkFallbackSource(link.Nickname))
+            : null;
 
     /// <summary>True for a trigger whose condition waits for the accept of the mission
     /// (<c>Cnd_MsnResponse = accept</c>).</summary>

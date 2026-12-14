@@ -7,6 +7,7 @@ using LibreLancer.Data.IO;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
+using OpenLancer.Data.Missions.Run;
 using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Data.Missions;
@@ -36,6 +37,12 @@ public sealed record MissionScriptInfo(string Path, StorySlot? Slot, MissionScri
 {
     /// <summary>The link of the mission list that names the script, or null. A slot script never has a link.</summary>
     public ListLink? Link { get; init; }
+
+    /// <summary>The host of a play of the script: its story slot, else a new mission with its link, else a new mission
+    /// with the default nickname of the script (see <see cref="MissionListLinks.DefaultNickname"/>).</summary>
+    public StartHost Host => Slot is { } slot ? StartHost.Story(slot)
+        : Link is { } link ? StartHost.NewMission(link)
+        : StartHost.NewMission(MissionListLinks.DefaultNickname(Path, ModId));
 }
 
 /// <summary>

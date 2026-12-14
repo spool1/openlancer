@@ -97,7 +97,7 @@ public sealed class StartPlacesTests
 
     private static StartPlan Plan(string text, string trigger, MissionWorld? world = null,
         StartPlaceChoice choice = StartPlaceChoice.Suggested, string? dock = null) =>
-        StartPlan.Make(Index(text, world), StartPlanTests.Slot, MissionStartPoint.At(trigger), choice, dock);
+        StartPlan.Make(Index(text, world), StartPlanTests.Host, MissionStartPoint.At(trigger), choice, dock);
 
     private static StartPlace Place(string text, string trigger, MissionWorld? world = null) =>
         Plan(text, trigger, world).Place;
@@ -576,7 +576,7 @@ public sealed class StartPlacesTests
         // and the mission start without a trigger then have the same place.
         var hinted = Story.Replace("nickname = p_start\n", "nickname = p_start\nsystem = ol_sys_a\n");
         Assert.Equal((StartPlaceKind.Camera, null), (Place(hinted, "p_start").Kind, Place(hinted, "p_start").System));
-        Assert.Null(StartPlan.Make(Index(hinted), StartPlanTests.Slot, MissionStartPoint.MissionStart).Place.System);
+        Assert.Null(StartPlan.Make(Index(hinted), StartPlanTests.Host, MissionStartPoint.MissionStart).Place.System);
     }
 
     /// <summary>Review fix: a launch without a point in its system starts at the base of the launch. Its dock is the
@@ -714,11 +714,11 @@ public sealed class StartPlacesTests
         var text = Story.Replace("Act_ActTrig = p_bar", "Act_MovePlayer = 100, 0, 100, 500\nAct_ActTrig = p_bar")
             .Replace("nickname = p_start\n", "nickname = p_start\nsystem = ol_sys_a\n");
 
-        var place = StartPlan.Make(Index(text), StartPlanTests.Slot, MissionStartPoint.MissionStart).Place;
+        var place = StartPlan.Make(Index(text), StartPlanTests.Host, MissionStartPoint.MissionStart).Place;
 
         Space(place, "ol_sys_a", new Vector3(100, 0, 100), "'Move player' of p_start.");
         Assert.Equal(StartPlaceKind.Camera,
-            StartPlan.Make(Index(Story), StartPlanTests.Slot, MissionStartPoint.MissionStart).Place.Kind);
+            StartPlan.Make(Index(Story), StartPlanTests.Host, MissionStartPoint.MissionStart).Place.Kind);
     }
 
     /// <summary>The world knows the system of each base without letter case, also in each copy of it.</summary>

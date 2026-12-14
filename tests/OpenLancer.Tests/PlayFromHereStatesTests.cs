@@ -81,12 +81,12 @@ public sealed class PlayFromHereStatesTests
     {
         var index = Index(StartPlanTests.Script);
 
-        var states = PlayFromHereStates.Make(index, StartPlanTests.Slot, Suggested, CancellationToken.None);
+        var states = PlayFromHereStates.Make(index, StartPlanTests.Host, Suggested, CancellationToken.None);
 
         Assert.Equal(index.Triggers.Count, states.Count);
         foreach (var trigger in index.Triggers)
         {
-            var plan = StartPlan.Make(index, StartPlanTests.Slot, MissionStartPoint.At(trigger.Nickname), checkSetup: false);
+            var plan = StartPlan.Make(index, StartPlanTests.Host, MissionStartPoint.At(trigger.Nickname), checkSetup: false);
             var state = states[trigger.Nickname.ToUpperInvariant()];
             Assert.Equal((plan.CanStart, plan.Place, plan.Reason), (state.CanStart, state.Place, state.Reason));
         }
@@ -115,8 +115,11 @@ public sealed class PlayFromHereStatesTests
         Assert.True(states.CanPlay(analysis.Index.Trigger("s_mid")!));
     }
 
+    /// <summary>A trigger of a new mission outside the story slots gets a Play button, as a trigger of a slot. A new
+    /// link of the script starts a new pass, also with the same index, and its start trigger then starts at the base of
+    /// the link.</summary>
     [Fact]
-    public void AScriptWithoutAStorySlotShowsNoButtonAndKeepsNoSpace()
+    public void ATriggerOfANewMissionGetsAPlayButton()
     {
         var analysis = Analysis(StartPlanTests.Script, null);
         var states = AtOnce();
@@ -124,13 +127,14 @@ public sealed class PlayFromHereStatesTests
         states.Sync(analysis, Suggested, false);
         var trigger = analysis.Index.Trigger("t_chosen")!;
 
-        Assert.False(states.KeepsSpace);
-        Assert.False(states.Shows(NodeOf(Graph(analysis), "t_chosen")));
-        Assert.Equal(StartPlan.NoSlotReason, states.Of(trigger)!.Reason);
-        Assert.False(states.CanPlay(trigger));
-        Assert.Equal(StartPlan.RefusalPrefix + StartPlan.NoSlotReason, states.Tooltip(trigger, false));
-        states.Sync(Analysis(StartPlanTests.Script, StartPlanTests.Slot), Suggested, false);
         Assert.True(states.KeepsSpace);
+        Assert.True(states.Shows(NodeOf(Graph(analysis), "t_chosen")));
+        Assert.True(states.CanPlay(trigger));
+        Assert.Null(states.Of(trigger)!.Reason);
+        Assert.Equal(1, states.Passes);
+        states.Sync(analysis with { Script = analysis.Script with { Link = StartPlanTests.Link } }, Suggested, false);
+        Assert.Equal(2, states.Passes);
+        Assert.Equal("At base ol_base_b", states.Of(analysis.Index.Trigger("t_start")!)!.Place.Text);
     }
 
     [Fact]

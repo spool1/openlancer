@@ -60434,10 +60434,9 @@
                 "enum": [
                   "mission_start",
                   "checkpoint",
-                  "approximate",
-                  "test_script"
+                  "approximate"
                 ],
-                "description": "The kind of the start: mission_start, checkpoint, approximate or test_script. An approximate start rebuilds the state of the path with setup triggers."
+                "description": "The kind of the start: mission_start, checkpoint or approximate. An approximate start rebuilds the state of the path with setup triggers."
               },
               "start_name": {
                 "type": "string",
@@ -60455,7 +60454,7 @@
                   "string",
                   "null"
                 ],
-                "description": "The story slot of the script, for example M02, or none."
+                "description": "The story slot of the script, for example M02, or none for a new mission."
               },
               "stage": {
                 "type": "integer",
@@ -60852,7 +60851,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "description": "The mission script of the play, for example msn:DATA\\MISSIONS\\M01A\\m01a.ini. OpenLancer plays only the scripts of the 14 story slots. A prefab: reference gives invalid_argument."
+            "description": "The mission script of the play, for example msn:DATA\\MISSIONS\\M01A\\m01a.ini. A script without a story slot plays as a new mission. A prefab: reference gives invalid_argument."
           },
           "start": {
             "type": "string",
@@ -60909,10 +60908,9 @@
             "enum": [
               "mission_start",
               "checkpoint",
-              "approximate",
-              "test_script"
+              "approximate"
             ],
-            "description": "The kind of the start: mission_start, checkpoint, approximate or test_script."
+            "description": "The kind of the start: mission_start, checkpoint or approximate."
           },
           "start_name": {
             "type": "string",

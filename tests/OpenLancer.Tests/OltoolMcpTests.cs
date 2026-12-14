@@ -462,10 +462,10 @@ public sealed class OltoolMcpTests
             var client = server.Client;
             Task<JsonElement> Call(string tool, string arguments = "{}") => calls.Call(client, tool, arguments);
 
-            // 1. A new script has no story slot, so its plan cannot start. The plan is data, not an error.
+            // 1. A new script has no story slot. It plays as a new mission, so its plan is ready and has no slot.
             await Call("studio_status");
             await Call("mission_edit", $$"""{ "commands": [ { "kind": "create_script", "path": {{Json(test)}} } ] }""");
-            var noSlot = (await Call("mission_start_plan", $$"""{ "script": {{Json($"msn:{test}")}} }"""))
+            var newMission = (await Call("mission_start_plan", $$"""{ "script": {{Json($"msn:{test}")}} }"""))
                 .GetProperty("plan");
 
             // Workflow 3, steps 1 and 2: pick the slot script that the mod changes, and read it.
@@ -557,8 +557,8 @@ public sealed class OltoolMcpTests
             var gate = await Call("check");
             var saved = await Call("save");
 
-            Assert.Equal(("refused", "test_script", StartPlan.NoSlotReason),
-                (Text(noSlot, "status"), Text(noSlot, "kind"), Text(noSlot, "reason")));
+            Assert.Equal(("ready", "mission_start"), (Text(newMission, "status"), Text(newMission, "kind")));
+            Assert.False(newMission.TryGetProperty("slot", out var slot) && slot.ValueKind != JsonValueKind.Null);
             Assert.Equal(($"msn:{Story}", "M02", "act"), (Text(picked, "ref"), Text(picked, "slot"), Text(picked, "mod_id")));
             Assert.Equal([$"sec:{StoryShips}#NPCShipArch/my_pirate_build"], Texts(build.GetProperty("adds")));
             Assert.Equal("Agent: Add the pirate ambush", Text(batch, "undo_label"));

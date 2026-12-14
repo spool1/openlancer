@@ -57,9 +57,10 @@ internal sealed class PlayFromHereStates(
     private readonly Func<Func<Pass>, CancellationToken, Task<Pass>> run =
         runner ?? ((pass, token) => Task.Run(pass, token));
 
-    // The key of the last pass that started: the script, the index of its model and the place choice of its play start.
-    // The trigger of the play start is not in the key, because no plan of a trigger reads it.
-    private (string Script, MissionIndex Index, string Place)? key;
+    // The key of the last pass that started: the script, the index of its model, its script info and the place choice of
+    // its play start. The info gives the play host, and the link of a new mission gives the place of its start
+    // triggers. The trigger of the play start is not in the key, because no plan of a trigger reads it.
+    private (string Script, MissionIndex Index, MissionScriptInfo Info, string Place)? key;
     private (Task<Pass> Task, CancellationTokenSource Cancel)? running;
     private Pass? last;
 
@@ -74,9 +75,8 @@ internal sealed class PlayFromHereStates(
     /// without letter case.</summary>
     internal sealed record Pass(string Script, MissionIndex Index, string Place, IReadOnlyDictionary<string, TriggerStart> States);
 
-    /// <summary>True while the graph shows the open mission outside prefab mode, and its script has a story slot. Each
-    /// trigger node then keeps the space of the button, also without a button, so the titles do not move when a pass
-    /// changes the states.</summary>
+    /// <summary>True while the graph shows the open mission outside prefab mode. Each trigger node then keeps the space of
+    /// the button, also without a button, so the titles do not move when a pass changes the states.</summary>
     public bool KeepsSpace { get; private set; }
 
     /// <summary>The number of passes that started, for the tests.</summary>
@@ -96,20 +96,21 @@ internal sealed class PlayFromHereStates(
         Take();
         problems.Clear();
         clicked = null;
-        KeepsSpace = open?.Script.Slot != null;
+        KeepsSpace = open != null;
         if (open == null)
             return;
         var script = open.Script.Path;
         if (last != null && (!VfsPath.Comparer.Equals(last.Script, script) || last.Place != setting.Place))
             last = null;
-        if (inTransaction || key is var (keyScript, keyIndex, keyPlace) && VfsPath.Comparer.Equals(keyScript, script) &&
-            ReferenceEquals(keyIndex, open.Index) && keyPlace == setting.Place)
+        if (inTransaction || key is var (keyScript, keyIndex, keyInfo, keyPlace) &&
+            VfsPath.Comparer.Equals(keyScript, script) && ReferenceEquals(keyIndex, open.Index) && keyInfo == open.Script &&
+            keyPlace == setting.Place)
             return;
         Cancel();
-        key = (script, open.Index, setting.Place);
+        key = (script, open.Index, open.Script, setting.Place);
         var cancel = new CancellationTokenSource();
-        var (index, slot, token) = (open.Index, open.Script.Slot, cancel.Token);
-        running = (run(() => new Pass(script, index, setting.Place, Make(index, slot, setting, token)), token), cancel);
+        var (index, host, token) = (open.Index, open.Script.Host, cancel.Token);
+        running = (run(() => new Pass(script, index, setting.Place, Make(index, host, setting, token)), token), cancel);
         Passes++;
         Take();
     }
@@ -222,7 +223,7 @@ internal sealed class PlayFromHereStates(
     /// pass checks the cancel token before each trigger. Equal start places become one object.
     /// </summary>
     /// <exception cref="OperationCanceledException">The token cancelled the pass.</exception>
-    internal static IReadOnlyDictionary<string, TriggerStart> Make(MissionIndex index, StorySlot? slot,
+    internal static IReadOnlyDictionary<string, TriggerStart> Make(MissionIndex index, StartHost host,
         PlayStartSetting setting, CancellationToken token)
     {
         var (place, dock) = setting.PlaceChoice;
@@ -233,7 +234,7 @@ internal sealed class PlayFromHereStates(
             token.ThrowIfCancellationRequested();
             if (trigger.IsDuplicate)
                 continue;
-            var plan = StartPlan.Make(index, slot, MissionStartPoint.At(trigger.Nickname), place, dock, checkSetup: false);
+            var plan = StartPlan.Make(index, host, MissionStartPoint.At(trigger.Nickname), place, dock, checkSetup: false);
             if (!places.TryGetValue(plan.Place, out var shared))
                 places[plan.Place] = shared = plan.Place;
             states[trigger.Nickname] = new TriggerStart(plan.CanStart, shared, plan.CanStart ? Tip(plan, setting) : "",

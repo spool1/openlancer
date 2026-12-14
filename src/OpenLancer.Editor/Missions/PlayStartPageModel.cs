@@ -54,8 +54,15 @@ internal sealed record PlayStartPageModel(string Script, PlayStartSetting Settin
 
     // The tooltips of section 8.3 of the M6c design.
     public const string StartTip = "The point where Play starts the mission.";
-    public const string SlotTip = "The story slot of the mission. The start save names its mission.";
-    public const string StageTip = "The story stage in the start save. After the accept, it is the accept stage of the slot.";
+    public const string SlotTip = "The story slot of the mission, or the nickname of a new mission outside the story " +
+                                  "slots. The start save names it.";
+    public const string StageTip = "The story stage in the start save. After the accept, it is the accept stage of the " +
+                                   "slot. A new mission does not change the stage. It plays at the stage of the first " +
+                                   "window of its link, or after the story when it has no link.";
+
+    // The labels of the row of the host.
+    public const string SlotLabel = "Story slot";
+    public const string NewMissionLabel = "New mission";
     public const string AcceptTip = "The start comes after the player accepts the mission.";
     public const string PlaceTip = "Where the player starts. The suggestion is where the player is at this trigger in the " +
                                    "game: docked at a base, or in space at a point. After a launch without a point, the " +
@@ -117,7 +124,7 @@ internal sealed record PlayStartPageModel(string Script, PlayStartSetting Settin
     {
         var (place, dock) = setting.PlaceChoice;
         return new PlayStartPageModel(analysis.Script.Path, setting,
-            StartPlan.Make(analysis.Index, analysis.Script.Slot, setting.Start, place, dock));
+            StartPlan.Make(analysis.Index, analysis.Script.Host, setting.Start, place, dock));
     }
 
     /// <summary>
@@ -278,6 +285,11 @@ internal sealed record PlayStartPageModel(string Script, PlayStartSetting Settin
     }
 
     /// <summary>The story stage: its name and its number.</summary>
+    /// <summary>The label and the value of the row of the host: the story slot, or the nickname of a new
+    /// mission.</summary>
+    public (string Label, string Value) HostRow =>
+        Plan.Host.Slot is { } slot ? (SlotLabel, slot.Slot) : (NewMissionLabel, Plan.Host.Name);
+
     public string StageText =>
         $"{StoryStages.NameOf(Plan.Stage)} ({Plan.Stage.ToString(CultureInfo.InvariantCulture)})";
 

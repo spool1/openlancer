@@ -126,10 +126,9 @@ internal sealed partial class EditorWindow : IPlayEditor, IGamePlayHost, IMissio
 
     ConsoleLog IMissionPlayEditor.Log => Log;
 
-    (MissionIndex Index, StorySlot? Slot)? IMissionPlayEditor.IndexOf(string script) =>
-        Missions.Analysis(script) is { } analysis ? (analysis.Index, analysis.Script.Slot) : null;
+    MissionIndex? IMissionPlayEditor.IndexOf(string script) => Missions.Analysis(script)?.Index;
 
-    (MissionIndex Index, StorySlot? Slot)? IMissionPlayEditor.ModelOf(string script, out string? problem)
+    (MissionIndex Index, StartHost Host)? IMissionPlayEditor.ModelOf(string script, out string? problem)
     {
         problem = null;
         if (Session?.Edits is not { } edits)
@@ -141,7 +140,7 @@ internal sealed partial class EditorWindow : IPlayEditor, IGamePlayHost, IMissio
         try
         {
             var model = edits.Missions.Model(script);
-            return (model.Index, model.Analysis.Script.Slot);
+            return (model.Index, model.Analysis.Script.Host);
         }
         catch (EditException e)
         {

@@ -246,7 +246,7 @@ public static partial class RunJson
             OpenLancerTarget, plan.CanStart ? StartPlanStatus.Ready : StartPlanStatus.Refused, plan.Kind, plan.StartName)
         {
             Reason = plan.Reason,
-            Slot = plan.Slot?.Slot,
+            Slot = plan.Host.Slot?.Slot,
             Path = plan.Path.Select(Ref).ToList(),
             ActiveSet = plan.ActiveSet.Select(Ref).ToList(),
             Warnings = plan.Warnings,

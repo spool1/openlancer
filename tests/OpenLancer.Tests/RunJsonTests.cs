@@ -253,19 +253,23 @@ public sealed class RunJsonTests
         Assert.False(m.Session.CanUndo);
     }
 
-    /// <summary>The start plan query (section 7.2 of the M6c design): a plan that cannot start is data, not an
-    /// error.</summary>
+    /// <summary>The start plan query (section 7.2 of the M6c design): a script without a story slot plays as a new
+    /// mission, so its plan is ready and has no slot. A plan that cannot start is data, not an error.</summary>
     [Fact]
     public void ARefusedPlanIsDataWithItsReason()
     {
         using var m = Create();
         var request = RunJson.ReadStartRequest(new JsonObject { ["script"] = ScriptRefText, ["start"] = Trg("ol_wave") });
 
-        var view = m.Missions.Queries.StartPlan(request);
+        var ready = m.Missions.Queries.StartPlan(request);
+        var refused = StartPlan.Make(MissionTestData.Index(StartPlanTests.NoConditionPath), StartPlanTests.Host,
+            MissionStartPoint.At("s_chosen"));
+        var view = RunJson.View(refused, 1);
         var json = JsonSerializer.Serialize(view, EditJson.Options);
 
-        Assert.Equal((StartPlanStatus.Refused, StartKind.TestScript), (view.Status, view.Kind));
-        Assert.Equal(StartPlan.NoSlotReason, view.Reason);
+        Assert.Equal((StartPlanStatus.Ready, null), (ready.Status, ready.Slot));
+        Assert.Equal((StartPlanStatus.Refused, StartKind.Approximate), (view.Status, view.Kind));
+        Assert.Equal(StartPlanTests.NoConditionReason, view.Reason);
         Assert.Contains("\"status\":\"refused\"", json);
         Assert.Contains("\"start\":\"trg:", json);
         Assert.Contains("\"target\":\"openlancer\"", json);

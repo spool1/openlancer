@@ -396,7 +396,7 @@ public sealed class DryRunTests
 
         run.Add(DryRunInput.StartAt("T_CHOSEN"));
 
-        var plan = StartPlan.Make(index, StartPlanTests.Slot, MissionStartPoint.At("t_chosen"));
+        var plan = StartPlan.Make(index, StartPlanTests.Host, MissionStartPoint.At("t_chosen"));
         Assert.Equal([DryRunInput.StartAt("T_CHOSEN")], run.Inputs);
         Assert.Equal("Step 1: Start at t_chosen", Assert.Single(run.State.Trace.Steps).Title);
         Assert.Equal(plan.ActiveSet.Order(), run.State.Machine.Active.Select(t => t.Nickname).Order());

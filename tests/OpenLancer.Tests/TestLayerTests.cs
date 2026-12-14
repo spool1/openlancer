@@ -11,7 +11,7 @@ namespace OpenLancer.Tests;
 public sealed class TestLayerTests
 {
     private static StartPlan Plan(string trigger) =>
-        StartPlan.Make(MissionTestData.Index(StartPlanTests.Script), StartPlanTests.Slot, MissionStartPoint.At(trigger));
+        StartPlan.Make(MissionTestData.Index(StartPlanTests.Script), StartPlanTests.Host, MissionStartPoint.At(trigger));
 
     [Fact]
     public void TheLayerLoadsAsATierOneMod()

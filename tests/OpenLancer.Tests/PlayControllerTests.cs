@@ -1703,7 +1703,7 @@ public sealed class PlayControllerTests : IDisposable
     [Fact]
     public async Task AStartThatCannotStartStartsNoGameAndGivesItsReason()
     {
-        var mission = new FakeMissionStart { RefuseWith = "This mission script has no story slot." };
+        var mission = new FakeMissionStart { RefuseWith = StartPlanTests.NoConditionReason };
 
         var result = play.RequestMission(mission);
         play.Update(false, false);
@@ -1712,8 +1712,8 @@ public sealed class PlayControllerTests : IDisposable
         Assert.Equal(PlayStatus.Idle, play.Status);
         var error = (await result.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Error!;
         Assert.Equal(EditErrorKind.Refused, error.Kind);
-        Assert.Equal("This mission script has no story slot.", error.Message);
-        Assert.Equal("Play from here is not available: This mission script has no story slot.", Console[^1]);
+        Assert.Equal(StartPlanTests.NoConditionReason, error.Message);
+        Assert.Equal("Play from here is not available: " + StartPlanTests.NoConditionReason, Console[^1]);
     }
 
     /// <summary>The save of Play gives its error to the request: the save gate and files that changed outside the

@@ -102,7 +102,7 @@ public sealed class MissionPlayTests : IDisposable
     public void AClickOnAPlayButtonPlaysTheStartOfItsState()
     {
         plays.SetPlayStart(ScriptPath, new PlayStartSetting("t_restore", "base:ol_base_a"));
-        var states = PlayFromHereStates.Make(editor.Index, editor.Slot, plays.PlayStartOf(ScriptPath),
+        var states = PlayFromHereStates.Make(editor.Index, editor.Host, plays.PlayStartOf(ScriptPath),
             System.Threading.CancellationToken.None);
         var state = states["t_kill"];
         var buttons = Buttons();
@@ -115,7 +115,7 @@ public sealed class MissionPlayTests : IDisposable
         Assert.Null(buttons.PlayClick(plays, ScriptPath));
         Assert.Equal(new PlayStartSetting("t_kill", "base:ol_base_a"), plays.PlayStartOf(ScriptPath));
         var start = Assert.IsType<MissionPlayStart>(Assert.Single(editor.Requests));
-        var plan = StartPlan.Make(editor.Index, editor.Slot, start.Request.Start, start.Request.Place, start.Request.PlaceBase);
+        var plan = StartPlan.Make(editor.Index, editor.Host, start.Request.Start, start.Request.Place, start.Request.PlaceBase);
         Assert.Equal(MissionStartPoint.At("t_kill"), start.Request.Start);
         Assert.True(start.Request.FromPlayStart);
         Assert.Equal((state.CanStart, state.Place), (plan.CanStart, plan.Place));
@@ -311,14 +311,14 @@ public sealed class MissionPlayTests : IDisposable
     public async Task AnAgentRequestWithAPlanThatCannotStartIsRefusedBeforeTheQuestion()
     {
         editor.UnsavedMod = "act";
-        editor.Slot = null;
+        editor.Index = MissionTestData.Index(StartPlanTests.NoConditionPath);
 
-        var noSlot = await Request(AgentRequest("t_kill"));
+        var noCondition = await Request(AgentRequest("s_chosen"));
 
-        Assert.Equal(EditErrorKind.Refused, noSlot.Error!.Kind);
-        Assert.Equal(StartPlan.NoSlotReason, noSlot.Error.Message);
-        Assert.Equal(StartRefusal.NoSlot, noSlot.Plan!.Refusal);
-        editor.Slot = StartPlanTests.Slot;
+        Assert.Equal(EditErrorKind.Refused, noCondition.Error!.Kind);
+        Assert.Equal(StartPlanTests.NoConditionReason, noCondition.Error.Message);
+        Assert.Equal(StartRefusal.NoCondition, noCondition.Plan!.Refusal);
+        editor.Index = MissionTestData.Index(StartPlanTests.Script);
         Assert.Equal(EditErrorKind.NotFound, (await Request(AgentRequest("t_gone"))).Error!.Kind);
         Assert.Equal(StartPlan.NoTriggerReason("t_gone"), (await Request(AgentRequest("t_gone"))).Error!.Message);
         editor.Missing = "The session has no such mission script.";
@@ -465,12 +465,12 @@ public sealed class MissionPlayTests : IDisposable
     [Fact]
     public void AStartThatCannotStartTellsWhy()
     {
-        editor.Slot = null;
-        var start = new MissionPlayStart(plays, new MissionPlayRequest(ScriptPath, MissionStartPoint.MissionStart));
+        editor.Index = MissionTestData.Index(StartPlanTests.NoConditionPath);
+        var start = new MissionPlayStart(plays, new MissionPlayRequest(ScriptPath, MissionStartPoint.At("s_chosen")));
 
         Assert.Null(start.Prepare());
 
-        Assert.Equal(StartPlan.NoSlotReason, start.Refusal);
+        Assert.Equal(StartPlanTests.NoConditionReason, start.Refusal);
         Assert.Empty(Console);
         Assert.Null(start.Plan);
     }
@@ -506,19 +506,35 @@ public sealed class MissionPlayTests : IDisposable
         Assert.Equal("t_kill", plays.PlayStartOf(ScriptPath).Trigger);
     }
 
-    /// <summary>The name of a start comes from the kind of the plan: a script without a story slot gives "Test script"
-    /// on the toolbar chip, as on the Play start page.</summary>
+    /// <summary>The name of a start comes from the kind of the plan, on the toolbar chip as on the Play start page. The
+    /// kind does not depend on the host, so a new mission gives the same name as a slot.</summary>
     [Fact]
     public void TheNameOfTheStartIsTheNameOfThePlan()
     {
         plays.SetPlayStart(ScriptPath, new PlayStartSetting("t_restore", "suggested"));
         Assert.Equal("Checkpoint t_restore", plays.StartNameOf(ScriptPath));
 
-        editor.Slot = null;
+        editor.Host = StartHost.NewMission("ol_test");
 
-        Assert.Equal("Test script", plays.StartNameOf(ScriptPath));
-        Assert.Equal(StartPlan.Make(editor.Index, null, MissionStartPoint.At("t_restore")).StartName,
+        Assert.Equal("Checkpoint t_restore", plays.StartNameOf(ScriptPath));
+        Assert.Equal(StartPlan.Make(editor.Index, editor.Host, MissionStartPoint.At("t_restore")).StartName,
             plays.StartNameOf(ScriptPath));
+    }
+
+    /// <summary>F5 of a script without a story slot plays it as a new mission. The start save has no story mission, and
+    /// the save section of the new missions names the mission and its script.</summary>
+    [Fact]
+    public void AStartOfANewMissionWritesTheSaveSectionOfTheNewMissions()
+    {
+        editor.Host = StartHost.NewMission("ol_test");
+        var start = new MissionPlayStart(plays, new MissionPlayRequest(ScriptPath, MissionStartPoint.MissionStart));
+
+        var text = File.ReadAllText(start.Prepare()!.Save);
+
+        Assert.Equal(StartKind.MissionStart, start.Plan!.Kind);
+        Assert.Contains("Mission = No_Mission\r\nMissionNum = 42\r\n", text);
+        Assert.Contains("[OLMissions]\r\nversion = 2\r\nrunning = ol_test\r\nscript = MISSIONS\\TEST\\test.ini\r\n", text);
+        Assert.Null(start.Refusal);
     }
 
     private static MissionScriptsChange Renames(params (string From, string To)[] pairs) =>
@@ -610,7 +626,7 @@ public sealed class MissionPlayTests : IDisposable
 
         public MissionIndex Index { get; set; } = MissionTestData.Index(StartPlanTests.Script);
 
-        public StorySlot? Slot { get; set; } = StartPlanTests.Slot;
+        public StartHost Host { get; set; } = StartPlanTests.Host;
 
         /// <summary>The ship package of the Play menu, or null for the default ship.</summary>
         public string? PlayPackage { get; set; }
@@ -653,15 +669,15 @@ public sealed class MissionPlayTests : IDisposable
 
         public (string Title, string Message, IReadOnlyList<Choice> Choices, Action Cancel)? Asked { get; private set; }
 
-        public (MissionIndex Index, StorySlot? Slot)? IndexOf(string script) => (Index, Slot);
+        public MissionIndex? IndexOf(string script) => Index;
 
         /// <summary>The reason of a script that the session does not have, or null.</summary>
         public string? Missing { get; set; }
 
-        public (MissionIndex Index, StorySlot? Slot)? ModelOf(string script, out string? problem)
+        public (MissionIndex Index, StartHost Host)? ModelOf(string script, out string? problem)
         {
             problem = Missing;
-            return Missing == null ? (Index, Slot) : null;
+            return Missing == null ? (Index, Host) : null;
         }
 
         /// <summary>The place of a start at the Scene camera, or null for the point of the plan.</summary>

@@ -375,8 +375,8 @@ public sealed partial class AgentMissionToolTests
     }
 
     /// <summary>A start plan of a script in a story slot gives the status ready, with the kind and the path of the
-    /// start. A plan of the start of the mission is exact. A plan that cannot start is data: the test script has no story
-    /// slot, so its plan gives the status refused and the reason. The query changes nothing.</summary>
+    /// start. A plan of the start of the mission is exact. The test script has no story slot, so it plays as a new
+    /// mission: its plan is ready and has no slot. The query changes nothing.</summary>
     [Fact]
     public void AStartPlanGivesItsStatusAsData()
     {
@@ -386,7 +386,7 @@ public sealed partial class AgentMissionToolTests
 
         var kill = Ok(host, "mission_start_plan", Plan(Story, $"trg:{StoryJson}#t_kill"))["plan"]!;
         var start = Ok(host, "mission_start_plan", Plan(Story))["plan"]!;
-        var refused = Ok(host, "mission_start_plan", Plan(Script, $"trg:{S}#ol_wave"))["plan"]!;
+        var newMission = Ok(host, "mission_start_plan", Plan(Script, $"trg:{S}#ol_wave"))["plan"]!;
         var dock = Ok(host, "mission_start_plan", Plan(Story, $"trg:{StoryJson}#t_kill", """, "start_place": "base:ol_base_a" """))["plan"]!;
         var section = Ok(host, "mission_start_plan", Plan(Story, $"sec:{StoryJson}#Trigger/t_kill"))["plan"]!;
 
@@ -398,8 +398,8 @@ public sealed partial class AgentMissionToolTests
         Assert.NotNull(kill["place"]);
         Assert.Equal(("ready", "mission_start", "mission_start"),
             ((string?)start["status"], (string?)start["kind"], (string?)start["start"]));
-        Assert.Equal(("refused", "test_script", StartPlan.NoSlotReason),
-            ((string?)refused["status"], (string?)refused["kind"], (string?)refused["reason"]));
+        Assert.Equal(("ready", null, null),
+            ((string?)newMission["status"], (string?)newMission["slot"], (string?)newMission["reason"]));
         Assert.Equal("base", (string?)dock["place"]!["kind"]);
         // A sec: reference of the trigger section gives the same plan.
         Assert.Equal(kill.ToJsonString(), section.ToJsonString());

@@ -24,7 +24,7 @@ public sealed class PlayStartSaveTests : IDisposable
 
     private string Write(StartSavePlace place, string trigger = "t_chosen", StartSaveShip? ship = null)
     {
-        var plan = StartPlan.Make(Index(StartPlanTests.Script), StartPlanTests.Slot, MissionStartPoint.At(trigger));
+        var plan = StartPlan.Make(Index(StartPlanTests.Script), StartPlanTests.Host, MissionStartPoint.At(trigger));
         var file = System.IO.Path.Combine(folder, "start.fl");
         File.WriteAllText(file, StartSaveText.OpenLancer(plan, place, DateTime.Now, ship));
         return file;

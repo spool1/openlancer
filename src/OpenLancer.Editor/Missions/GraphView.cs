@@ -1348,7 +1348,7 @@ internal sealed partial class GraphView : IDisposable
         playStartNode = open && playStart.Start.Trigger is { } start && graph.Index.Trigger(start) is { } startTrigger
             ? graph.NodeOf(startTrigger)
             : null;
-        // The Play buttons of the nodes: only the open mission outside prefab mode, and only a script with a story slot.
+        // The Play buttons of the nodes: only the open mission outside prefab mode.
         missions.PlayHere.Sync(open ? analysis : null, playStart, window.Session?.Edits.InTransaction == true);
         playButtons = missions.PlayHere.KeepsSpace;
         // The live view of a mission play comes before the dry run (section 6.3 of the M6c design).

@@ -494,7 +494,7 @@ public sealed class MissionQueries
         var model = editor.Model(request.Script);
         if (request.Start.Trigger is { } name && model.Index.Trigger(name) is not { IsDuplicate: false })
             throw new EditException(MissionErrors.TriggerNotFoundError(model.Script, name) with { Field = "start" });
-        var plan = Run.StartPlan.Make(model.Index, model.Analysis.Script.Slot, request.Start, request.Place,
+        var plan = Run.StartPlan.Make(model.Index, model.Analysis.Script.Host, request.Start, request.Place,
             request.PlaceBase);
         return RunJson.View(plan, model.Version);
     }

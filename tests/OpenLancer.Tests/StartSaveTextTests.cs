@@ -20,7 +20,7 @@ public sealed class StartSaveTextTests
     private static readonly StartSavePlace InSpace = new("ol_sys_a", null, new Vector3(-33270, 0, -25039),
         Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2));
 
-    private static StartPlan Plan(string? trigger) => StartPlan.Make(Index(StartPlanTests.Script), StartPlanTests.Slot,
+    private static StartPlan Plan(string? trigger) => StartPlan.Make(Index(StartPlanTests.Script), StartPlanTests.Host,
         trigger == null ? MissionStartPoint.MissionStart : MissionStartPoint.At(trigger));
 
     private static SaveGame Read(string text) => SaveGame.FromString("start.fl", text);
@@ -123,7 +123,7 @@ public sealed class StartSaveTextTests
     {
         var text = StartPlanTests.Script.Replace("Act_ActTrig = t_scene",
             "Act_AddAmbient = scripts\\ol\\ol_amb.thn, ol_room, ol_base_a\nAct_ActTrig = t_scene");
-        var plan = StartPlan.Make(Index(text), StartPlanTests.Slot, MissionStartPoint.At("t_chosen"));
+        var plan = StartPlan.Make(Index(text), StartPlanTests.Host, MissionStartPoint.At("t_chosen"));
         var room = FLHash.CreateLocationID("ol_base_a", "ol_room");
 
         var save = StartSaveText.OpenLancer(plan, InSpace, Time);
@@ -196,8 +196,87 @@ public sealed class StartSaveTextTests
     [Fact]
     public void APlanThatCannotStartHasNoStartSave()
     {
-        var plan = StartPlan.Make(Index(StartPlanTests.Script), null, MissionStartPoint.MissionStart);
+        var plan = StartPlan.Make(Index(StartPlanTests.NoConditionPath), StartPlanTests.Host, MissionStartPoint.At("s_chosen"));
 
         Assert.Throws<ArgumentException>(() => StartSaveText.OpenLancer(plan, InSpace, Time));
+    }
+
+    /// <summary>
+    /// The mission start of a new mission with a link (section 5.2 of the mission list design): no story mission, the
+    /// stage of the first window, the save section of the new missions with the nickname and the script of the link,
+    /// and no accept. The game list runner accepts the mission at the load. The fork reads the text back.
+    /// </summary>
+    [Fact]
+    public void TheMissionStartOfANewMissionWritesTheSaveSectionOfTheNewMissions()
+    {
+        var plan = StartPlan.Make(Index(StartPlanTests.Script), StartHost.NewMission(StartPlanTests.Link),
+            MissionStartPoint.MissionStart);
+        var text = StartSaveText.OpenLancer(plan, StartSavePlace.AtBase("ol_sys_a", "ol_base_b"), Time);
+        var save = Read(text);
+
+        Assert.EndsWith("""
+            [StoryInfo]
+            Mission = No_Mission
+            MissionNum = 12
+            delta_worth = -1
+
+            [OLMissions]
+            version = 2
+            running = ol_rescue
+            script = missions\test\test.ini
+
+            [MissionState]
+            mission_accepted = 0
+
+            [BStoryMissionDone]
+
+            """.ReplaceLineEndings("\r\n"), text);
+        Assert.Equal("OpenLancer start: ol_rescue, Mission start", StartSaveText.Description(plan));
+        Assert.Equal(("ol_rescue", @"missions\test\test.ini"), (save.OLMissions!.Running, save.OLMissions.Script));
+        Assert.Equal(("No_Mission", 12), (save.StoryInfo!.Mission, save.StoryInfo.MissionNum));
+    }
+
+    /// <summary>A checkpoint of a new mission without a link (section 5.3 of the mission list design): the stage after
+    /// the story, the default nickname and the install path of the script below the data folder, the accept and the
+    /// line of the checkpoint.</summary>
+    [Fact]
+    public void ACheckpointOfANewMissionWritesTheAcceptAndItsTrigger()
+    {
+        var index = Index("""
+            [Trigger]
+            nickname = c_start
+            InitState = ACTIVE
+            Cnd_True = no_params
+            Act_Save = c_restore, 1
+
+            [Trigger]
+            nickname = c_restore
+            Cnd_True = no_params
+            Act_ChangeState = SUCCEED
+            """);
+        var plan = StartPlan.Make(index, StartHost.NewMission("test"), MissionStartPoint.At("c_restore"));
+        var text = StartSaveText.OpenLancer(plan, InSpace, Time);
+
+        Assert.EndsWith($$"""
+            [StoryInfo]
+            Mission = No_Mission
+            MissionNum = 42
+            delta_worth = -1
+
+            [OLMissions]
+            version = 2
+            running = test
+            script = MISSIONS\TEST\test.ini
+
+            [MissionState]
+            mission_accepted = 1
+
+            [TriggerSave]
+            trigger = {{FLHash.CreateID("c_restore")}}
+
+            [BStoryMissionDone]
+
+            """.ReplaceLineEndings("\r\n"), text);
+        Assert.Equal("OpenLancer start: test, Checkpoint c_restore", StartSaveText.Description(plan));
     }
 }

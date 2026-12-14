@@ -158,7 +158,7 @@ public sealed class StartWorldTests
     private static StartPlan Plan(string text, string trigger = "t_chosen",
         StartPlaceChoice choice = StartPlaceChoice.Suggested, string? dock = null, StartSavePlace? play = null)
     {
-        var plan = StartPlan.Make(Index(text, World()), StartPlanTests.Slot, MissionStartPoint.At(trigger), choice, dock,
+        var plan = StartPlan.Make(Index(text, World()), StartPlanTests.Host, MissionStartPoint.At(trigger), choice, dock,
             play: play);
         Assert.True(plan.CanStart, plan.Reason);
         return plan;
@@ -1061,7 +1061,7 @@ public sealed class StartWorldTests
             nickname = ol_far_wing
             system = ol_sys_c
             jumper = true
-            """), ThreeSystems()), StartPlanTests.Slot, MissionStartPoint.At("t_chosen"));
+            """), ThreeSystems()), StartPlanTests.Host, MissionStartPoint.At("t_chosen"));
 
         Assert.True(plan.CanStart, plan.Reason);
         var wing = Companion(plan, "ol_far_wing");
@@ -1425,7 +1425,7 @@ public sealed class StartWorldTests
             .Select((change, at) => (change, at)).Where(p => p.change.Kind == MachineChangeKind.Ran)
             .Select(p => $"{p.change.Trigger.Nickname} {facts.Systems[p.at] ?? "-"}"));
 
-        var plan = StartPlan.Make(index, StartPlanTests.Slot, MissionStartPoint.At("t_chosen"),
+        var plan = StartPlan.Make(index, StartPlanTests.Host, MissionStartPoint.At("t_chosen"),
             play: new StartSavePlace("ol_sys_a", null, new Vector3(100, 0, 100), Quaternion.Identity));
         Assert.True(plan.CanStart, plan.Reason);
         Assert.Equal(["ol_guard ol_sys_b"], plan.LeftOut.Select(l => $"{l.Object} {l.System}"));

@@ -44,10 +44,10 @@ internal interface IMissionPlayHost
 
     ConsoleLog Log { get; }
 
-    /// <summary>The index and the story slot of the model of a script now (section 7 of the M6b design). After the save
+    /// <summary>The index and the play host of the model of a script now (section 7 of the M6b design). After the save
     /// of Play, the model is the model of the saved script. Null with the reason when the session has no such
     /// script.</summary>
-    (MissionIndex Index, StorySlot? Slot)? ModelOf(string script, out string? problem);
+    (MissionIndex Index, StartHost Host)? ModelOf(string script, out string? problem);
 
     /// <summary>
     /// The place of the start save for the start place of a plan: a point in a system of the game data, or a base with
@@ -91,7 +91,7 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
     public string Script => Request.Script;
 
     /// <summary>The story slot of the plan, or the file name of a script without a slot.</summary>
-    public string Slot => Plan?.Slot?.Slot ?? MissionFiles.Display(Request.Script);
+    public string Slot => Plan?.Host.Slot?.Slot ?? MissionFiles.Display(Request.Script);
 
     public string StartName => Plan?.StartName ??
                                StartPlan.NameOf(Request.Start.IsMissionStart ? StartKind.MissionStart : StartKind.Approximate,
@@ -125,14 +125,14 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
             return Refuse("No profile is open.");
         }
 
-        if (host.ModelOf(Request.Script, out var missing) is not var (index, slot))
+        if (host.ModelOf(Request.Script, out var missing) is not var (index, startHost))
         {
             return Refuse(missing!);
         }
 
         if (Request.Start.Trigger is { } name && index.Trigger(name) is not { IsDuplicate: false })
         {
-            var slotName = slot?.Slot ?? MissionFiles.Display(Script);
+            var slotName = startHost.Slot?.Slot ?? MissionFiles.Display(Script);
             var gone = Request.Start;
             Request = Request with { Start = MissionStartPoint.MissionStart };
             if (Request is { Origin: EditOrigin.User, FromPlayStart: true } && host.PlayStartOf(Request.Script).Equals(gone))
@@ -146,7 +146,7 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
             }
         }
 
-        var plan = StartPlan.Make(index, slot, Request.Start, Request.Place, Request.PlaceBase);
+        var plan = StartPlan.Make(index, startHost, Request.Start, Request.Place, Request.PlaceBase);
         if (!plan.CanStart)
         {
             return Refuse(plan.Reason!);
@@ -161,7 +161,7 @@ internal sealed class MissionPlayStart(IMissionPlayHost host, MissionPlayRequest
         // point: the point after the start check, also for the Scene camera.
         if (plan.Kind == StartKind.Approximate)
         {
-            plan = StartPlan.Make(index, slot, Request.Start, Request.Place, Request.PlaceBase, play: place);
+            plan = StartPlan.Make(index, startHost, Request.Start, Request.Place, Request.PlaceBase, play: place);
             if (!plan.CanStart)
             {
                 return Refuse(plan.Reason!);

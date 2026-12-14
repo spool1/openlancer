@@ -29,12 +29,12 @@ internal interface IMissionPlayEditor : IAgentPlayHost
 
     ConsoleLog Log { get; }
 
-    /// <summary>The index and the story slot of a script in the last run of the mission checks, or null.</summary>
-    (MissionIndex Index, StorySlot? Slot)? IndexOf(string script);
+    /// <summary>The index of a script in the last run of the mission checks, or null.</summary>
+    MissionIndex? IndexOf(string script);
 
-    /// <summary>The index and the story slot of the model of a script now, or null with the reason (section 7 of the M6b
-    /// design).</summary>
-    (MissionIndex Index, StorySlot? Slot)? ModelOf(string script, out string? problem);
+    /// <summary>The index and the play host of the model of a script now, or null with the reason (section 7 of the M6b
+    /// design). The host is the story slot or the new mission of the script.</summary>
+    (MissionIndex Index, StartHost Host)? ModelOf(string script, out string? problem);
 
     /// <summary>The place of the start save for the start place of a plan, or null with the reason.</summary>
     StartSavePlace? PlaceOf(StartPlace place, out string? problem);
@@ -196,13 +196,13 @@ internal sealed class MissionPlay(IMissionPlayEditor editor) : IMissionPlayHost
     }
 
     /// <summary>The name of the play start of a script in the UI texts (section 8.1 of the M6c design): "Mission start",
-    /// "Checkpoint {trigger}", "{trigger} (approximate)" or "Test script". The Play start page gives the same name.</summary>
+    /// "Checkpoint {trigger}" or "{trigger} (approximate)". The Play start page gives the same name.</summary>
     public string StartNameOf(string script) => NameOf(editor.IndexOf(script), PlayStartOf(script).Start);
 
     /// <summary>The name of a start of a script with an index, or of a script that the last run does not have.</summary>
-    internal static string NameOf((MissionIndex Index, StorySlot? Slot)? script, MissionStartPoint start) =>
-        StartPlan.NameOf(script is var (index, slot)
-            ? StartPlan.KindOf(index, slot, start)
+    internal static string NameOf(MissionIndex? index, MissionStartPoint start) =>
+        StartPlan.NameOf(index != null
+            ? StartPlan.KindOf(index, start)
             : start.IsMissionStart ? StartKind.MissionStart : StartKind.Approximate, start);
 
     /// <summary>F5 in the Mission tab: plays a script from its play start in OpenLancer (decision D744).</summary>
@@ -274,7 +274,7 @@ internal sealed class MissionPlay(IMissionPlayEditor editor) : IMissionPlayHost
             return PlayRequestResult.Refused(status, OtherPlayDetail, OtherPlayReason);
         }
 
-        if (editor.ModelOf(request.Script, out var problem) is not var (index, slot))
+        if (editor.ModelOf(request.Script, out var problem) is not var (index, host))
         {
             return PlayRequestResult.Refused(status, MissionErrors.ScriptNotFound, problem!, EditErrorKind.NotFound);
         }
@@ -285,7 +285,7 @@ internal sealed class MissionPlay(IMissionPlayEditor editor) : IMissionPlayHost
                 EditErrorKind.NotFound);
         }
 
-        var plan = StartPlan.Make(index, slot, request.Start, request.Place, request.PlaceBase);
+        var plan = StartPlan.Make(index, host, request.Start, request.Place, request.PlaceBase);
         return plan.CanStart ? null : PlayRequestResult.Refused(status, "StartRefused", plan.Reason!) with { Plan = plan };
     }
 
@@ -293,7 +293,7 @@ internal sealed class MissionPlay(IMissionPlayEditor editor) : IMissionPlayHost
 
     ConsoleLog IMissionPlayHost.Log => editor.Log;
 
-    (MissionIndex Index, StorySlot? Slot)? IMissionPlayHost.ModelOf(string script, out string? problem) =>
+    (MissionIndex Index, StartHost Host)? IMissionPlayHost.ModelOf(string script, out string? problem) =>
         editor.ModelOf(script, out problem);
 
     StartSavePlace? IMissionPlayHost.PlaceOf(StartPlace place, out string? problem) => editor.PlaceOf(place, out problem);

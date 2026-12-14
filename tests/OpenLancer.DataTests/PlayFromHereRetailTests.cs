@@ -30,7 +30,7 @@ public sealed class PlayFromHereRetailTests(ITestOutputHelper output)
     }
 
     private static IReadOnlyDictionary<string, TriggerStart> Pass(MissionAnalysis analysis) =>
-        PlayFromHereStates.Make(analysis.Index, analysis.Script.Slot, PlayStartSetting.Default, CancellationToken.None);
+        PlayFromHereStates.Make(analysis.Index, analysis.Script.Host, PlayStartSetting.Default, CancellationToken.None);
 
     /// <summary>Gate 1: the pass over the 408 triggers of M10 takes less than 500 ms, so the buttons follow an edit in
     /// half a second at most. Each of the 408 triggers can start.</summary>
@@ -123,7 +123,7 @@ public sealed class PlayFromHereRetailTests(ITestOutputHelper output)
         var compared = 0;
         foreach (var trigger in analysis.Index.Triggers.Where(t => !t.IsDuplicate).Where((_, i) => i % 10 == 0))
         {
-            var full = StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.At(trigger.Nickname));
+            var full = StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.At(trigger.Nickname));
             if (full.Refusal == StartRefusal.SetupProblem)
                 continue;
             var state = states[trigger.Nickname];

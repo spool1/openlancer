@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using LibreLancer.Data;
+using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Missions.Run;
 using Xunit;
 using static OpenLancer.Tests.MissionTestData;
+using ListLink = LibreLancer.Data.Schema.MissionLists.MissionLink;
 
 namespace OpenLancer.Tests;
 
@@ -20,6 +22,22 @@ public sealed class StartPlanTests
     /// <summary>A slot of the tests: start stage 4, accept stage 5.</summary>
     internal static readonly StorySlot Slot = new("M99", "Mission_99", @"MISSIONS\TEST\test.ini", 4, 5,
         new NextMission(NextMissionKind.AtOnce, 0), 0, 0, []);
+
+    /// <summary>The host of <see cref="Slot"/>.</summary>
+    internal static readonly StartHost Host = StartHost.Story(Slot);
+
+    /// <summary>A link of a mission list for the test script: the window after Mission 3 (stage 12) and base
+    /// ol_base_b.</summary>
+    internal static readonly ListLink Link = new()
+    {
+        Nickname = "ol_rescue",
+        Script = @"missions\test\test.ini",
+        Base = "ol_base_b",
+        Mod = "ol_mod",
+        Start = LibreLancer.Data.Schema.MissionLists.MissionStart.Launch,
+        FirstWindow = MissionWindow.Find("after_m03")!,
+        LastWindow = MissionWindow.Find("after_story")!,
+    };
 
     /// <summary>
     /// The offer at a base, the accept, the launch with two spawns, a kill that a later trigger waits for, a base scene
@@ -109,7 +127,7 @@ public sealed class StartPlanTests
 
     private static StartPlan Plan(string text, string? trigger, StartPlaceChoice place = StartPlaceChoice.Suggested,
         string? dock = null) =>
-        StartPlan.Make(Index(text), Slot, trigger == null ? MissionStartPoint.MissionStart : MissionStartPoint.At(trigger),
+        StartPlan.Make(Index(text), Host, trigger == null ? MissionStartPoint.MissionStart : MissionStartPoint.At(trigger),
             place, dock);
 
     /// <summary>The lines of a setup trigger as text.</summary>
@@ -515,7 +533,7 @@ public sealed class StartPlanTests
         Assert.Equal(["j_chosen", "j_jump_end", "j_other_entry", "j_other_exit"],
             Names(replay.ActiveSet).OrderBy(n => n != "j_chosen").ThenBy(n => n, StringComparer.Ordinal));
 
-        var plan = StartPlan.Make(Index(Jump.Replace("{LAUNCH}", "").Replace("{TRIGGERS}", "")), Slot,
+        var plan = StartPlan.Make(Index(Jump.Replace("{LAUNCH}", "").Replace("{TRIGGERS}", "")), Host,
             MissionStartPoint.At("j_chosen"));
         Assert.True(plan.CanStart, plan.Reason);
         Assert.Contains("Act_LockDock = Player, j_gate, unlock", Lines(plan, 0));
@@ -787,9 +805,10 @@ public sealed class StartPlanTests
         foreach (var start in new[] { null, "t_start", "t_restore", "t_chosen", "t_gone" })
         {
             var point = start == null ? MissionStartPoint.MissionStart : MissionStartPoint.At(start);
-            var expected = start == "t_gone" ? StartKind.Approximate : StartPlan.Make(index, Slot, point).Kind;
-            Assert.Equal(expected, StartPlan.KindOf(index, Slot, point));
-            Assert.Equal(StartKind.TestScript, StartPlan.KindOf(index, null, point));
+            var expected = start == "t_gone" ? StartKind.Approximate : StartPlan.Make(index, Host, point).Kind;
+            Assert.Equal(expected, StartPlan.KindOf(index, point));
+            if (start != "t_gone")
+                Assert.Equal(expected, StartPlan.Make(index, StartHost.NewMission(Link), point).Kind);
         }
     }
 
@@ -915,8 +934,8 @@ public sealed class StartPlanTests
         string Text(string dock) => Script.Replace("Act_ActTrig = t_scene",
             $"Act_AddAmbient = scripts\\ol\\amb.thn, ol_room, {dock}\nAct_ActTrig = t_scene");
 
-        var known = StartPlan.Make(Index(Text("ol_base_a"), world), Slot, MissionStartPoint.At("t_chosen"));
-        var unknown = StartPlan.Make(Index(Text("ol_base_x"), world), Slot, MissionStartPoint.At("t_chosen"));
+        var known = StartPlan.Make(Index(Text("ol_base_a"), world), Host, MissionStartPoint.At("t_chosen"));
+        var unknown = StartPlan.Make(Index(Text("ol_base_x"), world), Host, MissionStartPoint.At("t_chosen"));
 
         Assert.True(known.CanStart, known.Reason);
         Assert.Equal([(@"scripts\ol\amb.thn", "ol_room", "ol_base_a")], known.State.Ambients);
@@ -958,7 +977,7 @@ public sealed class StartPlanTests
         var world = new MissionWorld(new Dictionary<MissionValueKind, IEnumerable<string>>(), null,
             new Dictionary<string, string> { ["ol_base_a"] = "ol_sys_a" });
 
-        var known = StartPlan.Make(Index(text, world), Slot, MissionStartPoint.At("t_chosen")).Place;
+        var known = StartPlan.Make(Index(text, world), Host, MissionStartPoint.At("t_chosen")).Place;
         var unknown = Plan(text, "t_chosen").Place;
 
         Assert.Equal((StartPlaceKind.Space, "ol_sys_a"), (known.Kind, known.System));
@@ -1074,30 +1093,35 @@ public sealed class StartPlanTests
                      "start. Pick another trigger.", plan.Reason);
     }
 
+    /// <summary>A script whose path to trigger s_chosen passes a trigger without a condition. The plan of s_chosen
+    /// refuses with <see cref="NoConditionReason"/>.</summary>
+    internal const string NoConditionPath = """
+        [Trigger]
+        nickname = s_start
+        InitState = ACTIVE
+        Cnd_True = no_params
+        Act_ActTrig = s_empty
+
+        [Trigger]
+        nickname = s_empty
+        Act_ActTrig = s_chosen
+
+        [Trigger]
+        nickname = s_chosen
+        Cnd_Timer = 3
+        """;
+
+    /// <summary>The reason of the plan of s_chosen in <see cref="NoConditionPath"/>.</summary>
+    internal const string NoConditionReason = "The path to trigger 's_chosen' passes trigger 's_empty', which has no " +
+                                              "condition. The game stops at that trigger. Add a condition to it.";
+
     [Fact]
     public void APathThatPassesATriggerWithoutAConditionRefuses()
     {
-        const string text = """
-            [Trigger]
-            nickname = s_start
-            InitState = ACTIVE
-            Cnd_True = no_params
-            Act_ActTrig = s_empty
-
-            [Trigger]
-            nickname = s_empty
-            Act_ActTrig = s_chosen
-
-            [Trigger]
-            nickname = s_chosen
-            Cnd_Timer = 3
-            """;
-
-        var plan = Plan(text, "s_chosen");
+        var plan = Plan(NoConditionPath, "s_chosen");
 
         Assert.Equal(StartRefusal.NoCondition, plan.Refusal);
-        Assert.Equal("The path to trigger 's_chosen' passes trigger 's_empty', which has no condition. The game stops at " +
-                     "that trigger. Add a condition to it.", plan.Reason);
+        Assert.Equal(NoConditionReason, plan.Reason);
     }
 
     [Fact]
@@ -1204,8 +1228,8 @@ public sealed class StartPlanTests
         foreach (var trigger in index.Triggers)
         {
             var start = MissionStartPoint.At(trigger.Nickname);
-            var full = StartPlan.Make(index, Slot, start);
-            var fast = StartPlan.Make(index, Slot, start, checkSetup: false);
+            var full = StartPlan.Make(index, Host, start);
+            var fast = StartPlan.Make(index, Host, start, checkSetup: false);
 
             Assert.Equal((full.Kind, full.Refusal, full.Reason, full.Place), (fast.Kind, fast.Refusal, fast.Reason, fast.Place));
             Assert.Equal(full.ActiveSet, fast.ActiveSet);
@@ -1235,7 +1259,7 @@ public sealed class StartPlanTests
         {
             Changes = [.. replay.Changes, new MachineChange(MachineChangeKind.Effect, replay.Chosen!, bad)],
         };
-        var plan = StartPlan.Make(index, Slot, start, checkSetup: false);
+        var plan = StartPlan.Make(index, Host, start, checkSetup: false);
         var story = StartPlan.StoryPath(index, replay.Chosen);
 
         var full = StartSetup.Apply(plan, index, broken, story);
@@ -1248,13 +1272,102 @@ public sealed class StartPlanTests
         Assert.DoesNotContain("Act_SetNNObj = ol_obj_1", Lines(fast, 0));
     }
 
+    /// <summary>A slot keeps its two stages: the start stage before the accept, and the accept stage after it.</summary>
     [Fact]
-    public void AScriptWithoutASlotRefuses()
+    public void ASlotPlaysAtItsStartStageAndAfterTheAcceptAtItsAcceptStage()
     {
-        var plan = StartPlan.Make(Index(Script), null, MissionStartPoint.At("t_chosen"));
+        var start = Plan(Script, null);
+        var kill = Plan(Script, "t_kill");
 
-        Assert.Equal((StartKind.TestScript, StartRefusal.NoSlot), (plan.Kind, plan.Refusal));
-        Assert.Equal(StartPlan.NoSlotReason, plan.Reason);
+        Assert.Equal((Host, 4, false), (start.Host, start.Stage, start.Accepted));
+        Assert.Equal((5, true), (kill.Stage, kill.Accepted));
+    }
+
+    /// <summary>
+    /// The mission start of a new mission with a link (section 5.2 of the mission list design): the stage of the first
+    /// window of the link, no accept, and docked at the base of the link. A place that the user picks still wins, and
+    /// the suggestion stays the base of the link. A new mission has no slot notes.
+    /// </summary>
+    [Fact]
+    public void TheMissionStartOfANewMissionWithALinkIsAtTheBaseOfTheLink()
+    {
+        var host = StartHost.NewMission(Link);
+        var index = Index(Script);
+
+        var plan = StartPlan.Make(index, host, MissionStartPoint.MissionStart);
+        var camera = StartPlan.Make(index, host, MissionStartPoint.MissionStart, StartPlaceChoice.Camera);
+
+        Assert.True(plan.CanStart);
+        Assert.Equal((StartKind.MissionStart, 12, false, "ol_rescue"), (plan.Kind, plan.Stage, plan.Accepted, plan.Host.Name));
+        Assert.Equal((StartPlaceKind.Base, "ol_base_b"), (plan.Place.Kind, plan.Place.Base));
+        Assert.Equal(StartPlan.LinkPlaceSource("ol_rescue"), plan.Suggested.Source);
+        Assert.Equal(StartPlaceKind.Camera, camera.Place.Kind);
+        Assert.Equal(plan.Suggested, camera.Suggested);
+        Assert.Equal(plan.Warnings, StartPlan.Make(index, Host, MissionStartPoint.MissionStart).Warnings);
+    }
+
+    /// <summary>A new mission without a link plays after the story (stage 42), where no story mission can start. Its
+    /// place is the suggestion of the script, as for a slot.</summary>
+    [Fact]
+    public void ANewMissionWithoutALinkPlaysAfterTheStoryAtThePlaceOfTheScript()
+    {
+        var index = Index(Script);
+
+        var plan = StartPlan.Make(index, StartHost.NewMission("ol_test"), MissionStartPoint.MissionStart);
+
+        Assert.Equal((12, 42), (StartHost.NewMission(Link).StartStage, plan.Stage));
+        Assert.Equal(StartPlan.Make(index, Host, MissionStartPoint.MissionStart).Place, plan.Place);
+    }
+
+    /// <summary>
+    /// An approximate start of a new mission whose path passes the accept (section 5.4 of the mission list design): the
+    /// start comes after the accept, and the stage does not change, because a new mission does not move the story. The
+    /// place is the suggestion of the script, because the link gives only the place of the mission start.
+    /// </summary>
+    [Fact]
+    public void AnApproximateStartOfANewMissionAfterTheAcceptKeepsTheStage()
+    {
+        var index = Index(Script);
+
+        var linked = StartPlan.Make(index, StartHost.NewMission(Link), MissionStartPoint.At("t_kill"));
+        var unlinked = StartPlan.Make(index, StartHost.NewMission("ol_test"), MissionStartPoint.At("t_kill"));
+
+        Assert.Equal((StartKind.Approximate, true, 12), (linked.Kind, linked.Accepted, linked.Stage));
+        Assert.Equal((true, 42), (unlinked.Accepted, unlinked.Stage));
+        Assert.Equal(StartPlan.Make(index, Host, MissionStartPoint.At("t_kill")).Place, linked.Place);
+        Assert.Equal(linked.Setup.Select(t => t.Nickname), unlinked.Setup.Select(t => t.Nickname));
+    }
+
+    /// <summary>The list runner accepts a new mission when it starts it. So a checkpoint of a new mission comes after the
+    /// accept, also when no accept trigger is on its path. A slot uses the path. No line of this path gives a place, so
+    /// a new mission with a link starts at the base of the link, and the others at the Scene camera.</summary>
+    [Fact]
+    public void ACheckpointOfANewMissionComesAfterTheAccept()
+    {
+        var index = Index("""
+            [Trigger]
+            nickname = c_start
+            InitState = ACTIVE
+            Cnd_True = no_params
+            Act_Save = c_restore, 1
+
+            [Trigger]
+            nickname = c_restore
+            Cnd_True = no_params
+            Act_ChangeState = SUCCEED
+            """);
+        var start = MissionStartPoint.At("c_restore");
+
+        var slot = StartPlan.Make(index, Host, start);
+        var newMission = StartPlan.Make(index, StartHost.NewMission("ol_test"), start);
+
+        Assert.Equal((StartKind.Checkpoint, false, 4), (slot.Kind, slot.Accepted, slot.Stage));
+        Assert.Equal((StartKind.Checkpoint, true, 42), (newMission.Kind, newMission.Accepted, newMission.Stage));
+        Assert.Equal(["c_restore"], newMission.SavedTriggers);
+        var linked = StartPlan.Make(index, StartHost.NewMission(Link), start);
+        Assert.Equal((StartPlaceKind.Base, "ol_base_b", StartPlan.LinkFallbackSource("ol_rescue")),
+            (linked.Place.Kind, linked.Place.Base, linked.Place.Source));
+        Assert.Equal((StartPlaceKind.Camera, StartPlaceKind.Camera), (slot.Place.Kind, newMission.Place.Kind));
     }
 
     [Fact]
@@ -1277,8 +1390,8 @@ public sealed class StartPlanTests
     public void ThePlanIsTheSameForTheSameIndex()
     {
         var index = Index(Script);
-        var a = StartPlan.Make(index, Slot, MissionStartPoint.At("t_chosen"));
-        var b = StartPlan.Make(index, Slot, MissionStartPoint.At("T_CHOSEN"));
+        var a = StartPlan.Make(index, Host, MissionStartPoint.At("t_chosen"));
+        var b = StartPlan.Make(index, Host, MissionStartPoint.At("T_CHOSEN"));
 
         Assert.Equal(a.ActiveSet, b.ActiveSet);
         Assert.Equal(a.SetupPatch, b.SetupPatch);
@@ -1326,7 +1439,7 @@ public sealed class StartPlanTests
     /// <summary>The plan of a start of the two-system story of the world tests, at the place of a choice.</summary>
     private static StartPlan WorldPlan(string text, StartPlaceChoice choice = StartPlaceChoice.Suggested,
         string? dock = null) =>
-        StartPlan.Make(Index(text, StartWorldTests.World()), Slot, MissionStartPoint.At("t_chosen"), choice, dock);
+        StartPlan.Make(Index(text, StartWorldTests.World()), Host, MissionStartPoint.At("t_chosen"), choice, dock);
 
     /// <summary>A start in space is a combat start when a trigger that waits at the start watches a fight on an object
     /// that the setup makes in the start system. The setup makes the local ship of the second system. It leaves out the

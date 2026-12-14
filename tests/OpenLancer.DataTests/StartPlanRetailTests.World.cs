@@ -29,7 +29,7 @@ public sealed partial class StartPlanRetailTests
         ["Act_SpawnShip", "Act_SpawnShipRel", "Act_SpawnFormation", "Act_SpawnSolar", "Act_SpawnLoot"];
 
     private static StartPlan Plan(MissionAnalysis analysis, string trigger) =>
-        StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.At(trigger));
+        StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.At(trigger));
 
     /// <summary>The world lines of the setup trigger of the world of a plan, without the starts of the active set at its
     /// end.</summary>
@@ -246,11 +246,11 @@ public sealed partial class StartPlanRetailTests
                 foreach (var trigger in index.Triggers.Where(t => !t.IsDuplicate))
                 {
                     var start = MissionStartPoint.At(trigger.Nickname);
-                    var fast = StartPlan.Make(index, analysis.Script.Slot, start, checkSetup: false);
+                    var fast = StartPlan.Make(index, analysis.Script.Host, start, checkSetup: false);
                     if (!fast.CanStart || fast.Kind != StartKind.Approximate)
                         continue;
                     var what = $"{set} {analysis.Script.Slot!.Slot} {trigger.Nickname}";
-                    var plan = StartPlan.Make(index, analysis.Script.Slot, start);
+                    var plan = StartPlan.Make(index, analysis.Script.Host, start);
                     Assert.True(plan.CanStart, $"{what}: {plan.Reason}");
                     plans++;
                     leftOut += plan.LeftOut.Count(l => l.Kind != StartObjectKind.Fuse);
@@ -340,7 +340,7 @@ public sealed partial class StartPlanRetailTests
             }
 
             var m01a = Slot(scripts, "M01a");
-            var calm = StartPlan.Make(m01a.Index, m01a.Script.Slot, MissionStartPoint.MissionStart);
+            var calm = StartPlan.Make(m01a.Index, m01a.Script.Host, MissionStartPoint.MissionStart);
             Assert.True(calm.CanStart, calm.Reason);
             Assert.False(calm.Combat, $"{set} M01a mission start");
             foreach (var trigger in new[] { "tm_dlg_0100_0120", "com_0120" })

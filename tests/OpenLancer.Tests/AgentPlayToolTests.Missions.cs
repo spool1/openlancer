@@ -50,7 +50,7 @@ public sealed partial class AgentPlayToolTests
 
         var result = Ok(host, "mission_play", MissionAt("t_kill"));
 
-        var plan = StartPlan.Make(editor.Index, editor.Slot, MissionStartPoint.At("t_kill"), StartPlaceChoice.Suggested,
+        var plan = StartPlan.Make(editor.Index, editor.Host, MissionStartPoint.At("t_kill"), StartPlaceChoice.Suggested,
             null);
         Assert.Equal(("starting", Script, Trigger("t_kill"), Snake(plan.Kind), plan.StartName),
             ((string?)result["play"], (string?)result["script"], (string?)result["start"], (string?)result["kind"],
@@ -91,7 +91,7 @@ public sealed partial class AgentPlayToolTests
         var arguments = $$"""{ "script": {{Json(Script)}}, "start": {{Json(section)}}, "start_place": "base:ol_base_a" }""";
         Ok(host, "mission_play", arguments);
 
-        var mission = StartPlan.Make(editor.Index, editor.Slot, MissionStartPoint.MissionStart, StartPlaceChoice.Suggested,
+        var mission = StartPlan.Make(editor.Index, editor.Host, MissionStartPoint.MissionStart, StartPlaceChoice.Suggested,
             null);
         Assert.Equal(("mission_start", "mission_start", mission.StartName),
             ((string?)first["start"], (string?)first["kind"], (string?)first["start_name"]));
@@ -253,6 +253,20 @@ public sealed partial class AgentPlayToolTests
         Assert.Equal(["mission_play", "mission_play"], host.Refusals.Select(r => r.Tool));
     }
 
+    /// <summary>A script without a story slot plays as a new mission: Play gets the request, and the plan of the result
+    /// has the host of the new mission.</summary>
+    [Fact]
+    public void AScriptWithoutAStorySlotPlaysAsANewMission()
+    {
+        var (host, editor) = Editor();
+        editor.Host = StartHost.NewMission("ol_test");
+
+        var result = Ok(host, "mission_play", MissionAt("t_kill"));
+
+        Assert.Equal(("approximate", Trigger("t_kill")), ((string?)result["kind"], (string?)result["start"]));
+        Assert.Equal(MissionStartPoint.At("t_kill"), Assert.Single(editor.MissionRequests).Start.Request.Start);
+    }
+
     /// <summary>A start that the plan refuses gives refused with the reason of the plan, before the question. A trigger
     /// or a script that does not resolve gives not_found with its argument.</summary>
     [Fact]
@@ -260,15 +274,15 @@ public sealed partial class AgentPlayToolTests
     {
         var (host, editor) = Editor();
         editor.UnsavedMod = "ol_mod";
-        editor.Slot = null;
+        editor.Index = MissionTestData.Index(StartPlanTests.NoConditionPath);
 
-        var noSlot = Refusal(host, MissionAt("t_kill"), "mission_play");
-        editor.Slot = StartPlanTests.Slot;
+        var noCondition = Refusal(host, MissionAt("s_chosen"), "mission_play");
+        editor.Index = MissionTestData.Index(StartPlanTests.Script);
         var gone = Call(host, "mission_play", MissionAt("t_gone"));
         editor.Missing = "The session has no such mission script.";
         var noScript = Call(host, "mission_play", MissionStart);
 
-        Assert.Equal(("refused", "StartRefused", StartPlan.NoSlotReason), noSlot);
+        Assert.Equal(("refused", "StartRefused", StartPlanTests.NoConditionReason), noCondition);
         Assert.Equal(("not_found", MissionErrors.TriggerNotFound, StartPlan.NoTriggerReason("t_gone"), "start"),
             ((string?)gone.Content["code"], (string?)gone.Content["detail"], (string?)gone.Content["message"],
                 (string?)gone.Content["field"]));
@@ -331,7 +345,7 @@ public sealed partial class AgentPlayToolTests
         editor.MissionResult = new TaskCompletionSource<PlayRequestResult>();
         editor.MissionResult.SetResult(new PlayRequestResult(PlayStatus.Running)
         {
-            Plan = StartPlan.Make(editor.Index, editor.Slot, MissionStartPoint.MissionStart, StartPlaceChoice.Suggested, null),
+            Plan = StartPlan.Make(editor.Index, editor.Host, MissionStartPoint.MissionStart, StartPlaceChoice.Suggested, null),
         });
 
         var fallBack = Ok(host, "mission_play", MissionAt("t_kill"));
@@ -579,7 +593,7 @@ public sealed partial class AgentPlayToolTests
 
         public MissionIndex Index { get; set; } = MissionTestData.Index(StartPlanTests.Script);
 
-        public StorySlot? Slot { get; set; } = StartPlanTests.Slot;
+        public StartHost Host { get; set; } = StartPlanTests.Host;
 
         /// <summary>The reason of a script that the session does not have, or null.</summary>
         public string? Missing { get; set; }
@@ -609,12 +623,12 @@ public sealed partial class AgentPlayToolTests
         /// <summary>The script of the mission of the live trace, or null.</summary>
         public string? LiveScript { get; set; }
 
-        public (MissionIndex Index, StorySlot? Slot)? IndexOf(string script) => (Index, Slot);
+        public MissionIndex? IndexOf(string script) => Index;
 
-        public (MissionIndex Index, StorySlot? Slot)? ModelOf(string script, out string? problem)
+        public (MissionIndex Index, StartHost Host)? ModelOf(string script, out string? problem)
         {
             problem = Missing;
-            return Missing == null ? (Index, Slot) : null;
+            return Missing == null ? (Index, Host) : null;
         }
 
         public StartSavePlace? PlaceOf(StartPlace place, out string? problem)
@@ -634,7 +648,7 @@ public sealed partial class AgentPlayToolTests
             var request = mission.Request;
             return MissionResult?.Task ?? Task.FromResult(new PlayRequestResult(PlayStatus.Starting)
             {
-                Plan = StartPlan.Make(Index, Slot, request.Start, request.Place, request.PlaceBase),
+                Plan = StartPlan.Make(Index, Host, request.Start, request.Place, request.PlaceBase),
             });
         }
 

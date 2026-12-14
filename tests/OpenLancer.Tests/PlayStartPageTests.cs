@@ -19,11 +19,30 @@ public sealed class PlayStartPageTests
 {
     private static readonly MissionIndex Index = MissionTestData.Index(StartPlanTests.Script);
 
-    private static PlayStartPageModel Model(PlayStartSetting setting)
+    private static PlayStartPageModel Model(PlayStartSetting setting, StartHost? host = null)
     {
         var (place, dock) = setting.PlaceChoice;
         return new PlayStartPageModel(MissionTestData.Path, setting,
-            StartPlan.Make(Index, StartPlanTests.Slot, setting.Start, place, dock));
+            StartPlan.Make(Index, host ?? StartPlanTests.Host, setting.Start, place, dock));
+    }
+
+    /// <summary>The row of the host names the story slot, or the nickname of a new mission. A new mission keeps the
+    /// stage of the first window of its link after the accept, and its mission start is at the base of the
+    /// link.</summary>
+    [Fact]
+    public void TheHostRowNamesTheSlotOrTheNewMission()
+    {
+        var slot = Model(new PlayStartSetting("t_kill", "suggested"));
+        var linked = Model(new PlayStartSetting("t_kill", "suggested"), StartHost.NewMission(StartPlanTests.Link));
+        var start = Model(new PlayStartSetting("", "suggested"), StartHost.NewMission(StartPlanTests.Link));
+
+        Assert.Equal((PlayStartPageModel.SlotLabel, "M99"), slot.HostRow);
+        Assert.Equal((PlayStartPageModel.NewMissionLabel, "ol_rescue"), linked.HostRow);
+        Assert.Equal($"{StoryStages.NameOf(12)} (12)", linked.StageText);
+        Assert.True(linked.Plan.Accepted);
+        Assert.Equal("Suggested: At base ol_base_b", start.PlaceText);
+        Assert.Equal((PlayStartPageModel.NewMissionLabel, "ol_test"),
+            Model(PlayStartSetting.Default, StartHost.NewMission("ol_test")).HostRow);
     }
 
     /// <summary>The field "Start" offers the mission start, each checkpoint, and the trigger of the play start when it is
@@ -312,7 +331,7 @@ public sealed class PlayStartPageTests
         {
             var (place, dock) = setting.PlaceChoice;
             return new PlayStartPageModel(MissionTestData.Path, setting,
-                StartPlan.Make(index, StartPlanTests.Slot, setting.Start, place, dock));
+                StartPlan.Make(index, StartPlanTests.Host, setting.Start, place, dock));
         }
 
         string? Warning(MissionIndex index, PlayStartSetting setting, string? profile = null) =>
@@ -352,7 +371,8 @@ public sealed class PlayStartPageTests
             ("rules differ", RunOverlay.RulesDifferTip), ("no effect", RunOverlay.NoEffectStallTip),
             ("approximate note", MissionPlayTexts.Approximate),
             ("missing start", MissionPlayStart.MissingStart("M02", "t_wave")),
-            ("no path", StartPlan.NoPathWarning("t_wave")), ("no slot", StartPlan.NoSlotReason),
+            ("no path", StartPlan.NoPathWarning("t_wave")), ("link place", StartPlan.LinkPlaceSource("ol_rescue")),
+            ("link fallback", StartPlan.LinkFallbackSource("ol_rescue")),
             ("play tip", PlayStartPageModel.PlayTip), ("no trigger", StartPlan.NoTriggerReason("t_wave")),
             ("checkpoint state", StartPlan.CheckpointStateWarning("t_restore")),
             ("other start", MissionPlayStart.MissingPlayTrigger("M02", "t_wave")),

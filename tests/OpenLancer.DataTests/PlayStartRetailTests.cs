@@ -509,7 +509,7 @@ public sealed class PlayStartRetailTests(ITestOutputHelper output) : IDisposable
     private PlayStart.FromSave StartSave(StartSaveShip? ship)
     {
         var analysis = RetailMissions.Slot("M02");
-        var plan = StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.MissionStart);
+        var plan = StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.MissionStart);
         var file = Path.Combine(Directory.CreateDirectory(folder).FullName, $"{Guid.NewGuid():N}.fl");
         File.WriteAllText(file, StartSaveText.OpenLancer(plan, StartSavePlace.AtBase("br01", NewLondon), DateTime.Now, ship));
         return new PlayStart.FromSave(file, null);

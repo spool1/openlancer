@@ -33,7 +33,7 @@ public sealed partial class StartPlanRetailTests(ITestOutputHelper output)
     private static IReadOnlyList<MissionAnalysis> Scripts() => Slots(RetailMissions.Run());
 
     private static StartPlan Plan(MissionAnalysis analysis, MissionTrigger trigger) =>
-        StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.At(trigger.Nickname));
+        StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.At(trigger.Nickname));
 
     [Fact]
     public void EachRestoreTriggerGivesAnExactCheckpointStart()
@@ -211,7 +211,7 @@ public sealed partial class StartPlanRetailTests(ITestOutputHelper output)
             {
                 foreach (var trigger in analysis.Index.Triggers.Where(t => !t.IsDuplicate))
                 {
-                    var plan = StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.At(trigger.Nickname),
+                    var plan = StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.At(trigger.Nickname),
                         checkSetup: false);
                     Assert.True(plan.Refusal is StartRefusal.None or StartRefusal.NotActive,
                         $"{set} {analysis.Script.Slot!.Slot} {trigger.Nickname}: {plan.Refusal}, {plan.Reason}");

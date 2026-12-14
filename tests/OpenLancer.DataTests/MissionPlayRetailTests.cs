@@ -8,6 +8,7 @@ using System.Threading;
 using LibreLancer;
 using LibreLancer.Data;
 using LibreLancer.Data.GameData;
+using LibreLancer.Data.IO;
 using LibreLancer.Resources;
 using LibreLancer.Server;
 using OpenLancer.Data.Missions;
@@ -57,7 +58,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         {
             foreach (var restore in DryRun.Checkpoints(analysis.Index))
             {
-                var plan = StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.At(restore.Nickname));
+                var plan = StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.At(restore.Nickname));
                 var changes = Load(data, plan, [restore.Nickname]);
                 Assert.True(changes.Contains(restore.Nickname),
                     $"{analysis.Script.Slot!.Slot}: the restore trigger {count} gave no change.");
@@ -75,7 +76,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         var count = 0;
         foreach (var analysis in Scripts())
         {
-            var plan = StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.MissionStart);
+            var plan = StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.MissionStart);
             var starts = analysis.Index.StartTriggers.Select(t => t.Nickname).ToList();
             var changes = Load(data, plan, starts);
             foreach (var start in starts)
@@ -98,7 +99,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
             var index = analysis.Index;
             var exact = index.StartTriggers.Concat(DryRun.Checkpoints(index)).ToHashSet();
             plans.Add(index.Triggers.Where(t => !t.IsDuplicate && index.Reached.Contains(t) && !exact.Contains(t))
-                .Select(t => StartPlan.Make(index, analysis.Script.Slot, MissionStartPoint.At(t.Nickname)))
+                .Select(t => StartPlan.Make(index, analysis.Script.Host, MissionStartPoint.At(t.Nickname)))
                 .First(p => p.CanStart && p.Setup.Count == 2));
         }
 
@@ -123,11 +124,11 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         foreach (var plan in plans)
         {
             var changes = Load(data, plan, [plan.Setup[0].Nickname, .. plan.ActiveSet]);
-            output.WriteLine($"{plan.Slot!.Slot}: {plan.ActiveSet.Count} triggers wait, {plan.Path.Count} on the path, " +
+            output.WriteLine($"{plan.Host.Name}: {plan.ActiveSet.Count} triggers wait, {plan.Path.Count} on the path, " +
                              $"{changes.Count} changes.");
-            Assert.True(changes.Contains(plan.Setup[0].Nickname), $"{plan.Slot.Slot}: the setup trigger gave no change.");
+            Assert.True(changes.Contains(plan.Setup[0].Nickname), $"{plan.Host.Name}: the setup trigger gave no change.");
             foreach (var trigger in plan.ActiveSet)
-                Assert.True(changes.Contains(trigger), $"{plan.Slot.Slot}: a trigger of the active set gave no change.");
+                Assert.True(changes.Contains(trigger), $"{plan.Host.Name}: a trigger of the active set gave no change.");
         }
     }
 
@@ -142,9 +143,9 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         var data = RetailGame.Instance.Data;
         var plan = Scripts().SelectMany(a => a.Index.Triggers
                 .Where(t => !t.IsDuplicate && a.Index.Reached.Contains(t))
-                .Select(t => StartPlan.Make(a.Index, a.Script.Slot, MissionStartPoint.At(t.Nickname))))
+                .Select(t => StartPlan.Make(a.Index, a.Script.Host, MissionStartPoint.At(t.Nickname))))
             .First(p => p.CanStart && p.State.Ambients.Count > 0);
-        output.WriteLine($"{plan.Slot!.Slot}: {plan.State.Ambients.Count} ambient scripts, {plan.Path.Count} on the path.");
+        output.WriteLine($"{plan.Host.Name}: {plan.State.Ambients.Count} ambient scripts, {plan.Path.Count} on the path.");
 
         Load(data, plan, []);
 
@@ -168,7 +169,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         var data = RetailGame.Instance.Data;
         var analysis = RetailMissions.Slot("M02");
         var restore = DryRun.Checkpoints(analysis.Index).First();
-        var plan = StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.At(restore.Nickname));
+        var plan = StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.At(restore.Nickname));
         var file = Path.Combine(Directory.CreateDirectory(folder).FullName, "start.fl");
         File.WriteAllText(file, StartSaveText.OpenLancer(plan, Place(data.Items, plan.Place), DateTime.Now));
         var start = new PlayStart.FromSave(file, null);
@@ -177,7 +178,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
 
         var save = PlaySave.Create(headless.Server, start, package);
 
-        Assert.Equal(plan.Slot!.Controller, save.StoryInfo!.Mission);
+        Assert.Equal(plan.Host.Slot!.Controller, save.StoryInfo!.Mission);
         Assert.Equal(plan.Stage, save.StoryInfo.MissionNum);
         Assert.NotNull(save.MissionState);
         Assert.Equal([FLHash.CreateID(restore.Nickname)], save.TriggerSave.Select(t => (uint)t.Trigger));
@@ -263,7 +264,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
     [Fact]
     public void TheStartSaveOfANewMissionStartsItAndItsSuccessDoesNotStartTheStory()
     {
-        using var play = new NewMissionPlay(newMissions.Data, NewMissionData.StartSave(folder, null));
+        using var play = new NewMissionPlay(newMissions.Data, newMissions.StartSave(folder, null));
 
         play.WaitForEnd();
         var end = play.Server.Leave();
@@ -286,7 +287,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
     [Fact]
     public void TheCheckpointOfANewMissionStartsAtItsRestoreTriggerWithNoSecondAccept()
     {
-        using var play = new NewMissionPlay(newMissions.Data, NewMissionData.StartSave(folder, NewMissionData.Restore));
+        using var play = new NewMissionPlay(newMissions.Data, newMissions.StartSave(folder, NewMissionData.Restore));
 
         play.WaitForEnd();
 
@@ -307,7 +308,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
     public void AHotReloadKeepsTheNewMissionRunningWithNoSecondAccept()
     {
         PlayPlace place;
-        using (var before = new NewMissionPlay(newMissions.Data, NewMissionData.StartSave(folder, null)))
+        using (var before = new NewMissionPlay(newMissions.Data, newMissions.StartSave(folder, null)))
         {
             before.WaitForRun(NewMissionData.Watch);
             place = before.Server.Leave();
@@ -409,7 +410,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         {
             var data = RetailGame.Instance.Data;
             var analysis = RetailMissions.Slot("M01a");
-            var plan = StartPlan.Make(analysis.Index, analysis.Script.Slot, MissionStartPoint.MissionStart);
+            var plan = StartPlan.Make(analysis.Index, analysis.Script.Host, MissionStartPoint.MissionStart);
             Assert.True(plan.CanStart, plan.Reason);
             var place = new StartSavePlace("fp7_system", null, new Vector3(3254, 1354, -21807), Quaternion.Identity);
             var file = Path.Combine(Directory.CreateDirectory(folder).FullName, "start.fl");
@@ -484,43 +485,37 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
 
         private const string Checkpoint = ModId + "_checkpoint";
 
-        private readonly Lazy<(RetailWorkspace Workspace, GameDataManager Data)> loaded = new(Load);
+        private readonly Lazy<(RetailWorkspace Workspace, FileSystem Files, GameDataManager Data)> loaded = new(Load);
 
         public GameDataManager Data => loaded.Value.Data;
 
         /// <summary>
-        /// Writes the start save of the new mission in the form that the editor writes (section 5.2 of the mission list
-        /// design): docked at the base of the link, at the stage of its first window, with the worth target -1.
+        /// Writes the start save of the new mission as the editor writes it (section 5.2 of the mission list design): the
+        /// plan of the script with the link of the mod as its host, and the text of the start save of that plan. The
+        /// suggested place of each start is docked at the base of the link, because no line of the script gives a
+        /// place.
         /// </summary>
         /// <param name="restore">The restore trigger of a checkpoint start, or null for the start of the mission.</param>
-        public static string StartSave(string folder, string? restore)
+        public string StartSave(string folder, string? restore)
         {
-            var dock = RetailGame.Instance.Data.Items.Bases.Get(Base)!;
+            var link = Data.Items.Ini.MissionLists.Find(Link)!;
+            var plan = StartPlan.Make(ScriptIndex(), StartHost.NewMission(link),
+                restore == null ? MissionStartPoint.MissionStart : MissionStartPoint.At(restore));
+            Assert.True(plan.CanStart, plan.Reason);
+            Assert.Equal((StartPlaceKind.Base, Base), (plan.Place.Kind, plan.Place.Base));
+            var dock = RetailGame.Instance.Data.Items.Bases.Get(plan.Place.Base!)!;
             var file = Path.Combine(Directory.CreateDirectory(folder).FullName, "start.fl");
-            // A trigger id is the hash of its name as an unsigned decimal number, as the editor writes it.
-            var trigger = restore == null ? "" : $"[TriggerSave]\r\ntrigger = {FLHash.CreateID(restore)}\r\n\r\n";
-            File.WriteAllText(file, $"""
-                [Player]
-                system = {dock.System}
-                base = {dock.Nickname}
-
-                [StoryInfo]
-                Mission = No_Mission
-                MissionNum = {Stage}
-                delta_worth = -1
-
-                [OLMissions]
-                version = 2
-                running = {Link}
-                script = {Script}
-
-                [MissionState]
-                mission_accepted = {(restore == null ? 0 : 1)}
-
-                {trigger}[BStoryMissionDone]
-
-                """.ReplaceLineEndings("\r\n"));
+            File.WriteAllText(file, StartSaveText.OpenLancer(plan, StartSavePlace.AtBase(dock.System, dock.Nickname),
+                DateTime.Now));
             return file;
+        }
+
+        /// <summary>The index of the script of the mod, as the editor builds it.</summary>
+        private MissionIndex ScriptIndex()
+        {
+            var path = @"DATA\" + Script;
+            return MissionIndex.Build(MissionDocument.Parse(path, loaded.Value.Files.ReadAllBytes(path)),
+                MissionSchema.Retail, MissionWorld.Empty, FullCoverage.Instance);
         }
 
         public void Dispose()
@@ -529,7 +524,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
                 loaded.Value.Workspace.Dispose();
         }
 
-        private static (RetailWorkspace, GameDataManager) Load()
+        private static (RetailWorkspace, FileSystem, GameDataManager) Load()
         {
             var workspace = new RetailWorkspace(GameDataPaths.RequireBase(), ModId);
             Write(workspace, $@"DATA\MODS\{ModId}\ol_missions.ini", $"""
@@ -586,7 +581,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
             var data = new GameDataManager(new GameItemDb(files),
                 new ServerResourceManager(RetailGame.Instance.Data.Resources.ConvexCollection, files));
             data.LoadData(null);
-            return (workspace, data);
+            return (workspace, files, data);
         }
 
         private static void Write(RetailWorkspace workspace, string path, string text)
@@ -694,7 +689,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
         {
             foreach (var line in observer.Take())
             {
-                loaded |= line.Reset && line.Mission.Equals(plan.Slot!.Controller, StringComparison.OrdinalIgnoreCase);
+                loaded |= line.Reset && line.Mission.Equals(plan.Host.Slot!.Controller, StringComparison.OrdinalIgnoreCase);
                 changes.UnionWith(line.Changes.Select(c => c.Trigger));
             }
             if (loaded && wanted.All(changes.Contains))
@@ -702,7 +697,7 @@ public sealed class MissionPlayRetailTests(ITestOutputHelper output, MissionPlay
             Thread.Sleep(20);
         }
 
-        Assert.True(loaded, $"{plan.Slot!.Slot}: the server did not load the mission.");
+        Assert.True(loaded, $"{plan.Host.Name}: the server did not load the mission.");
         return changes;
     }
 

@@ -1829,7 +1829,7 @@ public sealed class StartReplayRulesTests
             Cnd_Timer = 5
             """;
 
-        var plan = StartPlan.Make(Index(text, World([], ("e_base", "e_sys"))), StartPlanTests.Slot,
+        var plan = StartPlan.Make(Index(text, World([], ("e_base", "e_sys"))), StartPlanTests.Host,
             MissionStartPoint.At(chosen));
 
         Assert.True(plan.CanStart, plan.Reason);
@@ -1893,7 +1893,7 @@ public sealed class StartReplayRulesTests
         var world = World([], ("x_base", "x_sys"));
 
         var replay = Replay(text, chosen, world);
-        var plan = StartPlan.Make(Index(text, world), StartPlanTests.Slot, MissionStartPoint.At(chosen));
+        var plan = StartPlan.Make(Index(text, world), StartPlanTests.Host, MissionStartPoint.At(chosen));
 
         Assert.Equal(StartRefusal.None, replay.Refusal);
         Assert.Equal(keeps

@@ -67,8 +67,11 @@ internal static class StartPlaces
     /// <summary>The suggested place of the start of a replay, and the warnings about the place that the user picked, or
     /// about the suggested place.</summary>
     /// <param name="picked">The base or the Scene camera that the user picked, or null for the suggested place.</param>
-    public static Suggestion Suggest(MissionIndex index, StartReplay replay, StartPlace? picked = null) =>
-        new Walk(index, replay).Suggest(picked);
+    /// <param name="fallback">The suggested place when no line of the path gives a place, or null for the Scene
+    /// camera.</param>
+    public static Suggestion Suggest(MissionIndex index, StartReplay replay, StartPlace? picked = null,
+        StartPlace? fallback = null) =>
+        new Walk(index, replay).Suggest(picked, fallback);
 
     /// <summary>The warning of a trigger that waits for the end of a launch that the path already made. A start in
     /// space never ends a launch, so the trigger does not run.</summary>
@@ -356,10 +359,10 @@ internal static class StartPlaces
         /// start has no chosen trigger.</summary>
         private int Earlier => chosen != null ? timeline.Count - 1 : timeline.Count;
 
-        public Suggestion Suggest(StartPlace? picked)
+        public Suggestion Suggest(StartPlace? picked, StartPlace? fallback)
         {
             var facts = Facts().ToList();
-            var suggested = PlaceOf(facts);
+            var suggested = PlaceOf(facts, fallback);
             var place = picked ?? suggested;
             return new Suggestion(suggested, place, Warnings(facts, place));
         }
@@ -646,7 +649,7 @@ internal static class StartPlaces
         }
 
         /// <summary>The place of the facts (rules 3, 4, 6 and 7).</summary>
-        private StartPlace PlaceOf(List<Fact> facts)
+        private StartPlace PlaceOf(List<Fact> facts, StartPlace? fallback)
         {
             // A trigger that waits for the end of a launch runs only after a launch from a dock (rule 2).
             if (chosen != null && WaitsForLaunchEnd(chosen.Condition) &&
@@ -655,7 +658,7 @@ internal static class StartPlaces
                                       "play starts docked.");
             var decide = facts.FirstOrDefault(f => !f.Jump) ?? facts.FirstOrDefault();
             if (decide == null)
-                return StartPlace.Camera("No line of the path gives a place.");
+                return fallback ?? StartPlace.Camera("No line of the path gives a place.");
             if (decide.Kind == FactKind.Base)
                 return decide.Base != null
                     ? Docked(decide, $"{decide.Source}.")

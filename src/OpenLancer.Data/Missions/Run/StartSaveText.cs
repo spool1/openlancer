@@ -7,6 +7,8 @@ using System.Text;
 using LibreLancer;
 using LibreLancer.Data;
 using LibreLancer.Data.Ini;
+using LibreLancer.Data.Schema.Save;
+using OpenLancer.Data.Editing;
 using OpenLancer.Data.Ini;
 
 namespace OpenLancer.Data.Missions.Run;
@@ -62,27 +64,29 @@ public sealed record StartSaveShip(
 /// <summary>
 /// The start save of a play from a trigger (section 5.5 of the M6c design, decisions D750 and D753), as plain text. Each
 /// line comes from the one canonical line writer (<see cref="IniLines"/>). The OpenLancer form (F5) has a short
-/// <c>[Player]</c> section, then the mission part: <c>[StoryInfo]</c>, <c>[MissionState]</c>, each
-/// <c>[TriggerSave]</c>, and <c>[BStoryMissionDone]</c>. The reader of the mission state stops at that last header, so
-/// the mission part always comes before it.
+/// <c>[Player]</c> section, then the mission part: <c>[StoryInfo]</c>, <c>[OLMissions]</c> for a new mission,
+/// <c>[MissionState]</c>, each <c>[TriggerSave]</c>, and <c>[BStoryMissionDone]</c>. The reader of the mission state
+/// stops at that last header, so the mission part always comes before it.
 /// </summary>
 public static class StartSaveText
 {
     /// <summary>The value of <c>delta_worth</c> that the game reads as "no worth rule".</summary>
     private const string NoWorth = "-1";
 
+    /// <summary>The value of <c>Mission</c> in <c>[StoryInfo]</c> while no story mission runs.</summary>
+    private const string NoMission = "No_Mission";
+
     /// <summary>The text of the OpenLancer form of a plan that can start.</summary>
     /// <param name="time">The time of the write: <c>tstamp</c>, so the load menu lists the file first.</param>
     /// <param name="ship">The ship part of the save, or null for no ship lines. Without ship lines, the game uses the
     /// ship of the play.</param>
-    /// <exception cref="ArgumentException">The plan cannot start, or it has no story slot.</exception>
+    /// <exception cref="ArgumentException">The plan cannot start.</exception>
     public static string OpenLancer(StartPlan plan, StartSavePlace place, DateTime time, StartSaveShip? ship = null) =>
         Text([PlayerSection(plan, place, time, ship), .. MissionPart(plan)]);
 
-    /// <summary>The text of the description: "OpenLancer start: {slot}, {start}" (section 5.5 of the M6c
-    /// design).</summary>
-    public static string Description(StartPlan plan) =>
-        $"OpenLancer start: {plan.Slot?.Slot ?? "test script"}, {plan.StartName}";
+    /// <summary>The text of the description: "OpenLancer start: {slot}, {start}" (section 5.5 of the M6c design). A new
+    /// mission gives its nickname in place of the slot.</summary>
+    public static string Description(StartPlan plan) => $"OpenLancer start: {plan.Host.Name}, {plan.StartName}";
 
     /// <summary>The hex form of a text that a save reads: four hex digits for each UTF-16 unit, high byte first. The text
     /// of the description has a comma, so the plain form cannot hold it.</summary>
@@ -90,14 +94,17 @@ public static class StartSaveText
 
     /// <summary>
     /// The sections of the mission part, in this order: <c>[StoryInfo]</c> with <c>Mission</c> before
-    /// <c>MissionNum</c>, <c>[MissionState]</c> (always, also before the accept), one <c>[TriggerSave]</c> for each
-    /// saved trigger, and <c>[BStoryMissionDone]</c>. A trigger id is <c>FLHash.CreateID</c> of the name as an unsigned
-    /// decimal number, the form that HD Edition writes.
+    /// <c>MissionNum</c>, <c>[OLMissions]</c> for a new mission, <c>[MissionState]</c> (always, also before the accept),
+    /// one <c>[TriggerSave]</c> for each saved trigger, and <c>[BStoryMissionDone]</c>. A trigger id is
+    /// <c>FLHash.CreateID</c> of the name as an unsigned decimal number, the form that HD Edition writes.
     /// </summary>
-    /// <exception cref="ArgumentException">The plan cannot start, or it has no story slot.</exception>
+    /// <remarks>A new mission has no story mission, and <c>[OLMissions]</c> names it with its script (section 5.2 of the
+    /// mission list design). At the load, the list runner of the game starts the script again. When
+    /// <c>mission_accepted</c> is 0, the runner then sends the accept, as at the start of the mission.</remarks>
+    /// <exception cref="ArgumentException">The plan cannot start.</exception>
     public static IReadOnlyList<(string Header, IReadOnlyList<string> Lines)> MissionPart(StartPlan plan)
     {
-        if (!plan.CanStart || plan.Slot is not { } slot)
+        if (!plan.CanStart)
             throw new ArgumentException("Only a plan that can start has a start save.", nameof(plan));
         var state = new List<string> { Line("mission_accepted", plan.Accepted ? "1" : "0") };
         if (plan.State.Title != 0)
@@ -107,11 +114,18 @@ public static class StartSaveText
         state.AddRange(plan.State.Scenes.Select(s => Line("rtc", s.File, s.Repeats ? "true" : "false")));
         state.AddRange(plan.State.Ambients.Select(a =>
             Line("ambi_scene", a.File, Number(RoomId(a.Base, a.Room)), Id(a.Base))));
+        var host = plan.Host;
         var sections = new List<(string, IReadOnlyList<string>)>
         {
-            ("StoryInfo", [Line("Mission", slot.Controller), Line("MissionNum", Number(plan.Stage)), Line("delta_worth", NoWorth)]),
-            ("MissionState", state),
+            ("StoryInfo", [Line("Mission", host.Slot?.Controller ?? NoMission), Line("MissionNum", Number(plan.Stage)),
+                Line("delta_worth", NoWorth)]),
         };
+        if (host.Slot == null)
+        {
+            sections.Add(("OLMissions", [Line("version", Number(OLMissions.CurrentVersion)), Line("running", host.Name),
+                Line("script", ScriptValue(plan))]));
+        }
+        sections.Add(("MissionState", state));
         sections.AddRange(plan.SavedTriggers.Select(t => ("TriggerSave", (IReadOnlyList<string>)[Line("trigger", Id(t))])));
         sections.Add(("BStoryMissionDone", []));
         return sections;
@@ -165,6 +179,12 @@ public static class StartSaveText
         }
         return text.ToString();
     }
+
+    /// <summary>The script of a new mission in the save: the path below the data folder, as the link names it. A
+    /// script without a link gives its install path below the data folder. A path outside the data folder stays as it
+    /// is, and Play then refuses the start save with the reason.</summary>
+    private static string ScriptValue(StartPlan plan) =>
+        plan.Host.Link?.Script ?? ContentPaths.DataValue(plan.Script) ?? plan.Script;
 
     private static string Line(string key, params string[] values) =>
         IniLines.Line(key, values.Select(v => (ValueBase)new StringValue(v)));
