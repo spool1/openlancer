@@ -88,13 +88,14 @@ public sealed class TargetFile
 public sealed class TargetFiles
 {
     internal TargetFiles(GameBase gameBase, ModOverlay overlay, IReadOnlyList<TargetFile> files,
-        IReadOnlyList<Diagnostic> diagnostics, IReadOnlyList<string> missionLists)
+        IReadOnlyList<Diagnostic> diagnostics, IReadOnlyList<string> missionLists, MissionPlugin? plugin)
     {
         Base = gameBase;
         Overlay = overlay;
         Files = files;
         Diagnostics = diagnostics;
         MissionLists = missionLists;
+        Plugin = plugin;
     }
 
     /// <summary>The files of the target game.</summary>
@@ -122,6 +123,10 @@ public sealed class TargetFiles
     /// file. The build itself gives no diagnostic for it.</summary>
     public bool NeedsPlugin =>
         Options.MissionPluginLine && MissionLists.Count > 0 && !Files.Any(f => f.Kind == TargetFileKind.Plugin);
+
+    /// <summary>The plugin whose file the build added, or null. The README and the checklist give its version and its
+    /// SHA-256.</summary>
+    public MissionPlugin? Plugin { get; }
 
     public bool HasErrors => Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error);
 
@@ -210,14 +215,14 @@ public static class TargetBuild
         }
         routes?.Finish(files, diagnostics);
         var lists = overlay.MissionLists().Select(l => l.Path).ToList();
-        if (pluginLine && plugin != null && lists.Count > 0)
-            AddPlugin(files, plugin, baseFs, diagnostics);
-        return new TargetFiles(overlay.Base, overlay, files, diagnostics, lists);
+        var added = pluginLine && plugin != null && lists.Count > 0 && AddPlugin(files, plugin, baseFs, diagnostics);
+        return new TargetFiles(overlay.Base, overlay, files, diagnostics, lists, added ? plugin : null);
     }
 
     /// <summary>Adds the plugin file at its place in the ordinal order of the install paths. A mod file at the install
     /// path of the plugin is an error, because a package can hold only one file at a path.</summary>
-    private static void AddPlugin(List<TargetFile> files, MissionPlugin plugin, FileSystem baseFs,
+    /// <returns>True when the build has the plugin file.</returns>
+    private static bool AddPlugin(List<TargetFile> files, MissionPlugin plugin, FileSystem baseFs,
         List<Diagnostic> diagnostics)
     {
         if (files.Any(f => VfsPath.Comparer.Equals(f.Path, MissionPlugin.InstallPath)))
@@ -225,7 +230,7 @@ public static class TargetBuild
             diagnostics.Add(Diagnostic.Error(MissionPlugin.InstallPath,
                 $"The mod has a file at {MissionPlugin.InstallPath}, the place of the mission plugin of OpenLancer. " +
                 "Remove the file from the mod. OpenLancer adds the plugin itself."));
-            return;
+            return false;
         }
         var at = files.FindIndex(f => StringComparer.OrdinalIgnoreCase.Compare(f.Path, MissionPlugin.InstallPath) > 0);
         files.Insert(at < 0 ? files.Count : at,
@@ -233,6 +238,7 @@ public static class TargetBuild
             {
                 HasBase = baseFs.FileExists(MissionPlugin.InstallPath),
             });
+        return true;
     }
 
     /// <summary>The file of a merged or added INI file, or null when its sections do not change.</summary>

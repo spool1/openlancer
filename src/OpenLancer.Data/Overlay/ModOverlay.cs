@@ -182,15 +182,28 @@ public sealed class ModOverlay
     internal IReadOnlyList<MissionListFile> MissionLists() =>
         ReadMissionLists(CreateFileSystem(), MergedDocument(FreelancerIniPath));
 
+    /// <summary>The good links of the mission lists of the merged data, with the engine reader (see
+    /// <see cref="MissionListLinks.Read"/>). The engine log gets each link.</summary>
+    internal MissionListLinks MissionLinks()
+    {
+        var view = CreateFileSystem();
+        return FreelancerIni(view, MergedDocument(FreelancerIniPath)) is { } freelancerIni
+            ? MissionListLinks.Read(view, freelancerIni.Sections)
+            : MissionListLinks.Empty;
+    }
+
     /// <summary>The mission lists of a merged view, with the shared reader of the editor and of the plugin.</summary>
     /// <param name="view">The merged view.</param>
     /// <param name="freelancerIni">The merged <c>freelancer.ini</c>, or null to read it from the view.</param>
-    private static IReadOnlyList<MissionListFile> ReadMissionLists(FileSystem view, IniDocument? freelancerIni)
-    {
-        if (freelancerIni == null && view.FileExists(FreelancerIniPath))
-            freelancerIni = IniDocument.Parse(FreelancerIniPath, view.ReadAllBytes(FreelancerIniPath));
-        return freelancerIni == null ? [] : MissionListLinks.ReadLists(view, freelancerIni.Sections);
-    }
+    private static IReadOnlyList<MissionListFile> ReadMissionLists(FileSystem view, IniDocument? freelancerIni) =>
+        FreelancerIni(view, freelancerIni) is { } document ? MissionListLinks.ReadLists(view, document.Sections) : [];
+
+    /// <summary>The merged <c>freelancer.ini</c>, or its read from a view when it is null. Null when the view has no
+    /// such file.</summary>
+    private static IniDocument? FreelancerIni(FileSystem view, IniDocument? merged) =>
+        merged ?? (view.FileExists(FreelancerIniPath)
+            ? IniDocument.Parse(FreelancerIniPath, view.ReadAllBytes(FreelancerIniPath))
+            : null);
 
     private sealed class Builder(GameBase gameBase, IReadOnlyList<Mod> mods, IThnEvaluator? thn, OverlayOptions options)
     {

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using LibreLancer.Data.Schema.MissionLists;
 using OpenLancer.Data.Games;
 using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
@@ -454,7 +453,7 @@ public static class ModExport
     private static List<Diagnostic> TestLinks(Mod mod)
     {
         var result = new List<Diagnostic>();
-        var lists = mod.Files.Concat(mod.Patches).Where(f => IsMissionList(f.Key))
+        var lists = mod.Files.Concat(mod.Patches).Where(f => Mod.IsMissionListPath(f.Key))
             .OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.Value, StringComparer.OrdinalIgnoreCase);
         foreach (var (path, disk) in lists)
         {
@@ -471,12 +470,6 @@ public static class ModExport
         }
         return result;
     }
-
-    /// <summary>True for the install path of a mission list: <c>MODS\&lt;mod folder&gt;\ol_missions.ini</c> below a data
-    /// folder.</summary>
-    private static bool IsMissionList(string path) =>
-        Path.GetFileName(path).Equals(MissionList.FileName, StringComparison.OrdinalIgnoreCase) &&
-        Path.GetFileName(VfsPath.Parent(VfsPath.Parent(path))).Equals("MODS", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Checks each listed screenshot (decision D586). A failure is an error, and then no screenshot goes into
     /// the export.</summary>

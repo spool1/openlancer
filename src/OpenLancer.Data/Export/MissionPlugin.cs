@@ -1,10 +1,18 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.IO;
 
 namespace OpenLancer.Data.Export;
+
+/// <summary>The note of the Export dialog at the retail targets of a mod with new missions.</summary>
+/// <param name="Text">The note in one or two sentences.</param>
+/// <param name="Tooltip">The details of the note.</param>
+/// <param name="Refused">True when the export refuses the retail packages, because the program has no plugin.</param>
+public sealed record MissionPluginNote(string Text, string Tooltip, bool Refused);
 
 /// <summary>
 /// The mission plugin of the retail games, <c>olmissions.dll</c>, and the one place for its facts. The plugin starts the
@@ -54,6 +62,39 @@ public sealed class MissionPlugin
     /// <summary>True when the owner play test confirmed the missions of the lists in the retail games. Until then, the
     /// editor shows the retail route of the lists as a preview.</summary>
     public static bool Checked => false;
+
+    /// <summary>The preview note of the new missions in the retail games, while <see cref="Checked"/> is
+    /// false.</summary>
+    public const string PreviewText = "The new missions in the retail games are a preview. OpenLancer did not confirm " +
+                                      "them in a play test of the retail games yet.";
+
+    /// <summary>
+    /// The note of the Export dialog for a mod with new missions, or null. A mod without a mission list, or an export
+    /// with no retail target, gets no note. The note tells that each retail package carries the plugin, or that the
+    /// export refuses the retail packages because the program has no plugin.
+    /// </summary>
+    /// <param name="missionList">True when the mod has a mission list (see <see cref="Mods.Mod.HasMissionList"/>).</param>
+    /// <param name="targets">The targets of the export.</param>
+    /// <param name="plugin">The plugin of the program (<see cref="Installed"/>), or null.</param>
+    public static MissionPluginNote? ExportNote(bool missionList, IEnumerable<ExportTarget> targets, MissionPlugin? plugin)
+    {
+        if (!missionList || !targets.Any(t => t.IsRetail))
+            return null;
+        const string Need = "This mod has a mission list. Its new missions need the mission plugin " + FileName +
+                            " in the retail games.";
+        if (plugin == null)
+            return new MissionPluginNote(
+                "New missions: the export refuses the retail packages, because this program has no mission plugin.",
+                $"{Need} {MissingText}", Refused: true);
+        var version = plugin.FileVersion is { } file ? $", version {file}," : "";
+        return new MissionPluginNote(
+            $"New missions: each retail package carries the mission plugin {FileName}." +
+            (Checked ? "" : " The retail route is a preview."),
+            $"{Need} Each retail package carries {FileName}{version} with the SHA-256 {plugin.Sha256}. It adds the " +
+            $"line \"{Line}\" as the last DLL line of [{SectionName}] in EXE\\freelancer.ini. The README of the " +
+            "package names them." + (Checked ? "" : $" {PreviewText} Test the packages in your game before you publish them."),
+            Refused: false);
+    }
 
     /// <summary>The plugin next to the running program, or null. Each call reads the file again, so a file that the user
     /// copies there while the program runs counts at the next call.</summary>

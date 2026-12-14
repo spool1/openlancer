@@ -218,6 +218,61 @@ public sealed class DropInPackageTests
         Assert.Equal(hd ? HdDlls : ["InfoCards.dll"], DllLines(ini, "Resources"));
     }
 
+    /// <summary>The README of a zip with the mission plugin gives the plugin line with its place, and a block about the
+    /// new missions: the plugin with its version and its SHA-256, the preview note, the rule for two mods with the
+    /// plugin, and the order of a remove.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheReadmeOfAZipWithThePluginTellsThePluginAndTheRemoveOrder(bool hd)
+    {
+        using var game = new ExportGame(hd);
+        game.AddInitialDlls();
+        var mod = game.ListMod();
+        // A build of OpenLancer has a version resource, so it stands for a plugin with a version.
+        var plugin = game.Plugin();
+        File.Copy(typeof(MissionPlugin).Assembly.Location, plugin.Path, true);
+        var versioned = MissionPlugin.NextTo(Path.Combine(game.Game.Folder, "program"))!;
+
+        var result = ModExport.Run(game.Request(mod) with { Forms = ExportForms.DropIn, Plugin = versioned });
+
+        Assert.True(result.Succeeded, string.Join("\n", result.Problems));
+        using var zip = ZipFile.OpenRead(result.Packages.Single().Path!);
+        var readme = Entry(zip, "m README.txt");
+        Assert.Contains("- DLLS\\BIN\\olmissions.dll\r\n", readme);
+        Assert.Contains("- In [Initial SP DLLs], add \"DLL = olmissions.dll, olmissions, NORMAL\" as the last DLL line.\r\n",
+            readme);
+        Assert.Contains(string.Join("\r\n",
+            "New missions:",
+            @"This mod adds new missions outside the story slots of the game. The mission plugin of OpenLancer, " +
+            @"DLLS\BIN\olmissions.dll, starts them. The game loads the plugin from the line " +
+            @"""DLL = olmissions.dll, olmissions, NORMAL"", the last DLL line of [Initial SP DLLs] in EXE\freelancer.ini.",
+            $"Plugin version {versioned.FileVersion}. SHA-256 of olmissions.dll: {versioned.Sha256}.",
+            "The new missions in the retail games are a preview. OpenLancer did not confirm them in a play test of the " +
+            "retail games yet.",
+            "When two mods have olmissions.dll, keep the file with the highest file version. The Details tab of the " +
+            "properties of the file shows the version.",
+            "Remove the mod only when no new mission runs in your game. A save with a running new mission loads without " +
+            "that mission.",
+            "To remove the new missions, remove the plugin line first. Then delete olmissions.dll, the mission lists and " +
+            "the scripts. The game stops at the main menu when it has the line and not the plugin. Keep the line and the " +
+            "plugin while another mod with new missions stays in your game.") + "\r\n", readme);
+    }
+
+    /// <summary>A zip without a mission list has no block about new missions.</summary>
+    [Fact]
+    public void TheReadmeOfAZipWithoutAMissionListHasNoPluginBlock()
+    {
+        var (game, package) = Export();
+        using (game)
+        {
+            using var zip = Open(package);
+            var readme = Entry(zip, "ol-test README.txt");
+            Assert.DoesNotContain("New missions:", readme);
+            Assert.DoesNotContain(MissionPlugin.FileName, readme);
+        }
+    }
+
     private static byte[] ReadBytes(ZipArchiveEntry entry)
     {
         using var stream = entry.Open();

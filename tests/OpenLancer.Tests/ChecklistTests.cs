@@ -4,6 +4,7 @@ using System.Linq;
 using OpenLancer.Data;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Games;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.PlayCopies;
 using OpenLancer.Data.Thn;
 using Xunit;
@@ -54,6 +55,79 @@ public sealed class ChecklistTests
         Assert.Contains($"- Cutscene {CutscenePath}: 1 entity changed.", lines);
         Assert.Contains("- Text: 1 string and 0 infocards in EXE\\ol_ol-sample.dll.", lines);
         Assert.Contains(GoodsPath, lines);
+    }
+
+    /// <summary>A second link of the list of <see cref="ListMod"/>: a job-board start in two windows, after the first
+    /// link and with a worth rule.</summary>
+    private const string JobBoardLink = """
+
+        [OLMission]
+        nickname = m_two
+        script = missions\m\two.ini
+        first_window = after_m03
+        last_window = after_m04
+        start = jobboard
+        base = li01_02_base
+        after = m_one
+        worth_min = 50000
+        offer_title = 1
+        offer_text = 2
+        offer_briefing = 3
+        offer_icon = 1
+        offer_reward = 1000
+        """;
+
+    /// <summary>A mod with the list of <see cref="ListMod"/>, <see cref="JobBoardLink"/>, a bad link and the two
+    /// scripts.</summary>
+    private static Data.Mods.Mod TwoLinks(ExportGame game) =>
+        game.Mod("m", new()
+        {
+            [@"files\DATA\MODS\m\ol_missions.ini"] = ListText + JobBoardLink + "\n\n[OLMission]\nnickname = m_bad\n",
+            [@"files\DATA\MISSIONS\m\one.ini"] = "[Mission]\n",
+            [@"files\DATA\MISSIONS\m\two.ini"] = "[Mission]\n",
+        });
+
+    /// <summary>The checklist of a retail package with a mission list names the plugin with its SHA-256. The list gets a
+    /// line for each link that the game keeps, in list order, with the words of the column Link of the Missions tab. A
+    /// link that the game skips gets no line.</summary>
+    [Fact]
+    public void TheChecklistNamesThePluginAndEachLinkOfTheList()
+    {
+        using var game = new ExportGame();
+        game.AddInitialDlls();
+        var files = game.PluginBuild(TwoLinks(game));
+
+        var lines = PackageTexts.Checklist(files).ToList();
+
+        Assert.Equal(ContentHash.Of(PluginBytes), files.Plugin!.Sha256);
+        var plugin = lines.IndexOf(MissionPlugin.InstallPath);
+        Assert.Equal("- The mission plugin of OpenLancer. It starts the new missions of the mission lists. " +
+                     $"SHA-256 of olmissions.dll: {files.Plugin.Sha256}.", lines[plugin + 1]);
+        var list = lines.IndexOf(@"DATA\MODS\m\ol_missions.ini");
+        Assert.Equal(
+        [
+            "- New file DATA\\MODS\\m\\ol_missions.ini with 3 sections.",
+            @"- New mission m_one. Script: missions\m\one.ini. After Mission 3 or later: At a launch from li01_01_base, " +
+            "after 3 s.",
+            @"- New mission m_two. Script: missions\m\two.ini. After Mission 3 to after Mission 4: On the job board of " +
+            "li01_02_base. Missions done first: m_one. Worth at least: 50,000 credits.",
+        ], lines.Skip(list + 1).TakeWhile(l => l.StartsWith("- ")));
+    }
+
+    /// <summary>The checklist of the target OpenLancer has no plugin, and it still names each link of the list.</summary>
+    [Fact]
+    public void TheChecklistWithoutThePluginStillNamesTheLinks()
+    {
+        using var game = new ExportGame();
+        game.AddInitialDlls();
+        var files = game.Build(TwoLinks(game));
+
+        var lines = PackageTexts.Checklist(files);
+
+        Assert.Null(files.Plugin);
+        Assert.DoesNotContain(MissionPlugin.InstallPath, lines);
+        Assert.Contains(lines, l => l.StartsWith("- New mission m_one. "));
+        Assert.Contains(lines, l => l.StartsWith("- New mission m_two. "));
     }
 
     [Fact]

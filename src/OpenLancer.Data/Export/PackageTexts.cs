@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using LibreLancer.Data.Ini;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Universe;
 using OpenLancer.Data.Ini;
 using OpenLancer.Data.IO;
+using OpenLancer.Data.Missions;
 using OpenLancer.Data.Mods;
 using OpenLancer.Data.Overlay;
 using OpenLancer.Data.Publishing;
@@ -168,6 +170,8 @@ public static class PackageTexts
                 lines.AddRange(BankLines(files));
                 if (files != null && entries.Any(e => VfsPath.Comparer.Equals(e, ModOverlay.FreelancerIniPath)))
                     lines.AddRange(FreelancerIniLines(target, files, flmmPackage));
+                if (files?.Plugin is { } plugin)
+                    lines.AddRange(PluginLines(plugin));
                 break;
             case PackageForm.Flmm:
                 lines.Add("Install:");
@@ -458,6 +462,8 @@ public static class PackageTexts
                     var number = section.Take(j + 1).Count(e => e.Name.Equals("DLL", StringComparison.OrdinalIgnoreCase));
                     yield return $"- In [Resources], add \"{line}\" as the {Ordinal(number)} DLL line.";
                 }
+                else if (MissionPlugin.Names(section[j]))
+                    yield return $"- In [{section.Name}], add \"{line}\" as the last DLL line.";
                 else
                     yield return $"- In [{section.Name}], add \"{line}\" after the last {section[j].Name} line.";
             }
@@ -468,14 +474,46 @@ public static class PackageTexts
     }
 
     /// <summary>
+    /// The README lines of a package with the mission plugin: what the plugin does, its version and its SHA-256, the
+    /// preview note, and the rules for two mods with new missions and for a remove.
+    /// </summary>
+    private static IEnumerable<string> PluginLines(MissionPlugin plugin)
+    {
+        yield return "";
+        yield return "New missions:";
+        yield return "This mod adds new missions outside the story slots of the game. The mission plugin of OpenLancer, " +
+                     $@"{MissionPlugin.InstallPath}, starts them. The game loads the plugin from the line " +
+                     $"\"{MissionPlugin.Line}\", the last DLL line of [{MissionPlugin.SectionName}] in " +
+                     $@"{ModOverlay.FreelancerIniPath}.";
+        yield return PluginFacts(plugin);
+        if (!MissionPlugin.Checked)
+            yield return MissionPlugin.PreviewText;
+        yield return $"When two mods have {MissionPlugin.FileName}, keep the file with the highest file version. The " +
+                     "Details tab of the properties of the file shows the version.";
+        yield return "Remove the mod only when no new mission runs in your game. A save with a running new mission loads " +
+                     "without that mission.";
+        yield return $"To remove the new missions, remove the plugin line first. Then delete {MissionPlugin.FileName}, " +
+                     "the mission lists and the scripts. The game stops at the main menu when it has the line and not " +
+                     "the plugin. Keep the line and the plugin while another mod with new missions stays in your game.";
+    }
+
+    /// <summary>The version and the SHA-256 of the plugin in a package, as the README and the checklist give
+    /// them.</summary>
+    private static string PluginFacts(MissionPlugin plugin) =>
+        (plugin.FileVersion is { } version ? $"Plugin version {version}. " : "") +
+        $"SHA-256 of {MissionPlugin.FileName}: {plugin.Sha256}.";
+
+    /// <summary>
     /// The checklist for testers: one line for each entry that the mods add, change or remove, in plain words, by file.
+    /// A mission list also gets a line for each link that the game keeps.
     /// </summary>
     public static IReadOnlyList<string> Checklist(TargetFiles files)
     {
+        var links = files.MissionLists.Count > 0 ? files.Overlay.MissionLinks() : MissionListLinks.Empty;
         var lines = new List<string>();
         foreach (var file in files.Files)
         {
-            var items = Items(file, files).ToList();
+            var items = Items(file, files).Concat(LinkItems(links, file.Path)).ToList();
             if (items.Count == 0)
                 continue;
             lines.Add(file.Path);
@@ -497,6 +535,11 @@ public static class PackageTexts
                 yield break;
             case TargetFileKind.ModFile:
                 yield return file.HasBase ? $"The mod replaces {file.Path}." : $"New file {file.Path}.";
+                yield break;
+            case TargetFileKind.Plugin:
+                yield return "The mission plugin of OpenLancer. It starts the new missions of the mission lists. " +
+                             (files.Plugin is { } plugin ? PluginFacts(plugin) : "") +
+                             (file.HasBase ? " It replaces the plugin file of the game." : "");
                 yield break;
         }
         if (file.Routes is { } routes)
@@ -542,6 +585,30 @@ public static class PackageTexts
                 continue;
             }
             yield return $"New {Label(diff.MergedSections, m)}.";
+        }
+    }
+
+    /// <summary>The lines of the links of a mission list that the game keeps, one for each link in list order: the
+    /// nickname, the script, and the windows and the start in the words of the column Link of the Missions tab. No line
+    /// for another file.</summary>
+    private static IEnumerable<string> LinkItems(MissionListLinks links, string path)
+    {
+        if (links.Lists.FirstOrDefault(l => VfsPath.Comparer.Equals(l.Path, path)) is not { } list)
+            yield break;
+        foreach (var link in links.All.Where(l => l.Mod.Equals(list.Mod, StringComparison.OrdinalIgnoreCase)))
+        {
+            var parts = new List<string>
+            {
+                $"New mission {link.Nickname}",
+                $"{MissionLinkFields.NameOf(MissionLinkFields.Keys.Script)}: {link.Script}",
+                MissionStoryOrder.LinkText(link),
+            };
+            if (link.After.Count > 0)
+                parts.Add($"{MissionLinkFields.NameOf(MissionLinkFields.Keys.After)}: {string.Join(", ", link.After)}");
+            if (link.WorthMin is { } worth)
+                parts.Add(string.Create(CultureInfo.InvariantCulture,
+                    $"{MissionLinkFields.NameOf(MissionLinkFields.Keys.WorthMin)}: {worth:N0} credits"));
+            yield return string.Join(". ", parts) + ".";
         }
     }
 

@@ -177,6 +177,12 @@ internal sealed class ExportGame : IDisposable
         TargetBuild.Run(Base, [mod], ModExport.DllName(mod.Id), TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator,
             keepPlaceholders);
 
+    /// <summary>Merges one mod on the game with the retail rules, the line of the mission plugin and the plugin of
+    /// <see cref="Plugin"/>, as the packages of a retail target do.</summary>
+    public TargetFiles PluginBuild(Mod mod) =>
+        TargetBuild.Run(Base, [mod], ModExport.DllName(mod.Id), TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator,
+            pluginLine: true, plugin: Plugin());
+
     /// <summary>An export request of one mod into a folder of the test.</summary>
     public ExportRequest Request(Mod mod, params ExportTarget[] targets)
     {

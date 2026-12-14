@@ -56,6 +56,17 @@ public sealed class Mod
 
     internal ModStrings Strings { get; }
 
+    /// <summary>True when the mod has a mission list or a patch of one, with new missions outside the story slots (see
+    /// <see cref="IsMissionListPath"/>).</summary>
+    public bool HasMissionList => Files.Keys.Concat(Patches.Keys).Any(IsMissionListPath);
+
+    /// <summary>True for the install path of a mission list: <c>MODS\&lt;mod folder&gt;\ol_missions.ini</c> below a
+    /// data folder.</summary>
+    internal static bool IsMissionListPath(string path) =>
+        Path.GetFileName(path).Equals(LibreLancer.Data.Schema.MissionLists.MissionList.FileName,
+            StringComparison.OrdinalIgnoreCase) &&
+        Path.GetFileName(VfsPath.Parent(VfsPath.Parent(path))).Equals("MODS", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// True when the journal of a save of the editor exists now: the save runs, or it stopped after its commit point.
     /// Some files of the mod can then be from before the save. Each read checks the disk.
