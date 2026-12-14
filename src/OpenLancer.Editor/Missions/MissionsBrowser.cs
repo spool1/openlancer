@@ -16,9 +16,10 @@ using OpenLancer.Editor.Ui.Fields;
 namespace OpenLancer.Editor.Missions;
 
 /// <summary>
-/// The Missions tab (section 5 of the M6a design): the 14 story slots in slot order with their rules, states, counts and
-/// OpenLancer gaps, then the other mission scripts. A row opens into its bundle. Unity: the Project window in list mode,
-/// with the story chain as the scene list of Build Settings.
+/// The Missions tab (section 5 of the M6a design): the 14 story slots in slot order with their links, rules, states,
+/// counts and OpenLancer gaps, then the other mission scripts. The toggle "Story order" shows the story missions with
+/// the story windows between them, each window with its new missions, and the scripts without a link last. A row opens
+/// into its bundle. Unity: the Project window in list mode, with the story chain as the scene list of Build Settings.
 /// </summary>
 internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace missions)
 {
@@ -30,7 +31,7 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
                                           ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV |
                                           ImGuiTableFlags.SizingFixedFit;
 
-    private static readonly float[] Widths = [60, 200, 70, 80, 150, 140, 60, 50, 70, 150];
+    private static readonly float[] Widths = [60, 200, 280, 70, 80, 150, 140, 60, 50, 70, 150];
 
     private readonly MissionsBrowserModel model = new();
     private readonly ValuePicker systemPicker = new();
@@ -39,6 +40,7 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
     private bool filterWarnings;
     private bool filterGaps;
     private string? filterSystem;
+    private bool storyOrder;
     private string? selected;
     private bool pickSystem;
 
@@ -69,6 +71,9 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
 
         SystemPicker();
         FilterMenu();
+        ImGui.SameLine();
+        storyOrder = ToolbarItems.LabelToggle("story-order", EditorIcons.Route, "Story order",
+            MissionsBrowserModel.StoryOrderTip, storyOrder);
         ImGui.SameLine();
         BaseGameToggle(window, missions);
         ImGui.SameLine();
@@ -155,6 +160,13 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
     private static string Name(EditorSession session, ListEntry entry) =>
         entry.Section != null && session.SectionName(entry.Section) is { Length: > 0 } name ? name : entry.Name ?? entry.Value;
 
+    /// <summary>The name of a base in the game data by its nickname, for the link texts, or null for a base that the
+    /// game data does not have.</summary>
+    private string? BaseName(string nickname) =>
+        window.Session is { } session && session.Edits.Lists.List("base")?.Find(nickname) is { } entry
+            ? Name(session, entry)
+            : null;
+
     public void Draw()
     {
         if (window.Session?.GameData == null)
@@ -178,7 +190,6 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
         var term = search.Trim();
         var openMatches = term.Length > 0 && term != openedSearch;
         openedSearch = term;
-        var rows = model.Rows(result, missions.ShowBaseGame).Where(r => Shows(result, r, term)).ToList();
         var columns = ShowsOpenLancer ? Widths.Length : MissionsBrowserModel.OpenLancerColumn;
         if (!ImGui.BeginTable("##missions", columns, Flags, ImGui.GetContentRegionAvail()))
         {
@@ -200,6 +211,22 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
             ImGui.SetItemTooltip(MissionsBrowserModel.Columns[c].Tooltip);
         }
 
+        if (storyOrder)
+        {
+            StoryOrder(result, term, openMatches);
+        }
+        else
+        {
+            SlotOrder(result, term, openMatches);
+        }
+
+        ImGui.EndTable();
+    }
+
+    /// <summary>The rows in slot order: the group of the 14 story slots, then the group of the other scripts.</summary>
+    private void SlotOrder(MissionRunResult result, string term, bool openMatches)
+    {
+        var rows = model.Rows(result, missions.ShowBaseGame, BaseName).Where(r => Shows(result, r, term)).ToList();
         var story = rows.Where(r => r.Script.Slot != null).ToList();
         var other = rows.Where(r => r.Script.Slot == null).ToList();
         Group("story", $"Story missions ({story.Count})", "The 14 story slots of the game code, in their fixed order.",
@@ -207,12 +234,41 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
         if (other.Count > 0)
         {
             Group("other", $"Other mission scripts ({other.Count})",
-                "Mission scripts that no story slot loads, for example test scripts and scripts of mods. F5 and Play from " +
-                "here play such a script as a new mission. A mission list of the mod tells when the game starts it.",
+                "Mission scripts that no story slot loads, for example test scripts and new missions of mods. F5 and " +
+                "Play from here play such a script as a new mission. The column Link tells when the game starts it. " +
+                "The toggle Story order shows the new missions in the story.",
                 other, result, defaultOpen: false, term, openMatches);
         }
+    }
 
-        ImGui.EndTable();
+    /// <summary>The rows in story order: the rows of each story mission, and a group for each story window with its new
+    /// missions. The group "Not linked" comes last.</summary>
+    private void StoryOrder(MissionRunResult result, string term, bool openMatches)
+    {
+        var filtered = term.Length > 0 || filterErrors || filterWarnings || filterGaps && ShowsOpenLancer ||
+                       filterSystem != null;
+        var parts = model.StoryOrder(result, missions.ShowBaseGame, r => Shows(result, r, term), filtered, BaseName);
+        foreach (var (part, rows) in parts)
+        {
+            switch (part.Kind)
+            {
+                case StoryOrderKind.Mission:
+                    foreach (var row in rows)
+                    {
+                        Row(row, result, $"slot{row.Slot}", term, openMatches);
+                    }
+
+                    break;
+                case StoryOrderKind.Window:
+                    Group($"window{part.Window!.Window.Name}", part.Title, part.Tooltip, rows, result,
+                        defaultOpen: true, term, openMatches);
+                    break;
+                default:
+                    Group("notlinked", $"{part.Title} ({rows.Count})", part.Tooltip, rows, result, defaultOpen: false,
+                        term, openMatches);
+                    break;
+            }
+        }
     }
 
     private bool Shows(MissionRunResult result, MissionRow row, string term) =>
@@ -238,8 +294,10 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
             ImGui.SetNextItemOpen(true);
         }
 
-        var open = ImGui.TreeNodeEx($"{title}###{id}",
-            ImGuiTreeNodeFlags.SpanAllColumns | (defaultOpen ? ImGuiTreeNodeFlags.DefaultOpen : 0));
+        // A group without rows, for example a story window without new missions, has no arrow.
+        var open = ImGui.TreeNodeEx($"{title}###{id}", ImGuiTreeNodeFlags.SpanAllColumns |
+                                                       (defaultOpen ? ImGuiTreeNodeFlags.DefaultOpen : 0) |
+                                                       (rows.Count == 0 ? ImGuiTreeNodeFlags.Leaf : 0));
         ImGui.SetItemTooltip(tooltip);
         if (!open)
         {
@@ -288,13 +346,14 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
 
         ItemTooltip.Show(row.Script.ModId is { } mod ? $"{row.ScriptText}\nMod: {mod}" : row.ScriptText);
         Cell(1, row.ScriptText, null);
-        Cell(2, row.StartStage, row.StartTooltip);
-        Cell(3, row.AcceptStage, row.AcceptTooltip);
-        Cell(4, row.NextMission, row.NextTooltip);
-        Cell(5, row.State, row.StateTooltip);
-        Cell(6, row.Triggers.ToString(CultureInfo.InvariantCulture), null);
-        Count(7, row.Errors, 0, EditorTheme.Error);
-        Count(8, row.Warnings, row.Hidden, EditorTheme.Warning);
+        Cell(2, row.Link, row.LinkTooltip);
+        Cell(3, row.StartStage, row.StartTooltip);
+        Cell(4, row.AcceptStage, row.AcceptTooltip);
+        Cell(5, row.NextMission, row.NextTooltip);
+        Cell(6, row.State, row.StateTooltip);
+        Cell(7, row.Triggers.ToString(CultureInfo.InvariantCulture), null);
+        Count(8, row.Errors, 0, EditorTheme.Error);
+        Count(9, row.Warnings, row.Hidden, EditorTheme.Warning);
         if (ShowsOpenLancer)
         {
             Cell(MissionsBrowserModel.OpenLancerColumn, row.OpenLancer.Text, row.OpenLancer.Tooltip);

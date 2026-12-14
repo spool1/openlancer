@@ -93,6 +93,44 @@ public sealed class MissionsBrowserModelTests
         Assert.Equal("OpenLancer", MissionsBrowserModel.Columns[MissionsBrowserModel.OpenLancerColumn].Name);
     }
 
+    /// <summary>The column Link comes after the script. The OpenLancer column stays last, so the tab can leave it out
+    /// for a mod whose targets have no OpenLancer.</summary>
+    [Fact]
+    public void TheColumnLinkComesAfterTheScriptAndTheOpenLancerColumnStaysLast()
+    {
+        Assert.Equal(["Slot", "Mission script", "Link"], MissionsBrowserModel.Columns.Take(3).Select(c => c.Name));
+        Assert.Contains("Not linked", MissionsBrowserModel.Columns[2].Tooltip);
+        Assert.Equal(MissionsBrowserModel.OpenLancerColumn, MissionsBrowserModel.Columns.Count - 1);
+    }
+
+    /// <summary>Without a search and a filter, the story order shows each story window, also a window without new
+    /// missions. A search or a filter shows only the parts with a row that matches. The rows are the rows of the
+    /// model.</summary>
+    [Fact]
+    public void TheStoryOrderShowsEachWindowUntilASearchOrAFilterHidesItsRows()
+    {
+        var result = MissionStoryOrderTests.Run(LinkCheckData.Section("act_good", @"missions\act\good.ini"),
+            MissionStoryOrderTests.Script("good"), MissionStoryOrderTests.Script("test"));
+        var model = new MissionsBrowserModel();
+        var rows = model.Rows(result, showBaseGame: false);
+
+        var all = model.StoryOrder(result, showBaseGame: false, _ => true, filtered: false);
+        var linked = model.StoryOrder(result, showBaseGame: false, r => r.Script.Link != null, filtered: true);
+        var everyRow = model.StoryOrder(result, showBaseGame: false, _ => true, filtered: true);
+
+        Assert.Equal(MissionListLinks.Windows.Count, all.Count(p => p.Part.Kind == StoryOrderKind.Window));
+        Assert.Equal(StoryOrderKind.NotLinked, all[^1].Part.Kind);
+        Assert.Same(rows[^1], Assert.Single(all[^1].Rows));
+        Assert.Equal(rows.Count, all.Sum(p => p.Rows.Count));
+        var window = Assert.Single(linked);
+        Assert.Equal("Free time after Mission 3 (stage 12)", window.Part.Title);
+        Assert.Equal("After Mission 3 or later: At a launch from li01_01_base, after 3 s",
+            Assert.Single(window.Rows).Link);
+        Assert.Equal(["Free time after Mission 3 (stage 12)"],
+            everyRow.Where(p => p.Part.Kind == StoryOrderKind.Window).Select(p => p.Part.Title));
+        Assert.Equal(rows.Count, everyRow.Sum(p => p.Rows.Count));
+    }
+
     [Fact]
     public void ABundleTooltipSaysWhatADoubleClickDoes()
     {

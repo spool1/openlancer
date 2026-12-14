@@ -34,7 +34,8 @@ public sealed class MissionStoryOrderTests
             "Mission 10", "Mission 11", "Mission 12", "Mission 13", "After the story (stage 42)",
         ], parts.Select(p => p.Title));
         Assert.Equal(["M01a", "M01b"], parts[0].Scripts.Select(s => s.Slot!.Slot));
-        Assert.All(parts.Where(p => p.Kind == StoryOrderKind.Mission), p => Assert.All(p.Scripts, s => Assert.NotNull(s.Slot)));
+        Assert.All(parts.Where(p => p.Kind == StoryOrderKind.Mission),
+            p => Assert.All(p.Scripts, s => Assert.NotNull(s.Slot)));
         Assert.All(parts.Where(p => p.Kind == StoryOrderKind.Window), p => Assert.Empty(p.Scripts));
         Assert.Equal(MissionListLinks.Windows, parts.Where(p => p.Kind == StoryOrderKind.Window).Select(p => p.Window));
         Assert.Contains("grows by 3,500 credits. Then it starts Mission 2.", parts[1].Tooltip);
@@ -139,10 +140,11 @@ public sealed class MissionStoryOrderTests
         var run = MissionRun.Execute(session.Missions.RunInputs());
         Assert.Contains(LinkCheckData.Unlinked, NotLinked(run), VfsPath.Comparer);
 
-        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new SetMissionLink(new ScriptRef(LinkCheckData.Unlinked))
+        var set = new SetMissionLink(new ScriptRef(LinkCheckData.Unlinked))
         {
             FirstWindow = "after_m05", Start = "launch", Base = "li01_01_base",
-        }).Status);
+        };
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(set).Status);
         var linked = MissionWorkspace.AfterChange(run, changes[^1], session.Missions)!;
 
         Assert.DoesNotContain(LinkCheckData.Unlinked, NotLinked(linked), VfsPath.Comparer);
@@ -164,10 +166,10 @@ public sealed class MissionStoryOrderTests
     /// <summary>The name of li01_01_base in the game data of the tests.</summary>
     internal static string? Manhattan(string nickname) => nickname == "li01_01_base" ? "Planet Manhattan" : null;
 
-    private static string Script(string name) => $@"DATA\MISSIONS\ACT\{name}.ini";
+    internal static string Script(string name) => $@"DATA\MISSIONS\ACT\{name}.ini";
 
     /// <summary>A run over a folder with the slot script M01a, the scripts and the list of the mod act.</summary>
-    private static MissionRunResult Run(string list, params string[] scripts)
+    internal static MissionRunResult Run(string list, params string[] scripts)
     {
         using var folder = new MissionFolder();
         folder.Write(Slot, Story);

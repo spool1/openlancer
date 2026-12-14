@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenLancer.Data.IO;
 using OpenLancer.Data.Missions;
 using OpenLancer.Studio.Commands;
 
 namespace OpenLancer.Editor.Missions;
 
 /// <summary>
-/// The model of the Missions tab (section 5 of the M6a design): the column texts, and the rows, the search matches and
-/// the bundles of the last run of the checks. The queries of <see cref="MissionSummary"/> make them. The model keeps each
-/// result until the run, the toggle or the search changes. So the tab does not make them again in each frame. The model makes no ImGui call, so the tests check it (review finding RV12).
+/// The model of the Missions tab (section 5 of the M6a design): the column texts, and the rows, the story order, the
+/// search matches and the bundles of the last run of the checks. The queries of <see cref="MissionSummary"/> and
+/// <see cref="MissionStoryOrder"/> make them. The model keeps each result until the run, the toggle or the search
+/// changes. So the tab does not make them again in each frame. The model makes no ImGui call, so the tests check it
+/// (review finding RV12).
 /// </summary>
 internal sealed class MissionsBrowserModel
 {
@@ -18,6 +21,8 @@ internal sealed class MissionsBrowserModel
     [
         ("Slot", "The story slot. The game code has 14 slots in a fixed order."),
         ("Mission script", "The file that the game loads for this slot."),
+        ("Link", "How the game starts the script. A slot script starts in its story slot. A new mission starts by its " +
+                 "link in the mission list of a mod. Not linked: the game never starts the script."),
         ("Start stage", "The story stage when the mission starts. News and rumors use the stage."),
         ("Accept stage", "The story stage after the player accepts the mission. A success adds 1 to it."),
         ("Next mission", "The time when the next mission starts after a success. The game code sets it. A mod cannot change it."),
@@ -31,10 +36,17 @@ internal sealed class MissionsBrowserModel
         ("OpenLancer", "What the OpenLancer engine runs of this script. The retail game runs all lines."),
     ];
 
-    /// <summary>The index of the OpenLancer column.</summary>
-    public const int OpenLancerColumn = 9;
+    /// <summary>The index of the OpenLancer column. It is the last column, so the table can leave it out.</summary>
+    public const int OpenLancerColumn = 10;
 
-    private (MissionRunResult? Result, bool ShowBaseGame, IReadOnlyList<MissionRow> Rows) rows = (null, false, []);
+    /// <summary>The tooltip of the toggle "Story order".</summary>
+    public const string StoryOrderTip =
+        "Show the missions in the order of the story. Each story window shows the new missions that can start first " +
+        "in it. The scripts without a link come last.";
+
+    private (MissionRunResult? Result, bool ShowBaseGame, IReadOnlyList<MissionRow> Rows,
+        Dictionary<string, MissionRow> ByPath) rows = (null, false, [], []);
+    private (MissionRunResult? Result, IReadOnlyList<StoryOrderPart> Parts) story = (null, []);
     private (MissionRunResult? Result, string Search, Dictionary<string, IReadOnlyList<MissionTrigger>> Matches) matches =
         (null, "", []);
     private (MissionRunResult? Result, IReadOnlyList<string> Systems) systems = (null, []);
@@ -43,11 +55,44 @@ internal sealed class MissionsBrowserModel
 
     /// <summary>The rows of the scripts of a run, in the order of <see cref="MissionSummary.Rows"/>.</summary>
     /// <param name="showBaseGame">True while the base-game messages show.</param>
-    public IReadOnlyList<MissionRow> Rows(MissionRunResult result, bool showBaseGame)
+    /// <param name="baseName">The name of a base by its nickname, for the link texts, or null for the nicknames. The
+    /// rows keep the names until the run or the toggle changes.</param>
+    public IReadOnlyList<MissionRow> Rows(MissionRunResult result, bool showBaseGame,
+        Func<string, string?>? baseName = null)
     {
         if (!ReferenceEquals(rows.Result, result) || rows.ShowBaseGame != showBaseGame)
-            rows = (result, showBaseGame, MissionSummary.Rows(result, showBaseGame));
+        {
+            var made = MissionSummary.Rows(result, showBaseGame, baseName);
+            rows = (result, showBaseGame, made, made.ToDictionary(r => r.Script.Path, VfsPath.Comparer));
+        }
+
         return rows.Rows;
+    }
+
+    /// <summary>
+    /// The parts of the story order of a run (see <see cref="MissionStoryOrder.Parts"/>), each with its rows that show.
+    /// A part without rows that show does not come, except a story window while no search and no filter is on. So the
+    /// tab shows each window of the story, and a search or a filter shows only the parts with a match.
+    /// </summary>
+    /// <param name="showBaseGame">True while the base-game messages show.</param>
+    /// <param name="shows">True for a row that the search and the filters show.</param>
+    /// <param name="filtered">True while a search or a filter is on.</param>
+    /// <param name="baseName">The name of a base by its nickname, or null (see <see cref="Rows"/>).</param>
+    public IReadOnlyList<(StoryOrderPart Part, IReadOnlyList<MissionRow> Rows)> StoryOrder(MissionRunResult result,
+        bool showBaseGame, Func<MissionRow, bool> shows, bool filtered, Func<string, string?>? baseName = null)
+    {
+        Rows(result, showBaseGame, baseName);
+        if (!ReferenceEquals(story.Result, result))
+            story = (result, MissionStoryOrder.Parts(result));
+        var parts = new List<(StoryOrderPart, IReadOnlyList<MissionRow>)>();
+        foreach (var part in story.Parts)
+        {
+            var shown = part.Scripts.Select(s => rows.ByPath[s.Path]).Where(shows).ToList();
+            if (shown.Count > 0 || part.Kind == StoryOrderKind.Window && !filtered)
+                parts.Add((part, shown));
+        }
+
+        return parts;
     }
 
     /// <summary>The triggers of a script that match the search, in file order (see
@@ -92,7 +137,8 @@ internal sealed class MissionsBrowserModel
     /// <summary>Forgets the results, for example when the profile closes.</summary>
     public void Reset()
     {
-        rows = (null, false, []);
+        rows = (null, false, [], []);
+        story = (null, []);
         matches = (null, "", []);
         systems = (null, []);
         bundles = (null, null, []);

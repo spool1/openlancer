@@ -82,7 +82,7 @@
       "help": { "title": "Debug", "whatItIs": "Lines for tests. They do nothing for the player.", "whatItWrites": "Act_DebugMsg and Act_GiveMB lines." } }
   ],
   "help": {
-    "missionsTab": { "title": "Missions", "whatItIs": "The list of all mission scripts in the game data and the mods. The 14 story slots come first, in the fixed order of the game code.", "whatItWrites": "Nothing. Each row opens a mission script." },
+    "missionsTab": { "title": "Missions", "whatItIs": "The list of all mission scripts in the game data and the mods. The 14 story slots come first, in the fixed order of the game code. The column Link tells how the game starts each script. The toggle Story order shows each new mission in the story window where it can start first.", "whatItWrites": "Nothing. Each row opens a mission script." },
     "missionGraph": { "title": "Mission graph", "whatItIs": "A map of the triggers of one mission. Each box is one trigger. A line shows that one trigger starts, stops, loads or watches another trigger.", "whatItWrites": "Nothing in this version. Each box shows one [Trigger] section of the mission script." },
     "missionItems": { "title": "Mission items", "whatItIs": "The ships, points, volumes and paths of the open mission in this system.", "whatItWrites": "Nothing. The positions come from the mission script." },
     "mission": { "title": "Mission", "whatItIs": "A mission script: the triggers, ships, orders, objectives and conversations of one mission. The game loads it for a story slot.", "whatItWrites": "The mission script file, for example DATA\\MISSIONS\\M02\\m02.ini." },
