@@ -224,7 +224,7 @@ public static class TargetBuild
         {
             diagnostics.Add(Diagnostic.Error(MissionPlugin.InstallPath,
                 $"The mod has a file at {MissionPlugin.InstallPath}, the place of the mission plugin of OpenLancer. " +
-                "Remove the file from the mod. The package adds the plugin itself."));
+                "Remove the file from the mod. OpenLancer adds the plugin itself."));
             return;
         }
         var at = files.FindIndex(f => StringComparer.OrdinalIgnoreCase.Compare(f.Path, MissionPlugin.InstallPath) > 0);

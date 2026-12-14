@@ -86,6 +86,9 @@ public sealed class MissionPluginBuildTests
         Assert.Equal("DLL = olmissions.dll, olmissions, NORMAL", MissionPlugin.Line);
         Assert.Equal(@"DLLS\BIN\olmissions.dll", MissionPlugin.InstallPath);
         Assert.False(MissionPlugin.Checked);
+        // The reason of a refusal names the folder of the release and the build script of a source build.
+        Assert.Contains(@"tools\olmissions next to the program", MissionPlugin.MissingText);
+        Assert.Contains("native/olmissions/build.ps1", MissionPlugin.MissingText);
     }
 
     [Fact]
