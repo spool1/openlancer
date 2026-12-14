@@ -30,12 +30,13 @@ def write(path, data):
         f.write(data.encode("utf-8") if isinstance(data, str) else data)
 
 
-def fake_pe(imports=(), pdb=None, machine=0x8664, exports=(), resource_types=()):
-    """A small PE file with one section: an import table, an export table, the root folder of the resources and, with
-    pdb, an embedded portable PDB. The machine 0x14C (x86) gives a PE32 file, another machine a PE32+ file."""
+def fake_pe(imports=(), pdb=None, machine=0x8664, exports=(), resource_types=(), unnamed_exports=0, delay_imports=()):
+    """A small PE file with one section: an import table, an export table, the root folder of the resources, a
+    delay-load import table and, with pdb, an embedded portable PDB. unnamed_exports adds exported functions with no
+    name. The machine 0x14C (x86) gives a PE32 file, another machine a PE32+ file."""
     section_rva, section_raw, section_size = 0x1000, 0x200, 0x800
     body = bytearray(section_size)
-    import_rva = debug_rva = export_rva = resource_rva = 0
+    import_rva = debug_rva = export_rva = resource_rva = delay_rva = 0
     if imports:
         import_rva = section_rva
         names_at = 0x100
@@ -50,13 +51,24 @@ def fake_pe(imports=(), pdb=None, machine=0x8664, exports=(), resource_types=())
         debug_rva = section_rva + 0x300
         struct.pack_into("<IIHHIIII", body, 0x300, 0, 0, 0x100, 0x100, rc.EMBEDDED_PDB, len(blob),
                          section_rva + blob_at, section_raw + blob_at)
-    if exports:
+    if exports or unnamed_exports:
         export_rva = section_rva + 0x500
-        struct.pack_into("<I", body, 0x500 + 24, len(exports))
+        functions = len(exports) + unnamed_exports
+        # The address table has one unused slot (0) at its end. An unused slot is not an export.
+        struct.pack_into("<III", body, 0x500 + 20, functions + 1, len(exports), section_rva + 0x528)
         struct.pack_into("<I", body, 0x500 + 32, section_rva + 0x540)
+        for i in range(functions):
+            struct.pack_into("<I", body, 0x528 + 4 * i, section_rva + 0x10 * (i + 1))
         names_at = 0x580
         for i, name in enumerate(exports):
             struct.pack_into("<I", body, 0x540 + 4 * i, section_rva + names_at)
+            body[names_at:names_at + len(name) + 1] = name.encode("ascii") + b"\0"
+            names_at += len(name) + 1
+    if delay_imports:
+        delay_rva = section_rva + 0x600
+        names_at = 0x6A0
+        for i, name in enumerate(delay_imports):
+            struct.pack_into("<II", body, 0x600 + 32 * i, 1, section_rva + names_at)
             body[names_at:names_at + len(name) + 1] = name.encode("ascii") + b"\0"
             names_at += len(name) + 1
     if resource_types:
@@ -75,10 +87,11 @@ def fake_pe(imports=(), pdb=None, machine=0x8664, exports=(), resource_types=())
     optional = coff + 20
     struct.pack_into("<H", data, optional, 0x10B if pe32 else 0x20B)
     directories = optional + (96 if pe32 else 112)
-    struct.pack_into("<II", data, directories, export_rva, 40 if exports else 0)
+    struct.pack_into("<II", data, directories, export_rva, 40 if export_rva else 0)
     struct.pack_into("<II", data, directories + 8, import_rva, 40 if imports else 0)
     struct.pack_into("<II", data, directories + 16, resource_rva, 16 + 8 * len(resource_types) if resource_types else 0)
     struct.pack_into("<II", data, directories + 48, debug_rva, 28 if pdb is not None else 0)
+    struct.pack_into("<II", data, directories + 104, delay_rva, 32 * (len(delay_imports) + 1) if delay_imports else 0)
     table = optional + optional_size
     data[table:table + 8] = b".rdata\0\0"
     struct.pack_into("<IIII", data, table + 8, section_size, section_rva, section_size, section_raw)
@@ -366,6 +379,17 @@ class PluginTests(unittest.TestCase):
             with self.subTest(imports):
                 self.assertEqual([f"plugin: the imports are {text}, not only KERNEL32.dll"],
                                  rc.plugin_problems(fake_plugin(imports=imports)))
+
+    def test_an_export_without_a_name_fails(self):
+        # The name table holds the two names, but the address table holds one more function: an export by ordinal.
+        self.assertEqual(["plugin: 1 exported function(s) have no name, for example an export by ordinal only"],
+                         rc.plugin_problems(fake_plugin(unnamed_exports=1)))
+        self.assertEqual(0, rc.PE(fake_plugin()).unnamed_exports())
+
+    def test_delay_load_imports_fail(self):
+        self.assertEqual(["plugin: the delay-load imports are USER32.dll, VERSION.dll, but the plugin must have none"],
+                         rc.plugin_problems(fake_plugin(delay_imports=("USER32.dll", "VERSION.dll"))))
+        self.assertEqual([], rc.PE(fake_plugin()).delay_imports())
 
     def test_a_dll_without_a_version_resource_fails(self):
         for kinds in ((), (24,)):
@@ -957,6 +981,16 @@ class ReleaseScriptTests(unittest.TestCase):
         self.assertIn("$stageRoot = Join-Path $script:Root 'stage'", self.step("1. Preflight"))
         self.assertIn("Remove-Below $pluginBuild", self.step("2. Clone"))
 
+    def test_the_preflight_finds_the_game_data_before_the_plugin_tests(self):
+        """The plugin build of step 3 runs the retail tests of the plugin. So the preflight finds the base data, and the
+        log names each retail test of the plugin that skips."""
+        step = self.step("1. Preflight")
+        self.assertIn("$env:OPENLANCER_BASE = $base", step)
+        self.assertIn("also the plugin test olmissions_retail_base.", step)
+        self.assertIn("if (-not $env:OPENLANCER_HDE)", step)
+        self.assertIn("The plugin test olmissions_retail_hde skips.", step)
+        self.assertNotIn("OPENLANCER_BASE", self.step("4. Tests"))
+
     def test_step_6_copies_the_plugin_into_tools_olmissions_before_the_documents(self):
         """README-FIRST.txt states the disk space of the stage, so the plugin goes into the stage before 'docs'."""
         step = self.step("6. to 8. Stage folder, documents and checks")
@@ -1047,6 +1081,12 @@ class PluginBuildTests(unittest.TestCase):
         self.assertEqual("powershell", plugin["shell"])
         self.assertEqual(["$ErrorActionPreference = 'Continue'", self.COMMAND + ' "$env:RUNNER_TEMP\\olmissions"',
                           "exit $LASTEXITCODE"], plugin["run"].splitlines())
+
+    def test_the_real_release_data_names_the_plugin_and_its_source(self):
+        """Check f needs a component for the plugin, and check i reads the native source of the plugin."""
+        data = rc.load_release_data(REPO)
+        self.assertEqual(["openlancer"], rc.component_of(rc.PLUGIN_FILE, data, {}))
+        self.assertIn("native/olmissions/src", data["native_sources"])
 
 
 if __name__ == "__main__":

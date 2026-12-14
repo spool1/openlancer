@@ -16,7 +16,8 @@ The steps follow section 7.1 of the R1 release plan:
     tools/olmissions.
  7. README-FIRST.txt, LICENSE.txt, NOTICE.txt and the licenses folder (tools/release_check.py docs).
  8. The checks a to j of the stage folder (tools/release_check.py stage).
- 9. A start of oltool, and a load of each native DLL.
+ 9. A start of oltool, and a load of each native DLL in x64. A 64-bit process cannot load the 32-bit plugin. The
+    plugin build of step 3 and the check j test the plugin.
 10. The deterministic zip and the checks of its entries (tools/release_check.py zip).
 11. The outputs in <work root>\out: the zip, its .sha256 file, the OpenAL Soft source archive, the release notes with
     the commits filled in (when the commit has a notes file), and the log.
@@ -211,6 +212,20 @@ if ($DryRun) { $nameArgs += '--dry-run' }
 $zipName = Get-NativeOutput $python $nameArgs
 Write-Log "Commit $sha, engine commit $forkSha, version $buildVersion, dry run: $DryRun"
 
+# The game data of the retail tests (read only): the plugin tests of step 3 and the tests of step 4. A retail test
+# skips when it has no game data, so the log names each skip.
+$base = $env:OPENLANCER_BASE
+if (-not $base) { $base = Join-Path (Split-Path -Parent $DevRepo) 'GameData\base' }
+if (Test-Path -LiteralPath (Join-Path $base 'EXE')) {
+    $env:OPENLANCER_BASE = $base
+    Write-Log 'Retail tests use the base data folder (read only).'
+} else {
+    Write-Log 'No base data folder. The retail tests skip, also the plugin test olmissions_retail_base.'
+}
+if (-not $env:OPENLANCER_HDE) {
+    Write-Log 'OPENLANCER_HDE is not set. The plugin test olmissions_retail_hde skips.'
+}
+
 # ---------------------------------------------------------------------------------------------------------------------
 # 2. Clone
 
@@ -250,14 +265,6 @@ Invoke-Native 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Comma
 if ($SkipTests) {
     Write-Log 'Tests skipped (-SkipTests, dry run only).'
 } else {
-    $base = $env:OPENLANCER_BASE
-    if (-not $base) { $base = Join-Path (Split-Path -Parent $DevRepo) 'GameData\base' }
-    if (Test-Path -LiteralPath (Join-Path $base 'EXE')) {
-        $env:OPENLANCER_BASE = $base
-        Write-Log 'Retail tests use the base data folder (read only).'
-    } else {
-        Write-Log 'No base data folder. The retail tests skip.'
-    }
     # The filter of PlayCopyRetailTests also matches HdePlayCopyRetailTests.
     $notNextToData = 'FullyQualifiedName!~PlayCopyRetailTests&FullyQualifiedName!~RandomEditTests&FullyQualifiedName!~SampleModTests'
     Write-Log ('The tests leave out PlayCopyRetailTests, HdePlayCopyRetailTests, RandomEditTests and SampleModTests. ' +

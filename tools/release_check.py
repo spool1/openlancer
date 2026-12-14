@@ -565,6 +565,29 @@ class PE:
         names_at = self.offset(names_rva)
         return [self.text(struct.unpack_from("<I", self.data, names_at + 4 * i)[0]) for i in range(count)]
 
+    def unnamed_exports(self):
+        """The number of exported functions that have no name, for example an export by ordinal only. The address table
+        holds each exported function, and an unused slot of the table holds 0."""
+        rva, _ = self.directory(0)
+        at = self.offset(rva) if rva else None
+        if at is None:
+            return 0
+        functions, names, table_rva = struct.unpack_from("<III", self.data, at + 20)
+        table = self.offset(table_rva) if functions else None
+        used = sum(1 for i in range(functions) if struct.unpack_from("<I", self.data, table + 4 * i)[0] != 0)
+        return max(used - names, 0)
+
+    def delay_imports(self):
+        """The names of the DLLs that the file loads only at the first call to them (the delay-load imports)."""
+        rva, _ = self.directory(13)
+        at = self.offset(rva) if rva else None
+        names = []
+        while at is not None and self.data[at:at + 32] != b"\0" * 32:
+            name_rva = struct.unpack_from("<I", self.data, at + 4)[0]
+            names.append(self.text(name_rva) if self.offset(name_rva) is not None else "(a name that the check cannot read)")
+            at += 32
+        return names
+
     def resource_types(self):
         """The type ids of the root folder of the resources, for example 16 for a version resource."""
         rva, _ = self.directory(2)
@@ -617,8 +640,9 @@ def version_info(data):
 
 def plugin_problems(data):
     """The problems of the mission plugin olmissions.dll. The retail games load only a 32-bit DLL, and they call only
-    CreateInstance and DestroyInstance. A player has no Visual C++ runtime for 32-bit programs, so the plugin imports
-    only from KERNEL32.dll. The version resource tells a player which of two plugin files is newer."""
+    CreateInstance and DestroyInstance, by name. A player has no Visual C++ runtime for 32-bit programs, so the plugin
+    imports only from KERNEL32.dll and has no delay-load import. The version resource tells a player which of two
+    plugin files is newer."""
     pe = pe_or_none(data)
     if pe is None:
         return ["plugin: not a PE file"]
@@ -628,9 +652,15 @@ def plugin_problems(data):
     exports = sorted(pe.exports())
     if exports != PLUGIN_EXPORTS:
         problems.append(f"plugin: the exports are {', '.join(exports) or 'none'}, not {' and '.join(PLUGIN_EXPORTS)}")
+    unnamed = pe.unnamed_exports()
+    if unnamed:
+        problems.append(f"plugin: {unnamed} exported function(s) have no name, for example an export by ordinal only")
     imports = pe.imports()
     if [name.lower() for name in imports] != [PLUGIN_IMPORT]:
         problems.append(f"plugin: the imports are {', '.join(imports) or 'none'}, not only KERNEL32.dll")
+    delayed = pe.delay_imports()
+    if delayed:
+        problems.append(f"plugin: the delay-load imports are {', '.join(delayed)}, but the plugin must have none")
     if RT_VERSION not in pe.resource_types():
         problems.append("plugin: no version resource")
     return problems
@@ -940,7 +970,8 @@ def check_source_notices(stage, repo, data, allow):
 
 def check_plugin(stage, version):
     """Check j: the mission plugin for the retail games follows the rules of the plugin check and has the version of
-    the release. A player compares the file versions to find the newer plugin."""
+    the release. The file version grows with each new number part of the version. The product version also tells the
+    pre-release and the commit, so a player compares it to find the newer of two plugins with one number part."""
     path = os.path.join(stage, *PLUGIN_FILE.split("/"))
     if not os.path.isfile(path):
         return [f"j: {PLUGIN_FILE} is missing"]
