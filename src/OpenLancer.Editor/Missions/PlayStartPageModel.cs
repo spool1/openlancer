@@ -74,12 +74,14 @@ internal sealed record PlayStartPageModel(string Script, PlayStartSetting Settin
                                        "after the player launches from the base. On the job board, it starts when the " +
                                        "player accepts the offer.";
     public const string LinkBaseTip = "The base of the start of the link. For a play from the mission start, the " +
-                                      "suggested start place is this base. A place that you pick replaces it.";
+                                      "suggested start place is this base. A later start also uses this base when no " +
+                                      "line of the path gives a place. A place that you pick replaces it.";
     public const string AcceptTip = "The start comes after the player accepts the mission.";
     public const string PlaceTip = "Where the player starts. The suggestion is where the player is at this trigger in the " +
                                    "game: docked at a base, or in space at a point. After a launch without a point, the " +
                                    "suggestion is the base of the launch. After a jump without a point, it is the jump gate " +
-                                   "or hole of the jump. When no line of the path gives a place, it is the Scene camera.";
+                                   "or hole of the jump. When no line of the path gives a place, it is the Scene camera. " +
+                                   "For a new mission with a link, it is the base of the link.";
     public const string SourceTip = "The line of the script that tells where the player is at this trigger. When that line " +
                                     "gives no system or no point, the text names the line that gives the system or the point.";
     /// <summary>What a ship package gives. The retail ship packages mount no weapons and hold no nanobots or shield

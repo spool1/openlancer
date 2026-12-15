@@ -74,6 +74,18 @@ public sealed class PlayStartPageTests
         Assert.Empty(Model(setting, StartHost.NewMission("ol_test")).LinkRows(Name));
     }
 
+    /// <summary>When no line of the path gives a place, a later start of a new mission with a link is at the base of
+    /// the link, not at the Scene camera (see StartPlanTests). The tooltips of the start place and of the link base
+    /// tell this case.</summary>
+    [Fact]
+    public void TheTooltipsTellTheBaseOfTheLinkWhenNoLineGivesAPlace()
+    {
+        Assert.EndsWith("When no line of the path gives a place, it is the Scene camera. For a new mission with a link, " +
+                        "it is the base of the link.", PlayStartPageModel.PlaceTip);
+        Assert.Contains("A later start also uses this base when no line of the path gives a place.",
+            PlayStartPageModel.LinkBaseTip);
+    }
+
     /// <summary>The field "Start" offers the mission start, each checkpoint, and the trigger of the play start when it is
     /// another trigger.</summary>
     [Fact]
