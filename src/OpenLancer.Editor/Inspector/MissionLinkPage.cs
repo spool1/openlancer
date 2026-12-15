@@ -147,8 +147,8 @@ internal sealed class MissionLinkPage(EditorWindow window, PropertyGrid grid) : 
 
         Problems(model, "");
         var values = model.Values;
-        // A read-only page and a page with a missing row of "Missions done first" take no change of these fields.
-        var locked = model.ReadOnly != null || model.Blocked != null;
+        // A read-only page takes no change of these fields.
+        var locked = model.ReadOnly != null;
         if (grid.BeginSection("MissionLink.Link", EditorIcons.Link, "Link", true, MissionLinkPageModel.Help))
         {
             grid.Help(MissionLinkPageModel.ScriptTip);
@@ -285,11 +285,6 @@ internal sealed class MissionLinkPage(EditorWindow window, PropertyGrid grid) : 
                 ImGui.SetItemTooltip("Removes this mission from Missions done first.");
                 ImGui.PopID();
             });
-        }
-
-        if (model.Blocked is { } blocked)
-        {
-            Note(blocked, EditorTheme.Warning);
         }
 
         Problems(model, Keys.After);

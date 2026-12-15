@@ -233,28 +233,63 @@ public sealed class MissionLinkPageModelTests
         Assert.Equal(before, ListText(session), ignoreCase: true);
     }
 
+    /// <summary>
+    /// A "Missing" row of "Missions done first" does not block the other fields, as Unity keeps a missing reference in
+    /// a list (issue #112). A change of another field keeps its line at its place among the lines of after, also in
+    /// strict mode, and the row still shows "Missing". One Undo gives the old state back. A change of another row keeps
+    /// it too, and the remove of the row takes only its line.
+    /// </summary>
     [Fact]
-    public void ARowWithoutALinkBlocksTheOtherFieldsAndItsRemoveTakesOnlyItsLine()
+    public void AMissingRowStaysAtItsPlaceInAChangeOfAnotherFieldAndItsRemoveTakesOnlyItsLine()
     {
-        using var ws = Workspace(Link("after = act_gone", "worth_min = 100"));
+        using var ws = Workspace(
+            Link("after = low_rescue", "after = act_gone", "after = act_plain", "worth_min = 100") + PlainLink() +
+            Section("act_open", @"missions\act\open.ini"));
         var session = ws.Session("act");
-
+        var before = ListText(session);
         var page = Page(session, Good);
+        (string?, bool)[] rows = [("low_rescue", false), ("act_gone", true), ("act_plain", false)];
 
-        var row = Assert.Single(page.AfterRows);
-        Assert.Equal(("act_gone", true, "Missing: act_gone"), (row.Nickname, row.Missing, row.Text));
-        Assert.Contains("act_gone", page.Blocked);
-        Assert.Null(page.Set(Keys.Base, v => v with { Base = "li01_01_base" }));
+        Assert.Equal(rows, page.AfterRows.Select(r => (r.Nickname, r.Missing)));
         Assert.Contains(page.ProblemsOf(Keys.After), p => p.Rule == "L04");
-
-        Assert.Equal(EditStatus.Applied, session.Missions.Apply(page.RemoveAfter(0)!).Status);
+        var set = page.Set(Keys.WorthMin, v => v with { WorthMin = 200 })!;
+        Assert.Equal([new KeptAfterLine("act_gone", 1)], ((SetMissionLink)Assert.Single(set.Commands)).KeepMissing);
+        var strict = set with { Options = MissionEditOptions.Strict };
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(strict).Status);
 
         page = Page(session, Good);
-        Assert.Null(page.Blocked);
-        Assert.Equal([
-            "[OLMission]", "nickname = act_good", @"script = missions\act\good.ini", "first_window = after_m03",
-            "start = launch", "base = li01_01_base", "worth_min = 100",
-        ], page.Raw!.Lines);
+        Assert.Equal(rows, page.AfterRows.Select(r => (r.Nickname, r.Missing)));
+        Assert.Equal("Missing: act_gone", page.AfterRows[1].Text);
+        Assert.Equal(["after = low_rescue", "after = act_gone", "after = act_plain"],
+            page.Raw!.Lines.Where(l => l.StartsWith("after")));
+        Assert.Contains("worth_min = 200", page.Raw.Lines);
+        session.Undo();
+        Assert.Equal(before, ListText(session));
+        Assert.Equal(rows, Page(session, Good).AfterRows.Select(r => (r.Nickname, r.Missing)));
+
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(Page(session, Good).ChangeAfter(2, NoSuccess)!).Status);
+        Assert.Equal(["after = low_rescue", "after = act_gone", "after = act_open"],
+            Page(session, Good).Raw!.Lines.Where(l => l.StartsWith("after")));
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(Page(session, Good).RemoveAfter(1)!).Status);
+        page = Page(session, Good);
+        Assert.Equal([("low_rescue", false), ("act_open", false)], page.AfterRows.Select(r => (r.Nickname, r.Missing)));
+        Assert.DoesNotContain(page.ProblemsOf(Keys.After), p => p.Rule == "L04");
+    }
+
+    /// <summary>The picker of a "Missing" row puts a mission with a link in its place, as a new reference in a Missing
+    /// slot of Unity does.</summary>
+    [Fact]
+    public void AChoiceInAMissingRowPutsTheMissionInItsPlace()
+    {
+        using var ws = Workspace(Link("after = act_gone", "after = act_plain") + PlainLink() +
+                                 Section("act_open", @"missions\act\open.ini"));
+        var session = ws.Session("act");
+
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(Page(session, Good).ChangeAfter(0, NoSuccess)!).Status);
+
+        var page = Page(session, Good);
+        Assert.Equal([("act_open", false), ("act_plain", false)], page.AfterRows.Select(r => (r.Nickname, r.Missing)));
+        Assert.DoesNotContain(page.ProblemsOf(Keys.After), p => p.Rule == "L04");
     }
 
     /// <summary>

@@ -40079,6 +40079,30 @@
                 "type": "array",
                 "description": "The msn: references of the scripts whose missions must have a success first. Each script needs a link. The list gets the nickname of each link."
               },
+              "keep_missing": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "nickname": {
+                      "type": "string",
+                      "description": "The nickname of the line. No link has it."
+                    },
+                    "place": {
+                      "type": "integer",
+                      "description": "The place of the line among the lines of Missions done first, from 0. A place after the last line puts the line at the end."
+                    }
+                  },
+                  "required": [
+                    "nickname",
+                    "place"
+                  ]
+                },
+                "description": "With the fields: the \u0027Missing\u0027 lines of Missions done first that stay, each at its place among the after lines. The Mission link page gives them. Without them, the fields replace each line, so such a line goes. A nickname that is not a \u0027Missing\u0027 line of the link gives LinkValue."
+              },
               "offer_title": {
                 "type": [
                   "string",

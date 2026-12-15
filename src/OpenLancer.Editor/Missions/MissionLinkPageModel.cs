@@ -231,14 +231,6 @@ internal sealed record MissionLinkPageModel
         _ => true,
     };
 
-    /// <summary>Why a change of a field other than a row of "Missions done first" cannot run, or null. A change writes
-    /// all fields of the link. A row whose nickname no link has cannot be a value of a change, so the change would
-    /// remove the row.</summary>
-    public string? Blocked => AfterRows.FirstOrDefault(r => r.Missing) is { } row
-        ? $"Remove the row '{row.Nickname}' of Missions done first before you change another field. A change writes " +
-          "each field of the link, and no link has this nickname."
-        : null;
-
     /// <summary>The problems of a field by its list key, or none.</summary>
     public IReadOnlyList<Diagnostic> ProblemsOf(string key) => Problems.GetValueOrDefault(key) ?? [];
 
@@ -260,7 +252,8 @@ internal sealed record MissionLinkPageModel
             ? (TextOf(f.OfferTitle, false), TextOf(f.OfferText, false), TextOf(f.OfferBriefing, true))
             : (null, null, null);
         var rows = refusal?.Values is { } draft
-            ? draft.After.Select(a => RowOfScript(good, VfsPath.Normalize(a.Path) ?? a.Path)).ToList()
+            ? SetMissionLink.Placed(draft.After.Select(a => RowOfScript(good, VfsPath.Normalize(a.Path) ?? a.Path)),
+                draft.KeepMissing ?? [], k => RowOf(good, k.Nickname))
             : (read?.Fields.After ?? []).Select(n => RowOf(good, n)).ToList();
         var values = refusal?.Values ?? Normal(read == null
             ? new SetMissionLink(new ScriptRef(path))
@@ -340,10 +333,11 @@ internal sealed record MissionLinkPageModel
 
     private static string ChoiceText(string script, string nickname) => $"{MissionFiles.Display(script)} ({nickname})";
 
-    /// <summary>The values of the fields of a link. A row without a link is not a value.</summary>
+    /// <summary>The values of the fields of a link. A row without a link stays at its place (see
+    /// <see cref="WithRows"/>).</summary>
     private static SetMissionLink ValuesOf(string script, MissionLinkFields fields,
         (string? Title, string? Text, string? Briefing) offers, IReadOnlyList<LinkAfterRow> rows) =>
-        new(new ScriptRef(script))
+        WithRows(new SetMissionLink(new ScriptRef(script))
         {
             FirstWindow = fields.FirstWindow?.Name,
             LastWindow = fields.LastWindow?.Name,
@@ -356,13 +350,28 @@ internal sealed record MissionLinkPageModel
             Base = fields.Base,
             Delay = fields.Delay,
             WorthMin = fields.WorthMin,
-            After = rows.Where(r => !r.Missing).Select(r => new ScriptRef(r.Script!)).ToList(),
             OfferTitle = offers.Title,
             OfferText = offers.Text,
             OfferBriefing = offers.Briefing,
             OfferIcon = fields.OfferIcon,
             OfferReward = fields.OfferReward,
+        }, rows);
+
+    /// <summary>
+    /// The values with the rows of "Missions done first": the script of each row with a link, and each "Missing" row as
+    /// a kept line at its place. So a change of another field keeps a "Missing" row, as Unity keeps a missing
+    /// reference. Only a remove of the row or the fix of the mission checks takes it away.
+    /// </summary>
+    private static SetMissionLink WithRows(SetMissionLink values, IReadOnlyList<LinkAfterRow> rows)
+    {
+        var kept = rows.Select((r, i) => (Row: r, Place: i)).Where(p => p.Row.Missing)
+            .Select(p => new KeptAfterLine(p.Row.Nickname!, p.Place)).ToList();
+        return values with
+        {
+            After = rows.Where(r => !r.Missing).Select(r => new ScriptRef(r.Script!)).ToList(),
+            KeepMissing = kept.Count > 0 ? kept : null,
         };
+    }
 
     /// <summary>The values without the fields that have no effect for the start (UI rule 4): the offer fields of a
     /// launch start, and the delay of a start on the job board.</summary>
@@ -514,22 +523,24 @@ internal sealed record MissionLinkPageModel
 
     /// <summary>
     /// The command of a change of a field: the values with the change, without the fields that have no effect for the
-    /// start. Null while <see cref="Blocked"/> or <see cref="ReadOnly"/> has a reason.
+    /// start. A "Missing" row of "Missions done first" stays at its place. Null while <see cref="ReadOnly"/> has a
+    /// reason.
     /// </summary>
     /// <param name="key">The list key of the field.</param>
     public MissionBatch? Set(string key, Func<SetMissionLink, SetMissionLink> change) =>
-        ReadOnly != null || Blocked != null
+        ReadOnly != null
             ? null
             : new MissionBatch($"Set {Label(key)} of the link", [Normal(change(Values))]);
 
     /// <summary>The command that adds a mission to "Missions done first".</summary>
     /// <param name="script">The install path of the script of the mission.</param>
     public MissionBatch? AddAfter(string script) =>
-        Set(Keys.After, v => v with { After = [.. v.After, new ScriptRef(script)] });
+        Set(Keys.After, v => WithRows(v, [.. AfterRows, RowOfChoice(script)]));
 
-    /// <summary>The command that puts another mission into a row of "Missions done first".</summary>
+    /// <summary>The command that puts another mission into a row of "Missions done first". A "Missing" row then names
+    /// the mission.</summary>
     public MissionBatch? ChangeAfter(int row, string script) =>
-        Set(Keys.After, v => v with { After = AfterRefs((s, i) => i == row ? script : s) });
+        Set(Keys.After, v => WithRows(v, AfterRows.Select((r, i) => i == row ? RowOfChoice(script) : r).ToList()));
 
     /// <summary>
     /// The command that removes a row of "Missions done first". Without a refused change, the command writes the lines
@@ -541,7 +552,7 @@ internal sealed record MissionLinkPageModel
         if (ReadOnly != null || row < 0 || row >= AfterRows.Count)
             return null;
         if (Refusal?.Values != null || Read == null)
-            return Set(Keys.After, v => v with { After = AfterRefs((s, i) => i == row ? null : s) });
+            return Set(Keys.After, v => WithRows(v, AfterRows.Where((_, i) => i != row).ToList()));
         var lines = Read.Section.Lines;
         var at = lines.Select((l, i) => (Line: l, Index: i))
             .Where(l => l.Line.Key.Equals(Keys.After, StringComparison.OrdinalIgnoreCase) && l.Line.Value.Length > 0)
@@ -555,11 +566,8 @@ internal sealed record MissionLinkPageModel
         ]);
     }
 
-    /// <summary>The rows as the values of a change, each script through a map. A null script leaves the row out. A
-    /// change runs only without a missing row (see <see cref="Blocked"/>).</summary>
-    private List<ScriptRef> AfterRefs(Func<string, int, string?> map) =>
-        AfterRows.Select((r, i) => r.Script is { } script ? map(script, i) : null).OfType<string>()
-            .Select(s => new ScriptRef(s)).ToList();
+    /// <summary>The row of a script that the picker gives. Only its script is a value of a change.</summary>
+    private static LinkAfterRow RowOfChoice(string script) => new(null, script, MissionFiles.Display(script));
 
     /// <summary>The command that removes the link, or null for a script without a link or a read-only page.</summary>
     public MissionBatch? Remove() => ReadOnly != null || !Linked

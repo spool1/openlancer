@@ -722,6 +722,36 @@ public sealed class MissionLinkCommandsTests
         Assert.Equal(MissionErrors.FixNotFound, Error(session, fix).Detail);
     }
 
+    /// <summary>
+    /// A set with fields keeps a "Missing" line of "Missions done first" at its place when KeepMissing names it (issue
+    /// #112). The Mission link page gives it. A set without it removes the line, as mission_set_link of an agent does.
+    /// KeepMissing cannot add a line: a nickname that the link does not have, or that a link has, refuses with
+    /// LinkValue. The JSON form keeps the lines.
+    /// </summary>
+    [Fact]
+    public void ASetWithFieldsKeepsAMissingLineOnlyWhenKeepMissingNamesIt()
+    {
+        using var ws = Workspace(HandList + "\nafter = act_lone\nafter = low_rescue\n");
+        var session = ws.Session("act");
+        Apply(session, new RemoveMissionLink(new ScriptRef(Lone)));
+        var set = JobBoard(Escort) with { KeepMissing = [new KeptAfterLine("act_lone", 0)] };
+
+        Apply(session, set);
+
+        Assert.Equal(["after = act_lone", "after = low_rescue"], Lines(session, 0).Where(l => l.StartsWith("after")));
+        Assert.Single(Waits(session));
+        var json = MissionJson.Write(set);
+        Assert.Contains("\"keep_missing\"", json);
+        Assert.Equal(json, MissionJson.Write(MissionJson.ReadCommand(json)));
+        Assert.Equal(MissionErrors.LinkValue,
+            Error(session, set with { KeepMissing = [new KeptAfterLine("act_other", 0)] }).Detail);
+        Assert.Equal(MissionErrors.LinkValue,
+            Error(session, set with { KeepMissing = [new KeptAfterLine("low_rescue", 0)] }).Detail);
+        Apply(session, JobBoard(Escort));
+        Assert.Equal(["after = low_rescue"], Lines(session, 0).Where(l => l.StartsWith("after")));
+        Assert.Empty(Waits(session));
+    }
+
     /// <summary>The problems of rule L04 of the link checks: the lines of "Missions done first" that name no
     /// link.</summary>
     private static IReadOnlyList<MissionLinkCheck> Waits(EditSession session) =>

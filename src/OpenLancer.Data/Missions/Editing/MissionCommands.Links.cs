@@ -49,6 +49,15 @@ public sealed record SetMissionLink(ScriptRef Script) : MissionCommand
     /// script.</summary>
     public IReadOnlyList<ScriptRef> After { get; init; } = [];
 
+    /// <summary>
+    /// The "Missing" lines of "Missions done first" that the set keeps, each at its place among the lines of
+    /// <see cref="After"/>. A "Missing" line names a nickname that no link has (rule L04). The Mission link page gives
+    /// them, so a change of another field keeps a "Missing" row, as Unity keeps a missing reference. Without them, the
+    /// fields replace each line, so such a line goes. Each nickname must be a "Missing" line of the link now. Null
+    /// keeps no line.
+    /// </summary>
+    public IReadOnlyList<KeptAfterLine>? KeepMissing { get; init; }
+
     /// <summary>For a job-board start: the plain text of the title of the offer.</summary>
     public string? OfferTitle { get; init; }
 
@@ -118,7 +127,7 @@ public sealed record SetMissionLink(ScriptRef Script) : MissionCommand
             return new StringPlaceholder(kind, textKey).ToString();
         }
 
-        var after = AfterNicknames(d, lists, script, nickname);
+        var after = Placed(AfterNicknames(d, lists, script, nickname), KeptLines(d, lists, old), k => k.Nickname);
         var lines = new List<MissionListLine>();
         void Add(string key, string? value)
         {
@@ -180,8 +189,46 @@ public sealed record SetMissionLink(ScriptRef Script) : MissionCommand
     /// <summary>True when the command gives a field of the link.</summary>
     private bool HasFields =>
         FirstWindow != null || LastWindow != null || Start != null || Base != null || Delay != null || WorthMin != null ||
-        After.Count > 0 || OfferTitle != null || OfferText != null || OfferBriefing != null || OfferIcon != null ||
-        OfferReward != null;
+        After.Count > 0 || KeepMissing is { Count: > 0 } || OfferTitle != null || OfferText != null ||
+        OfferBriefing != null || OfferIcon != null || OfferReward != null;
+
+    /// <summary>
+    /// The entries of "Missions done first" in order: the entries of <see cref="After"/>, with each line of
+    /// <see cref="KeepMissing"/> at its place. A place after the last entry puts the line at the end. The command and
+    /// the Mission link page use the same order.
+    /// </summary>
+    /// <param name="after">The entries of the scripts of <see cref="After"/>, in order.</param>
+    /// <param name="kept">The kept "Missing" lines.</param>
+    /// <param name="entryOf">Makes the entry of a kept line.</param>
+    public static List<T> Placed<T>(IEnumerable<T> after, IEnumerable<KeptAfterLine> kept,
+        Func<KeptAfterLine, T> entryOf)
+    {
+        var result = after.ToList();
+        foreach (var line in kept.OrderBy(k => k.Place))
+            result.Insert(Math.Clamp(line.Place, 0, result.Count), entryOf(line));
+        return result;
+    }
+
+    /// <summary>The lines of <see cref="KeepMissing"/> after the checks: each nickname is a line of "Missions done
+    /// first" of the link now, and no link that the reader keeps has it. So the set never adds a "Missing"
+    /// line.</summary>
+    private IReadOnlyList<KeptAfterLine> KeptLines(MissionDraft d, MissionLinkLists lists, MissionLinkRead? old)
+    {
+        var kept = KeepMissing ?? [];
+        foreach (var line in kept)
+        {
+            if (old == null || !old.Section.Values(MissionLinkFields.Keys.After)
+                    .Contains(line.Nickname, StringComparer.OrdinalIgnoreCase))
+                throw d.Refuse(MissionErrors.LinkValueError(MissionLinkFields.Keys.After,
+                    $"Missions done first of the link has no line '{line.Nickname}' to keep. Keep only a line that " +
+                    "shows \"Missing\", or give the script of the mission."));
+            if (lists.HasLink(line.Nickname))
+                throw d.Refuse(MissionErrors.LinkValueError(MissionLinkFields.Keys.After,
+                    $"A link has the nickname '{line.Nickname}', so its line is not \"Missing\". Give the script of " +
+                    "the mission in place of the kept line."));
+        }
+        return kept;
+    }
 
     /// <summary>The script of the command in normal form, after the checks: a script of W that is a whole file of the
     /// active mod and has no story slot.</summary>
@@ -266,6 +313,12 @@ public sealed record SetMissionLink(ScriptRef Script) : MissionCommand
         d.Inverse(new RemoveMissionLink(Script) { Index = added });
     }
 }
+
+/// <summary>A "Missing" line of "Missions done first" that a set with fields keeps (see
+/// <see cref="SetMissionLink.KeepMissing"/>).</summary>
+/// <param name="Nickname">The nickname of the line. No link has it.</param>
+/// <param name="Place">The place of the line among the lines of "Missions done first" of the set, from 0.</param>
+public sealed record KeptAfterLine(string Nickname, int Place);
 
 /// <summary>
 /// Removes the link of a mission script from the mission list of the active mod. When the list then has no section, the
@@ -593,7 +646,7 @@ internal sealed class MissionLinkLists
 
     /// <summary>True when a link that the reader keeps has the nickname. Upper-case and lower-case letters are the
     /// same.</summary>
-    private bool HasLink(string nickname) =>
+    public bool HasLink(string nickname) =>
         All().Any(r => !r.Skipped && string.Equals(r.Fields.Nickname, nickname, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>

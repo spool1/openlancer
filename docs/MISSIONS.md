@@ -75,7 +75,7 @@ A field that has no effect for the start does not show. The delay shows only for
 
 Each change of a field writes the link, and each change is one Undo step. The game does not start a link without a first window, a start and a base. A start on the job board also needs the offer title, the offer text, the briefing and the offer icon. Until these fields have values, a change writes nothing. The fields keep your values, and the reason shows at its field. Click Discard to show the values of the link again. An Undo, a Redo or a change from an agent also shows the values of the link again. "Remove link" removes the link from the list. The script stays.
 
-The problems of the link checks show at their fields, and the problems of the script rules show at the field Script. A problem of a field that does not show for the start shows at the top of the page. A row of "Missions done first" whose mission has no link shows "Missing", for example after a remove of the link of that mission. Remove that row before you change another field. The closed section Advanced shows the section of the link as read-only raw INI with the marks of the checks. To change the list by hand, edit the list file in a text editor.
+The problems of the link checks show at their fields, and the problems of the script rules show at the field Script. A problem of a field that does not show for the start shows at the top of the page. A row of "Missions done first" whose mission has no link shows "Missing", for example after a remove of the link of that mission. As in Unity, a change of another field keeps that row at its place. Only the trash button of the row or the fix of the mission checks removes it. Pick a mission in the row to put that mission in its place. The closed section Advanced shows the section of the link as read-only raw INI with the marks of the checks. To change the list by hand, edit the list file in a text editor.
 
 The page is read-only for the script of a story slot and for a script that is not a whole file of the active mod. It is also read-only for a link in the list of another mod. The note at the top tells why.
 
@@ -724,7 +724,7 @@ Keep "Worth at least" of a link below the worth at which the story starts its ne
 
 "Missions done first" makes a chain of new missions. For example, mission B can wait for the success of mission A. So a mod can add a new story arc in one window, or a new campaign after the story.
 
-You can remove the link of mission A, or delete its script, also when mission B waits for it. The link of mission B keeps its line, as a line that names a deleted item does. The line shows "Missing" on the Mission link page of B and in the column Link of the story order. The mission checks give an error, because the game never starts mission B. Click the fix "Remove the line" on the Mission page of B, or link the script of A again. One Undo of the remove gives the link of A back.
+You can remove the link of mission A, or delete its script, also when mission B waits for it. The link of mission B keeps its line, as a line that names a deleted item does. The line shows "Missing" on the Mission link page of B and in the column Link of the story order. The mission checks give an error, because the game never starts mission B. Click the fix "Remove the line" on the Mission page of B, or link the script of A again. A change of another field of the link of B keeps the line. One Undo of the remove gives the link of A back.
 
 ### Link a new mission
 
