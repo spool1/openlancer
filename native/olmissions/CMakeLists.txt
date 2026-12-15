@@ -18,13 +18,14 @@
 # Tests:
 #   ctest --test-dir <build folder> -C Release --output-on-failure
 # olmissions_harness runs "harness run" with the fake Common.dll and the fake Server.dll of the
-# build. It needs no game files and never skips, so CI can run it. olmissions_scenarios,
-# olmissions_ini_rules and olmissions_harness_root also need no game files.
+# build. It needs no game files and never skips, so CI can run it. olmissions_harness_source_build,
+# olmissions_harness_long_paths, olmissions_scenarios, olmissions_ini_rules and
+# olmissions_harness_root also need no game files.
 # olmissions_retail_base and olmissions_retail_hde run the harness with the game DLLs of
 # <OPENLANCER_BASE>\EXE and <OPENLANCER_HDE>\EXE, the variables of the retail tests of the repo.
-# Each retail entry runs two processes. "harness run" runs the offline tests with the Common.dll
-# of the game and a fake Server.dll. "harness retail" lets the Server.dll of the game load the
-# plugin. Then the entry checks the INI reader of the game with test/ini_rules_test.cmake.
+# Each retail entry runs four processes. "harness run", "harness source-build" and
+# "harness long-paths" run the offline tests with the Common.dll of the game and a fake
+# Server.dll. "harness retail" lets the Server.dll of the game load the plugin. Then the entry checks the INI reader of the game with test/ini_rules_test.cmake.
 # The harness copies the game DLLs into a test root below the build folder. It never writes
 # into the game folder. A retail entry skips when its variable is not set.
 cmake_minimum_required(VERSION 3.29)
@@ -157,6 +158,19 @@ add_test(NAME olmissions_harness
          COMMAND harness run fake $<TARGET_FILE_DIR:fake_common> $<TARGET_FILE:olmissions>
                  ${CMAKE_CURRENT_SOURCE_DIR}/test/data)
 set_tests_properties(olmissions_harness PROPERTIES TIMEOUT 120)
+
+# The same tests in the layout of a source build: the plugin is next to the program and the game
+# DLLs in bin. The plugin finds DATA from the folder of common.dll in both layouts.
+add_test(NAME olmissions_harness_source_build
+         COMMAND harness source-build fake $<TARGET_FILE_DIR:fake_common> $<TARGET_FILE:olmissions>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/test/data)
+set_tests_properties(olmissions_harness_source_build PROPERTIES TIMEOUT 120)
+
+# The path limits of the game folder, in a deep test root of its own process.
+add_test(NAME olmissions_harness_long_paths
+         COMMAND harness long-paths fake $<TARGET_FILE_DIR:fake_common> $<TARGET_FILE:olmissions>
+                 ${CMAKE_CURRENT_SOURCE_DIR}/test/data)
+set_tests_properties(olmissions_harness_long_paths PROPERTIES TIMEOUT 120)
 
 # The shared scenario file of the plugin and OpenLancer Play, with the fake DLLs. It needs no
 # game files.

@@ -79,6 +79,9 @@ const unsigned BaseTest = 0x1003;
 const unsigned SystemLi01 = 0x2001;
 const unsigned SystemOther = 0x2002;
 // The fake Server.dll knows the base OtherBaseNick as BaseOther and TestBaseNick as BaseTest.
+// The length of the DATA folder of the test of the path limits, with its backslash.
+const size_t LongDataLength = 205;
+
 const char* const OtherBaseNick = "Oltest_Other_Base";
 const char* const TestBaseNick = "Oltest_Base";
 // The handle of the first offer of a session. Each next offer gets the next number.
@@ -194,6 +197,7 @@ void TestLinkGates();         // test_link_gates.cpp
 void TestJobBoard();          // test_jobboard.cpp
 void TestSeveralOffers();     // test_jobboard.cpp
 void TestLists();             // test_lists.cpp
+void TestLongPaths();         // test_lists.cpp, in a test root whose DATA folder has LongDataLength characters
 void TestLimits();            // test_limits.cpp
 void TestInstances();         // test_instances.cpp
 

@@ -363,68 +363,6 @@ void TestFolderOrder()
     NewLog();
 }
 
-// The path limits of the game folder: a deep test root whose DATA folder has 205 characters.
-// The plugin skips a link when the DATA folder and the script path have 260 characters or more,
-// and a mod when the path of its list has 260 characters or more.
-void TestLongPaths()
-{
-    const size_t DataLength = 205;   // the DATA folder of the deep root, with its backslash
-    const std::string root = g_dataDir.substr(0, g_dataDir.size() - 5);
-    if (root.size() + 2 + 5 > DataLength) {
-        printf("NOTE the test root path is too long for the test of the path limits, so it does not run\n");
-        return;
-    }
-    const std::string deep = root + std::string(DataLength - 5 - root.size() - 1, 'd') + "\\";
-    const std::string mainData = g_dataDir;
-    const std::string mainBin = g_binDir;
-    const std::string mainPlugin = g_pluginPath;
-    g_dataDir = deep + "DATA\\";
-    g_binDir = deep + "DLLS\\BIN\\";
-    g_pluginPath = g_binDir + "olmissions.dll";
-    const std::string scripts = g_dataDir + "MISSIONS\\OLPLUGIN\\";
-    for (const std::string& dir : {deep, deep + "DLLS\\", g_binDir, g_dataDir, g_dataDir + "MISSIONS\\", scripts})
-        CreateDirectoryA(dir.c_str(), nullptr);
-    DeleteFileA((g_binDir + "olmissions.log").c_str());
-    NewLog();   // the log mark of the log of the deep root
-    bool ready = g_dataDir.size() == DataLength && CopyFileA(mainPlugin.c_str(), g_pluginPath.c_str(), FALSE) &&
-                 CopyFileA((mainData + "MISSIONS\\OLPLUGIN\\olt01.ini").c_str(), (scripts + "olt01.ini").c_str(), FALSE) &&
-                 UseTestMods({});
-    if (ready) {
-        // 205 + 55 = 260 characters: skip. 205 + 54 = 259 characters: the length is good, but the file does not exist.
-        const std::string join = "missions\\olplugin\\" + std::string(33, 'j') + ".ini";
-        const std::string edge = "missions\\olplugin\\" + std::string(32, 'j') + ".ini";
-        WriteModList("oltest_long", LaunchLink("olp_good") + "[OLMission]\nnickname = olp_join\nscript = " + join +
-                                        "\nfirst_window = after_m01\nstart = launch\nbase = Li01_01_Base\n" +
-                                        "[OLMission]\nnickname = olp_edge\nscript = " + edge +
-                                        "\nfirst_window = after_m01\nstart = launch\nbase = Li01_01_Base\n");
-        // The list path is DATA + "MODS\\" + folder + "\\ol_missions.ini": 259 characters with a folder name
-        // of 33 characters, and 260 characters with 34.
-        WriteModList(std::string(33, 'm'), LaunchLink("olp_folder"));
-        CreateDirectoryA((g_dataDir + "MODS\\" + std::string(34, 'n')).c_str(), nullptr);
-        if (StartSessionWithMods()) {
-            std::string log = NewLog();
-            Check(HasSkip(log, "olp_join", "DATA folder and script path have 260 characters or more (script=" + join + ")"),
-                  "path: a link whose DATA folder and script path have 260 characters is skipped");
-            Check(HasSkip(log, "olp_edge", "script file not found (script=" + edge + ")"),
-                  "path: 259 characters of DATA folder and script path are not too long");
-            Check(Has(log, "list skip mod " + std::string(34, 'n') + ": the path of its list has 260 characters or more"),
-                  "path: a mod whose list path has 260 characters is skipped");
-            Check(Has(log, "links=2 (olp_folder,olp_good) api=ok"),
-                  "path: a list path of 259 characters is read, and the good link of the deep root stays");
-            EndSession();
-        } else {
-            Check(false, "session start in the deep test root");
-        }
-        UseTestMods({});
-    } else {
-        Check(false, "make the deep test root");
-    }
-    g_dataDir = mainData;
-    g_binDir = mainBin;
-    g_pluginPath = mainPlugin;
-    NewLog();   // the log mark of the main log again
-}
-
 void TestListTooLarge()
 {
     UseTestMods({});
@@ -460,8 +398,46 @@ void TestLists()
     TestSkipReasons();
     TestIgnoredLines();
     TestFolderOrder();
-    TestLongPaths();
     TestListTooLarge();
+}
+
+// The path limits of the game folder: RunLongPaths makes a deep test root whose DATA folder has
+// 205 characters. The plugin skips a link when the DATA folder and the script path have 260
+// characters or more, and a mod when the path of its list has 260 characters or more.
+void TestLongPaths()
+{
+    printf("\n== mission lists: the path limits of the game folder\n");
+    const bool deep = g_dataDir.size() == LongDataLength;
+    Check(deep, "the DATA folder of the deep test root has 205 characters");
+    if (!deep)
+        return;
+    UseTestMods({});
+    // 205 + 55 = 260 characters: skip. 205 + 54 = 259 characters: the length is good, but the file does not exist.
+    const std::string join = "missions\\olplugin\\" + std::string(33, 'j') + ".ini";
+    const std::string edge = "missions\\olplugin\\" + std::string(32, 'j') + ".ini";
+    WriteModList("oltest_long", LaunchLink("olp_good") + "[OLMission]\nnickname = olp_join\nscript = " + join +
+                                    "\nfirst_window = after_m01\nstart = launch\nbase = Li01_01_Base\n" +
+                                    "[OLMission]\nnickname = olp_edge\nscript = " + edge +
+                                    "\nfirst_window = after_m01\nstart = launch\nbase = Li01_01_Base\n");
+    // The list path is DATA + "MODS\\" + folder + "\\ol_missions.ini": 259 characters with a folder name
+    // of 33 characters, and 260 characters with 34.
+    WriteModList(std::string(33, 'm'), LaunchLink("olp_folder"));
+    CreateDirectoryA((g_dataDir + "MODS\\" + std::string(34, 'n')).c_str(), nullptr);
+    if (!StartSessionWithMods()) {
+        Check(false, "session start in the deep test root");
+        return;
+    }
+    std::string log = NewLog();
+    Check(HasSkip(log, "olp_join", "DATA folder and script path have 260 characters or more (script=" + join + ")"),
+          "path: a link whose DATA folder and script path have 260 characters is skipped");
+    Check(HasSkip(log, "olp_edge", "script file not found (script=" + edge + ")"),
+          "path: 259 characters of DATA folder and script path are not too long");
+    Check(Has(log, "list skip mod " + std::string(34, 'n') + ": the path of its list has 260 characters or more"),
+          "path: a mod whose list path has 260 characters is skipped");
+    Check(Has(log, "links=2 (olp_folder,olp_good) api=ok"),
+          "path: a list path of 259 characters is read, and the good link of the deep root stays");
+    EndSession();
+    UseTestMods({});
 }
 
 }  // namespace harness

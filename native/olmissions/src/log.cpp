@@ -96,12 +96,27 @@ void InitPaths()
     _snprintf_s(g_logPath, _TRUNCATE, "%solmissions.log", g_dllDir);
     _snprintf_s(g_oldLogPath, _TRUNCATE, "%solmissions.log.old", g_dllDir);
 
+    // The game finds DATA from the folder of its program, with the data path ..\DATA. This DLL is
+    // in DLLS\BIN of an installed game, but next to the program in bin of a source build. The
+    // game loads common.dll from the folder of its program in both layouts. So the plugin uses
+    // the folder of common.dll, not the folder of this DLL or of the program file. A test
+    // program in another folder can thus also load the plugin.
+    g_dataDir[0] = '\0';
+    HMODULE common = GetModuleHandleA("common.dll");
+    length = common != nullptr ? GetModuleFileNameA(common, path, MAX_PATH) : 0;
+    if (length == 0 || length >= MAX_PATH)
+        return;
+    slash = strrchr(path, '\\');
+    if (slash == nullptr)
+        return;
+    slash[1] = '\0';
     char joined[2 * MAX_PATH];
-    _snprintf_s(joined, _TRUNCATE, "%s..\\..\\DATA\\", g_dllDir);
+    _snprintf_s(joined, _TRUNCATE, "%s..\\DATA\\", path);
     length = GetFullPathNameA(joined, sizeof(g_dataDir), g_dataDir, nullptr);
     if (length == 0 || length >= sizeof(g_dataDir))
         g_dataDir[0] = '\0';
 }
+
 
 const char* DllFolder()
 {

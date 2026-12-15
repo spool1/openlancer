@@ -13,8 +13,9 @@ void InitPaths();
 // The folder of this DLL, with a backslash at the end.
 const char* DllFolder();
 
-// The DATA folder of the game, with a backslash at the end. The usual layout: <game>\DLLS\BIN
-// holds this DLL and <game>\DATA holds the data. The text is the full path.
+// The DATA folder of the game, with a backslash at the end: ..\DATA from the folder of
+// common.dll, the folder of the game program. The text is the full path. It is empty when the
+// process has no common.dll.
 const char* DataFolder();
 
 // Writes one line to DLLS\BIN\olmissions.log: tick count in ms, process id, text. The function

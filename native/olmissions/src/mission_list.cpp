@@ -288,7 +288,7 @@ bool MissionList::Read()
     const char* data = DataFolder();
     char pattern[MAX_PATH];
     if (data[0] == '\0' || _snprintf_s(pattern, _TRUNCATE, "%sMODS\\*", data) < 0) {
-        Log("lists: no DATA folder next to the DLLS folder of %s", DllFolder());
+        Log("lists: no DATA folder next to the folder of common.dll");
         return true;
     }
     WIN32_FIND_DATAA found;

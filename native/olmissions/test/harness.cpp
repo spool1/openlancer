@@ -72,10 +72,16 @@ std::string ExeDir()
 }
 
 // The test root of a mode: <folder of harness.exe>\<prefix>-<game name>\, with the copies of
-// the game DLLs in its EXE folder.
+// the game DLLs in its EXE folder, or in its bin folder for a source build.
+// The two layouts of a game. In an installed game, EXE holds the program and the game DLLs, and
+// DLLS\BIN holds the plugin. In a source build, bin holds the program, the game DLLs and the
+// plugin.
+enum class Layout { Installed, SourceBuild };
+
 struct TestRoot {
     std::string root;
-    std::string gameDir;
+    std::string gameDir;   // the folder of the game DLLs: EXE, or bin of a source build
+    Layout layout = Layout::Installed;
 };
 
 // Deletes each DLL in folder, so no copy of an earlier run stays.
@@ -104,11 +110,12 @@ bool DeleteDlls(const std::string& folder)
 // dllFolder into its EXE folder. The harness loads the game DLLs only from these copies, so
 // it never writes into dllFolder. dllFolder must hold Common.dll, and also Server.dll when
 // needServer is true. So each DLL of a run comes from dllFolder.
-bool MakeTestRoot(const char* prefix, const std::string& game, const std::string& dllFolder, bool needServer,
-                  TestRoot& out)
+bool MakeTestRoot(const std::string& prefix, const std::string& game, const std::string& dllFolder, bool needServer,
+                  TestRoot& out, Layout layout = Layout::Installed)
 {
     out.root = ExeDir() + prefix + "-" + game + "\\";
-    out.gameDir = out.root + "EXE\\";
+    out.layout = layout;
+    out.gameDir = out.root + (layout == Layout::SourceBuild ? "bin\\" : "EXE\\");
     auto has = [&dllFolder](const char* name) {
         return GetFileAttributesA((dllFolder + "\\" + name).c_str()) != INVALID_FILE_ATTRIBUTES;
     };
@@ -140,14 +147,16 @@ bool MakeTestRoot(const char* prefix, const std::string& game, const std::string
     return ok;
 }
 
-// Makes DLLS\BIN, DATA and DATA\MODS in the test root and deletes the plugin logs of an
-// earlier run.
+// Makes the plugin folder, DATA and DATA\MODS in the test root and deletes the plugin logs of an
+// earlier run. The plugin folder is DLLS\BIN, or the folder of the game DLLs in a source build.
 void MakeRootFolders(const TestRoot& test)
 {
     const std::string& root = test.root;
-    g_binDir = root + "DLLS\\BIN\\";
+    g_binDir = test.layout == Layout::SourceBuild ? test.gameDir : root + "DLLS\\BIN\\";
     g_dataDir = root + "DATA\\";
-    for (const std::string& dir : {root + "DLLS\\", g_binDir, g_dataDir, g_dataDir + "MODS\\"})
+    if (test.layout == Layout::Installed)
+        CreateDirectoryA((root + "DLLS\\").c_str(), nullptr);
+    for (const std::string& dir : {g_binDir, g_dataDir, g_dataDir + "MODS\\"})
         CreateDirectoryA(dir.c_str(), nullptr);
     DeleteFileA((g_binDir + "olmissions.log").c_str());
     DeleteFileA((g_binDir + "olmissions.log.old").c_str());
@@ -210,11 +219,12 @@ int Result()
     return g_fail == 0 ? 0 : 1;
 }
 
+// The offline tests. The prefix names the test root of the layout.
 int RunTests(const std::string& game, const std::string& dllFolder, const std::string& pluginDll,
-             const std::string& dataFolder)
+             const std::string& dataFolder, Layout layout)
 {
     TestRoot test;
-    if (!MakeTestRoot("root", game, dllFolder, false, test))
+    if (!MakeTestRoot(layout == Layout::SourceBuild ? "source" : "root", game, dllFolder, false, test, layout))
         return 2;
     if (!MakeGameFolders(test, dataFolder))
         return 2;
@@ -236,6 +246,28 @@ int RunTests(const std::string& game, const std::string& dllFolder, const std::s
     TestLists();
     TestLimits();
     TestInstances();
+    return Result();
+}
+
+// The path limits of the game folder need a DATA folder of 205 characters. The plugin finds DATA
+// from the folder of common.dll, so the deep folder is the test root of its own process.
+int RunLongPaths(const std::string& game, const std::string& dllFolder, const std::string& pluginDll,
+                 const std::string& dataFolder)
+{
+    const std::string prefix = "long";
+    const size_t used = ExeDir().size() + prefix.size() + 1 + game.size() + 1 + 5;   // "-", "\\", "DATA\\"
+    if (used > LongDataLength) {
+        printf("NOTE the folder of harness.exe is too long for the test of the path limits, so it does not run\n");
+        return Result();
+    }
+    TestRoot test;
+    if (!MakeTestRoot(prefix + std::string(LongDataLength - used, 'd'), game, dllFolder, false, test))
+        return 2;
+    if (!MakeGameFolders(test, dataFolder))
+        return 2;
+    if (int code = PrepareOffline(test, pluginDll))
+        return code;
+    TestLongPaths();
     return Result();
 }
 
@@ -425,7 +457,11 @@ int main(int argc, char** argv)
         return 2;
     }
     if (argc == 6 && strcmp(argv[1], "run") == 0)
-        return harness::RunTests(argv[2], argv[3], argv[4], argv[5]);
+        return harness::RunTests(argv[2], argv[3], argv[4], argv[5], harness::Layout::Installed);
+    if (argc == 6 && strcmp(argv[1], "source-build") == 0)
+        return harness::RunTests(argv[2], argv[3], argv[4], argv[5], harness::Layout::SourceBuild);
+    if (argc == 6 && strcmp(argv[1], "long-paths") == 0)
+        return harness::RunLongPaths(argv[2], argv[3], argv[4], argv[5]);
     if (argc == 6 && strcmp(argv[1], "retail") == 0)
         return harness::RetailLoader(argv[2], argv[3], argv[4], argv[5]);
     if (argc == 6 && strcmp(argv[1], "scenarios") == 0)
@@ -433,6 +469,8 @@ int main(int argc, char** argv)
     if (argc == 5 && strcmp(argv[1], "script") == 0)
         return harness::DumpScript(argv[2], argv[3], argv[4]);
     printf("usage: harness.exe run <game name> <DLL folder> <olmissions.dll> <data folder>\n"
+           "       harness.exe source-build <game name> <DLL folder> <olmissions.dll> <data folder>\n"
+           "       harness.exe long-paths <game name> <DLL folder> <olmissions.dll> <data folder>\n"
            "       harness.exe retail <game name> <DLL folder> <olmissions.dll> <data folder>\n"
            "       harness.exe scenarios <game name> <DLL folder> <olmissions.dll> <scenario file>\n"
            "       harness.exe script <game name> <DLL folder> <ini file>\n");

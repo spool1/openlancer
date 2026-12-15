@@ -7,9 +7,10 @@
 #   PLUGIN    olmissions.dll
 #   DATA      the test data folder (the test mods with their mission lists, the test mission and
 #             the INI rules file)
-# The entry runs "harness run" and then "harness retail" in two processes. The fake Server.dll
-# of "run" and the retail Server.dll of "retail" have the same module name. Then it checks the
-# INI reader of the game with ini_rules_test.cmake.
+# The entry runs "harness run", "harness source-build", "harness long-paths" and then
+# "harness retail", each in its own process. The fake Server.dll of the offline modes and the
+# retail Server.dll of "retail" have the same module name. Then it checks the INI reader of the
+# game with ini_rules_test.cmake.
 # Exit code 77 tells CTest to skip the entry: the variable is not set.
 
 set(folder "$ENV{${VARIABLE}}")
@@ -24,7 +25,7 @@ if(NOT EXISTS "${dlls}/Common.dll" OR NOT EXISTS "${dlls}/Server.dll")
 endif()
 
 set(failed "")
-foreach(mode run retail)
+foreach(mode run source-build long-paths retail)
     message(STATUS "harness ${mode} ${GAME}")
     execute_process(COMMAND "${HARNESS}" ${mode} ${GAME} "${dlls}" "${PLUGIN}" "${DATA}"
                     RESULT_VARIABLE result
