@@ -257,6 +257,41 @@ public sealed class MissionLinkPageModelTests
         ], page.Raw!.Lines);
     }
 
+    /// <summary>
+    /// A remove of a link that another link waits for leaves a "Missing" row on the Mission link page of the other link
+    /// (issue #112). The Mission page of that script shows the error L04 with the fix "Remove the line". The fix is one
+    /// Undo step. One Undo of the remove makes the row whole again.
+    /// </summary>
+    [Fact]
+    public void ARemovedLinkShowsAMissingRowAndTheMissionPageGivesTheFix()
+    {
+        using var ws = Workspace(Link("after = act_plain") + PlainLink());
+        var session = ws.Session("act");
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(new RemoveMissionLink(new ScriptRef(Plain))).Status);
+
+        var row = Assert.Single(Page(session, Good).AfterRows);
+        Assert.Equal(("act_plain", true, "Missing: act_plain"), (row.Nickname, row.Missing, row.Text));
+        var result = MissionRun.Execute(session.Missions.RunInputs());
+        var problem = result.LinkProblemsOf(Good).Single(p => p.Rule == "L04");
+        var field = MissionPageModel.Mission(new PageContext(result, result.Of(Good)!, false, false) { ActiveMod = "act" })
+            .Section("problems")!.Fields.Single(f => f.Value == problem.Message);
+        var action = Assert.Single(field.Actions);
+        Assert.Equal("Remove the line", action.Label);
+        Assert.Equal(new ApplyFix(new ScriptRef(Good), problem.Subject!, "remove"), Assert.Single(action.Batch!.Commands));
+        // A view without the active mod gives no fix, because the fix changes the list of the active mod.
+        Assert.Empty(MissionPageModel.Mission(new PageContext(result, result.Of(Good)!, false, false))
+            .Section("problems")!.Fields.Single(f => f.Value == problem.Message).Actions);
+
+        Assert.Equal(EditStatus.Applied, session.Missions.Apply(action.Batch).Status);
+        Assert.Empty(Page(session, Good).AfterRows);
+        session.Undo();
+        Assert.True(Assert.Single(Page(session, Good).AfterRows).Missing);
+        session.Undo();
+        row = Assert.Single(Page(session, Good).AfterRows);
+        Assert.Equal(("act_plain", false), (row.Nickname, row.Missing));
+        Assert.Equal(Plain, row.Script, ignoreCase: true);
+    }
+
     [Fact]
     public void TheProblemsShowAtTheirFieldsAndInTheRawIni()
     {

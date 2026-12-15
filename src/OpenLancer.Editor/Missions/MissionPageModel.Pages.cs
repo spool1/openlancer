@@ -113,6 +113,11 @@ internal sealed record PageContext(MissionRunResult Result, MissionAnalysis Anal
     /// 8.6 of the M6b design).</summary>
     public PrefabModeModel? Prefab { get; init; }
 
+    /// <summary>The id of the active mod, or null. A problem of the link of the script in the mission list of the active
+    /// mod then gets its fixes (see <see cref="MissionFixes.OfLink"/>). Without a value, such a problem has no fix, as in
+    /// a view without an edit session.</summary>
+    public string? ActiveMod { get; init; }
+
     /// <summary>Why the session takes no edits, or null. A built-in prefab and a prefab of a lower mod cannot change, but
     /// the session can still make a variant of them in the active mod. Without a value, the session takes no edits, as
     /// in a view without an edit session.</summary>

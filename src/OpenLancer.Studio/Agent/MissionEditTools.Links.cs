@@ -17,7 +17,9 @@ namespace OpenLancer.Studio.Agent;
 /// <see cref="RemoveMissionLink"/>. So the Mission link page of the Inspector, <c>mission_edit</c> and this tool use the
 /// same code. The offer is one object argument, so the arguments have the form of the page. The commit check of the
 /// mission editor also compares the link checks, so strict mode refuses a new error of a link (see
-/// <see cref="MissionEditor.LinkChecks"/>).
+/// <see cref="MissionEditor.LinkChecks"/>). A remove of a link that other links wait for is not such an error. The lines
+/// that wait show "Missing", so the remove asks for <c>confirm: true</c>, as each delete that leaves "Missing" lines
+/// does (decision D712).
 /// </summary>
 internal static partial class MissionEditTools
 {
@@ -35,7 +37,7 @@ internal static partial class MissionEditTools
         [Keys.OfferReward] = "offer.reward",
     };
 
-    public static ToolInput SetLinkInput { get; } = new(EditTools.Input(false,
+    public static ToolInput SetLinkInput { get; } = new(EditTools.Input(true,
         new TextParam("script", true, null, null),
         new TextParam("first_window", false, [.. MissionWindow.All.Select(w => w.Name)], null),
         new TextParam("last_window", false, [.. MissionWindow.All.Select(w => w.Name)], null),

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using LibreLancer.Data.IO;
 using LibreLancer.Data.Schema.MissionLists;
@@ -546,7 +547,8 @@ public sealed class MissionLinkCommandsTests
     /// <summary>
     /// The commit check of a batch compares the link checks of the session too. A link to a base that does not exist
     /// gives the new error L02 in new_problems, and strict mode refuses it. The check reads the net result of the batch,
-    /// so a batch that removes a link and the "after" line that waits for it applies. A transaction gets the same check.
+    /// so a batch that removes a link and the "after" line that waits for it has no new error. A transaction gets the
+    /// same check.
     /// </summary>
     [Fact]
     public void TheCommitCheckComparesTheLinkChecksOfTheNetResult()
@@ -557,13 +559,8 @@ public sealed class MissionLinkCommandsTests
         var before = State(session);
 
         var strict = session.Missions.Apply(new MissionBatch("Link", [nowhere]) { Options = MissionEditOptions.Strict });
-        var removeLone = session.Missions.Apply(new MissionBatch("Remove", [new RemoveMissionLink(new ScriptRef(Lone))])
-        {
-            Options = MissionEditOptions.Strict,
-        });
 
         Assert.Equal((EditStatus.Refused, MissionErrors.NewErrors), (strict.Status, strict.Errors[0].Detail));
-        Assert.Equal((EditStatus.Refused, MissionErrors.NewErrors), (removeLone.Status, removeLone.Errors[0].Detail));
         Assert.Equal(before, State(session));
 
         var net = session.Missions.Apply(new MissionBatch("Unlink", [
@@ -582,6 +579,153 @@ public sealed class MissionLinkCommandsTests
             Assert.Contains(committed.FixedProblems, p => p.Rule == "L02");
         }
     }
+
+    /// <summary>
+    /// A remove of a link that another link waits for applies, also in strict mode (issue #112). Unity keeps a reference
+    /// to a deleted object in the same way. The "after" line of the other link stays: the result names it in Missing,
+    /// and the link checks give the error L04, which stops the save. One Undo gives the link back, and the line names a
+    /// link again. Redo removes it again.
+    /// </summary>
+    [Fact]
+    public void ARemoveOfALinkThatAnotherLinkWaitsForLeavesAMissingLineAndOneUndoGivesTheLinkBack()
+    {
+        using var ws = Workspace(HandList + "\nafter = act_lone\n");
+        var session = ws.Session("act");
+        var before = State(session);
+
+        var result = session.Missions.Apply(new MissionBatch("Remove", [new RemoveMissionLink(new ScriptRef(Lone))])
+        {
+            Options = MissionEditOptions.Strict,
+        });
+
+        Assert.Equal(EditStatus.Applied, result.Status);
+        var missing = Assert.Single(result.Missing);
+        Assert.Equal($"sec:{ActList}#OLMission/my_escort", missing.Ref, ignoreCase: true);
+        Assert.Equal(("after", true), (missing.Key, missing.BlocksSave));
+        Assert.Contains("never starts the mission", missing.Consequence);
+        Assert.Contains("after = act_lone", Lines(session, 0));
+        Assert.Equal("L04", Assert.Single(result.NewProblems).Rule);
+        var check = Assert.Single(Waits(session));
+        Assert.Equal(("L04", DiagnosticSeverity.Error, "L04|my_escort|after|act_lone"),
+            (check.Problem.Rule, check.Problem.Severity, check.Problem.Subject));
+        Assert.Contains(session.SaveProblems(), p => p.Rule == "L04" && p.Severity == DiagnosticSeverity.Error);
+
+        session.Undo();
+        Assert.Equal(before, State(session));
+        Assert.Empty(Waits(session));
+        session.Redo();
+        Assert.Equal(["nickname = my_escort"], List(session).Working.Select(s => $"nickname = {s.First()[0]}"));
+        Assert.Single(Waits(session));
+    }
+
+    /// <summary>A delete of a linked script that another link waits for applies in strict mode too. Its link goes in the
+    /// same step, and the line that waits for it shows "Missing". One Undo gives the script and the link back.</summary>
+    [Fact]
+    public void ADeleteOfALinkedScriptThatAnotherLinkWaitsForLeavesAMissingLine()
+    {
+        using var ws = Workspace(HandList + "\nafter = act_lone\n");
+        var session = ws.Session("act");
+        var before = State(session);
+
+        var result = session.Missions.Apply(new MissionBatch("Delete", [new DeleteScript(new ScriptRef(Lone))])
+        {
+            Options = MissionEditOptions.Strict,
+        });
+
+        Assert.Equal(EditStatus.Applied, result.Status);
+        Assert.Contains(new ResultDelete($"sec:{ActList}#OLMission/act_lone", DeleteReason.Cascade, "script"), result.Deletes);
+        Assert.Equal($"sec:{ActList}#OLMission/my_escort", Assert.Single(result.Missing).Ref, ignoreCase: true);
+        Assert.Single(Waits(session));
+        session.Undo();
+        Assert.Equal(before, State(session));
+    }
+
+    /// <summary>A line of the list of another mod that waits for the removed link shows "Missing" too. Its problem is a
+    /// warning, because the active mod cannot change that list, so the line does not stop the save.</summary>
+    [Fact]
+    public void AMissingLineOfTheListOfAnotherModDoesNotStopTheSave()
+    {
+        using var ws = Workspace();
+        File.WriteAllText(System.IO.Path.Combine(ws.ModFolder("low"), "files", "DATA", "MODS", "low", "ol_missions.ini"),
+            LowList.Replace("nickname = low_rescue\n", "nickname = low_rescue\nafter = act_lone\n"));
+        var session = ws.Session("act");
+        Assert.Empty(Waits(session));
+
+        var result = session.Missions.Apply(new MissionBatch("Remove", [new RemoveMissionLink(new ScriptRef(Lone))])
+        {
+            Options = MissionEditOptions.Strict,
+        });
+
+        Assert.Equal(EditStatus.Applied, result.Status);
+        var missing = Assert.Single(result.Missing);
+        Assert.Equal(@"sec:DATA\MODS\low\ol_missions.ini#OLMission/low_rescue", missing.Ref, ignoreCase: true);
+        Assert.False(missing.BlocksSave);
+        var check = Assert.Single(Waits(session));
+        Assert.Equal(("low", DiagnosticSeverity.Warning), (check.Problem.Origin!.ModId, check.Problem.Severity));
+        Assert.DoesNotContain(session.SaveProblems(), p => p.Rule == "L04");
+    }
+
+    /// <summary>A line that names a link that the batch removes counts as a new error when the batch adds it. Only a line
+    /// that was there before the batch shows "Missing" (decision D81).</summary>
+    [Fact]
+    public void ANewLineThatNamesARemovedLinkIsANewError()
+    {
+        using var ws = Workspace();
+        var session = ws.Session("act");
+        var before = State(session);
+        var wait = new SetMissionLink(new ScriptRef(Escort))
+        {
+            Lines = [.. Lines(session, 1).Select(l => l.Split(" = ", 2)).Select(p => new RawEntry(p[0], [p[1]])),
+                new RawEntry("after", ["act_lone"])],
+        };
+
+        var result = session.Missions.Apply(new MissionBatch("Remove", [new RemoveMissionLink(new ScriptRef(Lone)), wait])
+        {
+            Options = MissionEditOptions.Strict,
+        });
+
+        Assert.Equal((EditStatus.Refused, MissionErrors.NewErrors), (result.Status, result.Errors[0].Detail));
+        Assert.Contains("act_lone", result.Errors[0].Message);
+        Assert.Equal(before, State(session));
+    }
+
+    /// <summary>
+    /// The error L04 of a "Missing" line has the fix "Remove the line" (issue #112). The fix writes the lines of the
+    /// link without the line, as the Mission link page does. It is one Undo step: Undo gives the line back, and Redo
+    /// takes it away again. A fix of a problem that is gone refuses with FixNotFound.
+    /// </summary>
+    [Fact]
+    public void TheFixOfAMissingLineRemovesTheLineInOneUndoStep()
+    {
+        using var ws = Workspace(HandList + "\nafter = act_lone\n");
+        var session = ws.Session("act");
+        Apply(session, new RemoveMissionLink(new ScriptRef(Lone)));
+        var problem = Assert.Single(Waits(session)).Problem;
+        var fixes = MissionFixes.OfLink(session.Missions.Links, "act", Escort, problem);
+        var missing = State(session);
+
+        Assert.Equal([("remove", "Remove the line")], fixes.Select(f => (f.Id, f.Label)));
+        Assert.Empty(MissionFixes.OfLink(session.Missions.Links, "low", Escort, problem));
+        var fix = new ApplyFix(new ScriptRef(Escort), problem.Subject!, "remove");
+        var lines = Lines(session, 0);
+        var revision = session.Revision;
+        var result = Apply(session, fix);
+
+        Assert.Equal(revision + 1, session.Revision);
+        Assert.Equal(lines.Where(l => l != "after = act_lone"), Lines(session, 0));
+        Assert.Contains(result.FixedProblems, p => p.Rule == "L04");
+        Assert.Empty(Waits(session));
+        session.Undo();
+        Assert.Equal(missing, State(session));
+        session.Redo();
+        Assert.DoesNotContain("after = act_lone", Lines(session, 0));
+        Assert.Equal(MissionErrors.FixNotFound, Error(session, fix).Detail);
+    }
+
+    /// <summary>The problems of rule L04 of the link checks: the lines of "Missions done first" that name no
+    /// link.</summary>
+    private static IReadOnlyList<MissionLinkCheck> Waits(EditSession session) =>
+        session.Missions.LinkChecks().Where(c => c.Problem.Rule == "L04").ToList();
 
     private static MissionEditResult Apply(EditSession session, MissionCommand command)
     {

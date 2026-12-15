@@ -499,10 +499,10 @@ public static class MissionErrors
 
     internal static EditError MissingLinesError(int count) =>
         new(EditErrorKind.NeedsConfirmation, MissingLines, count == 1
-            ? "After this edit, 1 line names an item that is gone. The game ignores such a line. Confirm the edit, or " +
-              "keep the item."
-            : $"After this edit, {Number(count)} lines name an item that is gone. The game ignores such lines. Confirm " +
-              "the edit, or keep the item.");
+            ? "After this edit, 1 line names an item that is gone. The line shows \"Missing\", and the result tells " +
+              "what the game does with it. Confirm the edit, or keep the item."
+            : $"After this edit, {Number(count)} lines name an item that is gone. The lines show \"Missing\", and the " +
+              "result tells what the game does with them. Confirm the edit, or keep the item.");
 
     internal static EditError NotMovableError(string type) =>
         new(EditErrorKind.Refused, NotMovable,

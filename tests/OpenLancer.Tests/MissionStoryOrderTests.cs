@@ -59,9 +59,9 @@ public sealed class MissionStoryOrderTests
         Assert.Equal(["late"], Names(Part(parts, "After the story (stage 42)")));
         Assert.Empty(Part(parts, "Free time after Mission 7 (stage 24)").Scripts);
         Assert.Equal("After Mission 3 to after Mission 7: At a launch from li01_01_base, after 3 s",
-            MissionStoryOrder.LinkText(ranged));
+            MissionStoryOrder.LinkText(ranged, result.Links));
         Assert.Equal("After the story: At a launch from Planet Manhattan, after 3 s",
-            MissionStoryOrder.LinkText(result.Scripts.Single(s => s.Link?.Nickname == "act_late"), Manhattan));
+            MissionStoryOrder.LinkText(result.Scripts.Single(s => s.Link?.Nickname == "act_late"), result.Links, Manhattan));
         var tooltip = MissionStoryOrder.LinkTooltip(ranged, result.Links, Manhattan);
         Assert.Contains("the mission act_long", tooltip);
         Assert.Contains("Windows: After Mission 3 (stage 12) to after Mission 7 (stage 24).", tooltip);
@@ -85,7 +85,7 @@ public sealed class MissionStoryOrderTests
         Assert.Equal(StoryOrderKind.NotLinked, parts[^1].Kind);
         Assert.Equal(MissionStoryOrder.NotLinked, parts[^1].Title);
         Assert.Equal(["skipped", "test"], Names(parts[^1]));
-        Assert.Equal(MissionStoryOrder.NotLinked, MissionStoryOrder.LinkText(skipped));
+        Assert.Equal(MissionStoryOrder.NotLinked, MissionStoryOrder.LinkText(skipped, result.Links));
         Assert.Contains("skips the link", MissionStoryOrder.LinkTooltip(skipped, result.Links));
         Assert.Contains("never starts it",
             MissionStoryOrder.LinkTooltip(result.Scripts.Single(s => Name(s) == "test"), result.Links));
@@ -134,7 +134,7 @@ public sealed class MissionStoryOrderTests
     {
         var script = Run("").Scripts[0];
 
-        Assert.Equal("Story slot M01a", MissionStoryOrder.LinkText(script));
+        Assert.Equal("Story slot M01a", MissionStoryOrder.LinkText(script, MissionListLinks.Empty));
         Assert.Contains("needs no link", MissionStoryOrder.LinkTooltip(script, MissionListLinks.Empty));
     }
 
@@ -171,6 +171,39 @@ public sealed class MissionStoryOrderTests
 
         static IEnumerable<string> NotLinked(MissionRunResult result) =>
             MissionStoryOrder.Parts(result).Single(p => p.Kind == StoryOrderKind.NotLinked).Scripts.Select(s => s.Path);
+    }
+
+    /// <summary>A remove of a link that another link waits for shows "Missing" in the column Link of the other script
+    /// and in its tooltip at once (issue #112). An Undo takes the mark away.</summary>
+    [Fact]
+    public void ARemovedLinkShowsAsMissingInTheColumnLinkOfTheLinkThatWaitsForIt()
+    {
+        using var ws = LinkCheckData.Workspace(LinkCheckData.Link("after = act_plain") + LinkCheckData.PlainLink());
+        var session = ws.Session("act");
+        var changes = new List<MissionScriptsChange>();
+        session.Missions.ScriptsChanged += changes.Add;
+        var run = MissionRun.Execute(session.Missions.RunInputs());
+
+        Assert.Equal(EditStatus.Applied,
+            session.Missions.Apply(new RemoveMissionLink(new ScriptRef(LinkCheckData.Plain))).Status);
+        var removed = MissionWorkspace.AfterChange(run, changes[^1], session.Missions)!;
+        var good = removed.Scripts.Single(s => VfsPath.Comparer.Equals(s.Path, LinkCheckData.Good));
+
+        Assert.Equal("After Mission 3 or later: At a launch from li01_01_base, after 3 s (Missing: act_plain)",
+            Row(removed).Link);
+        Assert.Equal(["act_plain"], MissionStoryOrder.MissingAfter(good.Link!, removed.Links));
+        var tooltip = MissionStoryOrder.LinkTooltip(good, removed.Links);
+        Assert.Contains("Missions done first: act_plain.", tooltip);
+        Assert.Contains("Missing: act_plain. No link has this nickname, so the game never starts this mission.", tooltip);
+
+        session.Undo();
+        var undone = MissionWorkspace.AfterChange(removed, changes[^1], session.Missions)!;
+        Assert.Equal("After Mission 3 or later: At a launch from li01_01_base, after 3 s", Row(undone).Link);
+        Assert.DoesNotContain("Missing", MissionStoryOrder.LinkTooltip(
+            undone.Scripts.Single(s => VfsPath.Comparer.Equals(s.Path, LinkCheckData.Good)), undone.Links));
+
+        static MissionRow Row(MissionRunResult result) => MissionSummary.Rows(result, showBaseGame: false)
+            .Single(r => VfsPath.Comparer.Equals(r.Script.Path, LinkCheckData.Good));
     }
 
     /// <summary>A list edit while a run runs shows when the run ends: the result takes the links and the link checks of

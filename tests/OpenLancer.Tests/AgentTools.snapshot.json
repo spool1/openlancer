@@ -37993,7 +37993,7 @@
               "script"
             ],
             "additionalProperties": false,
-            "description": "Deletes a whole mission file of the active mod: a script, or the ship build file of a script. A file of the game data or of a lower mod cannot go. The ship build file of a script goes too when no other script names it. Each link of the script in the mission list of the active mod goes too, in the same Undo step. The result names each link in deletes."
+            "description": "Deletes a whole mission file of the active mod: a script, or the ship build file of a script. A file of the game data or of a lower mod cannot go. The ship build file of a script goes too when no other script names it. Each link of the script in the mission list of the active mod goes too, in the same Undo step. The result names each link in deletes. A line of Missions done first of another link that names such a link shows \u0027Missing\u0027."
           },
           "duplicate_item": {
             "type": "object",
@@ -38802,7 +38802,7 @@
               "script"
             ],
             "additionalProperties": false,
-            "description": "Removes the link of a script from the mission list of the active mod. When the list then has no section, the list file goes too. A link in the list of another mod cannot go. A link of a story slot script cannot go either. A link of a script that is not a whole file of the active mod cannot go. Remove such a link in a text editor. Without a link, the command refuses with NoLink."
+            "description": "Removes the link of a script from the mission list of the active mod. When the list then has no section, the list file goes too. A line of Missions done first of another link that names the link stays and shows \u0027Missing\u0027. The result names each such line in missing, so the edit asks for confirm: true. A link in the list of another mod cannot go. A link of a story slot script cannot go either. A link of a script that is not a whole file of the active mod cannot go. Remove such a link in a text editor. Without a link, the command refuses with NoLink."
           },
           "remove_mission_ship": {
             "type": "object",
@@ -58467,7 +58467,7 @@
     {
       "name": "mission_set_link",
       "title": "Link a new mission to the story",
-      "description": "Sets, changes or removes the link of a mission script in the mission list of the active mod. A link starts a new mission outside the 14 story slots. The arguments replace all lines of the link, so give each field again for a change. The tool makes one Undo step. It refuses an edit that adds an error to the script or to a link. Set preview to true to see the result first.",
+      "description": "Sets, changes or removes the link of a mission script in the mission list of the active mod. A link starts a new mission outside the 14 story slots. The arguments replace all lines of the link, so give each field again for a change. The tool makes one Undo step. It refuses an edit that adds an error to the script or to a link. A remove of a link that other links wait for applies with confirm: true. Their lines of Missions done first then show \u0027Missing\u0027, and the check gives L04. Set preview to true to see the result first.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -58598,6 +58598,11 @@
             "type": "boolean",
             "default": false,
             "description": "With preview: also give the patch text of each INI file and each cutscene that the edit changes."
+          },
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "Apply a remove of a link that other links wait for. Their lines of Missions done first then show \u0027Missing\u0027. Without it, such a remove gives needs_confirmation and changes nothing."
           }
         },
         "additionalProperties": false,

@@ -257,6 +257,7 @@ internal sealed partial class MissionPage(EditorWindow window, PropertyGrid grid
                                     (PrefabRef.OfScript(section.Path) == null ? session.Edits.Missions.ReadOnlyReason(section) : null),
             ScriptReadOnly = window.Missions.NoEditReason,
             SessionReadOnly = window.Missions.ReadOnlyNote,
+            ActiveMod = session.Edits.ActiveMod?.Id,
             UnsavedOverrides = session.Edits.Missions.UnsavedOverrides,
             FreePrefabId = session.Edits.Missions.FreePrefabId,
             Prefab = prefab != null ? session.Edits.Missions.PrefabMode(prefab) : null,

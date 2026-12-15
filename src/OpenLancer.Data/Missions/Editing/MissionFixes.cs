@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Commands;
+using OpenLancer.Data.IO;
 
 namespace OpenLancer.Data.Missions.Editing;
 
@@ -190,6 +191,40 @@ public static class MissionFixes
         return analysis.Problems.FirstOrDefault(p => p.Subject == subject) is { } problem ? Of(analysis, problem) : [];
     }
 
+    /// <summary>
+    /// The fixes of a problem of the link checks of a script. A line of "Missions done first" that names no link (rule
+    /// L04, a "Missing" line) gets "Remove the line" in the link of the script in the list of the active mod. The fix
+    /// writes the lines of the link without the lines that name the nickname, as the Mission link page does. None for
+    /// another problem, a loop or a link of another mod.
+    /// </summary>
+    /// <param name="links">The links of the mission lists now.</param>
+    /// <param name="activeModId">The id of the active mod, or null.</param>
+    /// <param name="script">The install path of the script in normal form.</param>
+    /// <param name="problem">A problem of the link checks of the script.</param>
+    public static IReadOnlyList<MissionFix> OfLink(MissionListLinks links, string? activeModId, string script,
+        Diagnostic problem)
+    {
+        if (problem is not { Rule: "L04", Target: { } target, Subject: { } subject } || activeModId == null ||
+            links.Lists.FirstOrDefault(l => VfsPath.Comparer.Equals(l.Path, target.Path)) is not { } list ||
+            !string.Equals(list.Mod, activeModId, StringComparison.OrdinalIgnoreCase))
+            return [];
+        var name = subject[(subject.LastIndexOf('|') + 1)..];
+        // The other problem of rule L04 is a loop. Each mission of a loop has a link.
+        if (links.Find(name) != null)
+            return [];
+        var at = Enumerable.Range(0, list.Sections.Count).FirstOrDefault(i => list.IdentityOf(i).Equals(target.Id), -1);
+        // The link command changes the first link of the script in the list.
+        var first = Enumerable.Range(0, list.Sections.Count)
+            .FirstOrDefault(i => VfsPath.Comparer.Equals(links.ScriptOf(list.Sections[i]), script), -1);
+        if (at < 0 || at != first)
+            return [];
+        var lines = list.Sections[at].Section.Lines
+            .Where(l => !(l.Key.Equals(MissionLinkFields.Keys.After, StringComparison.OrdinalIgnoreCase) &&
+                          l.Value.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            .Select(l => new RawEntry(l.Key, [l.Value])).ToList();
+        return [new MissionFix("remove", "Remove the line", [new SetMissionLink(new ScriptRef(script)) { Lines = lines }])];
+    }
+
     private static bool IsKeyLine(MissionSection section, MissionLine line) =>
         section.Kind == MissionSectionKind.Trigger
             ? line.Trigger?.NicknameLine == line.Entry
@@ -247,7 +282,8 @@ public static class MissionFixes
 
 /// <summary>
 /// Runs a fix of section 8.7 of the M6b design: the fix of a problem by its subject, or of a missing step of a prefab
-/// instance. The command finds the problem in W now, so a fix that no longer applies refuses (<c>FixNotFound</c>).
+/// instance. A problem of the link checks of the script also has a fix (see <see cref="MissionFixes.OfLink"/>). The
+/// command finds the problem in W now, so a fix that no longer applies refuses (<c>FixNotFound</c>).
 /// </summary>
 /// <param name="Subject">The subject of the problem, for example <c>M03|ol_wave|Cnd_True</c>, or the subject of a step
 /// (<see cref="MissionFixes.StepSubject"/>).</param>
@@ -261,10 +297,17 @@ public sealed record ApplyFix(ScriptRef Script, string Subject, string Fix) : Mi
         var document = d.Script(Script);
         var analysis = d.Editor.ModelOf(document, document.State).Analysis;
         var fix = MissionFixes.OfSubject(analysis, Subject, d.Graph(document)).FirstOrDefault(f => f.Id == Fix) ??
+                  LinkFix(d, document.Path) ??
                   throw d.Refuse(MissionErrors.FixNotFoundError(document.Path));
         var inverses = new List<MissionCommand>();
         foreach (var command in fix.Commands)
             inverses.InsertRange(0, d.RunInner(command));
         d.Inverse(inverses.Count == 1 ? inverses[0] : new CommandGroup(inverses));
     }
+
+    /// <summary>The fix of the first problem of the link checks of the script with the subject, or null.</summary>
+    private MissionFix? LinkFix(MissionDraft d, string script) =>
+        d.Editor.LinkProblemsOf(script).FirstOrDefault(p => p.Subject == Subject) is { } problem
+            ? MissionFixes.OfLink(d.Editor.Links, d.Session.ActiveMod?.Id, script, problem).FirstOrDefault(f => f.Id == Fix)
+            : null;
 }

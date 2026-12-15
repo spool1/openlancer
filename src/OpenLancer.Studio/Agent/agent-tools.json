@@ -965,7 +965,7 @@
     },
     "mission_set_link": {
       "title": "Link a new mission to the story",
-      "description": "Sets, changes or removes the link of a mission script in the mission list of the active mod. A link starts a new mission outside the 14 story slots. The arguments replace all lines of the link, so give each field again for a change. The tool makes one Undo step. It refuses an edit that adds an error to the script or to a link. Set preview to true to see the result first.",
+      "description": "Sets, changes or removes the link of a mission script in the mission list of the active mod. A link starts a new mission outside the 14 story slots. The arguments replace all lines of the link, so give each field again for a change. The tool makes one Undo step. It refuses an edit that adds an error to the script or to a link. A remove of a link that other links wait for applies with confirm: true. Their lines of Missions done first then show 'Missing', and the check gives L04. Set preview to true to see the result first.",
       "fields": {
         "script": "The msn: reference of a script of the active mod without a story slot, for example msn:DATA\\MISSIONS\\MY\\my_rescue.ini.",
         "first_window": "The first story window: the free time after a story mission, for example after_m03, or after_story after the end of the story.",
@@ -981,7 +981,8 @@
         "offer.briefing": "The briefing. A line break starts a paragraph. It goes into strings.json as an infocard.",
         "offer.icon": "The icon of the offer: 1 destroy ships, 2 destroy an installation, 3 assassinate, 4 destroy contraband, 5 bounty hunt, 6 retrieve cargo.",
         "offer.reward": "The reward in credits that the offer shows. The script pays its own reward.",
-        "remove": "Remove the link of the script, in place of setting it. With remove, give only script."
+        "remove": "Remove the link of the script, in place of setting it. With remove, give only script.",
+        "confirm": "Apply a remove of a link that other links wait for. Their lines of Missions done first then show 'Missing'. Without it, such a remove gives needs_confirmation and changes nothing."
       }
     },
     "voice_create": {
@@ -1448,7 +1449,7 @@
       }
     },
     "delete_script": {
-      "description": "Deletes a whole mission file of the active mod: a script, or the ship build file of a script. A file of the game data or of a lower mod cannot go. The ship build file of a script goes too when no other script names it. Each link of the script in the mission list of the active mod goes too, in the same Undo step. The result names each link in deletes.",
+      "description": "Deletes a whole mission file of the active mod: a script, or the ship build file of a script. A file of the game data or of a lower mod cannot go. The ship build file of a script goes too when no other script names it. Each link of the script in the mission list of the active mod goes too, in the same Undo step. The result names each link in deletes. A line of Missions done first of another link that names such a link shows 'Missing'.",
       "fields": {
         "script": "The msn: reference of the script, or of the ship build file."
       }
@@ -1555,7 +1556,7 @@
       "description": "Removes any line of a section of a mission file, except the first nickname line."
     },
     "remove_mission_link": {
-      "description": "Removes the link of a script from the mission list of the active mod. When the list then has no section, the list file goes too. A link in the list of another mod cannot go. A link of a story slot script cannot go either. A link of a script that is not a whole file of the active mod cannot go. Remove such a link in a text editor. Without a link, the command refuses with NoLink.",
+      "description": "Removes the link of a script from the mission list of the active mod. When the list then has no section, the list file goes too. A line of Missions done first of another link that names the link stays and shows 'Missing'. The result names each such line in missing, so the edit asks for confirm: true. A link in the list of another mod cannot go. A link of a story slot script cannot go either. A link of a script that is not a whole file of the active mod cannot go. Remove such a link in a text editor. Without a link, the command refuses with NoLink.",
       "fields": {
         "script": "The msn: reference of the script of the link.",
         "index": "The place of the section in the list file, from 0. Without it, the first link of the script goes. The inverse of a set gives it."

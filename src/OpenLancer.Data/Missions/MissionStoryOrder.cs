@@ -134,14 +134,29 @@ public static class MissionStoryOrder
     /// <summary>
     /// The text of the column Link of a script: "Story slot" and the slot of a slot script, the windows and the start
     /// of a linked script, for example "After Mission 3 or later: At a launch from Planet Manhattan, after 3 s", or
-    /// "Not linked".
+    /// "Not linked". A link with a "Missing" entry in "Missions done first" also names the entry, for example
+    /// "(Missing: act_rescue)".
     /// </summary>
+    /// <param name="links">The links of the run. They tell which entries of "Missions done first" no link has.</param>
     /// <param name="baseName">The name of a base in the game data by its nickname, or null when the base has no name.
     /// Without a name, the text gives the nickname.</param>
-    public static string LinkText(MissionScriptInfo script, Func<string, string?>? baseName = null) =>
+    public static string LinkText(MissionScriptInfo script, MissionListLinks links, Func<string, string?>? baseName = null) =>
         script.Slot is { } slot ? $"Story slot {slot.Slot}"
-        : script.Link is { } link ? LinkText(link, baseName)
+        : script.Link is { } link ? LinkText(link, baseName) +
+                                    (MissingAfter(link, links) is { Count: > 0 } missing
+                                        ? $" ({MissingText(missing)})"
+                                        : "")
         : NotLinked;
+
+    /// <summary>The entries of "Missions done first" of a link that no link has, in list order. The game keeps such a
+    /// link, but it never starts its mission (rule L04 of the link checks). The editor shows each entry as
+    /// "Missing".</summary>
+    /// <param name="links">The links of the mission lists.</param>
+    public static IReadOnlyList<string> MissingAfter(ListLink link, MissionListLinks links) =>
+        link.After.Where(a => links.Find(a) == null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>The text of the "Missing" entries of a link, for example "Missing: act_rescue".</summary>
+    private static string MissingText(IReadOnlyList<string> missing) => $"Missing: {string.Join(", ", missing)}";
 
     /// <summary>The windows and the start of a link, for example "After Mission 3 or later: At a launch from Planet
     /// Manhattan, after 3 s".</summary>
@@ -182,6 +197,9 @@ public static class MissionStoryOrder
         };
         if (link.After.Count > 0)
             lines.Add($"Missions done first: {string.Join(", ", link.After)}.");
+        if (MissingAfter(link, links) is { Count: > 0 } missing)
+            lines.Add($"{MissingText(missing)}. No link has " + (missing.Count == 1 ? "this nickname" : "these nicknames") +
+                      ", so the game never starts this mission. Remove the entry, or link its mission again.");
         if (link.WorthMin is { } worth)
             lines.Add(string.Create(CultureInfo.InvariantCulture, $"Worth at least: {worth:N0} credits."));
         return string.Join("\n", lines);

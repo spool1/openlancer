@@ -559,7 +559,9 @@ internal sealed class MissionLinkLists
 
     /// <summary>
     /// Removes the section at an index of the list document. When the list then has no section, the file goes too, unless
-    /// the lower layer has a file at its path.
+    /// the lower layer has a file at its path. When no link that the reader keeps has the nickname of the section after
+    /// the remove, each <c>after</c> line that names it stays and shows "Missing" (decision D81). Unity keeps a reference
+    /// to a deleted object in the same way. An Undo gives the link back, and the lines name a link again.
     /// </summary>
     /// <param name="script">The script of the link.</param>
     /// <param name="why">The reason of the delete in the result.</param>
@@ -571,10 +573,55 @@ internal sealed class MissionLinkLists
         var reference = d.RefOf(list, index);
         var sections = list.Working.ToList();
         var old = sections[index];
+        var nickname = IsLink(old) && MissionLinkFields.Read(ListSection(old), ScriptExists).Fields.Nickname is { } name &&
+                       HasLink(name)
+            ? name
+            : null;
         sections.RemoveAt(index);
         d.SetFile(list, sections, exists: sections.Count > 0 || d.Session.LowerLayerHas(list.Path));
         d.Deletes.Add(new ResultDelete(reference, why, cause));
+        // A line of a section that goes shows nothing, also when an earlier remove of the batch marked it.
+        d.Missing.RemoveAll(m => m.Ref == reference);
+        if (nickname != null && !HasLink(nickname))
+            MarkWaiting(nickname);
         return new SetMissionLink(script) { Lines = MissionDraft.RawOf(old), Index = index };
+    }
+
+    /// <summary>The consequence of an <c>after</c> line that names a link that goes.</summary>
+    private const string WaitingConsequence =
+        "No link has this nickname, so the game never starts the mission of this link.";
+
+    /// <summary>True when a link that the reader keeps has the nickname. Upper-case and lower-case letters are the
+    /// same.</summary>
+    private bool HasLink(string nickname) =>
+        All().Any(r => !r.Skipped && string.Equals(r.Fields.Nickname, nickname, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Marks each <c>after</c> line of the lists that names a link that goes as "Missing" (decision D81). The plugin and
+    /// the engine reader keep such a link, but they never start its mission (rule L04 of the link checks). A line of the
+    /// list of the active mod stops the save. A line of another list does not, because its problem is a warning.
+    /// </summary>
+    private void MarkWaiting(string nickname)
+    {
+        d.GoneNames.Add(nickname);
+        var paths = d.Session.WorkingMissionLists().Select(l => l.Path).ToList();
+        if (!paths.Contains(ListPath, VfsPath.Comparer))
+            paths.Add(ListPath);
+        foreach (var path in paths)
+        {
+            if (d.Session.OpenDocument(path) is not { State.Exists: true } document)
+                continue;
+            var own = VfsPath.Comparer.Equals(path, ListPath);
+            for (var i = 0; i < document.Working.Count; i++)
+            {
+                if (!IsLink(document.Working[i]))
+                    continue;
+                foreach (var entry in document.Working[i].Where(e =>
+                             e.Name.Equals(MissionLinkFields.Keys.After, StringComparison.OrdinalIgnoreCase) &&
+                             string.Join(", ", MissionValues.TextsOf(e)).Equals(nickname, StringComparison.OrdinalIgnoreCase)))
+                    d.Missing.Add(new ResultMissing(d.RefOf(document, i), entry.Name, WaitingConsequence, own));
+            }
+        }
     }
 
     /// <summary>Notes the script of a link in the batch when it is a script of the active mod, so the result gives its

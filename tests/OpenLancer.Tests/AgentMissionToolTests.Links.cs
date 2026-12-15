@@ -280,9 +280,8 @@ public sealed partial class AgentMissionToolTests
 
     /// <summary>
     /// Strict mode also covers the link checks of the lists, as for mission_edit. A base that the game data does not
-    /// have is a new error, so the call gives new_errors, and nothing changes. A remove of a link that another link
-    /// waits for leaves that other link with an error, so the remove gives new_errors too. The commands of mission_edit
-    /// get the same refusals.
+    /// have is a new error, so the call gives new_errors, and nothing changes. The commands of mission_edit get the same
+    /// refusal.
     /// </summary>
     [Fact]
     public void ANewErrorOfTheLinkChecksRefusesTheCall()
@@ -294,25 +293,73 @@ public sealed partial class AgentMissionToolTests
             { "kind": "set_mission_link", "script": {{Json("msn:" + Links.Patrol)}}, "first_window": "after_m03",
               "start": "launch", "base": "zz_nowhere" }
             """;
-        var removeLone = $$"""{ "kind": "remove_mission_link", "script": {{Json("msn:" + Links.Lone)}} }""";
 
         Assert.Equal(("new_errors", MissionErrors.NewErrors, null),
             Refusal(host, LaunchLink(Links.Patrol).Replace("li01_01_base", "zz_nowhere")));
-        Assert.Equal(("new_errors", MissionErrors.NewErrors, null),
-            Refusal(host, $$"""{ "script": {{Json("msn:" + Links.Lone)}}, "remove": true }"""));
-        foreach (var command in new[] { nowhere, removeLone })
-        {
-            var error = Error(host, "mission_edit", $$"""{ "commands": [ {{command}} ] }""");
-            Assert.Equal(("new_errors", MissionErrors.NewErrors), (error.Code, error.Detail));
-        }
+        var error = Error(host, "mission_edit", $$"""{ "commands": [ {{nowhere}} ] }""");
+        Assert.Equal(("new_errors", MissionErrors.NewErrors), (error.Code, error.Detail));
         Assert.Equal(before, Links.State(session));
         Assert.Equal(0, session.Revision);
     }
 
     /// <summary>
-    /// In edit_batch, strict mode reads the net result of all steps. A step can remove a link that another link waits
-    /// for, and a later step can take the wait away, so the batch applies. A step with a base that does not exist and
-    /// no later fix refuses the whole batch with new_errors, and nothing changes.
+    /// A remove of a link that another link waits for is not a new error (issue #112). The "after" line of the other
+    /// link stays and shows "Missing", so the call asks for confirm: true, as each delete that leaves "Missing" lines
+    /// does (decision D712). With confirm: true it applies: missing names the line, new_problems gives L04, the check
+    /// gives the error, and the link of the other script gives the nickname in after_missing. One Undo gives the link
+    /// back. remove_mission_link and delete_script of mission_edit work in the same way.
+    /// </summary>
+    [Fact]
+    public void ARemoveOfALinkThatAnotherLinkWaitsForAsksForAConfirmationAndLeavesAMissingLine()
+    {
+        var (ws, session, host) = OpenLinks(Links.HandList + "\nafter = act_lone\n");
+        using var _ = ws;
+        var before = Links.State(session);
+        var removeLone = $$"""{ "script": {{Json("msn:" + Links.Lone)}}, "remove": true }""";
+
+        var asked = Error(host, "mission_set_link", removeLone);
+        Assert.Equal(("needs_confirmation", EditTools.ConfirmChanges), (asked.Code, asked.Detail));
+        Assert.StartsWith("After this edit, 1 line names an item that is gone. The line shows \"Missing\"", asked.Message);
+        Assert.Equal(before, Links.State(session));
+        var preview = Ok(host, "mission_set_link", removeLone.TrimEnd('}') + """, "preview": true }""");
+        Assert.Equal(("previewed", true), ((string?)preview["status"], (bool?)preview["needs_confirmation"]));
+
+        var removed = Ok(host, "mission_set_link", removeLone.TrimEnd('}') + """, "confirm": true }""");
+
+        Assert.Equal("applied", (string?)removed["status"]);
+        var missing = Assert.Single(removed["missing"]!.AsArray())!;
+        Assert.Equal($"sec:{Links.ActList}#OLMission/my_escort", (string?)missing["ref"], ignoreCase: true);
+        Assert.Equal(("after", true), ((string?)missing["key"], (bool?)missing["blocks_save"]));
+        Assert.Contains("L04", Rules(removed["new_problems"]));
+        Assert.Contains("after = act_lone", Links.Lines(session, 0));
+        var check = Ok(host, "check");
+        Assert.True((bool)check["save_blocked"]!);
+        Assert.Contains(check["problems"]!.AsArray(), p => ((string?)p!["message"])!.Contains("names 'act_lone'"));
+        var link = Ok(host, "get_mission", $$"""{ "script": {{Json("msn:" + Links.Escort)}} }""")["summary"]!["link"]!;
+        Assert.Equal(["act_lone"], Texts(link["after_missing"]));
+        Assert.Empty(link["after"]!.AsArray());
+
+        session.Undo();
+        Assert.Equal(before, Links.State(session));
+        foreach (var command in new[]
+                 {
+                     $$"""{ "kind": "remove_mission_link", "script": {{Json("msn:" + Links.Lone)}} }""",
+                     $$"""{ "kind": "delete_script", "script": {{Json("msn:" + Links.Lone)}} }""",
+                 })
+        {
+            var edit = Error(host, "mission_edit", $$"""{ "commands": [ {{command}} ] }""");
+            Assert.Equal(("needs_confirmation", EditTools.ConfirmChanges), (edit.Code, edit.Detail));
+            var applied = Ok(host, "mission_edit", $$"""{ "commands": [ {{command}} ], "confirm": true }""");
+            Assert.Single(applied["missing"]!.AsArray());
+            session.Undo();
+            Assert.Equal(before, Links.State(session));
+        }
+    }
+
+    /// <summary>
+    /// In edit_batch, strict mode reads the net result of all steps. A step with a base that does not exist and no later
+    /// fix refuses the whole batch with new_errors, and nothing changes. A step that removes a link that another link
+    /// waits for needs confirm: true in its arguments. A later step can take the wait away.
     /// </summary>
     [Fact]
     public void ABatchChecksTheLinksOfItsNetResult()
@@ -326,12 +373,16 @@ public sealed partial class AgentMissionToolTests
             { "steps": [ { "tool": "mission_set_link", "arguments": {{LaunchLink(Links.Patrol).Replace("li01_01_base", "zz_nowhere")}} },
                          { "tool": "mission_set_link", "arguments": {{LaunchLink(Links.Lone)}} } ] }
             """);
+        var asked = Error(host, "edit_batch", $$"""
+            { "steps": [ { "tool": "mission_set_link", "arguments": {{removeLone}} } ] }
+            """);
 
         Assert.Equal(("new_errors", MissionErrors.NewErrors), (bad.Code, bad.Detail));
+        Assert.Equal(("step_failed", EditTools.ConfirmChanges), (asked.Code, asked.Detail));
         Assert.Equal(before, Links.State(session));
 
         var result = Ok(host, "edit_batch", $$"""
-            { "steps": [ { "tool": "mission_set_link", "arguments": {{removeLone}} },
+            { "steps": [ { "tool": "mission_set_link", "arguments": {{removeLone.TrimEnd('}') + """, "confirm": true }"""}} },
                          { "tool": "mission_set_link", "arguments": {{LaunchLink(Links.Escort)}} } ] }
             """);
 

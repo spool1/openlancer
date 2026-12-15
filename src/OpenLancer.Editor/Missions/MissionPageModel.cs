@@ -434,7 +434,7 @@ internal sealed partial record MissionPageModel(string Title, string Kind, char 
         sections.Add(Overview(analysis, context.SystemName));
         // The problems of the links of the script in the mission lists show here too.
         sections.Add(Problems(analysis, [.. analysis.Problems, .. result.LinkProblemsOf(analysis.Script.Path)],
-            showBaseGame));
+            showBaseGame, p => MissionFixes.OfLink(result.Links, context.ActiveMod, analysis.Script.Path, p)));
         if (!context.HidesOpenLancer)
             sections.Add(OpenLancer(index));
         sections.Add(VoiceLines(index, context));
@@ -628,24 +628,33 @@ internal sealed partial record MissionPageModel(string Title, string Kind, char 
     }
 
     /// <summary>The Problems section (section 10.2 of the M6a design): each problem that shows, with its place, its
-    /// message and "Go to". A base-game problem shows muted with the lock glyph while the base-game messages show
-    /// (decision D512).</summary>
-    private static PageSection Problems(MissionAnalysis analysis, IReadOnlyList<Diagnostic> problems, bool showBaseGame) =>
+    /// message, "Go to" and its fixes. A base-game problem shows muted with the lock glyph while the base-game messages
+    /// show (decision D512).</summary>
+    /// <param name="linkFixes">Gives the fixes of a problem of the link checks of the script, or null when the problems
+    /// have none.</param>
+    private static PageSection Problems(MissionAnalysis analysis, IReadOnlyList<Diagnostic> problems, bool showBaseGame,
+        Func<Diagnostic, IReadOnlyList<MissionFix>>? linkFixes = null) =>
         new("problems", "Problems", EditorIcons.ExclamationTriangle, MissionSchema.Retail.Help["problems"],
             BaseGameMessages.Shown(problems, showBaseGame).Select(p => new PageField(PlaceOf(analysis, p), p.Message,
                 p.Origin?.Text, p.Target is { } t ? new LineLink(t, p.EntryIndex) : null, p.Origin?.IsBaseGame == true,
                 p.Severity)
             {
-                Actions = p.Subject is { } subject ? FixActions(analysis, subject) : [],
+                Actions = p.Subject is { } subject
+                    ? FixActions(analysis.Script.Path, subject,
+                        [.. MissionFixes.OfSubject(analysis, subject), .. linkFixes?.Invoke(p) ?? []])
+                    : [],
             }).ToList(),
             BaseGameMessages.HiddenLine(BaseGameMessages.Hidden(problems, showBaseGame)) is { } line ? [line] : []);
 
     /// <summary>The fixes of a problem or of a step by its subject, each as a <see cref="ApplyFix"/> batch (section 8.7
     /// of the M6b design). A fix is one command and one undo entry.</summary>
     internal static IReadOnlyList<PageAction> FixActions(MissionAnalysis analysis, string subject) =>
-        MissionFixes.OfSubject(analysis, subject)
-            .Select(f => new PageAction(f.Label, new MissionBatch($"Fix: {f.Label}",
-                [new ApplyFix(new ScriptRef(analysis.Script.Path), subject, f.Id)]), Tooltip: MissionFixes.ButtonTip))
+        FixActions(analysis.Script.Path, subject, MissionFixes.OfSubject(analysis, subject));
+
+    /// <summary>The fixes of a subject of a script as <see cref="ApplyFix"/> batches.</summary>
+    private static IReadOnlyList<PageAction> FixActions(string script, string subject, IEnumerable<MissionFix> fixes) =>
+        fixes.Select(f => new PageAction(f.Label, new MissionBatch($"Fix: {f.Label}",
+                [new ApplyFix(new ScriptRef(script), subject, f.Id)]), Tooltip: MissionFixes.ButtonTip))
             .ToList();
 
     /// <summary>The place of a problem in plain words, for example "Trigger t_start, line 3", or "Mission" for a

@@ -407,6 +407,10 @@ public sealed partial class MissionEditor
         /// MCP1-3).</summary>
         private readonly Dictionary<string, DocumentState> filesBefore = new(VfsPath.Comparer);
 
+        /// <summary>The state before the batch of each mission list that the batch changes. A line of a list that names
+        /// a removed link counts in strict mode only when the line is new (see <see cref="LeftMissing"/>).</summary>
+        private readonly Dictionary<string, DocumentState> listsBefore = new(VfsPath.Comparer);
+
         public void Join(MissionEditOptions joined) => options = new MissionEditOptions(
             options.RejectNewErrors || joined.RejectNewErrors, options.RejectNewWarnings || joined.RejectNewWarnings);
 
@@ -419,6 +423,8 @@ public sealed partial class MissionEditor
             {
                 if (!editor.IsScript(draft.Touched[path]) && SectionKeys.IsMissionFile(path) && filesBefore.TryAdd(path, state))
                     files.Add(path);
+                if (IsMissionList(path))
+                    listsBefore.TryAdd(path, state);
             }
             // The problems of a script before the batch read its ship build file before the batch.
             var others = filesBefore.Count > 0 ? filesBefore : null;
@@ -501,7 +507,7 @@ public sealed partial class MissionEditor
             {
                 var problem = ProblemOf(check);
                 added.Add(problem);
-                if (Refuses(check.Problem))
+                if (Refuses(check.Problem) && !LeftMissing(check.Problem))
                     refusing.Add(problem);
             }
             fixedProblems.AddRange(Minus(linksBefore, linksNow, LinkKey).Select(ProblemOf));
@@ -535,6 +541,34 @@ public sealed partial class MissionEditor
                      gone.Any(n => subject.EndsWith("|" + n, StringComparison.OrdinalIgnoreCase)) &&
                      WasThere(path, problem, exempted));
         }
+
+        /// <summary>
+        /// True when a new problem of the link checks is a "Missing" line of a remove: an <c>after</c> line that was in
+        /// its section before the batch and names a link that the batch took away (rule L04, decision D81). The plugin
+        /// keeps the waiting link but never starts it, as a script line that names a deleted item does nothing. A new
+        /// line that names such a link counts.
+        /// </summary>
+        private bool LeftMissing(Diagnostic problem)
+        {
+            if (problem is not { Rule: "L04", Target: { } target, Subject: { } subject } ||
+                !string.Equals(problem.Key, MissionLinkFields.Keys.After, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var name = subject[(subject.LastIndexOf('|') + 1)..];
+            if (!gone.Contains(name))
+                return false;
+            // A list that the batch does not change has each of its lines from before the batch.
+            if (!listsBefore.TryGetValue(target.Path, out var state))
+                return true;
+            var at = Array.IndexOf(SectionIdentity.Identify(state.Working), target.Id);
+            return at >= 0 && state.Working[at].Any(e =>
+                e.Name.Equals(MissionLinkFields.Keys.After, StringComparison.OrdinalIgnoreCase) &&
+                string.Join(", ", MissionValues.TextsOf(e)).Equals(name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>True for the install path of a mission list: <c>ol_missions.ini</c> in the folder of a mod.</summary>
+        private static bool IsMissionList(string path) =>
+            System.IO.Path.GetFileName(path).Equals(LibreLancer.Data.Schema.MissionLists.MissionList.FileName,
+                StringComparison.OrdinalIgnoreCase);
 
         /// <summary>True when the line of a problem was in its section before the batch. The section had more lines with
         /// the same key and values than the check let through until now.</summary>

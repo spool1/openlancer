@@ -136,7 +136,8 @@ public static class MissionSummary
         IReadOnlyList<Diagnostic> problems = [.. analysis?.Problems ?? [], .. result.LinkProblemsOf(script.Path)];
         var shown = BaseGameMessages.Shown(problems, showBaseGame);
         return new MissionRow(script, slot?.Slot ?? "No slot", MissionFiles.Display(script.Path),
-            MissionStoryOrder.LinkText(script, baseName), MissionStoryOrder.LinkTooltip(script, result.Links, baseName),
+            MissionStoryOrder.LinkText(script, result.Links, baseName),
+            MissionStoryOrder.LinkTooltip(script, result.Links, baseName),
             slot == null ? "" : Number(slot.StartStage), slot == null ? "" : StageTooltip(slot.StartStage),
             slot == null ? "" : Number(slot.AcceptStage), slot == null ? "" : StageTooltip(slot.AcceptStage),
             slot == null ? "" : NextText(slot.Next), slot == null ? "" : NextTooltip(slot.Next),
