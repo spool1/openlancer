@@ -264,8 +264,6 @@ WHAT DOES NOT WORK YET
 - A Play start at a checkpoint restores only the triggers of the
   checkpoint. It does not restore the objective, the dock and lane rules
   and the reputations of a saved game.
-- You can make a new cutscene, but nobody checked yet that the retail
-  games play it.
 - The editor has no hand tools to write dialogue. The agent tools make
   voices, comm lines and base scenes.
 - The editor has no hand tools that add shots to a space cutscene or

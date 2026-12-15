@@ -74,6 +74,9 @@ NEW_MISSION_LINKS = ("MOD_FORMAT.md#mission-lists", "MOD_FORMAT.md#mission-lists
 OLD_MISSION_TEXTS = re.compile(r"(?i)only (?:for |the )*(?:scripts of )?(?:the )?14 story|"
                                r"(?:export|Ctrl\+F5|Play in the game) does not (?:install|add|carry) the plugin|"
                                r"A start in the linked game \(Ctrl\+F5\) comes with a later version")
+# The old note of a new cutscene about the retail games. Both retail games play a new cutscene (#62), so no text has it.
+OLD_CUTSCENE_NOTE = re.compile(r"(?i)not checked in the retail games|"
+                               r"nobody checked (?:a new cutscene|yet that the retail)")
 # The pages for players and modders that must have no semicolon, no contraction and no internal ID.
 STE_PAGES = PAGES + (MISSIONS,)
 # The labels of the private plans, for example G7, ML07, MQ13, L07 or OQ6. A help page gives plain reasons instead.
@@ -651,6 +654,17 @@ class HelpPageTests(unittest.TestCase):
                      "A start in the linked game (Ctrl+F5) comes with a later version."):
             self.assertIsNotNone(OLD_MISSION_TEXTS.search(text), text)
         self.assertIsNone(OLD_MISSION_TEXTS.search("The 14 story missions come first, in the order of the game."))
+
+    def test_no_help_page_marks_a_new_cutscene_as_not_checked_in_the_retail_games(self):
+        """Both retail games play a new cutscene (#62). The editor shows no note about them, and the pages agree."""
+        for page in PAGES + OTHER_PAGES + (README, README_FIRST):
+            self.assertEqual([], OLD_CUTSCENE_NOTE.findall(" ".join(read(page).split())), page)
+        for text in ('So the editor marks it "not checked in the retail games".',
+                     "Nobody checked a new cutscene in the retail games yet.",
+                     "You can make a new cutscene, but nobody checked yet that the retail games play it."):
+            self.assertIsNotNone(OLD_CUTSCENE_NOTE.search(text), text)
+        self.assertIsNone(OLD_CUTSCENE_NOTE.search("Nobody checked them in the retail games yet."))
+        self.assertIn("It plays in OpenLancer and in both retail games.", read("docs/MOD_FORMAT.md"))
 
     def test_the_readme_links_both_pages_for_players_and_in_the_help_menu(self):
         readme = read(README)

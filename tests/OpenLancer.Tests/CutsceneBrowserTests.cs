@@ -5,6 +5,7 @@ using OpenLancer.Data.IO;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Cutscene;
 using OpenLancer.Editor.Dialogs;
+using OpenLancer.Editor.Inspector;
 using OpenLancer.Studio.Commands;
 using Xunit;
 
@@ -32,6 +33,20 @@ public sealed class CutsceneBrowserTests
     [InlineData(ThnFileKind.WholeFileHere, true, false)]
     public void OnlyANewCutsceneHasRenameAndDelete(ThnFileKind kind, bool changedByLowerMod, bool items) =>
         Assert.Equal(items, CutsceneBrowser.HasFileItems(new ThnFileSource(kind, changedByLowerMod)));
+
+    /// <summary>Both retail games play a new cutscene (#62). So the State row of the cutscene page and the Console line
+    /// of New cutscene have no note about the retail games.</summary>
+    [Fact]
+    public void TheTextsOfANewCutsceneHaveNoNoteAboutTheRetailGames()
+    {
+        var source = new ThnFileSource(ThnFileKind.NewHere, false);
+
+        Assert.Equal("New here", ThnPage.StateText(source, unsaved: false));
+        Assert.Equal("New here, with unsaved edits", ThnPage.StateText(source, unsaved: true));
+        Assert.Equal("Patched here, with unsaved edits",
+            ThnPage.StateText(new ThnFileSource(ThnFileKind.PatchedHere, false), unsaved: true));
+        Assert.Equal($"New cutscene {Flyby}. The next save writes it.", CutsceneBrowser.CreatedLine(Flyby));
+    }
 
     /// <summary>
     /// The sources of the session give the items to a new cutscene before and after its save, and to no retail script,

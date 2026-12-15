@@ -39,10 +39,6 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
     internal static readonly EmptyState NoCutscenes =
         new("The game data has no cutscenes.", "Click New cutscene to make a cutscene in the active mod.");
 
-    /// <summary>The note of a new cutscene about the retail games (risk 7 of the M8b design). A new cutscene is a text
-    /// file, and nobody checked yet that the retail games play one (#62).</summary>
-    public const string NotCheckedInRetail = "Nobody checked a new cutscene in the retail games yet.";
-
     /// <summary>The text for a cutscene that no INI line names. The table, the cutscene list of the Cutscene toolbar
     /// and the Inspector show it.</summary>
     public const string NoReferenceText = "No INI line of the game data names this cutscene.";
@@ -299,9 +295,6 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         {
             SpacePathLength(session!, path, 360 * scale);
         }
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + 360 * scale);
-        ImGui.TextDisabled(NotCheckedInRetail);
-        ImGui.PopTextWrapPos();
         var refusal = session == null ? "No profile is open."
             : path == null ? ThnEdits.NoActiveMod
             : session.NoEditReason ?? ThnEdits.NewCutsceneRefusal(session.Edits, path);
@@ -320,13 +313,16 @@ internal sealed class CutsceneBrowser(EditorWindow window, CutsceneWorkspace wor
         {
             ImGui.CloseCurrentPopup();
             selected = path;
-            window.Log.Add(ConsoleSeverity.Info, EditorWindow.EditorSource,
-                $"New cutscene {path}. {NotCheckedInRetail} The next save writes it.");
+            window.Log.Add(ConsoleSeverity.Info, EditorWindow.EditorSource, CreatedLine(path!));
             workspace.OpenAndShow(path!);
         }
 
         ImGui.EndPopup();
     }
+
+    /// <summary>The Console line after New cutscene. Both retail games play a new cutscene, so the line has no note about
+    /// them (#62).</summary>
+    internal static string CreatedLine(string path) => $"New cutscene {path}. The next save writes it.";
 
     /// <summary>The Kind field of New cutscene: a typed choice of the template of the script.</summary>
     private void KindField(float width)

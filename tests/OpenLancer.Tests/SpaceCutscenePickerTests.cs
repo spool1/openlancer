@@ -3,6 +3,7 @@ using System.Linq;
 using OpenLancer.Data.Editing;
 using OpenLancer.Data.Editing.Lists;
 using OpenLancer.Data.IO;
+using OpenLancer.Data.Missions;
 using OpenLancer.Data.Thn;
 using OpenLancer.Editor.Inspector;
 using Xunit;
@@ -69,5 +70,37 @@ public sealed class SpaceCutscenePickerTests
         Assert.True(inSpace(space));
         Assert.False(inSpace(room));
         Assert.False(inSpace(@"DATA\MISSIONS\MX01\room.thn"));
+    }
+
+    /// <summary>
+    /// The mission action that plays a space cutscene (<c>Act_CallThorn</c>) can pick a new cutscene of the active mod
+    /// (#62). The data list of its file value holds the new cutscene before and after the save. The picker shows the
+    /// cutscene in the group of the space cutscenes.
+    /// </summary>
+    [Fact]
+    public void TheActionThatPlaysACutsceneCanPickANewCutsceneOfTheMod()
+    {
+        using var ws = SpaceScenesTests.Install("[Trigger]\nnickname = t1\nAct_CallThorn = missions\\mx01\\fly.thn\n");
+        ws.WriteBase(@"DATA\MISSIONS\MX01\fly.thn", "duration = 1\nentities = {}\nevents = {}\n");
+        var session = ws.Session("act");
+        var path = session.NewCutscenePath("c_fly")!;
+        session.Execute(ThnEdits.NewCutscene(path, ThnTemplates.NewSpaceScript()));
+        var file = MissionSchema.Retail.Name("Act_CallThorn")!.ValueAt(0)!;
+        const string value = @"MODS\act\CUTSCENES\c_fly.thn";
+
+        void AssertThePickerHasTheCutscene()
+        {
+            var list = session.Lists.List(MissionSchema.ListOf(file.Kind)!)!;
+            var rows = SpaceCutscenePicker.Rows(list.Entries.Select(e => (e, e.Name ?? e.Value)),
+                SpaceCutscenePicker.SpaceTest(session));
+            var row = Assert.Single(rows, r => r.Value == value);
+            Assert.Equal(("c_fly", SpaceCutscenePicker.SpaceGroup), (row.Name, row.Group));
+            Assert.Equal(value, list.Find(value)?.Value);
+        }
+
+        Assert.Equal(MissionValueKind.SpaceCutscene, file.Kind);
+        AssertThePickerHasTheCutscene();
+        Assert.True(session.Save().Saved);
+        AssertThePickerHasTheCutscene();
     }
 }

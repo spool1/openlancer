@@ -872,9 +872,10 @@ class ReadmeFirstTests(unittest.TestCase):
         self.assertRegex(" ".join(self.filled("1.0.0").split()), rc.DISK_CLAIM)
 
     def test_what_does_not_work_yet_names_the_limits_that_the_editor_shows(self):
+        """Both retail games play a new cutscene (#62), so the editor and this text name no limit of a new cutscene."""
         limits = " ".join(self.section(self.filled("1.0.0"), "WHAT DOES NOT WORK YET").split())
         self.assertIn("A Play start at a checkpoint restores only the triggers of the checkpoint.", limits)
-        self.assertIn("You can make a new cutscene, but nobody checked yet that the retail games play it.", limits)
+        self.assertNotIn("You can make a new cutscene", limits)
 
     def test_play_in_the_game_works_and_each_limit_of_play_names_f5(self):
         """SUPPORTED GAMES gives the Play support of Ctrl+F5 (#61). So the text names Ctrl+F5 as a feature that works,

@@ -91,6 +91,12 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
 
     private static IReadOnlyDictionary<string, ThnSymbolInfo> Symbols => CutsceneWorkspace.Symbols;
 
+    /// <summary>The State row of the cutscene page: the state of the script for the active mod, and its unsaved edits.
+    /// Both retail games play a new cutscene, so the state of a new cutscene has no note about them (#62).</summary>
+    internal static string StateText(ThnFileSource source, bool unsaved) => unsaved
+        ? $"{CutsceneCatalog.StateText(source)}, with unsaved edits"
+        : CutsceneCatalog.StateText(source);
+
     /// <summary>The text of a problem in the Problems section: the message without the start that says that the game
     /// crashes, because the label and the tooltip tell it (see <see cref="ProblemLabel"/>). A name problem does not crash
     /// the game, so it keeps its whole message.</summary>
@@ -187,16 +193,7 @@ internal sealed class ThnPage(EditorWindow window, PropertyGrid grid)
         if (grid.BeginSection("Thn.Cutscene", EditorIcons.Film, "Cutscene"))
         {
             grid.Text("Path", path);
-            var source = edits.CutsceneSource(path);
-            var state = CutsceneCatalog.StateText(source);
-            if (source.Kind == ThnFileKind.NewHere)
-            {
-                // A new cutscene is a text file. Nobody checked yet that the retail games play one (#62).
-                state += ", not checked in the retail games";
-                grid.SetNextNote(CutsceneBrowser.NotCheckedInRetail);
-            }
-
-            grid.Text("State", edits.HasUnsavedCutsceneEdits(path) ? $"{state}, with unsaved edits" : state);
+            grid.Text("State", StateText(edits.CutsceneSource(path), edits.HasUnsavedCutsceneEdits(path)));
             grid.SetNextNote("The length of the script in seconds (ThnScript.cs:124). A drag of the end handle of the " +
                              "Timeline ruler changes it too.");
             grid.Row("Duration", () => Duration(root, path, workspace.Duration, readOnly));
