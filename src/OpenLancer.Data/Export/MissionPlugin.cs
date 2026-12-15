@@ -100,8 +100,8 @@ public sealed class MissionPlugin
 
     /// <summary>
     /// The note of the Export dialog for a mod with new missions, or null. A mod without a mission list, or an export
-    /// with no retail target, gets no note. The note tells that each retail package carries the plugin, or that the
-    /// export refuses the retail packages because the program has no plugin.
+    /// with no retail target, gets no note. The note tells that each retail package that the export writes carries the
+    /// plugin, or that the export refuses the retail packages because the program has no plugin.
     /// </summary>
     /// <param name="missionList">True when the mod has a mission list (see <see cref="Mods.Mod.HasMissionList"/>).</param>
     /// <param name="targets">The targets of the export.</param>
@@ -118,9 +118,10 @@ public sealed class MissionPlugin
                 $"{Need} {MissingText}", Refused: true);
         var version = plugin.FileVersion is { } file ? $", version {file}," : "";
         return new MissionPluginNote(
-            $"New missions: each retail package carries the mission plugin {FileName}." +
+            $"New missions: each retail package that the export writes carries the mission plugin {FileName}." +
             (Checked ? "" : " The retail route is a preview."),
-            $"{Need} Each retail package carries {FileName}{version} with the SHA-256 {plugin.Sha256}. It adds the " +
+            $"{Need} Each retail package that the export writes carries {FileName}{version} with the SHA-256 " +
+            $"{plugin.Sha256}. It adds the " +
             $"line \"{Line}\" as the last DLL line of [{SectionName}] in EXE\\freelancer.ini. The README of the " +
             "package names them." + (Checked ? "" : $" {PreviewText} Test the packages in your game before you publish them."),
             Refused: false);
@@ -142,23 +143,26 @@ public sealed class MissionPlugin
     /// <summary>The file version of the version resource, or null when the file has none.</summary>
     public string? FileVersion { get; }
 
-    /// <summary>The plugin in <see cref="ReleaseFolder"/> of a program folder, or null when the file does not
-    /// exist.</summary>
+    /// <summary>The plugin in <see cref="ReleaseFolder"/> of a program folder, or null when the file does not exist or
+    /// the program cannot read it now.</summary>
     /// <param name="programFolder">The folder of the program.</param>
     public static MissionPlugin? NextTo(string programFolder)
     {
         var path = System.IO.Path.Combine([programFolder, .. ReleaseFolder.Split('\\'), FileName]);
         byte[] bytes;
+        string? version;
         try
         {
             bytes = File.ReadAllBytes(path);
+            // The version info reads the resource of the 32-bit DLL from the file. It does not load the DLL.
+            version = FileVersionInfo.GetVersionInfo(path).FileVersion;
         }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // A missing file, or a file that another program writes now (for example a copy in File Explorer), is no
+            // plugin. The next call reads the file again.
             return null;
         }
-        // The version info reads the resource of the 32-bit DLL from the file. It does not load the DLL.
-        var version = FileVersionInfo.GetVersionInfo(path).FileVersion;
         return new MissionPlugin(path, bytes, string.IsNullOrWhiteSpace(version) ? null : version);
     }
 

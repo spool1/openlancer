@@ -539,7 +539,7 @@ public static class ModExport
         targetProblems.AddRange(PackageRules.RefusedFiles(mod));
         var gameBase = GameBase.Standard(report!.Root!);
         var files = TargetBuild.Run(gameBase, [mod], DllName(mod.Id), request.StringWriter, request.Thn,
-            routeTables: true, pluginLine: true, plugin: request.Plugin);
+            routeTables: true, pluginLists: PluginLists.Mods, plugin: request.Plugin);
         prepared.SetBuild(target, files);
         targetProblems.AddRange(files.Diagnostics);
         // The game stops at the main menu when freelancer.ini names the plugin and the game has no plugin file.
@@ -576,7 +576,7 @@ public static class ModExport
         if (request.Forms.HasFlag(ExportForms.Flmm))
         {
             var placeholders = TargetBuild.Run(gameBase, [mod], DllName(mod.Id), request.StringWriter, request.Thn,
-                keepPlaceholders: true, routeTables: true, pluginLine: true, plugin: request.Plugin);
+                keepPlaceholders: true, routeTables: true, pluginLists: PluginLists.Mods, plugin: request.Plugin);
             flmm = FlmmPackage.Plan(placeholders, mod, prepared.Texts, target, request.FlmmProbe, null);
         }
         PackagePlan? dropIn = null;

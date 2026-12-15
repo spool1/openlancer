@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -112,6 +113,24 @@ public sealed class ChecklistTests
             @"- New mission m_two. Script: missions\m\two.ini. After Mission 3 to after Mission 4: On the job board of " +
             "li01_02_base. Missions done first: m_one. Worth at least: 50,000 credits.",
         ], lines.Skip(list + 1).TakeWhile(l => l.StartsWith("- ")));
+    }
+
+    /// <summary>Each list file of the checklist gets only the lines of its own links. A list of the game folder, for
+    /// example of an installed drop-in zip, gives no line under the list of the mod.</summary>
+    [Fact]
+    public void AListFileGetsOnlyTheLinesOfItsOwnLinks()
+    {
+        using var game = new ExportGame();
+        game.AddInitialDlls();
+        game.Game.Write(@"DATA\MODS\other\ol_missions.ini", "[OLMission]\nnickname = other_one\nscript = " +
+            "missions\\other\\x.ini\nfirst_window = after_m03\nstart = launch\nbase = li01_01_base\n");
+        game.Game.Write(@"DATA\missions\other\x.ini", "[Mission]\n");
+        var mod = game.ListMod(more: new() { [@"files\DATA\missions\m\one.ini"] = "[Mission]\n" });
+
+        var lines = PackageTexts.Checklist(game.PluginBuild(mod));
+
+        Assert.Contains(lines, l => l.StartsWith("- New mission m_one. ", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains("other_one", StringComparison.Ordinal));
     }
 
     /// <summary>The checklist of the target OpenLancer has no plugin, and it still names each link of the list.</summary>

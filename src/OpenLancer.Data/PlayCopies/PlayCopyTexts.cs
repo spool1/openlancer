@@ -81,10 +81,14 @@ public static class PlayCopyTexts
         $"This folder is an OpenLancer play copy of {source}. It is a full copy, so a change in this folder does not " +
         "change your game. OpenLancer removes this folder when you click Remove play copy in File > Game link.";
 
-    /// <summary>The error of an install of mods with a mission list, when the program has no mission plugin.</summary>
-    public static string PluginMissing(string game) =>
-        $"The mods have a mission list, so the play copy of {game} needs the mission plugin. The game stops at the " +
-        $"main menu when freelancer.ini names the plugin and the plugin file is not there. {MissionPlugin.MissingText}";
+    /// <summary>The error of an install of mods with a mission list, or of mods into a game folder with a mission list,
+    /// when the program has no mission plugin.</summary>
+    /// <param name="gameList">The install path of a mission list of the game folder when no mod has a list, or null.
+    /// </param>
+    public static string PluginMissing(string game, string? gameList = null) =>
+        (gameList == null ? "The mods have a mission list" : $"The game folder has the mission list {gameList}") +
+        $", so the play copy of {game} needs the mission plugin. The game stops at the main menu when freelancer.ini " +
+        $"names the plugin and the plugin file is not there. {MissionPlugin.MissingText}";
 
     /// <summary>The note after an install that added the mission plugin, with the place of its log in the play copy.</summary>
     /// <param name="log">The full path of the plugin log in the play copy (<see cref="PlayCopy.PluginLogPath"/>).</param>

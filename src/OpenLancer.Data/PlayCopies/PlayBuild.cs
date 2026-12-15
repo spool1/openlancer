@@ -37,8 +37,8 @@ public static class PlayBuild
 
     /// <summary>Merges the mods on the files of the game and runs the format checks and the content checks of its
     /// target. The files get the route tables of the game when the mods change the routes. They get the line of the
-    /// mission plugin, and the plugin file when the build has one, when the mods have a mission list. The merge only
-    /// reads the game folder.</summary>
+    /// mission plugin, and the plugin file when the build has one, when the mods or the game folder have a mission list
+    /// (<see cref="PluginLists.All"/>). The merge only reads the game folder.</summary>
     /// <param name="plugin">The mission plugin of the program, or null. An install gives
     /// <see cref="MissionPlugin.Installed"/>.</param>
     /// <param name="requirePlugin">True for an install into a play copy. Then a mission list without a plugin file is an
@@ -52,11 +52,12 @@ public static class PlayBuild
     {
         IReadOnlyList<Mod> merged = testLayer == null ? mods : [.. mods, testLayer];
         var files = TargetBuild.Run(game.Base!, merged, ModOverlay.StringsDllName, stringWriter, thn, routeTables: true,
-            pluginLine: true, plugin: plugin);
+            pluginLists: PluginLists.All, plugin: plugin);
         List<Diagnostic> problems = [.. files.Diagnostics];
         if (requirePlugin && files.NeedsPlugin)
-            problems.Add(Diagnostic.Error(mods.FirstOrDefault(m => m.HasMissionList)?.Folder ?? files.MissionLists[0],
-                PlayCopyTexts.PluginMissing(game.Name)));
+            problems.Add(mods.FirstOrDefault(m => m.HasMissionList) is { } listMod
+                ? Diagnostic.Error(listMod.Folder, PlayCopyTexts.PluginMissing(game.Name))
+                : Diagnostic.Error(files.MissionLists[0], PlayCopyTexts.PluginMissing(game.Name, files.MissionLists[0])));
         return new PlayBuildResult(files, [.. problems, .. FormatChecks.Run(files), .. TargetChecks.Run(files)]);
     }
 }

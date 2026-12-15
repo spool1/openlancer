@@ -210,7 +210,7 @@ internal sealed class ExportGame : IDisposable
     /// <param name="keepPlaceholders">True for the build of an FLMM package, which keeps the text placeholders.</param>
     public TargetFiles PluginBuild(Mod mod, bool keepPlaceholders = false) =>
         TargetBuild.Run(Base, [mod], ModExport.DllName(mod.Id), TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator,
-            keepPlaceholders, pluginLine: true, plugin: Plugin());
+            keepPlaceholders, pluginLists: PluginLists.Mods, plugin: Plugin());
 
     /// <summary>An export request of one mod into a folder of the test.</summary>
     public ExportRequest Request(Mod mod, params ExportTarget[] targets)

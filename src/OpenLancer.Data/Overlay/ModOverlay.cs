@@ -560,8 +560,8 @@ public sealed class ModOverlay
             if (sections.Count == 0)
             {
                 diagnostics.Add(Diagnostic.Error(FreelancerIniPath,
-                    $"No [{MissionPlugin.SectionName}] section for the mission plugin. The game does not start the " +
-                    "missions of the mission lists without it."));
+                    $"freelancer.ini has no [{MissionPlugin.SectionName}] section for the mission plugin. The game does " +
+                    "not start the missions of the mission lists without it."));
                 return;
             }
             var lines = sections.SelectMany(s => s).Where(IsDll).ToList();

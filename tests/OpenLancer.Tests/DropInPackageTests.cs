@@ -254,9 +254,11 @@ public sealed class DropInPackageTests
             "properties of the file shows the version.",
             "Remove the mod only when no new mission runs in your game. A save with a running new mission loads without " +
             "that mission.",
-            "To remove the new missions, remove the plugin line first. Then delete olmissions.dll, the mission lists and " +
-            "the scripts. The game stops at the main menu when it has the line and not the plugin. Keep the line and the " +
-            "plugin while another mod with new missions stays in your game.") + "\r\n", readme);
+            "When another mod with new missions stays in your game, keep the plugin line and the plugin. Delete only the " +
+            "mission lists and the scripts of this mod.",
+            "When no other mod with new missions stays, remove the plugin line first. Then delete olmissions.dll, the " +
+            "mission lists and the scripts. The game stops at the main menu when it has the line and not the plugin.") +
+            "\r\n", readme);
     }
 
     /// <summary>A zip without a mission list has no block about new missions.</summary>

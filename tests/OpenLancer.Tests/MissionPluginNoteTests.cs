@@ -21,8 +21,8 @@ public sealed class MissionPluginNoteTests
         Assert.Null(MissionPlugin.ExportNote(true, [], plugin));
     }
 
-    /// <summary>With the plugin, the note tells that each retail package carries it, and that the retail route is a
-    /// preview. The tooltip gives the SHA-256 of the plugin, its line and the preview note.</summary>
+    /// <summary>With the plugin, the note tells that each retail package that the export writes carries it, and that
+    /// the retail route is a preview. The FLMM package can refuse a mod with text, so the note does not claim it. The tooltip gives the SHA-256 of the plugin, its line and the preview note.</summary>
     [Fact]
     public void WithThePluginTheNoteTellsThatThePackagesCarryIt()
     {
@@ -32,10 +32,11 @@ public sealed class MissionPluginNoteTests
         var note = MissionPlugin.ExportNote(true, [ExportTarget.OpenLancer, ExportTarget.Vanilla], plugin)!;
 
         Assert.False(note.Refused);
-        Assert.Equal("New missions: each retail package carries the mission plugin olmissions.dll. The retail route is a " +
-                     "preview.", note.Text);
+        Assert.Equal("New missions: each retail package that the export writes carries the mission plugin " +
+                     "olmissions.dll. The retail route is a preview.", note.Text);
         Assert.Equal("This mod has a mission list. Its new missions need the mission plugin olmissions.dll in the retail " +
-                     $"games. Each retail package carries olmissions.dll with the SHA-256 {plugin.Sha256}. It adds the " +
+                     $"games. Each retail package that the export writes carries olmissions.dll with the SHA-256 " +
+                     $"{plugin.Sha256}. It adds the " +
                      "line \"DLL = olmissions.dll, olmissions, NORMAL\" as the last DLL line of [Initial SP DLLs] in " +
                      @"EXE\freelancer.ini. The README of the package names them. " + MissionPlugin.PreviewText +
                      " Test the packages in your game before you publish them.", note.Tooltip);

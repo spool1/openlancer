@@ -122,9 +122,14 @@ public sealed partial class FlmmScriptTests
     }
 
     /// <summary>Two equal <c>[Initial SP DLLs]</c> sections: FLMM finds each run of the last section also in the first
-    /// one. A section without a <c>DLL</c> line gives FLMM no place for the line.</summary>
+    /// one. Only the header line makes a run of an <c>[Initial SP DLLs]</c> unique when <c>[Initial MP DLLs]</c> has the
+    /// same lines below its header, and an anchor does not include the header line. A section without a <c>DLL</c>
+    /// line gives FLMM no place for the line.</summary>
     [Theory]
     [InlineData("[Initial SP DLLs]\npath = ..\\dlls\\bin\nDLL = Core.dll, LastPop, LOWEST\n\n" +
+                "[Initial SP DLLs]\npath = ..\\dlls\\bin\nDLL = Core.dll, LastPop, LOWEST\n\n",
+        "FLMM can find each run of lines that ends at the last DLL line of the section at more than one place.")]
+    [InlineData("[Initial MP DLLs]\npath = ..\\dlls\\bin\nDLL = Core.dll, LastPop, LOWEST\n\n" +
                 "[Initial SP DLLs]\npath = ..\\dlls\\bin\nDLL = Core.dll, LastPop, LOWEST\n\n",
         "FLMM can find each run of lines that ends at the last DLL line of the section at more than one place.")]
     [InlineData("[Initial SP DLLs]\npath = ..\\dlls\\bin\n\n",

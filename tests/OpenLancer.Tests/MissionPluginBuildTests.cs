@@ -31,10 +31,10 @@ public sealed class MissionPluginBuildTests
         return game;
     }
 
-    private static TargetFiles Build(ExportGame game, IReadOnlyList<Mod> mods, bool line = true,
+    private static TargetFiles Build(ExportGame game, IReadOnlyList<Mod> mods, PluginLists lists = PluginLists.All,
         MissionPlugin? plugin = null) =>
         TargetBuild.Run(game.Base, mods, ModExport.DllName(mods[^1].Id), TestWorkspace.FakeDllWriter.Instance,
-            ThnScripts.Evaluator, pluginLine: line, plugin: plugin);
+            ThnScripts.Evaluator, pluginLists: lists, plugin: plugin);
 
     /// <summary>The changed freelancer.ini of a build, parsed from its bytes.</summary>
     private static IniDocument FreelancerIni(TargetFiles files) =>
@@ -71,6 +71,25 @@ public sealed class MissionPluginBuildTests
         var text = Text(files.File(ModOverlay.FreelancerIniPath)!.Bytes);
         Assert.Contains("; a comment between the lines\r\n", text);
         Assert.Contains("DLL = Core.dll, LastPop, LOWEST ; the last controller\r\n" + MissionPlugin.Line + "\r\n", text);
+    }
+
+    /// <summary>A game with two <c>[Initial SP DLLs]</c> sections gets the line in the last section, after its last
+    /// <c>DLL</c> line. The first section keeps its lines.</summary>
+    [Fact]
+    public void TheLineGoesIntoTheLastSectionOfTwo()
+    {
+        using var game = new ExportGame();
+        game.AddInitialDlls(SpDlls + "[Initial SP DLLs]\npath = ..\\dlls\\bin\nDLL = Core.dll, Extra, LOWEST\n\n" + MpDlls);
+        var mod = game.ListMod();
+
+        var files = Build(game, [mod], plugin: game.Plugin());
+
+        AssertNoProblems(files);
+        var sections = FreelancerIni(files).Sections.Where(s => s.Name == MissionPlugin.SectionName).ToList();
+        Assert.Equal(2, sections.Count);
+        Assert.DoesNotContain(sections[0], e => e.Count > 0 && e[0].ToString()!.Trim() == MissionPlugin.FileName);
+        Assert.Equal(["Core.dll, Extra, LOWEST", PluginLine],
+            sections[1].Where(e => e.Name == "DLL").Select(e => string.Join(", ", e.Select(v => v.ToString()!.Trim()))));
     }
 
     [Fact]
@@ -111,7 +130,7 @@ public sealed class MissionPluginBuildTests
         using var game = Game();
         var mod = game.ListMod();
 
-        var files = Build(game, [mod], line: false, plugin: game.Plugin());
+        var files = Build(game, [mod], lists: PluginLists.None, plugin: game.Plugin());
         var overlay = ModOverlay.Build(game.Base, [mod], TestWorkspace.FakeDllWriter.Instance, ThnScripts.Evaluator,
             OverlayOptions.Default);
 
@@ -165,7 +184,7 @@ public sealed class MissionPluginBuildTests
         var files = Build(game, [mod], plugin: game.Plugin());
 
         var error = Assert.Single(files.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Contains("No [Initial SP DLLs] section", error.Message);
+        Assert.StartsWith("freelancer.ini has no [Initial SP DLLs] section for the mission plugin.", error.Message);
         Assert.True(files.HasErrors);
     }
 
@@ -232,18 +251,72 @@ public sealed class MissionPluginBuildTests
         Assert.Equal(PluginLine, DllLines(FreelancerIni(files), MissionPlugin.SectionName)[^1]);
     }
 
+    /// <summary>A mod file at the path of the plugin is an error, with or without a plugin. With a plugin, the build
+    /// does not need one more. Without a plugin, the build gives the error at once, so the user does not first copy a
+    /// plugin and only then sees the file.</summary>
     [Fact]
     public void AModFileAtThePathOfThePluginIsAnError()
     {
         using var game = Game();
         var mod = game.ListMod(more: new() { [@"files\" + MissionPlugin.InstallPath] = "a plugin of the mod" });
 
-        var files = Build(game, [mod], plugin: game.Plugin());
+        foreach (var plugin in new[] { game.Plugin(), null })
+        {
+            var files = Build(game, [mod], plugin: plugin);
 
+            var error = Assert.Single(files.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Equal(TargetBuild.ModFileAtPluginPath(MissionPlugin.InstallPath), error.Message);
+            var file = Assert.Single(files.Files, f => f.Path.Equals(MissionPlugin.InstallPath, StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(TargetFileKind.ModFile, file.Kind);
+            Assert.Null(files.Plugin);
+            Assert.Equal(plugin == null, files.NeedsPlugin);
+        }
+    }
+
+    /// <summary>A build of a retail game owns the path of the plugin. So a mod without a list also gets the error: its
+    /// file would replace the plugin of other mods in the game of the player. A build with no plugin lists does not
+    /// check the path.</summary>
+    [Theory]
+    [InlineData(PluginLists.Mods)]
+    [InlineData(PluginLists.All)]
+    public void AModFileAtThePathOfThePluginIsAnErrorAlsoWithoutAList(PluginLists lists)
+    {
+        using var game = Game();
+        var mod = game.Mod("m", new() { [@"files\" + MissionPlugin.InstallPath] = "a plugin of the mod" });
+
+        var files = Build(game, [mod], lists, game.Plugin());
+        var none = Build(game, [mod], PluginLists.None, game.Plugin());
+
+        Assert.False(mod.HasMissionList);
         var error = Assert.Single(files.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Contains(MissionPlugin.InstallPath, error.Message);
-        var file = Assert.Single(files.Files, f => f.Path.Equals(MissionPlugin.InstallPath, StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(TargetFileKind.ModFile, file.Kind);
+        Assert.Equal(TargetBuild.ModFileAtPluginPath(MissionPlugin.InstallPath), error.Message);
+        Assert.False(files.NeedsPlugin);
+        Assert.Empty(none.Diagnostics);
+    }
+
+    /// <summary>A list of the game folder counts for a play copy, but not for a package of a mod without a list. The
+    /// package goes to other players, and their games do not have that list.</summary>
+    [Fact]
+    public void AListOfTheGameFolderCountsOnlyForAllLists()
+    {
+        using var game = Game();
+        game.Game.Write(@"DATA\MODS\other\ol_missions.ini", "[OLMission]\nnickname = other_one\nscript = " +
+            "missions\\other\\x.ini\nfirst_window = after_m03\nstart = launch\nbase = li01_01_base\n");
+        game.Game.Write(@"DATA\missions\other\x.ini", "[Mission]\n");
+        var mod = game.GoodsMod("[Good]\nnickname = lf_hull\nprice = 5600\n");
+
+        var package = Build(game, [mod], PluginLists.Mods, game.Plugin());
+        var play = Build(game, [mod], PluginLists.All, game.Plugin());
+        var packageWithoutPlugin = Build(game, [mod], PluginLists.Mods);
+
+        AssertNoProblems(package);
+        Assert.Null(package.File(ModOverlay.FreelancerIniPath));
+        Assert.Null(package.Plugin);
+        Assert.Null(package.File(MissionPlugin.InstallPath));
+        Assert.False(packageWithoutPlugin.NeedsPlugin);
+        AssertNoProblems(play);
+        Assert.NotNull(play.Plugin);
+        Assert.Equal(PluginLine, DllLines(FreelancerIni(play), MissionPlugin.SectionName)[^1]);
     }
 
     [Fact]
@@ -256,7 +329,7 @@ public sealed class MissionPluginBuildTests
             ["strings.json"] = """{ "strings": { "name": "Name" } }""",
         });
 
-        var without = Build(game, [mod], line: false);
+        var without = Build(game, [mod], lists: PluginLists.None);
         var with = Build(game, [mod], plugin: game.Plugin());
 
         // The line adds no diagnostic to those of the text.
@@ -282,6 +355,19 @@ public sealed class MissionPluginBuildTests
         Assert.Null(MissionPlugin.NextTo(folder));
         Directory.CreateDirectory(Path.Combine(folder, "tools", "olmissions"));
         Assert.Null(MissionPlugin.NextTo(folder));
+    }
+
+    /// <summary>A plugin file that another program holds open with no share, for example during a copy, is no plugin.
+    /// NextTo does not throw, and the next call reads the file again.</summary>
+    [Fact]
+    public void NextToGivesNullForAFileThatItCannotReadNow()
+    {
+        using var game = new ExportGame();
+        var path = game.Plugin().Path;
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.Null(MissionPlugin.NextTo(Path.Combine(game.Game.Folder, "program")));
+        Assert.NotNull(MissionPlugin.NextTo(Path.Combine(game.Game.Folder, "program")));
     }
 
     [Fact]

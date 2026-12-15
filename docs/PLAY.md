@@ -252,14 +252,14 @@ A script without a story slot plays as a new mission, as the mission list of a m
 - At the mission start, the game sends the accept after the load, as the plugin does when it starts the mission. The Play log shows this accept as a "repair" line, because the start save has no accept. This is the expected start. A checkpoint start already has the accept. Another start has it when its path passes the accept.
 - The Console and the banner above the graph name the new mission by its nickname, for example "OpenLancer plays ol_rescue from Mission start." The graph shows the live view of the new mission (see "The live view" in [MISSIONS.md](MISSIONS.md)).
 
-Play > Play mission > From the link plays a script with a link as the game starts it. Play saves the edits of the active mod first, as F5 does. The play starts docked at the base of the link, at the stage of the first window of the link. No mission runs at the load. The test layer of the play gives the link `test = true` in the mission list of its mod. So the rules of the success, the windows, `after` and the worth do not apply. The mod does not change. Then the start rule of the link starts the mission:
+Play > Play mission > From the link plays a script with a link as the game starts it. Play saves the edits of the active mod first, as F5 does. The play starts docked at the base of the link, at the stage of the first window of the link. No mission runs at the load. The test layer of the play gives the link `test = true` in the mission list of its mod. So the rules of the success, the windows of the link, `after` and the worth do not apply. The mod does not change. Then the start rule of the link starts the mission:
 
 - For a link with the start "launch", launch from the base. The mission starts after the delay of the link.
 - For a link with the start "jobboard", open the job board of the base. It shows the offer of the link. Accept the offer to start the mission.
 
 The Console names this start "Link start", for example "OpenLancer plays ol_rescue from Link start." The item does not change the play start. For the script of a story slot and for a script without a link, the item is off. Its tooltip then gives the reason.
 
-Play has no abort of a random mission of the job board yet. When the player does not finish such a mission, the next story mission and the new missions wait until the next load of a save. [Known limits of new missions](MISSIONS.md#known-limits-of-new-missions) in MISSIONS.md lists the other limits.
+Play has no abort of a random mission of the job board yet. When the player does not finish such a mission, the next story mission and the new missions wait until the next load of a save. See [issue #111](https://github.com/spool1/openlancer/issues/111). [Known limits of new missions](MISSIONS.md#known-limits-of-new-missions) in MISSIONS.md lists the other limits.
 
 To start the link in the retail game, use Play > Play mission in the game > From the link (see [New missions](#new-missions) in "Play in the game"). A play from a trigger in the retail game comes with a later version.
 
@@ -413,10 +413,10 @@ Play in the game differs from Play in OpenLancer:
 
 ### New missions
 
-When the mods have a mission list, Play in the game also installs the mission plugin of the retail games, `olmissions.dll`. The merge adds its line to `[Initial SP DLLs]` of `EXE\freelancer.ini` in the play copy. The plugin starts the new missions of the lists in the game. See "Mission lists" in [MOD_FORMAT.md](MOD_FORMAT.md#mission-lists). "Missions outside the story slots" in [MISSIONS.md](MISSIONS.md#missions-outside-the-story-slots) tells how to link, play and ship a new mission, and its known limits.
+When the mods or your game folder have a mission list, Play in the game also installs the mission plugin of the retail games, `olmissions.dll`. A list of the game folder counts, because the game plays each list of the play copy. The merge adds its line to `[Initial SP DLLs]` of `EXE\freelancer.ini` in the play copy. The plugin starts the new missions of the lists in the game. See "Mission lists" in [MOD_FORMAT.md](MOD_FORMAT.md#mission-lists). "Missions outside the story slots" in [MISSIONS.md](MISSIONS.md#missions-outside-the-story-slots) tells how to link, play and ship a new mission, and its known limits.
 
 - The plugin is a real file at `DLLS\BIN\olmissions.dll` of the play copy. Your game folder does not change.
-- A source build of the game loads the DLLs of `[Initial SP DLLs]` from `bin` (`path = .`). So its play copy gets the plugin at `bin\olmissions.dll`, and the line goes into `bin\freelancer.ini`.
+- A source build of the game loads the DLLs of `[Initial SP DLLs]` from `bin` (`path = .`). So its play copy gets the plugin at `bin\olmissions.dll`, and the line goes into `bin\freelancer.ini`. In both layouts, the plugin finds `DATA` next to the folder of the game program.
 - The editor takes the plugin from the folder `tools\olmissions` next to the editor, as the release has it. Without that file, Play stops with the reason. The game stops at the main menu when its line names a plugin file that is not there. When you build OpenLancer from its source code, build the plugin with its script (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - The Console names the log of the plugin in the play copy, `DLLS\BIN\olmissions.log` (`bin\olmissions.log` in a source build). The plugin writes the reason for each skipped link there. At a game start, the plugin moves a log of 1 MiB or more to `olmissions.log.old` in the same folder. The play copy never copies the plugin logs of your game, and an install keeps the logs of the play copy.
 - An install without a mission list removes the plugin and its line from the play copy.
@@ -425,12 +425,12 @@ When the mods have a mission list, Play in the game also installs the mission pl
 To test one new mission in the game, open its script in the Mission tab. Then click Play > Play mission in the game > From the link in HD Edition 0.7.1, or the item of another game. Play in the game then does its steps, with these differences:
 
 1. It reads the link of the script after the save. A script of a story slot, a script without a link and a link that names another script stop Play with the reason. The tooltip of the item gives the reason too.
-2. The merge gives the link `test = true`, only in the mission list of the play copy. So the rules of the success, the windows, `after` and the worth do not apply. The mod folder does not change.
+2. The merge gives the link `test = true`, only in the mission list of the play copy. So the rules of the success, the windows of the link, `after` and the worth do not apply. The mod folder does not change.
 3. The Console names the link, its start rule and its base, for example "The mission list of the play copy has test = true for link mymod_rescue. Its start rule: At a launch from li01_01_base, after 3 s."
 
 Then do these steps in the game:
 
-1. Load a saved game in a story window, when no mission runs. [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md tells the windows.
+1. Load a saved game in a story window, when no mission runs. Any story window is correct. [Mission lists](MOD_FORMAT.md#mission-lists) in MOD_FORMAT.md tells the windows.
 2. For a link with the start "launch", launch from the base of the link. The mission starts after the delay of the link.
 3. For a link with the start "jobboard", open the job board of the base of the link. Accept the offer of the link to start the mission.
 

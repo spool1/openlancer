@@ -51,6 +51,24 @@ public sealed class ModCatalogTests
         Assert.All(noProfile, r => Assert.Equal(ModGroup.Workspace, r.Group));
     }
 
+    /// <summary>The row of a mod with a mission list in its saved files has MissionList, so the publish checklist of the
+    /// Mods window gets the item of the mission plugin. A mod without a list does not.</summary>
+    [Fact]
+    public void TheRowOfAModWithAMissionListHasMissionList()
+    {
+        using var workspace = new PublishWorkspace();
+        var withList = workspace.Mod("with-list");
+        var list = Path.Combine(withList, "files", "DATA", "MODS", "with-list", "ol_missions.ini");
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        File.WriteAllText(list, "[OLMission]\nnickname = with_one\n");
+        workspace.Mod("without-list");
+
+        var rows = ModCatalog.Scan(new CatalogInput(workspace.Root, null));
+
+        Assert.True(rows.Single(r => r.Id == "with-list").MissionList);
+        Assert.False(rows.Single(r => r.Id == "without-list").MissionList);
+    }
+
     [Fact]
     public void AModWithABadManifestShowsItsError()
     {

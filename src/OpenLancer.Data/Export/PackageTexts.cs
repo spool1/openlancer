@@ -503,9 +503,11 @@ public static class PackageTexts
                      "Details tab of the properties of the file shows the version.";
         yield return "Remove the mod only when no new mission runs in your game. A save with a running new mission loads " +
                      "without that mission.";
-        yield return $"To remove the new missions, remove the plugin line first. Then delete {MissionPlugin.FileName}, " +
-                     "the mission lists and the scripts. The game stops at the main menu when it has the line and not " +
-                     "the plugin. Keep the line and the plugin while another mod with new missions stays in your game.";
+        yield return "When another mod with new missions stays in your game, keep the plugin line and the plugin. Delete " +
+                     "only the mission lists and the scripts of this mod.";
+        yield return "When no other mod with new missions stays, remove the plugin line first. Then delete " +
+                     $"{MissionPlugin.FileName}, the mission lists and the scripts. The game stops at the main menu when " +
+                     "it has the line and not the plugin.";
     }
 
     /// <summary>The version and the SHA-256 of the plugin in a package, as the README and the checklist give

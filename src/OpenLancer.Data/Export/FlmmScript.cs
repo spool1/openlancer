@@ -57,8 +57,8 @@ namespace OpenLancer.Data.Export;
 /// cannot hold mod text, so such a change with mod text is a refusal. Each refusal names the drop-in zip, which always
 /// carries the new content.</para>
 /// <para>The mission plugin (<see cref="MissionPlugin"/>) is a whole file. Its line is a <c>sectionappend</c> after
-/// the last <c>DLL</c> line of the last <c>[Initial SP DLLs]</c>. Its anchor is the shortest run of lines that ends at
-/// that line and that FLMM finds once, because <c>[Initial MP DLLs]</c> has some of the same lines. A mission list and
+/// the last <c>DLL</c> line of the last <c>[Initial SP DLLs]</c>. Its anchor is the shortest run of lines below the
+/// header that ends at that line and that FLMM finds once, because <c>[Initial MP DLLs]</c> has some of the same lines. A mission list and
 /// the script of a new mission are whole files, so mod text in them is a refusal.</para>
 /// <para>A new <c>[Base]</c> of <c>universe.ini</c> goes directly before the first <c>[system]</c> (see
 /// <see cref="UniverseOrder"/>). An <c>append</c> puts a section at the end of the file, and a
@@ -235,8 +235,8 @@ internal sealed partial class FlmmScript
     /// <summary>
     /// Adds the <c>sectionappend</c> of the plugin line after the last <c>DLL</c> line of its section, where the
     /// overlay puts it. The anchor is the shortest run of lines below the header that ends at that line and that FLMM
-    /// finds once. In the retail game, <c>[Initial MP DLLs]</c> ends with the same lines, so the run can be longer than
-    /// one line. Returns false after a refusal.
+    /// finds once. The run does not include the header line. In vanilla 1.1, <c>[Initial MP DLLs]</c> ends with the same
+    /// lines, so the run can be longer than one line. Returns false after a refusal.
     /// </summary>
     /// <param name="section">The index of the section in the game file.</param>
     /// <param name="line">The plugin line.</param>
@@ -245,7 +245,7 @@ internal sealed partial class FlmmScript
         var raw = text.Raw;
         var rawSection = raw.Sections[section];
         var last = rawSection.Entries.LastOrDefault(i => raw.RawKey(i).Equals("DLL", StringComparison.OrdinalIgnoreCase), -1);
-        var anchor = last < 0 ? null : text.ShortestAnchor(rawSection.Header, last);
+        var anchor = last < 0 ? null : text.ShortestAnchor(rawSection.Header + 1, last);
         if (anchor == null)
         {
             problems.Add(Diagnostic.Error(path,

@@ -11,6 +11,7 @@ using OpenLancer.Data.Audio;
 using OpenLancer.Data.Export;
 using OpenLancer.Data.Missions;
 using OpenLancer.Data.Mods;
+using OpenLancer.Data.Overlay;
 using OpenLancer.Data.Publishing;
 using Xunit;
 using static OpenLancer.Tests.ExportGame;
@@ -636,6 +637,43 @@ public sealed class ModExportTests
         Assert.Equal([PackageForm.DropIn, PackageForm.Flmm], result.Packages.Select(p => p.Form));
         Assert.All(result.Packages, p => Assert.Null(p.Path));
         Assert.False(Directory.Exists(result.OutputFolder));
+    }
+
+    /// <summary>A mod file at the path of the plugin gives one error, also when the program has the plugin. The export
+    /// does not tell the user to copy a plugin that the program already has.</summary>
+    [Fact]
+    public void AModFileAtThePathOfThePluginGivesOnlyThatError()
+    {
+        using var game = new ExportGame();
+        game.AddInitialDlls();
+        var mod = game.ListMod(more: new() { [@"files\" + MissionPlugin.InstallPath] = "a plugin of the mod" });
+
+        var prepared = ModExport.Prepare(game.Request(mod) with { Plugin = game.Plugin() });
+
+        var errors = prepared.Problems.Where(p => p.Severity == DiagnosticSeverity.Error).Select(p => p.Message).ToList();
+        Assert.Contains(TargetBuild.ModFileAtPluginPath(MissionPlugin.InstallPath), errors);
+        Assert.DoesNotContain(errors, e => e.EndsWith(MissionPlugin.MissingText, StringComparison.Ordinal));
+    }
+
+    /// <summary>A list of the linked game folder, for example of an installed drop-in zip, does not make the packages of
+    /// a mod without a list carry the plugin. Without a plugin, the export does not refuse them.</summary>
+    [Fact]
+    public void AModWithoutAListGetsNoPluginOnAGameWithAList()
+    {
+        using var game = new ExportGame();
+        game.AddInitialDlls();
+        game.Game.Write(@"DATA\MODS\other\ol_missions.ini", "[OLMission]\nnickname = other_one\nscript = " +
+            "missions\\other\\x.ini\nfirst_window = after_m03\nstart = launch\nbase = li01_01_base\n");
+        game.Game.Write(@"DATA\missions\other\x.ini", "[Mission]\n");
+        var mod = game.GoodsMod("[Good]\nnickname = lf_hull\nprice = 5600\n");
+
+        var withPlugin = ModExport.Prepare(game.Request(mod) with { Plugin = game.Plugin() });
+        var withoutPlugin = ModExport.Prepare(game.Request(mod) with { Plugin = null });
+
+        Assert.False(mod.HasMissionList);
+        Assert.Null(withPlugin.Builds.Single().Value.Plugin);
+        Assert.Null(withPlugin.Builds.Single().Value.File(ModOverlay.FreelancerIniPath));
+        Assert.DoesNotContain(withoutPlugin.Problems, p => p.Severity == DiagnosticSeverity.Error);
     }
 
     /// <summary>The FLMM package of a mod with a mission list holds the plugin file and the operation of the plugin

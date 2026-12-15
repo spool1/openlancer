@@ -31,6 +31,26 @@ public sealed partial class PlayCopyTests
         return build;
     }
 
+    /// <summary>The game runs each list of the play copy, so a list of the game folder also needs the plugin. Without a
+    /// plugin, the error names that list, because no mod of the profile has one.</summary>
+    [Fact]
+    public void AListOfTheGameFolderWithoutAPluginGivesAnErrorThatNamesTheList()
+    {
+        game.Export.AddInitialDlls();
+        game.Export.Game.Write(@"DATA\MODS\other\ol_missions.ini", "[OLMission]\nnickname = other_one\nscript = " +
+            "missions\\other\\x.ini\nfirst_window = after_m03\nstart = launch\nbase = li01_01_base\n");
+        var mod = game.Export.GoodsMod("[Good]\nnickname = lf_hull\nprice = 5600\n");
+
+        var build = PlayBuild.Run(game.Export.Report(), [mod], TestWorkspace.FakeDllWriter.Instance,
+            ThnScripts.Evaluator, plugin: null, requirePlugin: true);
+
+        var error = Assert.Single(build.Problems, p => p.Severity == OpenLancer.Data.DiagnosticSeverity.Error);
+        var list = Assert.Single(build.Files.MissionLists);
+        Assert.Equal(@"DATA\MODS\other\ol_missions.ini", list, ignoreCase: true);
+        Assert.Equal(PlayCopyTexts.PluginMissing(game.Export.Report().Name, list), error.Message);
+        Assert.StartsWith($"The game folder has the mission list {list}, so the play copy", error.Message);
+    }
+
     private string[] CopyDllLines() =>
         ExportGame.DllLines(ExportGame.Parse(File.ReadAllText(game.CopyPath(ModOverlay.FreelancerIniPath))),
             MissionPlugin.SectionName);
