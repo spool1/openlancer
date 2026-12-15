@@ -46,21 +46,24 @@ NEW_MISSION_PARTS = ("What a new mission is", "The story windows", "Link a new m
 # The words of the part "Play a new mission" about the start place of a play from a trigger: the base of the link when
 # no line gives a place, and the Scene camera for the success at a waypoint (the journey of V1-M1d).
 NEW_MISSION_PLAY = ("docked at the base of the link, not at the Scene camera", "success at a waypoint",
-                    "open the system of the point in the Scene", "pick the Scene camera as the start place")
+                    "Open the system of the point in the Scene", "Pick the Scene camera as the start place")
 # The words of the part "Ship a new mission" about the plugin: the line, its place, the file, the packages, the remove
 # order and the preview note.
 NEW_MISSION_SHIP = ("DLL = olmissions.dll, olmissions, NORMAL", "`[Initial SP DLLs]`", "`EXE\\freelancer.ini`",
                     "`DLLS\\BIN\\olmissions.dll`", "`tools\\olmissions`", "drop-in zip", "FLMM package",
                     "remove the plugin line first", "are a preview")
-# One phrase of each known limit of new missions. The last three are: a random mission of the job board holds the story
-# in OpenLancer Play (#111), a save with an unknown story mission, and the refusal text of the job board.
+# One phrase of each known limit of new missions. The last five are: a random mission of the job board holds the story
+# in OpenLancer Play, the link to its issue, a save with an unknown story mission, the refusal text of the job board,
+# and two active FLMM mods with new missions.
 NEW_MISSION_LIMITS = ("only in a story window", "One new mission runs at a time", "does not move the story",
                       "bar character", "at a new game", "job board is optional", "no name in the load list",
                       "conversation nicknames", "59 characters", "multiplayer", "FLMM package carries no new mission",
-                      "only when no new mission runs", "until the next load", "HD Edition loads other plugins",
-                      "a preview until a play test", "play from a trigger in the linked game",
-                      "cannot abort a random mission of the job board", "story mission that the story does not know",
-                      "refusal text always tells that the player has a mission")
+                      "only when no new mission runs", "follows the fixed order of the story",
+                      "HD Edition loads other plugins", "a preview until a play test",
+                      "play from a trigger in the linked game", "cannot abort a random mission of the job board",
+                      "(https://github.com/spool1/openlancer/issues/111)", "story mission that the story does not know",
+                      "refusal text always tells that the player has a mission",
+                      "two active FLMM mods with new missions")
 # The links of the section to the parts that it does not copy.
 NEW_MISSION_LINKS = ("MOD_FORMAT.md#mission-lists", "MOD_FORMAT.md#mission-lists-in-openlancer-play",
                      "#the-mission-link-page", "#the-missions-tab", "MCP.md#link-a-new-mission",
@@ -100,6 +103,7 @@ SUPPORT = ("OpenLancer supports the English versions of the games below on 64-bi
 ENGLISH_COPY = "installed English copy"
 GAME_TEXTS = "src/OpenLancer.Data/Games/GameTexts.cs"
 README_FIRST = "release/README-FIRST.txt"
+CONTRIBUTING = "CONTRIBUTING.md"
 # The control characters that a help text must not hold: each one below U+0020 other than tab, LF and CR, and DEL. A
 # script that writes "\a" as an escape puts the BEL character in the text, and a viewer shows a box or nothing.
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -631,6 +635,7 @@ class HelpPageTests(unittest.TestCase):
         self.assertIn("Ship a new mission: no `[Initial SP DLLs]`", problems)
         self.assertNotIn("Known limits of new missions: no 59 characters", problems)
         for words in ("only in a story window", "cannot abort a random mission of the job board",
+                      "(https://github.com/spool1/openlancer/issues/111)", "follows the fixed order of the story",
                       "story mission that the story does not know",
                       "refusal text always tells that the player has a mission"):
             self.assertIn(f"Known limits of new missions: no {words}", problems)
@@ -638,7 +643,7 @@ class HelpPageTests(unittest.TestCase):
         self.assertIn("no link PLAY.md#new-missions", problems)
 
     def test_no_help_page_limits_play_and_the_export_to_the_story_slots(self):
-        for page in OTHER_PAGES + (README, README_FIRST):
+        for page in PAGES + OTHER_PAGES + (README, README_FIRST, CONTRIBUTING):
             self.assertEqual([], OLD_MISSION_TEXTS.findall(prose(read(page))), page)
         for text in ("OpenLancer can start only the scripts of the 14 story slots.",
                      "Play from a trigger works only for the 14 story missions.",

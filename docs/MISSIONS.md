@@ -710,7 +710,7 @@ The game code has 14 story slots for Missions 1 to 13. Mission 1 has two slots. 
 A new mission is a mission script without a story slot. The mission list of the mod links the script to the story. The link tells when the mission can start, how it starts and at which base. The game never starts such a script without a link.
 
 - In the retail games, the mission plugin `olmissions.dll` reads the mission lists and starts the new missions. It runs one new mission at a time, in a mission controller that the story does not use.
-- OpenLancer Play reads the same lists with the same rules, in the same order (see [Mission lists in OpenLancer Play](MOD_FORMAT.md#mission-lists-in-openlancer-play)).
+- OpenLancer Play reads the same lists with the rules of the plugin. A few cases differ (see [Mission lists in OpenLancer Play](MOD_FORMAT.md#mission-lists-in-openlancer-play)).
 
 ### The story windows
 
@@ -743,10 +743,13 @@ The editor writes the link when the page has a first window, a start and a base.
 F5 plays a new mission in OpenLancer, as the mission list starts it. "Play a mission" in [PLAY.md](PLAY.md#play-a-mission) tells the details.
 
 - At the mission start, the suggested start place of F5 is docked at the base of the link. The mission starts at once, with its accept.
-- Play > Play mission > From the link plays the link as the game starts it. The play starts docked at the base of the link, and no mission runs. Launch from the base, or accept the offer of the link on the job board. For this play, the rules of the success, the windows, `after` and the worth do not apply.
+- Play > Play mission > From the link plays the link as the game starts it. The play starts docked at the base of the link, and no mission runs. Launch from the base, or accept the offer of the link on the job board. For this play, the rules of the success, the windows of the link, `after` and the worth do not apply.
 - A checkpoint start plays from the restore trigger of an `Act_Save`. The mission does not get a second accept.
 - [Play from a trigger](#play-from-a-trigger) works as for a story slot, with one difference. When no line of the path gives a place, the start is docked at the base of the link, not at the Scene camera.
-- A trigger that waits for the player near a point starts where the player is before that point (see [How the editor suggests the start place](#how-the-editor-suggests-the-start-place)). To play the success at a waypoint, open the system of the point in the Scene, and move the camera into the radius of the point. Then pick the Scene camera as the start place.
+- A trigger that waits for the player near a point starts where the player is before that point (see [How the editor suggests the start place](#how-the-editor-suggests-the-start-place)). To play the success at a waypoint, do these steps:
+  1. Open the system of the point in the Scene.
+  2. Move the camera into the radius of the point.
+  3. Pick the Scene camera as the start place.
 - A script without a link plays at the stage of the window "After the story". Its nickname is `<mod id>_<file name>`.
 - The Console, the banner above the graph and the live view name a new mission by its nickname.
 
@@ -758,11 +761,11 @@ To play a new mission in your own game, use Play in the game. The editor install
 4. For a start at a launch, launch from the base of the link. The mission starts after the delay of the link.
 5. For a start on the job board, open the job board of the base and accept the offer.
 
-Only the mission list of the play copy gets `test = true` for the link. So the rules of the success, the windows, `after` and the worth do not apply. The next Play in the game, for example Ctrl+F5, installs the list without `test = true`. The plugin writes each decision and the reason for each skipped link into its log. The Console names the log of the play copy. [New missions](PLAY.md#new-missions) in PLAY.md tells the details.
+Only the mission list of the play copy gets `test = true` for the link. So the rules of the success, the windows of the link, `after` and the worth do not apply. The next Play in the game, for example Ctrl+F5, installs the list without `test = true`. The plugin writes each decision and the reason for each skipped link into its log. The Console names the log of the play copy. [New missions](PLAY.md#new-missions) in PLAY.md tells the details.
 
 ### Ship a new mission
 
-Export the mod as each other mod (see [Export](MOD_FORMAT.md#export) in MOD_FORMAT.md). When the merged data has a mission list, each package of a retail target also holds these parts:
+Export the mod as you export any other mod (see [Export](MOD_FORMAT.md#export) in MOD_FORMAT.md). When the mod has a mission list, each package of a retail target also holds these parts:
 
 - The mission plugin at `DLLS\BIN\olmissions.dll`. The export takes it from the folder `tools\olmissions` next to the editor.
 - The plugin line in the section `[Initial SP DLLs]` of `EXE\freelancer.ini`. It is the last `DLL` line of the section.
@@ -782,7 +785,9 @@ The export refuses a mod when a link of its mission list has `test = true`. Only
 - The FLMM package copies the plugin and adds the line with an operation of its script. FLMM removes both when the player deactivates the mod. See [FLMM package (preview)](MOD_FORMAT.md#flmm-package-preview).
 - The FLMM package refuses a mission list or a script with mod text, for example the offer texts of a start on the job board. The drop-in zip carries new missions with mod text.
 
-To remove a mod with new missions, remove the plugin line first. Then remove the plugin, the mission lists and the scripts. With the line and without the plugin, the game stops at the main menu. Remove the mod only when no new mission runs. A save with a running new mission loads without that mission. The README of the drop-in zip gives these rules.
+Remove a mod with new missions only when no new mission runs. A save with a running new mission loads without that mission. When another mod with new missions stays in the game, keep the plugin line and the plugin. Remove only the mission lists and the scripts of the mod.
+
+When no other mod with new missions stays, remove the plugin line first. Then remove the plugin, the mission lists and the scripts. With the line and without the plugin, the game stops at the main menu. The README of the drop-in zip gives these rules.
 
 Two mods with new missions hold the same plugin and the same line. Keep the `olmissions.dll` with the highest file version. When the section has the line two times, only the first plugin is active.
 
@@ -813,12 +818,13 @@ The plugin starts a new mission and accepts it at once. The rules below keep the
 - The script path has at most 59 characters.
 - Single player only. The plugin and OpenLancer Play start no new mission in a multiplayer game.
 - The FLMM package carries no new mission with mod text. The drop-in zip carries it.
+- No test checked two active FLMM mods with new missions yet. Both mods hold the plugin and its line. FLMM can remove the plugin when you deactivate one of them, and the line of the other mod then stops the game at the main menu. So keep only one active FLMM mod with new missions, or deactivate all of them together.
 - Remove a mod with new missions only when no new mission runs.
 - After the end of a story mission, the plugin follows the fixed order of the story. When the end does not fit that order, for example after a failure, the plugin starts no new mission until the next load.
 - HD Edition loads other plugins of its own. A start of HD Edition with the mission plugin showed no conflict at the load. No play test checked the rest yet.
 - The new missions in the retail games are a preview until a play test of both retail games passes.
 - In the linked game, a new mission starts only at the start rule of its link. A play from a trigger in the linked game comes with a later version.
-- In OpenLancer Play, the player cannot abort a random mission of the job board yet. When the player does not finish such a mission, the next story mission and the new missions wait until the next load of a save.
+- In OpenLancer Play, the player cannot abort a random mission of the job board yet. When the player does not finish such a mission, the next story mission and the new missions wait until the next load of a save. See [issue #111](https://github.com/spool1/openlancer/issues/111).
 - A save can name a story mission that the story does not know. When the save also names a running new mission, the games differ at the load. The plugin of the retail games drops the new mission, and OpenLancer Play starts it again.
 
 ## Files of the studio

@@ -217,6 +217,17 @@ WHAT WORKS IN THIS VERSION
   lane again.
 - When your mods change the jump connections, the export and Play in
   your own game (Ctrl+F5) make new route tables for the game.
+- New missions outside the story slots. A mod links each new mission
+  in its mission list. Play (F5) plays a script without a story slot as
+  a new mission. tools\olmissions\olmissions.dll is the mission plugin
+  of the retail games. It starts the new missions of the mission lists
+  of the mods. The export adds the plugin and its line in
+  EXE\freelancer.ini to each retail package of a mod with a mission
+  list. Play in the game (Ctrl+F5) adds them to the play copy. Keep the
+  plugin in its folder, or the export refuses these packages and Play
+  in the game stops. The part "Missions outside the story slots" of the
+  Missions page tells how to link, play and ship a new mission:
+https://github.com/spool1/openlancer/blob/@DOCS_REF@/docs/MISSIONS.md#missions-outside-the-story-slots
 - oltool checks your game folder, and checks, merges and shows mods from
   the command line.
 
@@ -260,18 +271,10 @@ WHAT DOES NOT WORK YET
 - The editor has no hand tools that add shots to a space cutscene or
   play it in a mission. The agent tools cutscene_add_shot and
   mission_add_space_cutscene do it.
-- tools\olmissions\olmissions.dll is the mission plugin of the retail
-  games. It starts the new missions of the mission lists of the mods.
-  Play (F5) reads the mission lists of the mods. It plays a script
-  without a story slot as a new mission. The part "Play a mission" of
-  the Play page tells how. The export adds the plugin and its line in
-  EXE\freelancer.ini to each retail package of a mod with a mission
-  list. Play in the game (Ctrl+F5) adds them to the play copy. Keep
-  the plugin in its folder, or the export refuses these packages and
-  Play in the game stops. OpenLancer did not confirm the new missions
-  in a play test of the retail games yet. The part "Mission lists" of
-  the mod format page tells more:
-https://github.com/spool1/openlancer/blob/@DOCS_REF@/docs/MOD_FORMAT.md
+- OpenLancer did not confirm the new missions in a play test of the
+  retail games yet. The part "Known limits of new missions" of the
+  Missions page lists the other limits:
+https://github.com/spool1/openlancer/blob/@DOCS_REF@/docs/MISSIONS.md#known-limits-of-new-missions
 
 
 WHERE OPENLANCER KEEPS FILES
