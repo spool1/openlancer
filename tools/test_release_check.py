@@ -855,6 +855,23 @@ class ReadmeFirstTests(unittest.TestCase):
             self.assertEqual(changes, "The mod format can change before version 1.0.0." in text, version)
             self.assertNotRegex(text, r"before version 1\.0\.(?!0)", version)
 
+    def test_each_version_states_the_promise_of_the_mod_format(self):
+        """The text of each version states the promise of mod format 2 (#63). The promise starts at version 1.0.0, so
+        the stage note of an earlier version still says that the format can change. The link opens the section of the
+        promise in MOD_FORMAT.md of the same version. tools/test_help_pages.py checks that the section exists."""
+        for version in self.VERSIONS:
+            text = self.section(self.filled(version), "YOUR MODS IN LATER VERSIONS")
+            words = " ".join(text.split())
+            self.assertIn("From version 1.0.0, OpenLancer keeps this promise for a format 2 mod of version 1.0:", words,
+                          version)
+            for item in ("Each 1.x version of the editor opens and saves the mod with no loss.",
+                         "A change of the format in a 1.x version only adds optional fields.",
+                         "A format version 3 comes only with an automatic upgrade. The upgrade keeps a copy of the old "
+                         "mod."):
+                self.assertIn(f"- {item}", words, version)
+            self.assertEqual([(rc.docs_ref(version, self.COMMIT), "docs/MOD_FORMAT.md#the-format-2-promise")],
+                             self.LINK.findall(text), version)
+
     def test_the_stage_note_fits_the_width_of_the_text(self):
         for version in (*self.VERSIONS, "1.0.0-rc.12", "0.1.0-preview"):
             self.assertTrue(all(len(line) <= 76 for line in rc.stage_note(version).split("\n")), version)

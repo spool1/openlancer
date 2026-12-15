@@ -4,6 +4,23 @@ An OpenLancer mod changes the game data without a change to the base files. A pr
 
 Format version 2 adds the tier and the targets of a mod to `mod.json`. The patch rules are the same for both versions. OpenLancer also reads mods of format version 1.
 
+## The format 2 promise
+
+OpenLancer 1.0 writes mods of format version 2. From version 1.0.0, OpenLancer keeps this promise for a format 2 mod of version 1.0:
+
+- Each 1.x version of the editor opens and saves the mod with no loss.
+- A change of the format in a 1.x version only adds optional fields.
+- A format version 3 comes only with an automatic upgrade. The upgrade keeps a copy of the old mod.
+
+The promise also covers these rules of the new content:
+
+- The data files of new content go into `files/` below `DATA/MODS/<mod id>/`. These are the system files, the base files and the room copies, and the nebula and asteroid field files. The voices file, the sounds file, the WAV files of the sounds and the new cutscenes go there too. Two kinds of files have a place that the games fix. A voice bank goes to `DATA/AUDIO/<voice>.utf` (see "Voice banks"). A base scene file goes below `DATA/MISSIONS/<mod id>/SCENES/` (see "Base scene files").
+- A mod holds no route tables. OpenLancer makes them when it builds the mods for a retail game (see "Route tables").
+- A new `[Base]` goes before the first `[system]` of `universe.ini` (see "universe.ini").
+- The `[Data]` lines `voices` and `sounds` of the patch of `freelancer.ini` register the voices file and the sounds file of a mod (see "freelancer.ini").
+
+A test of the OpenLancer repository loads a frozen format 2 mod, validates it for both retail games and exports it. A change of the format makes this test fail.
+
 ## Mod folder
 
 ```

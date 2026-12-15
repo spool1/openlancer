@@ -666,6 +666,32 @@ class HelpPageTests(unittest.TestCase):
         self.assertIsNone(OLD_CUTSCENE_NOTE.search("Nobody checked them in the retail games yet."))
         self.assertIn("It plays in OpenLancer and in both retail games.", read("docs/MOD_FORMAT.md"))
 
+    def test_the_mod_format_page_states_the_format_2_promise_and_the_rules_of_the_new_content(self):
+        """The promise of mod format 2 (#63). README-FIRST.txt states the same three items and links this section. Each
+        rule of the new content names a section of the page that tells more."""
+        page = read("docs/MOD_FORMAT.md")
+        promise = section(page, "## The format 2 promise")
+        self.assertIsNotNone(promise)
+        words = " ".join(promise.split())
+        readme_first = " ".join(release_check.readme_first(REPO, "1.0.0", "0" * 40)[0].split())
+        for item in ("Each 1.x version of the editor opens and saves the mod with no loss.",
+                     "A change of the format in a 1.x version only adds optional fields.",
+                     "A format version 3 comes only with an automatic upgrade. The upgrade keeps a copy of the old "
+                     "mod."):
+            self.assertIn(f"- {item}", words)
+            self.assertIn(f"- {item}", readme_first)
+        self.assertIn("#the-format-2-promise", readme_first)
+        self.assertIn("the-format-2-promise", anchors(page))
+        for rule in ("below `DATA/MODS/<mod id>/`", "A mod holds no route tables.",
+                     "A new `[Base]` goes before the first `[system]` of `universe.ini`",
+                     "The `[Data]` lines `voices` and `sounds` of the patch of `freelancer.ini` register"):
+            self.assertIn(rule, words)
+        headings = {match.group(2) for match in HEADING.finditer(page)}
+        named = re.findall(r'see "([^"]+)"', promise)
+        self.assertEqual({"Voice banks", "Base scene files", "Route tables", "universe.ini", "freelancer.ini"},
+                         set(named))
+        self.assertLessEqual(set(named), headings)
+
     def test_the_readme_links_both_pages_for_players_and_in_the_help_menu(self):
         readme = read(README)
         for heading in ("### Players", "## Help menu"):

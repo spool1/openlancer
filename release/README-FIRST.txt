@@ -275,6 +275,18 @@ WHAT DOES NOT WORK YET
 https://github.com/spool1/openlancer/blob/@DOCS_REF@/docs/MISSIONS.md#known-limits-of-new-missions
 
 
+YOUR MODS IN LATER VERSIONS
+---------------------------
+The editor saves your mods in mod format 2. From version 1.0.0,
+OpenLancer keeps this promise for a format 2 mod of version 1.0:
+- Each 1.x version of the editor opens and saves the mod with no loss.
+- A change of the format in a 1.x version only adds optional fields.
+- A format version 3 comes only with an automatic upgrade. The upgrade
+  keeps a copy of the old mod.
+The mod format page tells the promise and the rules of the new content:
+https://github.com/spool1/openlancer/blob/@DOCS_REF@/docs/MOD_FORMAT.md#the-format-2-promise
+
+
 WHERE OPENLANCER KEEPS FILES
 ----------------------------
 - Your profiles and mods: Documents\OpenLancer\profiles and
