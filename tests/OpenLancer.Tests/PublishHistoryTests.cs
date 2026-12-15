@@ -381,4 +381,25 @@ public sealed class PublishHistoryTests
         Assert.Equal(2, history.Checks.Count);
         Assert.Equal(("c2", 2), (history.CheckOf("hde-0.7.1")!.Content, history.CheckOf("hde-0.7.1")!.Warnings));
     }
+
+    /// <summary>A check of an earlier version has no count of the errors of only the FLMM package. It loads with 0, so
+    /// step 4 of the checklist counts each of its errors as an error that stops the export.</summary>
+    [Fact]
+    public void ACheckWithoutTheFlmmCountLoadsWithZero()
+    {
+        using var workspace = new PublishWorkspace();
+        var folder = workspace.Exports("m");
+        PublishWorkspace.Write(Path.Combine(folder, PublishHistory.FileName),
+            """{ "formatVersion": 1, "checks": [ { "target": "vanilla-1.1", "time": "2026-10-19T11:30:00Z", "content": "c", "base": "b", "errors": 2, "warnings": 0 } ] }""");
+        var mod = workspace.Mod("m");
+
+        var load = PublishHistory.Load(folder, "m");
+        var write = PublishHistory.Update(Location(workspace, mod), "check",
+            h => h.SetCheck(new HistoryCheck("hde-0.7.1", Monday, "c", "b", 1, 0, FlmmOnlyErrors: 1)));
+
+        Assert.Null(load.Problem);
+        Assert.Equal((2, 0), (load.History.CheckOf("vanilla-1.1")!.Errors, load.History.CheckOf("vanilla-1.1")!.FlmmOnlyErrors));
+        Assert.True(write.Written, string.Join("\n", write.Messages));
+        Assert.Equal(1, PublishHistory.Load(folder, "m").History.CheckOf("hde-0.7.1")!.FlmmOnlyErrors);
+    }
 }

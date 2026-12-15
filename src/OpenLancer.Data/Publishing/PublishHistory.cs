@@ -47,7 +47,10 @@ public sealed record HistoryPlay(DateTime Time, string? Target, string Content, 
 /// <summary>The last check of a target (decision D572).</summary>
 /// <param name="Base">The base of the check: <c>&lt;root&gt;|&lt;build&gt;</c>, or empty for the target
 /// OpenLancer.</param>
-public sealed record HistoryCheck(string Target, DateTime Time, string Content, string Base, int Errors, int Warnings);
+/// <param name="FlmmOnlyErrors">The part of <paramref name="Errors"/> that refuses only the FLMM package (see
+/// <see cref="TargetCheck.FlmmOnlyErrors"/>). A record of an earlier version has no such field and gives 0.</param>
+public sealed record HistoryCheck(string Target, DateTime Time, string Content, string Base, int Errors, int Warnings,
+    int FlmmOnlyErrors = 0);
 
 /// <summary>Where a history lives and which mod it belongs to.</summary>
 /// <param name="Folder">The folder <c>&lt;workspace&gt;\exports\&lt;mod id&gt;</c>.</param>
@@ -460,7 +463,8 @@ public sealed class PublishHistory
     public void SetChecks(IEnumerable<TargetCheck> checks, string content, DateTime time)
     {
         foreach (var check in checks)
-            SetCheck(new HistoryCheck(check.Target.Id, time, content, check.Base, check.Errors, check.Warnings));
+            SetCheck(new HistoryCheck(check.Target.Id, time, content, check.Base, check.Errors, check.Warnings,
+                check.FlmmOnlyErrors));
     }
 
     /// <summary>The last check of a target, or null.</summary>

@@ -117,8 +117,12 @@ public sealed record ExportedPackage(ExportTarget Target, string FileName, strin
 /// <summary>The result of the checks of one target (decision D572).</summary>
 /// <param name="Base">The base of the check: <c>&lt;root&gt;|&lt;build&gt;</c>, or empty for the target OpenLancer and
 /// for a target without a base.</param>
-public sealed record TargetCheck(ExportTarget Target, string Base, int Errors, int Warnings)
+/// <param name="Errors">All the errors of the check of the target.</param>
+/// <param name="FlmmOnlyErrors">The part of <paramref name="Errors"/> that refuses only the FLMM package. The export of
+/// the target does not stop for these errors, because it writes the drop-in zip.</param>
+public sealed record TargetCheck(ExportTarget Target, string Base, int Errors, int Warnings, int FlmmOnlyErrors = 0)
 {
+
     /// <summary>The base key of a linked game: its root and its build.</summary>
     public static string BaseKey(GameReport? report) =>
         report?.Root is { } root ? $"{GameFolders.Normal(root)}|{report.Build}" : "";
@@ -575,9 +579,10 @@ public static class ModExport
                 keepPlaceholders: true, routeTables: true, pluginLine: true, plugin: request.Plugin);
             flmm = FlmmPackage.Plan(placeholders, mod, prepared.Texts, target, request.FlmmProbe, null);
         }
+        PackagePlan? dropIn = null;
         if (request.Forms.HasFlag(ExportForms.DropIn))
         {
-            var dropIn = DropInPackage.Plan(files, prepared.Texts, target, null, flmmPackage: flmm?.Make != null);
+            dropIn = DropInPackage.Plan(files, prepared.Texts, target, null, flmmPackage: flmm?.Make != null);
             prepared.AddRange(dropIn.Problems);
             targetProblems.AddRange(dropIn.Problems);
             prepared.Add(new PreparedPackage(target, PackageForm.DropIn, dropIn.FileName, dropIn.GameFiles)
@@ -597,12 +602,15 @@ public static class ModExport
                 ScriptHeader = flmm.ScriptHeader,
             });
         }
-        prepared.Add(Check(target, baseKey, targetProblems));
+        // While the export writes the drop-in zip, an error of the FLMM package refuses only that package.
+        var flmmOnly = dropIn?.Make != null && flmm != null ? flmm.Problems.Count(IsError) : 0;
+        prepared.Add(Check(target, baseKey, targetProblems) with { FlmmOnlyErrors = flmmOnly });
     }
 
     private static TargetCheck Check(ExportTarget target, string baseKey, IReadOnlyCollection<Diagnostic> problems) =>
-        new(target, baseKey, problems.Count(p => p.Severity == DiagnosticSeverity.Error),
-            problems.Count(p => p.Severity == DiagnosticSeverity.Warning));
+        new(target, baseKey, problems.Count(IsError), problems.Count(p => p.Severity == DiagnosticSeverity.Warning));
+
+    private static bool IsError(Diagnostic problem) => problem.Severity == DiagnosticSeverity.Error;
 
     private static void AddRefused(PreparedExport prepared, ExportTarget target)
     {

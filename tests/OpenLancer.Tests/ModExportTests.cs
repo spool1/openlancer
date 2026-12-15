@@ -241,6 +241,33 @@ public sealed class ModExportTests
             prepared.Packages.Single(p => p.Form == PackageForm.DropIn).Readme!;
     }
 
+    /// <summary>While the export makes the drop-in zip, an error of the FLMM package refuses only that package. The
+    /// check counts it apart, so step 4 of the checklist does not say that the export stops. With only the FLMM form,
+    /// the same error stops the export of the target.</summary>
+    [Fact]
+    public void TheCheckCountsTheErrorsOfOnlyTheFlmmPackage()
+    {
+        using var game = new ExportGame();
+        // The JSON escape of the character keeps the file ASCII.
+        var backslash = (char)0x5C;
+        var mod = game.Mod("r", new()
+        {
+            [@"patches\" + GoodsPath] = "[Good]\nol.new = true\nnickname = ol_hull\nids_name = $str:name\n",
+            ["strings.json"] = $$"""{ "strings": { "name": "Caf{{backslash}}u00e9" } }""",
+        });
+
+        var all = ModExport.Prepare(game.Request(mod));
+        var flmm = ModExport.Prepare(game.Request(mod) with { Forms = ExportForms.Flmm });
+
+        Assert.False(all.Packages.Single(p => p.Form == PackageForm.DropIn).Refused);
+        Assert.True(all.Packages.Single(p => p.Form == PackageForm.Flmm).Refused);
+        Assert.Equal((1, 1), (all.Checks.Single().Errors, all.Checks.Single().FlmmOnlyErrors));
+        Assert.Equal((1, 0), (flmm.Checks.Single().Errors, flmm.Checks.Single().FlmmOnlyErrors));
+        var history = new PublishHistory();
+        history.SetChecks(all.Checks, all.Content, DateTime.UtcNow);
+        Assert.Equal(1, history.CheckOf(game.Target.Id)!.FlmmOnlyErrors);
+    }
+
     [Fact]
     public void TheReadmeHasTheSummaryDescriptionAuthorsCreditsAndChanges()
     {

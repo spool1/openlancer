@@ -222,14 +222,15 @@ public sealed record PublishChecklist(IReadOnlyList<ChecklistStep> Steps, IReadO
             new ChecklistButton(ChecklistAction.SetVersion, $"Increase to {next}", Argument: next), GoTo(PublishField.Version));
     }
 
-    /// <summary>Step 4: for each target, the last check has the current content, the same base and no error.</summary>
+    /// <summary>Step 4: for each target, the last check has the current content, the same base and no error that stops
+    /// the export. An error that refuses only the FLMM package gives a recommended item.</summary>
     private static ChecklistStep Checks(ChecklistInput input, IReadOnlyList<ExportTarget> targets)
     {
         var missing = new List<string>();
         var buttons = new List<ChecklistButton>();
         foreach (var target in targets)
         {
-            var baseKey = target.IsRetail ? input.BaseOf(target) : "";
+            var baseKey = BaseKey(input, target);
             if (baseKey == null)
             {
                 missing.Add($"{target.LinkAdvice(input.LinkWay)} The check needs the files of the game.");
@@ -245,7 +246,7 @@ public sealed record PublishChecklist(IReadOnlyList<ChecklistStep> Steps, IReadO
                 missing.Add($"The content changed after the last check of {target.Name}. Check the current content.");
             else if (!string.Equals(check.Base, baseKey, StringComparison.OrdinalIgnoreCase))
                 missing.Add($"The linked game of {target.Name} changed after the last check. Check the current content.");
-            else if (check.Errors > 0)
+            else if (check.Errors > check.FlmmOnlyErrors)
             {
                 missing.Add($"The check of {target.Name} found {check.Errors} errors. The export stops with these errors.");
                 Add(new ChecklistButton(ChecklistAction.ShowInConsole, "Show in Console"));
@@ -262,6 +263,15 @@ public sealed record PublishChecklist(IReadOnlyList<ChecklistStep> Steps, IReadO
                 buttons.Add(button);
         }
     }
+
+    /// <summary>The base key of the check of a target: empty for the target OpenLancer, or null when no linked game gives
+    /// a retail target.</summary>
+    private static string? BaseKey(ChecklistInput input, ExportTarget target) => target.IsRetail ? input.BaseOf(target) : "";
+
+    /// <summary>The recommended item of a target whose current check refuses only the FLMM package.</summary>
+    public static string FlmmRefusedItem(ExportTarget target) =>
+        $"The FLMM package of {target.Name} cannot hold all changes of the mod. The export makes only the drop-in zip for " +
+        "this target. Publish the drop-in zip, or change the mod.";
 
     /// <summary>Step 5: a test play of the current content on a retail target, or a manual mark.</summary>
     private static ChecklistStep TestPlay(ChecklistInput input, IReadOnlyList<ExportTarget> targets)
@@ -318,6 +328,13 @@ public sealed record PublishChecklist(IReadOnlyList<ChecklistStep> Steps, IReadO
             items.Add(new ChecklistItem(MissionPluginItem, GoTo(PublishField.Description)));
         if (input.History.Published.Count > 0 && settings.PageUrl.Length == 0)
             items.Add(new ChecklistItem("Add the page link after the upload.", GoTo(PublishField.PageUrl)));
+        foreach (var target in targets)
+        {
+            if (input.History.CheckOf(target.Id) is { FlmmOnlyErrors: > 0 } check && check.Content == input.Content &&
+                BaseKey(input, target) is { } baseKey && string.Equals(check.Base, baseKey, StringComparison.OrdinalIgnoreCase))
+                items.Add(new ChecklistItem(FlmmRefusedItem(target),
+                    new ChecklistButton(ChecklistAction.ShowInConsole, "Show in Console")));
+        }
         if (!FlmmPackage.Checked && input.History.ValidExports(version).Any(e => e.Packages.Any(p => p.Form == PackageForms.Flmm)))
             items.Add(new ChecklistItem("The FLMM package is a preview. Check it with FLMM before you publish it.", null));
         return items;

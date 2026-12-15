@@ -87,6 +87,9 @@ public sealed class MissionExportRetailTests(ITestOutputHelper output)
                          "list holds mod text, for example an offer text. FLMM reads its text macros only in script " +
                          "operations, so an FLMM package carries new missions only without mod text. Use the drop-in " +
                          "zip, or change the mod.", error.Message);
+            // The export makes the drop-in zip, so the error does not stop the export of the target.
+            var check = result.Checks.Single();
+            Assert.Equal((1, 1), (check.Errors, check.FlmmOnlyErrors));
             using var zip = ZipFile.OpenRead(dropIn);
             Assert.Equal(PluginBytes, Bytes(zip, MissionPlugin.InstallPath));
             Assert.Contains("start = jobboard", Encoding.UTF8.GetString(Bytes(zip, $@"DATA\MODS\{ModId}\ol_missions.ini")));

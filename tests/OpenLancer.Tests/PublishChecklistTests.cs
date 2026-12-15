@@ -150,6 +150,30 @@ public sealed class PublishChecklistTests
         Assert.Equal([ChecklistAction.ShowInConsole, ChecklistAction.CheckNow], step.Buttons.Select(b => b.Action));
     }
 
+    /// <summary>The FLMM package refuses a new mission with mod text, but the export still makes the drop-in zip. So
+    /// these errors do not stop step 4. A recommended item tells the refusal while the check is current.</summary>
+    [Fact]
+    public void ErrorsOfOnlyTheFlmmPackageGiveARecommendedItem()
+    {
+        var manifest = Manifest();
+        var history = History(manifest);
+        history.SetCheck(new HistoryCheck(ModTargets.Vanilla, Monday, Content, Base, 2, 0, FlmmOnlyErrors: 2));
+
+        var checklist = Of(manifest, history: history);
+
+        Assert.True(Step(checklist, "Checks for each target").Complete);
+        var item = Assert.Single(checklist.Recommended);
+        Assert.Equal("The FLMM package of Freelancer 1.1 cannot hold all changes of the mod. The export makes only the " +
+                     "drop-in zip for this target. Publish the drop-in zip, or change the mod.", item.Text);
+        Assert.Equal(new ChecklistButton(ChecklistAction.ShowInConsole, "Show in Console"), item.Button);
+        Assert.Empty(Of(manifest, history: history, content: "new content").Recommended);
+        Assert.Empty(Of(manifest, history: history, baseOf: _ => "other").Recommended);
+
+        history.SetCheck(new HistoryCheck(ModTargets.Vanilla, Monday, Content, Base, 3, 0, FlmmOnlyErrors: 2));
+        Assert.Equal(["The check of Freelancer 1.1 found 3 errors. The export stops with these errors."],
+            Step(Of(manifest, history: history), "Checks for each target").Missing);
+    }
+
     [Fact]
     public void AnOldCheckDoesNotCount()
     {

@@ -1522,13 +1522,15 @@ The page of the selected mod has these parts:
 | Display name | The display name is not empty, not "My mod" and not the mod id. |
 | Summary | The summary is not empty. |
 | Version | The version follows the rule of "Versions", and it is higher than each version with the mark "published". |
-| Checks for each target | The last check of each target has the current content, the current linked game and no error. |
+| Checks for each target | The last check of each target has the current content, the current linked game and no error that stops the export. An error that refuses only the FLMM package does not stop the export, because the export still makes the drop-in zip. A recommended item then tells it. |
 | Test play in the game | The history has a test play of the current content in a retail game, or a mark "tested". A mod with only the target OpenLancer has no such step. |
 | Export made | The exports of the current version with the current content and texts have a package for each target. |
 
 The recommended items tell what makes the Nexus page better, for example a description, the authors and screenshots. When an entry of the saved `audio/lines.json` has the source `speech_service`, the item "This mod has voice lines or sounds from a speech service. Say so on the mod page." shows. Its **Go to** selects the description. The checklist cannot read the page, so the item stays while the mod has such audio. The README of each package also tells the players about the speech service (see "README, Nexus page and checklist").
 
 When the saved mod has a mission list and a retail target, an item tells that the retail packages carry the mission plugin `olmissions.dll`. It also tells that the retail route of the new missions is a preview. Name the plugin and its SHA-256 on the mod page. The README of each retail package gives them. **Go to** selects the description. The item stays while the mod has a list.
+
+When the last check of a retail target refuses only the FLMM package, an item tells that the export makes only the drop-in zip for that target. For example, a mod with new missions and mod text gets this item (see "FLMM package (preview)"). **Show in Console** gives the reasons.
 
 The Settings tab edits a draft, as the import settings of Unity do. A changed field has a blue bar and a blue label until you click **Apply**. **Revert** drops the changes. A change of the selected mod or of the active mod asks first: Apply, Revert or Cancel. A close of the window, of the profile or of the editor asks the same. The title of the window has `*` while the draft has changes.
 
