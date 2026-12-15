@@ -46,7 +46,7 @@ NEW_MISSION_PARTS = ("What a new mission is", "The story windows", "Link a new m
 # The words of the part "Play a new mission" about the start place of a play from a trigger: the base of the link when
 # no line gives a place, and the Scene camera for the success at a waypoint (the journey of V1-M1d).
 NEW_MISSION_PLAY = ("docked at the base of the link, not at the Scene camera", "success at a waypoint",
-                    "pick the Scene camera as the start place")
+                    "open the system of the point in the Scene", "pick the Scene camera as the start place")
 # The words of the part "Ship a new mission" about the plugin: the line, its place, the file, the packages, the remove
 # order and the preview note.
 NEW_MISSION_SHIP = ("DLL = olmissions.dll, olmissions, NORMAL", "`[Initial SP DLLs]`", "`EXE\\freelancer.ini`",

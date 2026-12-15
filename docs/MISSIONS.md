@@ -304,6 +304,7 @@ The suggestion is where the player is at the trigger in the game. The editor rea
 - A launch, a jump, a line that moves the player, or a condition about the player in space puts the player in space.
 - A trigger that waits at a base for the launch, or for the end of the launch, starts docked at the base of the launch. The launch then runs it.
 - A trigger that waits for a jump starts before the jump, so the jump runs it.
+- A trigger that waits for the player at a place in space, for example near a point or in a zone, starts where the player is before that place. The trigger runs when the player gets there. To start inside the place, open its system in the Scene and move the camera into it. Then pick the Scene camera as the start place.
 
 When the path already made the jump that the trigger waits for, the start is after that jump. The path then ran the triggers after the jump, so the world of the play is in the new system.
 
@@ -745,7 +746,7 @@ F5 plays a new mission in OpenLancer, as the mission list starts it. "Play a mis
 - Play > Play mission > From the link plays the link as the game starts it. The play starts docked at the base of the link, and no mission runs. Launch from the base, or accept the offer of the link on the job board. For this play, the rules of the success, the windows, `after` and the worth do not apply.
 - A checkpoint start plays from the restore trigger of an `Act_Save`. The mission does not get a second accept.
 - [Play from a trigger](#play-from-a-trigger) works as for a story slot, with one difference. When no line of the path gives a place, the start is docked at the base of the link, not at the Scene camera.
-- A trigger that waits for the player near a point starts where the player is before that point. To play the success at a waypoint, pick the Scene camera as the start place. Then move the camera into the radius of the point.
+- A trigger that waits for the player near a point starts where the player is before that point (see [How the editor suggests the start place](#how-the-editor-suggests-the-start-place)). To play the success at a waypoint, open the system of the point in the Scene, and move the camera into the radius of the point. Then pick the Scene camera as the start place.
 - A script without a link plays at the stage of the window "After the story". Its nickname is `<mod id>_<file name>`.
 - The Console, the banner above the graph and the live view name a new mission by its nickname.
 
