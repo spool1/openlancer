@@ -206,6 +206,9 @@ public sealed class PlayMenuTests
 
         Assert.Equal((null, PlayMenu.GameLaunchLinkTip), PlayMenu.GameLinkItem(path, launch, null));
         Assert.Equal((null, PlayMenu.GameJobBoardLinkTip), PlayMenu.GameLinkItem(path, board, null));
+        // The item adds the note of the game, as the item of Play in the game does.
+        Assert.Equal((null, PlayMenu.GameLaunchLinkTip + "\n\nA note of the game."),
+            PlayMenu.GameLinkItem(path, launch, null, "A note of the game."));
         Assert.Equal((GamePlay.BusyReason, null), PlayMenu.GameLinkItem(path, launch, GamePlay.BusyReason));
         Assert.Equal((MenuItems.NoProfile, null), PlayMenu.GameLinkItem(path, board, MenuItems.NoProfile));
         Assert.Equal((StartPlan.SlotLinkReason("M99"), null),

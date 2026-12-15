@@ -588,28 +588,43 @@ internal sealed class GamePlay : IDisposable, IGameStop
             }
         }
 
-        if (request.LinkScript is { } script)
+        if (!PlanLink(request))
         {
-            // The plan reads the link of the saved edits, as a mission play in OpenLancer does.
-            if (host.MissionHostOf(script, out var problem) is not { } startHost)
-            {
-                Refuse(problem!);
-                return;
-            }
-
-            var plan = StartPlan.MakeFromLink(script, startHost);
-            if (!plan.CanStart)
-            {
-                Refuse(plan.Reason!);
-                return;
-            }
-
-            request.Link = plan;
+            return;
         }
 
         request.Save = host.Session?.Saves ?? 0;
         job = request;
         CheckGate();
+    }
+
+    /// <summary>
+    /// Makes the plan of the start from the link of a request of "Play mission in the game &gt; From the link". The plan
+    /// reads the link of the saved edits, as a mission play in OpenLancer does. A request without a link script needs no
+    /// plan. Returns false after a refusal.
+    /// </summary>
+    private bool PlanLink(Job request)
+    {
+        if (request.LinkScript is not { } script)
+        {
+            return true;
+        }
+
+        if (host.MissionHostOf(script, out var problem) is not { } startHost)
+        {
+            Refuse(problem!);
+            return false;
+        }
+
+        var plan = StartPlan.MakeFromLink(script, startHost);
+        if (!plan.CanStart)
+        {
+            Refuse(plan.Reason!);
+            return false;
+        }
+
+        request.Link = plan;
+        return true;
     }
 
     /// <summary>
@@ -630,11 +645,16 @@ internal sealed class GamePlay : IDisposable, IGameStop
             return;
         }
 
-        // The merge reads the files of the newest save.
+        // The merge reads the files of the newest save. A newer save can change the link, so the plan reads it again.
         if (session.Saves > waiting.Save)
         {
             waiting.Save = session.Saves;
             waiting.ValidateAsked = false;
+            if (!PlanLink(waiting))
+            {
+                job = null;
+                return;
+            }
         }
 
         if (waiting.Save > 0 && session.IncompleteSave == waiting.Save)

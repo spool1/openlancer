@@ -298,12 +298,15 @@ internal sealed class PlayMenu(EditorWindow window)
 
     /// <summary>The state of "From the link in &lt;game&gt;": the reason of <see cref="LinkItem"/> when the script has no
     /// link of its own, else the reason of Play in the game (no profile or busy), else the tooltip of the start rule of
-    /// the link.</summary>
+    /// the link, with the note of the game as <see cref="GameTooltip"/> has it.</summary>
     /// <param name="block">Why Play in the game cannot start now, or null.</param>
-    internal static (string? Reason, string? Tooltip) GameLinkItem(string script, StartHost host, string? block) =>
+    /// <param name="note">The note of the game (see <see cref="PlayTarget.Note"/>), or null.</param>
+    internal static (string? Reason, string? Tooltip) GameLinkItem(string script, StartHost host, string? block,
+        string? note = null) =>
         LinkItem(script, host) is { Reason: { } reason } ? (reason, null)
         : block != null ? (block, null)
-        : (null, host.Link!.Start == MissionStart.JobBoard ? GameJobBoardLinkTip : GameLaunchLinkTip);
+        : (null, (host.Link!.Start == MissionStart.JobBoard ? GameJobBoardLinkTip : GameLaunchLinkTip) +
+                 (note is { } text ? $"\n\n{text}" : ""));
 
     /// <summary>The reason of Stop while no game runs.</summary>
     internal const string NoGameRuns = "No game runs.";
@@ -419,7 +422,7 @@ internal sealed class PlayMenu(EditorWindow window)
 
         foreach (var target in targets)
         {
-            var (reason, tooltip) = GameLinkItem(script!, analysis!.Script.Host, block);
+            var (reason, tooltip) = GameLinkItem(script!, analysis!.Script.Host, block, target.Note);
             if (MenuItems.Item($"From the link in {target.Name}##link-{target.Root}", reason, tooltip))
             {
                 window.GamePlay.PlayFromLink(target, script!);

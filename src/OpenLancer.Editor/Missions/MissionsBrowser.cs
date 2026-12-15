@@ -167,6 +167,10 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
 
     private string? BaseName(string nickname) => window.Session is { } session ? BaseNameOf(session, nickname) : null;
 
+    /// <summary>The version of the base names of <see cref="BaseName"/>: it changes with each edit and each text change
+    /// of the session.</summary>
+    private int NamesVersion => window.Session?.Version ?? 0;
+
     public void Draw()
     {
         if (window.Session?.GameData == null)
@@ -226,7 +230,8 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
     /// <summary>The rows in slot order: the group of the 14 story slots, then the group of the other scripts.</summary>
     private void SlotOrder(MissionRunResult result, string term, bool openMatches)
     {
-        var rows = model.Rows(result, missions.ShowBaseGame, BaseName).Where(r => Shows(result, r, term)).ToList();
+        var rows = model.Rows(result, missions.ShowBaseGame, BaseName, NamesVersion).Where(r => Shows(result, r, term))
+            .ToList();
         var story = rows.Where(r => r.Script.Slot != null).ToList();
         var other = rows.Where(r => r.Script.Slot == null).ToList();
         Group("story", $"Story missions ({story.Count})", "The 14 story slots of the game code, in their fixed order.",
@@ -247,7 +252,8 @@ internal sealed class MissionsBrowser(EditorWindow window, MissionWorkspace miss
     {
         var filtered = term.Length > 0 || filterErrors || filterWarnings || filterGaps && ShowsOpenLancer ||
                        filterSystem != null;
-        var parts = model.StoryOrder(result, missions.ShowBaseGame, r => Shows(result, r, term), filtered, BaseName);
+        var parts = model.StoryOrder(result, missions.ShowBaseGame, r => Shows(result, r, term), filtered, BaseName,
+            NamesVersion);
         foreach (var (part, rows) in parts)
         {
             switch (part.Kind)

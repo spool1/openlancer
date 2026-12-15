@@ -44,8 +44,8 @@ internal sealed class MissionsBrowserModel
         "Show the missions in the order of the story. Each story window shows the new missions that can start first " +
         "in it. The scripts without a link come last.";
 
-    private (MissionRunResult? Result, bool ShowBaseGame, IReadOnlyList<MissionRow> Rows,
-        Dictionary<string, MissionRow> ByPath) rows = (null, false, [], []);
+    private (MissionRunResult? Result, bool ShowBaseGame, int NamesVersion, IReadOnlyList<MissionRow> Rows,
+        Dictionary<string, MissionRow> ByPath) rows = (null, false, 0, [], []);
     private (MissionRunResult? Result, IReadOnlyList<StoryOrderPart> Parts) story = (null, []);
     private (MissionRunResult? Result, string Search, Dictionary<string, IReadOnlyList<MissionTrigger>> Matches) matches =
         (null, "", []);
@@ -56,14 +56,17 @@ internal sealed class MissionsBrowserModel
     /// <summary>The rows of the scripts of a run, in the order of <see cref="MissionSummary.Rows"/>.</summary>
     /// <param name="showBaseGame">True while the base-game messages show.</param>
     /// <param name="baseName">The name of a base by its nickname, for the link texts, or null for the nicknames. The
-    /// rows keep the names until the run or the toggle changes.</param>
+    /// rows keep the names until the run, the toggle or <paramref name="namesVersion"/> changes.</param>
+    /// <param name="namesVersion">A number that changes when a name of <paramref name="baseName"/> can change, for
+    /// example <see cref="EditorSession.Version"/>. So a new name of a base shows at once in the link texts.</param>
     public IReadOnlyList<MissionRow> Rows(MissionRunResult result, bool showBaseGame,
-        Func<string, string?>? baseName = null)
+        Func<string, string?>? baseName = null, int namesVersion = 0)
     {
-        if (!ReferenceEquals(rows.Result, result) || rows.ShowBaseGame != showBaseGame)
+        if (!ReferenceEquals(rows.Result, result) || rows.ShowBaseGame != showBaseGame ||
+            rows.NamesVersion != namesVersion)
         {
             var made = MissionSummary.Rows(result, showBaseGame, baseName);
-            rows = (result, showBaseGame, made, made.ToDictionary(r => r.Script.Path, VfsPath.Comparer));
+            rows = (result, showBaseGame, namesVersion, made, made.ToDictionary(r => r.Script.Path, VfsPath.Comparer));
         }
 
         return rows.Rows;
@@ -78,10 +81,12 @@ internal sealed class MissionsBrowserModel
     /// <param name="shows">True for a row that the search and the filters show.</param>
     /// <param name="filtered">True while a search or a filter is on.</param>
     /// <param name="baseName">The name of a base by its nickname, or null (see <see cref="Rows"/>).</param>
+    /// <param name="namesVersion">The version of the names of <paramref name="baseName"/> (see <see cref="Rows"/>).</param>
     public IReadOnlyList<(StoryOrderPart Part, IReadOnlyList<MissionRow> Rows)> StoryOrder(MissionRunResult result,
-        bool showBaseGame, Func<MissionRow, bool> shows, bool filtered, Func<string, string?>? baseName = null)
+        bool showBaseGame, Func<MissionRow, bool> shows, bool filtered, Func<string, string?>? baseName = null,
+        int namesVersion = 0)
     {
-        Rows(result, showBaseGame, baseName);
+        Rows(result, showBaseGame, baseName, namesVersion);
         if (!ReferenceEquals(story.Result, result))
             story = (result, MissionStoryOrder.Parts(result));
         var parts = new List<(StoryOrderPart, IReadOnlyList<MissionRow>)>();
@@ -137,7 +142,7 @@ internal sealed class MissionsBrowserModel
     /// <summary>Forgets the results, for example when the profile closes.</summary>
     public void Reset()
     {
-        rows = (null, false, [], []);
+        rows = (null, false, 0, [], []);
         story = (null, []);
         matches = (null, "", []);
         systems = (null, []);

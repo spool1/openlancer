@@ -495,6 +495,33 @@ public sealed class GamePlayTests : IAsyncDisposable
         Assert.False(Directory.Exists(local.Game.CopyFolder));
     }
 
+    /// <summary>A save while the gate waits can change the link. So the plan reads the link of the newer save again, and
+    /// a link that cannot start now stops Play with its reason before the install.</summary>
+    [Fact]
+    public async Task ANewerSaveWhileTheGateWaitsMakesThePlanOfTheLinkAgain()
+    {
+        await using var local = new GamePlayRig(plugin: true);
+        local.Game.Export.AddInitialDlls();
+        local.Open(local.Game.Export.ListMod());
+        local.Host.MissionHosts[ExportGame.ListScript] = StartHost.NewMission(ExportGame.ListLink);
+        local.Host.SaveResult = new SaveOutcome(true, 2, false);
+
+        local.Plays.PlayFromLink(local.Target, ExportGame.ListScript);
+        local.Plays.Update(false, false);
+        Assert.Equal("Play in Freelancer 1.0: validating save 2...", local.Plays.GameStatus);
+        local.Host.MissionHosts[ExportGame.ListScript] = StartHost.NewMission("m_two");
+        local.Host.Commit(3);
+        local.Plays.Update(false, false);
+
+        Assert.Equal([$"Play did not start. {StartPlan.NoLinkReason}"],
+            local.Console.Where(c => c.StartsWith("Play did not start.")));
+        Assert.Null(local.Plays.GameStatus);
+        local.Host.Finish(3);
+        local.Plays.Update(false, false);
+        Assert.Empty(local.Starts);
+        Assert.False(Directory.Exists(local.Game.CopyFolder));
+    }
+
     /// <summary>The path and the text of each file of a mod folder.</summary>
     private static Dictionary<string, string> ModFiles(Mod mod) =>
         Directory.EnumerateFiles(mod.Folder, "*", SearchOption.AllDirectories)

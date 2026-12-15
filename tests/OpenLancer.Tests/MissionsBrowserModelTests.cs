@@ -132,6 +132,35 @@ public sealed class MissionsBrowserModelTests
         Assert.Equal(rows.Count, everyRow.Sum(p => p.Rows.Count));
     }
 
+    /// <summary>The rows keep the base names of the link texts until the names version changes. So a new name of a base
+    /// shows at once in the column Link and in the story order, before the next run of the mission checks.</summary>
+    [Fact]
+    public void ANewNamesVersionMakesTheLinkTextsWithTheNewBaseName()
+    {
+        var result = MissionStoryOrderTests.Run(LinkCheckData.Section("act_good", @"missions\act\good.ini"),
+            MissionStoryOrderTests.Script("good"));
+        var model = new MissionsBrowserModel();
+        var name = "Base A";
+        string? BaseName(string nickname) => name;
+
+        var before = model.Rows(result, showBaseGame: false, BaseName, namesVersion: 1).Single(r => r.Script.Link != null);
+        name = "Base B";
+        var same = model.Rows(result, showBaseGame: false, BaseName, namesVersion: 1).Single(r => r.Script.Link != null);
+        var after = model.Rows(result, showBaseGame: false, BaseName, namesVersion: 2).Single(r => r.Script.Link != null);
+        var story = model.StoryOrder(result, showBaseGame: false, r => r.Script.Link != null, filtered: true, BaseName,
+            namesVersion: 3);
+
+        Assert.Equal("After Mission 3 or later: At a launch from Base A, after 3 s", before.Link);
+        Assert.Same(before, same);
+        Assert.Equal("After Mission 3 or later: At a launch from Base B, after 3 s", after.Link);
+        name = "Base C";
+        Assert.Equal("After Mission 3 or later: At a launch from Base B, after 3 s",
+            Assert.Single(Assert.Single(story).Rows).Link);
+        Assert.Equal("After Mission 3 or later: At a launch from Base C, after 3 s",
+            Assert.Single(Assert.Single(model.StoryOrder(result, showBaseGame: false, r => r.Script.Link != null,
+                filtered: true, BaseName, namesVersion: 4)).Rows).Link);
+    }
+
     /// <summary>
     /// The item "Link to the story..." of the row menu and the chip "Link: {state}" of the Mission tab select the link of
     /// the script, so the Inspector shows the Mission link page. The item is off on the row of a story slot and gives

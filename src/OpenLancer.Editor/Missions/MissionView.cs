@@ -60,7 +60,7 @@ internal sealed class MissionView : IDisposable
     private bool focusSearch;
 
     // The chip of the link of the open mission, until the run or the open mission changes.
-    private (MissionRunResult? Result, string? Script, LinkPageWay? Way) linkChip;
+    private (MissionRunResult? Result, string? Script, int NamesVersion, LinkPageWay? Way) linkChip;
 
     public MissionView(EditorWindow window, MissionWorkspace missions)
     {
@@ -317,10 +317,13 @@ internal sealed class MissionView : IDisposable
     /// </summary>
     private void LinkChip(MissionRunResult result, string script)
     {
-        if (!ReferenceEquals(linkChip.Result, result) || !string.Equals(linkChip.Script, script, StringComparison.Ordinal))
+        // The tooltip names the base of the link. A new name of the base changes the session version.
+        var session = window.Session;
+        var namesVersion = session?.Version ?? 0;
+        if (!ReferenceEquals(linkChip.Result, result) || !string.Equals(linkChip.Script, script, StringComparison.Ordinal) ||
+            linkChip.NamesVersion != namesVersion)
         {
-            var session = window.Session;
-            linkChip = (result, script, MissionLinkWays.Chip(result, script,
+            linkChip = (result, script, namesVersion, MissionLinkWays.Chip(result, script,
                 session == null ? null : nickname => MissionsBrowser.BaseNameOf(session, nickname)));
         }
 
